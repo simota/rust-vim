@@ -14,16 +14,28 @@ pub(super) struct ModeMessage {
     pager: Option<ModePager>,
     command_body: Option<CommandBody>,
     replayed_body: Option<Frame>,
+    pending_restore: Option<(ModeScrollback, Frame)>,
+    retained_body: Option<RetainedBody>,
+    skip_redraw: bool,
 }
 
 struct CommandBody {
-    logical: Frame,
+    screen: Frame,
+    logical: Option<Frame>,
     first_draw: bool,
+}
+
+struct RetainedBody {
+    reference: Frame,
+    displayed: Frame,
+    body: (rv_engine::WindowId, rv_engine::BufferId),
+    viewport: (usize, usize),
 }
 
 struct ModePager {
     lines_left: usize,
     lines_displayed: usize,
+    pending_redraw: bool,
     waiting: bool,
     help: bool,
     scrollback: Option<ModeScrollback>,
@@ -73,6 +85,7 @@ impl ModeMessage {
                 // The initial announcement uses one line of the message page.
                 lines_left: usize::from(rows.saturating_sub(2)),
                 lines_displayed: 1,
+                pending_redraw: false,
                 waiting: false,
                 help: false,
                 scrollback: None,
@@ -117,6 +130,9 @@ impl ModeMessage {
         idle: bool,
     ) -> io::Result<()> {
         let (cols, rows) = frame.dimensions();
+        if std::mem::take(&mut self.skip_redraw) {
+            return Ok(());
+        }
         if let Some(pager) = self.pager.as_mut().filter(|pager| pager.waiting) {
             // A resize at More preserves the terminal's clipped screen and
             // extends the prompt with the help text on the new last row.
@@ -145,11 +161,29 @@ impl ModeMessage {
         {
             *old = replayed;
         }
+        if let Some((history, reference)) = self.pending_restore.take() {
+            *previous = if reference.dimensions() == (cols, rows) && previous.is_some() {
+                history
+                    .restore(out, &reference, editor, output)?
+                    .map(|(old, body)| {
+                        self.retained_body = Some(body);
+                        old
+                    })
+            } else {
+                None
+            };
+        }
+        if self
+            .retained_body
+            .as_mut()
+            .is_some_and(|body| previous.is_none() || !body.apply(editor, frame))
+        {
+            self.retained_body = None;
+        }
         if let Some(body) = &mut self.command_body {
-            if body.logical.dimensions() == (cols, rows) && previous.is_some() {
+            if body.screen.dimensions() == (cols, rows) && previous.is_some() {
                 if editor.command_line().is_some() {
-                    let mut command = body.logical.clone();
-                    command.scroll_region(0..rows, 1);
+                    let mut command = body.screen.clone();
                     if body.first_draw {
                         *previous = Some(command.clone());
                         body.first_draw = false;
@@ -170,10 +204,14 @@ impl ModeMessage {
                     *previous = Some(frame.clone());
                     return Ok(());
                 }
-                rv_tui::restore_mode_scroll(out, rows, true, output)?;
-                clear_row(&mut body.logical, 0);
-                clear_row(&mut body.logical, rows - 1);
-                *previous = Some(body.logical.clone());
+                if let Some(mut logical) = body.logical.take() {
+                    rv_tui::restore_mode_scroll(out, rows, true, output)?;
+                    clear_row(&mut logical, 0);
+                    clear_row(&mut logical, rows - 1);
+                    *previous = Some(logical);
+                } else {
+                    *previous = None;
+                }
             } else {
                 *previous = None;
             }
@@ -245,6 +283,7 @@ impl ModeMessage {
             pager.lines_displayed = pager
                 .lines_displayed
                 .saturating_add(pager.lines_left.min(2));
+            pager.pending_redraw = pager.lines_left == 1;
             pager.lines_left = pager.lines_left.saturating_sub(2);
             if pager.lines_left == 0 {
                 pager.waiting = true;
@@ -330,27 +369,64 @@ impl ModeMessage {
                 .filter(|history| history.scrolled > 0)
             {
                 if let Some(text) = scrolling_message(editor) {
-                    self.replayed_body = history.resume_insert(out, frame, &text, output)?;
+                    if let Some((mut old, body)) = history.restore(out, frame, editor, output)? {
+                        clear_row(&mut old, rows - 1);
+                        rv_tui::draw_with_mode_scroll(
+                            out,
+                            Some(&old),
+                            &body.displayed,
+                            &text,
+                            output,
+                        )?;
+                        self.replayed_body = Some(body.displayed.clone());
+                        self.retained_body = Some(body);
+                    } else {
+                        rv_tui::draw_with_mode_scroll(out, None, frame, &text, output)?;
+                    }
                     self.scrolled = Some(text);
                 } else {
                     rv_tui::draw_with_terminal_output(out, None, frame, output)?;
                 }
             }
-            pager.lines_left = advance;
-            pager.waiting = false;
-            Ok(PagerResponse::Continue)
+            let pending = usize::from(std::mem::take(&mut pager.pending_redraw));
+            pager.lines_displayed = pager.lines_displayed.saturating_add(pending);
+            pager.lines_left = advance - pending;
+            pager.waiting = pager.lines_left == 0;
+            if pager.waiting {
+                pager.show_prompt(out, dimensions, true, output)?;
+                Ok(PagerResponse::Wait)
+            } else {
+                Ok(PagerResponse::Continue)
+            }
         } else {
             let history = pager.scrollback.take();
+            // During the body redraw, Insert consumes the deferred colon
+            // while processing the interrupt. The main loop skips one redraw.
+            let colon = key == Key::Char(':');
+            self.skip_redraw = colon && pager.pending_redraw;
+            let command_line = colon && !self.skip_redraw;
             self.pager = None;
-            let command_line = key == Key::Char(':');
             if let Some(history) =
                 history.filter(|history| history.scrolled > 0 || history.behind > 0)
             {
                 self.scrolled = None;
-                self.replayed_body = Some(history.screen);
+                if command_line {
+                    let mut screen = history.screen;
+                    clear_row(&mut screen, rows - 1);
+                    self.command_body = Some(CommandBody {
+                        screen,
+                        logical: None,
+                        first_draw: true,
+                    });
+                } else {
+                    self.pending_restore = Some((history, frame.clone()));
+                }
             } else if command_line && self.scrolled.is_some() {
+                let mut screen = frame.clone();
+                screen.scroll_region(0..rows, 1);
                 self.command_body = Some(CommandBody {
-                    logical: frame.clone(),
+                    screen,
+                    logical: Some(frame.clone()),
                     first_draw: true,
                 });
             }
@@ -482,35 +558,63 @@ impl ModeScrollback {
         Ok(())
     }
 
-    fn resume_insert(
+    fn restore(
         mut self,
         out: &mut impl Write,
         logical: &Frame,
-        text: &str,
+        editor: &Editor,
         output: TerminalOutput<'_>,
-    ) -> io::Result<Option<Frame>> {
+    ) -> io::Result<Option<(Frame, RetainedBody)>> {
         let (_, rows) = logical.dimensions();
         let count = self.scrolled.saturating_add(1);
         if self.resized || count > rows.saturating_sub(5) {
-            rv_tui::draw_with_mode_scroll(out, None, logical, text, output)?;
             return Ok(None);
         }
 
         rv_tui::restore_mode_scroll_rows(out, rows, count, false, output)?;
         self.screen.scroll_region(0..rows, -i32::from(count));
-        clear_row(&mut self.screen, rows - 1);
         let mut first_kept = count;
         while logical.wraps_after(first_kept - 1) {
             first_kept += 1;
         }
-        let mut restored = logical.clone();
+        let mut displayed = logical.clone();
         for row in first_kept..rows - 1 {
             if logical.cell(0, row).unwrap().style != Style::EndOfBuffer {
-                copy_row(&mut restored, row, &self.screen, row);
+                copy_row(&mut displayed, row, &self.screen, row);
             }
         }
-        rv_tui::draw_with_mode_scroll(out, Some(&self.screen), &restored, text, output)?;
-        Ok(Some(restored))
+        let body = RetainedBody {
+            reference: logical.clone(),
+            displayed,
+            body: body_id(editor),
+            viewport: editor.presentation_viewport(),
+        };
+        Ok(Some((self.screen, body)))
+    }
+}
+
+impl RetainedBody {
+    fn apply(&mut self, editor: &Editor, frame: &mut Frame) -> bool {
+        let (cols, rows) = frame.dimensions();
+        if (cols, rows) != self.reference.dimensions()
+            || self.body != body_id(editor)
+            || self.viewport != editor.presentation_viewport()
+        {
+            return false;
+        }
+        let mut retained = false;
+        for row in 0..rows.saturating_sub(1) {
+            if (0..cols).all(|col| self.reference.cell(col, row) == self.displayed.cell(col, row)) {
+                continue;
+            }
+            if (0..cols).all(|col| self.reference.cell(col, row) == frame.cell(col, row)) {
+                copy_row(frame, row, &self.displayed, row);
+                retained = true;
+            } else {
+                copy_row(&mut self.displayed, row, &self.reference, row);
+            }
+        }
+        retained
     }
 }
 

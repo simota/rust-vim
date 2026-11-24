@@ -14,6 +14,7 @@ report.OTHER = b"other\n"
 BODY = b"alpha\nabcdefghijklmno\nlast\n"
 SECOND_PAGE_6 = [b"i", b"1", b"\r", b"2"]
 SECOND_PAGE_8 = [b"i", b"1", b"2", b" ", b"3", b"4", b"5", b"6"]
+AFTER_HALF_PAGE_8 = [b"i", b"1", b"2", b"d", b"3", b"4"]
 CASES = [
     ("escape", (6, 12), [b"i", b"1", b"2", b"\x1b:"], b"1"),
     ("quit", (6, 12), [b"i", b"1", b"q", b"2", b"\x1b:"], b"1"),
@@ -51,6 +52,30 @@ CASES = [
      [*SECOND_PAGE_8, b"k", (8, 16), b"j", b" ", b"7", b"\x1b:"], b"1234567"),
     ("scroll back on a narrow terminal", (6, 10),
      [*SECOND_PAGE_6, b"k", b" ", b"7", b"\x1b:"], b"127"),
+    ("colon during the first redraw", (7, 12), [b"i", b"1", b"2", b":", b"x"], b"1"),
+    ("colon after a line advance", (6, 12), [*SECOND_PAGE_6, b":", b"x"], b"1"),
+    ("colon after a page advance", (8, 12), [*SECOND_PAGE_8, b":", b"x"], b"12345"),
+    ("colon after an even half-page advance", (8, 12),
+     [*AFTER_HALF_PAGE_8, b":", b"x"], b"1234"),
+    ("line advance completes the interrupted redraw", (6, 12),
+     [*SECOND_PAGE_6, b"\r", b"3", b":", b"x"], b"12"),
+    ("colon after scrolling to the previous page", (8, 12),
+     [*SECOND_PAGE_8, b"b", b":", b"x"], b"12345"),
+    ("colon after scrolling back one line", (8, 12),
+     [*SECOND_PAGE_8, b"k", b":", b"x"], b"12345"),
+    ("quit after scrolling back one line", (8, 12), [*SECOND_PAGE_8, b"k", b"q"], b"123456"),
+    ("leave insert after a partial body redraw", (8, 12),
+     [*SECOND_PAGE_8, b"k", b" ", b"\x1b:"], b"123456"),
+    ("command line keeps the previous page visible", (8, 12),
+     [*AFTER_HALF_PAGE_8, b"b", b":", b"x", b"\x1b"], b"1234"),
+    ("command line after replaying one line", (8, 12),
+     [*AFTER_HALF_PAGE_8, b"k", b"j", b":", b"x", b"\x1b"], b"1234"),
+    ("colon after a resize while scrolled back", (8, 12),
+     [*SECOND_PAGE_8, b"k", (9, 12), b":", b"x"], b"12345"),
+    ("colon during the first redraw on a narrow terminal", (6, 10),
+     [*SECOND_PAGE_6, b":", b"x"], b"1"),
+    ("colon discards trailing input in the same packet", (8, 12),
+     [*SECOND_PAGE_8, b":x", b"x"], b"12345"),
 ]
 
 
