@@ -9,6 +9,11 @@ driver=str(Path('target/debug/examples/ex-driver').resolve())
 output=Path(os.environ.get('RV_SHELL_FILENAME_OBSERVATIONS','/tmp/rust-vim-shell-filename-argv.json'))
 observations=[]
 cases=['printf %','printf "%"','printf %:p','printf %:h','printf %:t','printf %:r','printf %:e','printf %:S','printf %:p:S',r'printf \%',r'printf \\%',r'printf \\\%','printf #','printf #0','printf #1','printf #2','printf % #','printf <cfile>','printf <cword>','printf <afile>',r'printf \<cfile>','printf %:notamod']
+cases.extend('printf ' + expression for expression in [
+    '#4294967296:t', '#4294967297:t', '#4294967298:t',
+    '#9223372036854775808:t', '#-1:t', '#-0:t', '#-:t',
+    '#-4294967295:t', '#-9223372036854775809:t', '#+1:t', '# 1:t',
+])
 with tempfile.TemporaryDirectory(prefix='rust-vim-shell-filename-native-') as directory:
  root=Path(directory);wrapper=root/'capture-sh'
  # Loading an unresolved ~user may call the shell for globbing during setup.

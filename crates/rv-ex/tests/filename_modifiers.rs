@@ -54,3 +54,15 @@ fn lexical_filename_modifiers_match_native_corpus() {
 fn escaped_percent_keeps_literal_modifiers() {
     assert_eq!(expand("dir/name.tar.gz", r"\%:t.copy").unwrap(), "%:t.copy");
 }
+
+#[test]
+fn unknown_modifier_text_remains_part_of_a_filename() {
+    for (argument, expected) in [
+        ("%:unknown", "name.tar.gz:unknown"),
+        ("%:", "name.tar.gz:"),
+        ("%:zz:h", "name.tar.gz:zz:h"),
+        ("%:zz%:t", "name.tar.gz:zzname.tar.gz"),
+    ] {
+        assert_eq!(expand("name.tar.gz", argument).unwrap(), expected);
+    }
+}

@@ -1,6 +1,6 @@
 #[path = "../../rv-engine/tests/support/filter_protocol.rs"]
 mod filter_protocol;
-use rv_engine::{Editor, Effect, Event, RequestId};
+use rv_engine::{Editor, Effect, Event, ExHandler, RequestId};
 use std::{path::PathBuf, rc::Rc};
 fn load(e: &mut Editor, path: PathBuf) {
     let [Effect::LoadFile { request, .. }] = e.open_file(path).as_slice().to_vec()[..] else {
@@ -69,6 +69,59 @@ fn shell_filename_modifiers_preserve_quotes_and_unknown_suffixes() {
             shell(&mut e, &format!("!printf {input}")).1,
             format!("printf {expected}").as_str(),
             "{input}"
+        );
+    }
+}
+
+#[test]
+fn numeric_filename_references_follow_native_long_conversion_and_token_scanning() {
+    for (argument, expected) in [
+        ("#4294967296:tail", "alternate.txtail"),
+        ("#4294967297:unknown", "alternate.txt:unknown"),
+        ("#-4294967294:t", "two !words.tar.gz"),
+        ("#-9223372036854775809:t", "alternate.txt"),
+        ("#+1:t", "alternate.txt+1:t"),
+        ("# 1:t", "alternate.txt 1:t"),
+        ("#-:t", "alternate.txt-:t"),
+    ] {
+        let pattern = rv_engine::ByteText::from(argument);
+        let mut e = editor();
+        let expression = rv_ex::Executor
+            .completion_filename_expression(&e, &pattern)
+            .expect(argument);
+        assert_eq!(
+            rv_ex::expand_completion_filename_pattern(
+                &pattern,
+                Some(&expression),
+                false,
+                |_, _| { panic!("unexpected filename lookup") }
+            ),
+            expected.as_bytes(),
+            "{argument}"
+        );
+        assert_eq!(
+            shell(&mut e, &format!("!printf {argument}")).1,
+            format!("printf {expected}").as_str(),
+            "{argument}"
+        );
+        let mut e = editor();
+        let effects = e.execute_ex(&format!("write! {argument}.copy"));
+        let [Effect::SaveFile { path, .. }] = effects.as_slice() else {
+            panic!("{argument}: {effects:?}, {:?}", e.message());
+        };
+        assert_eq!(path, &PathBuf::from(format!("{expected}.copy")));
+    }
+    for argument in ["#-1:t", "#9223372036854775808:t"] {
+        let mut e = editor();
+        assert!(e.execute_ex(&format!("write {argument}")).is_empty());
+        assert_eq!(
+            e.message(),
+            Some("E194: No alternate file name to substitute for '#'")
+        );
+        assert!(
+            rv_ex::Executor
+                .completion_filename_expression(&e, &argument.into())
+                .is_none()
         );
     }
 }

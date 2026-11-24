@@ -113,18 +113,14 @@ pub(crate) fn expression(
     let (path, used) = match first {
         b'%' => (editor.ex_filename('%'), 1),
         b'#' => {
-            let used = 1 + text[1..].bytes().take_while(u8::is_ascii_digit).count();
-            let number = if used == 1 {
-                0
-            } else {
-                text[1..used].parse::<u32>().ok()?
-            };
+            let (number, digits) = crate::filename::filename_number(&text[1..]);
+            let used = 1 + digits;
             if number == 0 {
                 editor.ex_filename_buffer('#')?;
                 (editor.ex_filename('#'), used)
             } else {
-                editor.buffer_id_by_number(number)?;
-                (editor.buffer_name_by_number(number), used)
+                editor.buffer_id_by_number(number as u32)?;
+                (editor.buffer_name_by_number(number as u32), used)
             }
         }
         _ => return None,

@@ -137,13 +137,12 @@ pub(crate) fn unquote_argument_list(value: Vec<u8>) -> Vec<u8> {
     result
 }
 
-pub(crate) fn oldfile_reference(text: &str) -> Option<(i32, usize)> {
-    let suffix = text.strip_prefix("#<")?;
+pub(crate) fn filename_number(suffix: &str) -> (i32, usize) {
     let tail = suffix.trim_start_matches([' ', '\t', '\n', '\r', '\u{b}', '\u{c}']);
     let sign = usize::from(tail.starts_with(['+', '-']));
     let digits = tail[sign..].bytes().take_while(u8::is_ascii_digit).count();
     if digits == 0 {
-        return None;
+        return (0, 0);
     }
     let number = tail[..sign + digits]
         .parse::<i64>()
@@ -153,17 +152,20 @@ pub(crate) fn oldfile_reference(text: &str) -> Option<(i32, usize)> {
             i64::MAX
         });
     // Vim reads a long but narrows it to its signed buffer-number type.
-    let index = number as i32;
     // The numeric conversion skips whitespace and accepts '+'. Vim's
     // token scanner advances only over an initial '-' and adjacent digits.
     let minus = usize::from(suffix.starts_with('-'));
-    let used = 2
-        + minus
+    let used = minus
         + suffix[minus..]
             .bytes()
             .take_while(u8::is_ascii_digit)
             .count();
-    (index != 0).then_some((index, used))
+    (number as i32, used)
+}
+
+pub(crate) fn oldfile_reference(text: &str) -> Option<(i32, usize)> {
+    let (index, used) = filename_number(text.strip_prefix("#<")?);
+    (index != 0).then_some((index, 2 + used))
 }
 
 pub(crate) fn oldfile_name(editor: &rv_engine::Editor, index: i32) -> Result<&[u8], String> {

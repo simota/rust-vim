@@ -1703,17 +1703,13 @@ fn filename(
             '%' | '#' | '<' if c != '<' || variable.is_some() => {
                 let argument_list = argument[at..].starts_with("##");
                 let oldfile = crate::filename::oldfile_reference(&argument[at..]);
-                let mut number = 0u32;
-                if c == '#' {
-                    while let Some((_, digit)) =
-                        chars.peek().filter(|(_, c)| c.is_ascii_digit()).copied()
-                    {
-                        chars.next();
-                        number = number
-                            .checked_mul(10)
-                            .and_then(|n| n.checked_add(digit as u32 - '0' as u32))
-                            .ok_or("バッファ番号が大きすぎます")?;
-                    }
+                let (number, used) = if c == '#' {
+                    crate::filename::filename_number(&argument[at + 1..])
+                } else {
+                    (0, 0)
+                };
+                for _ in 0..used {
+                    chars.next();
                 }
                 let (value, unnamed) = if argument_list {
                     chars.next();
@@ -1736,8 +1732,8 @@ fn filename(
                         (editor.ex_filename_buffer(c), editor.ex_filename(c))
                     } else {
                         (
-                            editor.buffer_id_by_number(number),
-                            editor.buffer_name_by_number(number),
+                            editor.buffer_id_by_number(number as u32),
+                            editor.buffer_name_by_number(number as u32),
                         )
                     };
                     if buffer.is_none() {
@@ -1788,15 +1784,6 @@ fn filename(
                         }
                     }
                 };
-                if variable.is_none()
-                    && !argument_list
-                    && used == 0
-                    && suffix.starts_with(':')
-                    && !suffix.starts_with(":s")
-                    && !suffix.starts_with(":gs")
-                {
-                    return Err("このファイル名の修飾子には未対応です".into());
-                }
                 for _ in suffix[..used].chars() {
                     chars.next();
                 }

@@ -37,6 +37,9 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         (fixture / name).mkdir(exist_ok=True)
     for name in ['adir/file', 'dir space/file', '~dir/file']:
         (fixture / name).write_bytes(b'nested\n')
+    (fixture / 'numbered').mkdir()
+    for name in ['alpha', 'alpha+2', 'alpha:unknown']:
+        (fixture / 'numbered' / name).write_bytes(b'alternate\n')
     archive = []
     for path in fixture.rglob('*'):
         data = path.read_bytes() if path.is_file() else None
@@ -82,15 +85,27 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         ('all-before-brace', b':set wig=*,{\r', b':e al', [b'\t', b'\t']),
         ('brace-cycle', b':set wig={\r', b':e al', [b'\t', b'\t']),
     ]
-    assert len(cases) == 33
+    numbered_prelude = b':edit alpha\r:edit #\r'
+    numbered_cases = {
+        'buffer-number-wrap': (b'#4294967298', ':e alpha'),
+        'negative-buffer-number-wrap': (b'#-4294967294', ':e alpha'),
+        'positive-sign-suffix': (b'#+2', ':e alpha+2'),
+        'unrecognized-modifier-suffix': (b'#4294967298:unknown', ':e alpha:unknown'),
+        'missing-negative-buffer': (b'#-1', ':e #-1'),
+    }
+    cases.extend((name, numbered_prelude, b':e ' + expression, [b'\t'])
+                 for name, (expression, _) in numbered_cases.items())
+    assert len(cases) == 38
     rows = []
     for name, prelude, command, following in cases:
-        row = {'name': name, 'prelude': list(base + prelude), 'command': list(command),
+        cwd = fixture / 'numbered' if name in numbered_cases else fixture
+        prelude = prelude if name in numbered_cases else base + prelude
+        row = {'name': name, 'prelude': list(prelude), 'command': list(command),
                'following_keys': [list(keys) for keys in following]}
         for side, native in [('native', True), ('rust', False)]:
-            row[side] = report.observe((name, b'alpha\nnext\nlast\n', base + prelude, command, False),
+            row[side] = report.observe((name, b'alpha\nnext\nlast\n', prelude, command, False),
                                       b'', native, following=following + [b'\x1b\x0c'],
-                                      settle_command_escape=False, cwd=fixture)
+                                      settle_command_escape=False, cwd=cwd)
             output.write_text(json.dumps(rows + [row]))
         row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored']
                               if row['native'][key] != row['rust'][key]]
@@ -100,4 +115,7 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         for side in ['native', 'rust']:
             assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
             assert row[side]['exit'] == 0 and row[side]['restored']
-    assert len(rows) == 33 and not any(row['differences'] for row in rows)
+            if name in numbered_cases:
+                footer = row[side]['following'][0]['screen']['rows'][-1]
+                assert footer == numbered_cases[name][1], (name, side, footer)
+    assert len(rows) == 38 and not any(row['differences'] for row in rows)

@@ -413,6 +413,7 @@ python3 scripts/differential-ex-number.py
 python3 scripts/differential-ex-patterns.py
 python3 scripts/check-filename-modifier-fixtures.py
 python3 scripts/differential-filename-paths.py
+python3 scripts/differential-filename-references.py
 python3 scripts/differential-filename-relative.py
 python3 scripts/differential-filename-environment.py
 python3 scripts/differential-glob-components.py

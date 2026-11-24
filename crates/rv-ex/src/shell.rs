@@ -59,25 +59,18 @@ pub(crate) fn expand(
         } else {
             let name = bytes[at] as char;
             let buffer;
-            let path = if name == '#' && bytes.get(at + used).is_some_and(u8::is_ascii_digit) {
-                let mut number = 0u32;
-                while let Some(&digit) = bytes.get(at + used).filter(|byte| byte.is_ascii_digit()) {
-                    number = number
-                        .checked_mul(10)
-                        .and_then(|n| n.checked_add(u32::from(digit - b'0')))
-                        .ok_or("バッファ番号が大きすぎます")?;
-                    used += 1;
-                }
-                if number == 0 {
-                    buffer = editor.ex_filename_buffer('#');
-                    editor.ex_filename('#')
-                } else {
-                    buffer = editor.buffer_id_by_number(number);
-                    editor.buffer_name_by_number(number)
-                }
+            let (number, digits) = if name == '#' {
+                crate::filename::filename_number(&command[at + used..])
             } else {
+                (0, 0)
+            };
+            used += digits;
+            let path = if number == 0 {
                 buffer = editor.ex_filename_buffer(name);
                 editor.ex_filename(name)
+            } else {
+                buffer = editor.buffer_id_by_number(number as u32);
+                editor.buffer_name_by_number(number as u32)
             };
             if buffer.is_none() {
                 return Err(crate::filename::MISSING_ALTERNATE_FILENAME.into());
