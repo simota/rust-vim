@@ -13,6 +13,8 @@ report = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(report)
 report.OTHER = b'unused\n'
 BODY = b'original\nlast\n'
+OUTPUT = Path(os.environ.get(
+    'RV_WRITE_DIRECTORY_OBSERVATIONS', report.ROOT / 'target/write-directory-pty.json'))
 CASES = [
     ('relative', b'write directory'),
     ('absolute', b'write <cwd>/directory'),
@@ -29,10 +31,27 @@ CASES = [
     ('silent', b'silent write directory'),
     ('suppress', b'silent! write directory'),
     ('suppress-continue', b'silent! write directory | 2'),
+    ('force', b'write! directory'),
+    ('force-quit', b'wq! directory'),
+    ('force-absolute', b'write! <cwd>/directory'),
+    ('force-link-slash', b'write! link/'),
+    ('force-raw', b'write! $RV_WRITE_DIR_RAW'),
+    ('force-range', b'1write! directory'),
+    ('force-prior', b'1print | write! directory'),
+    ('force-quit-prior', b'1print | wq! directory'),
+    ('force-stop-suffix', b'write! directory | 2'),
+    ('force-silent', b'silent write! directory'),
+    ('force-silent-raw', b'silent write! $RV_WRITE_DIR_RAW'),
+    ('force-silent-absolute', b'silent write! <cwd>/directory'),
+    ('force-silent-ruler', b'set ruler | silent write! <cwd>/directory'),
+    ('force-suppress', b'silent! write! directory'),
+    ('force-continue', b'silent! write! directory | 2'),
+    ('append', b'write >> directory'),
+    ('append-prior', b'1print | write >> directory'),
 ]
 
 
-def compare(case):
+def compare(case, answers=()):
     label, command, cols = case
     with TemporaryDirectory(prefix='rv-e17-cwd-') as local:
         root = Path(local)
@@ -41,9 +60,11 @@ def compare(case):
         (target / 'protected').write_bytes(b'unchanged\n')
         link = root / 'link'
         link.symlink_to('directory', target_is_directory=True)
-        os.mkdir(os.fsencode(root) + b'/raw\xff')
+        raw_target = root / os.fsdecode(b'raw\xff')
+        raw_target.mkdir()
+        (raw_target / 'protected').write_bytes(b'raw directory\n')
         command = command.replace(b'<cwd>', os.fsencode(root))
-        keys = [b':' + command + b'\r', b'\r', b'\x1b\x0c']
+        keys = [b':' + command + b'\r', *answers, b'\r', b'\x1b\x0c']
         observations = []
         for native in (True, False):
             row = report.observe(
@@ -51,7 +72,9 @@ def compare(case):
                 following=keys, cwd=root, initial_size=(24, cols), disable_viminfo=True)
             assert bytes(row['saved']) == BODY
             assert (target / 'protected').read_bytes() == b'unchanged\n'
+            assert (raw_target / 'protected').read_bytes() == b'raw directory\n'
             assert link.readlink() == Path('directory')
+            assert set(root.iterdir()) == {target, link, raw_target}
             observations.append(row['following'])
         return {'case': label, 'cols': cols, 'native': observations[0], 'rust': observations[1]}
 
@@ -63,9 +86,21 @@ def main():
         cases = [(label, command, width) for label, command in CASES for width in (55, 100)]
         cases += [('relative-boundary', b'write directory', width) for width in (56, 57)]
         cases.append(('wrapped-command', b'write ' + b'./' * 30 + b'directory', 55))
+        cases.append(('force-wrapped', b'write! ' + b'./' * 30 + b'directory', 55))
+        reversed_cases = [
+            ('force-reversed', b'2,1write! directory'),
+            ('force-quit-reversed', b'2,1wq! directory'),
+            ('force-raw-reversed', b'2,1write! $RV_WRITE_DIR_RAW'),
+            ('force-quit-raw-reversed', b'2,1wq! $RV_WRITE_DIR_RAW'),
+            ('force-reversed-no-overwrite', b'set shortmess-=O | 2,1write! directory'),
+        ]
         with ThreadPoolExecutor(max_workers=4) as pool:
             rows = list(pool.map(compare, cases))
-    report.ROOT.joinpath('target/write-directory-pty.json').write_text(json.dumps(rows))
+            rows.extend(pool.map(
+                lambda case: compare(case, (b'y',)),
+                ((label, command, width) for label, command in reversed_cases
+                 for width in (55, 100))))
+    OUTPUT.write_text(json.dumps(rows))
     failures = [(row['case'], row['cols']) for row in rows if row['native'] != row['rust']]
     assert not failures, failures
     print(f'Directory write errors: {len(rows)} Native/Main comparisons passed')

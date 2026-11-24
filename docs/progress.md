@@ -10,7 +10,15 @@ M3は178項目中170項目、全体は336項目中277項目が完了した。置
 
 修正前の実端末比較では24対中22対に差があった。追加の `:print | write` は初回修正後も両方の端末幅で先行出力を失っていた。保存要求が通常のEx出力を保持していなかったため、E17まで出力を渡し、通常の保存成功時の表示は既存の経路を使うようにした。起動設定では `:write .` と `:wq .` の診断と確認後の本文も比較した。証跡は `/tmp/rv-write-directory.VWkKuc/` に保存した。
 
-E17の恒久実端末比較33対が一致した。相対名と絶対名、末尾スラッシュとシンボリックリンク、原バイト、端末幅55〜57列と100列、先行出力、診断後のExの停止と `:silent!` での続行を含む。強制保存のE502は別の表示差を再現した。Vimは通常の `:write!` と `:wq!` で保存名を先に表示してEnter確認を待つ。現行版は診断だけを表示し、原バイト名を置換文字にしていた。追記と通常名での `:silent[!] write!` は比較した範囲で一致した。証跡は同じディレクトリの `permanent-red.log`、`permanent-expanded.json`、`permanent-final.log`、`forced-directory.json`。
+E17の恒久実端末比較33対が一致した。相対名と絶対名、末尾スラッシュとシンボリックリンク、原バイト、端末幅55〜57列と100列、先行出力、診断後のExの停止と `:silent!` での続行を含む。証跡は同じディレクトリの `permanent-red.log`、`permanent-expanded.json`、`permanent-final.log`。
+
+強制保存のE502では、書き込み準備後の保存先名と診断を同じ原バイト名から組み立て、Enter確認へ渡すようにした。逆順範囲を承認した後の `:write!` は質問を保存先表示で置き換え、`:wq!` は質問や先行出力を残す。`:silent` は対話時と起動設定の両方で保存先だけの表示を省き、対話時の長い診断を確認画面に送る。従来は単行診断のフッター全幅をキャッシュしたため、ルーラーを更新した際に診断も失っていた。ルーラー開始列までをキャッシュし、本文カーソル移動後のルーラーを描き直す。
+
+初回の実端末比較62対では19対で表示が異なった。追加試験で逆順範囲の原バイト診断と先行表示、幅55列で折り返すsilent診断、ルーラー更新、起動設定のsilent表示の差を確認した。証跡は `/tmp/rv-forced-directory.jI4OJB/` の `red.log`、`options-probe.log`、`range-red.log`、`startup-probe.log`。
+
+最終候補でディレクトリ保存78対、起動時保存109対、保存失敗29状態、範囲保存27状態が一致した。追記の連鎖試験は、Nativeで1回目の保存報告を待機条件に使えたため、2回目の保存先だけを採取することがあった。2回目の `1L, 5B appended` を待つよう修正し、元と最終候補で追記28対ずつを再検証した。
+
+全機能ビルド、整形、全ターゲット・全機能のClippyとRustテスト2,852件が通過した。初回の全テストは、直接追記の障害注入が `ReadySynced` の通知待ちで5秒の期限に達した。残った試験fixtureは保存前の長さとモードを保持し、`ready` の作成前で、退避内容のSHA-256は既知の元バイトと一致した。同じ試験バイナリでの単独再実行は1.77秒で成功し、全テストの再実行も通過した。証跡は同じディレクトリの `verified.log`、`startup-verified.log`、`existing-verified.log`、`append-rechecked.log`、`append-baseline-rechecked.log`、`direct-timeout-fixture.log`、`direct-timeout-recheck.log`、`workspace-rechecked.log`。
 
 起動時の保存103対、既存の保存失敗29状態と追記28対、整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,852件も成功した。証跡は `startup-final.log`、`existing-pty-final.log`、`rebuild-prior.log`、`workspace-final.log`。
 

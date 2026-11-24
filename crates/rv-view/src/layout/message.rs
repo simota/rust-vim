@@ -35,10 +35,7 @@ impl MessageCache {
             || editor.history_message_keeps_text_cursor()
             || editor.normal_interrupt_hint_visible()
         {
-            let message_columns = if editor.normal_interrupt_hint_visible()
-                && editor.ruler_enabled()
-                && editor.status_line_rows() == 0
-            {
+            let message_columns = if editor.ruler_enabled() && editor.status_line_rows() == 0 {
                 editor.ruler_column().min(cols)
             } else {
                 cols

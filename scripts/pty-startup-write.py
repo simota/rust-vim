@@ -84,6 +84,14 @@ CASES = [
          other=b'old bytes\n', existing_other=b'old bytes\n'),
     Case('copy-directory', INSERT + b'write .\n', BODY, 'Z', ''),
     Case('wq-copy-directory', INSERT + b'wq .\n', BODY, 'Z', '', columns=55),
+    Case('force-copy-directory', INSERT + b'write! .\n', BODY, 'Z', ''),
+    Case('force-wq-copy-directory', INSERT + b'wq! .\n', BODY, 'Z', '', columns=55),
+    *[
+        Case(f'force-silent-{command.decode()}-directory-{width}',
+             INSERT + b'silent ' + command + b'! .\n', BODY, 'Z', '', columns=width)
+        for command in (b'write', b'wq')
+        for width in (55, 80)
+    ],
     Case('permission', INSERT, BODY, 'Z', '', readonly=True, columns=160),
     Case('permission-wrapped', INSERT, BODY, 'Z', '', readonly=True),
     Case('permission-write', INSERT + b'write\n', BODY, 'Z', '', readonly=True, columns=160),
@@ -359,6 +367,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 103
+assert len(results) == 109
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

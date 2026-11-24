@@ -80,6 +80,15 @@ impl Editor {
         }
     }
 
+    pub(super) fn overwrite_range_write_question(&mut self) {
+        if let Some(pending) = self.range_confirmation_deferred.as_mut()
+            && let Some(question) = pending.questions.len().checked_sub(2)
+            && pending.questions[question].text().starts_with(PROMPT)
+        {
+            pending.questions.remove(question);
+        }
+    }
+
     pub(super) fn range_completion_message(&self) -> Option<Vec<u8>> {
         self.history_output
             .as_ref()

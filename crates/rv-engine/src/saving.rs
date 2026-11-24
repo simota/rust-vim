@@ -991,14 +991,14 @@ impl Editor {
                     SaveFailure::Io(error) => error,
                     SaveFailure::Refused(diagnostic) => IoError(diagnostic.as_str().into()),
                 };
-                let append_message = pending
-                    .append
+                let directory = error.0.starts_with("E502: ");
+                let write_message = (pending.append || directory && pending.initialized)
                     .then(|| {
                         let name = self.file_report(&pending.path, "");
                         let diagnostic = if error.0.ends_with("E212: Can't open file for writing") {
                             self.file_report(&pending.path, "E212: Can't open file for writing")
-                        } else if error.0.starts_with("E502: ") || error.0.starts_with("E505: ") {
-                            let (prefix, details) = if error.0.starts_with("E502: ") {
+                        } else if directory || error.0.starts_with("E505: ") {
+                            let (prefix, details) = if directory {
                                 ("E502: ", "is a directory")
                             } else {
                                 ("E505: ", "is read-only (add ! to override)")
@@ -1017,9 +1017,11 @@ impl Editor {
                     const OPENING_ERROR: &str = "E212: Can't open file for writing";
                     let mut diagnostic: rv_core::ByteText = error.0.as_str().into();
                     let mut opening = None;
-                    if let Some((name, report)) = &append_message {
+                    if let Some((name, report)) = &write_message {
                         diagnostic = report.clone();
-                        opening = Some(name.clone());
+                        if !directory || pending.silence == crate::ExSilence::Inherit {
+                            opening = Some(name.clone());
+                        }
                     } else if pending.initialized
                         && error.0.starts_with('"')
                         && error.0.ends_with(OPENING_ERROR)
@@ -1036,7 +1038,7 @@ impl Editor {
                     });
                 }
                 if pending.silence == crate::ExSilence::Messages {
-                    let diagnostic = append_message.map_or_else(
+                    let diagnostic = write_message.map_or_else(
                         || crate::MessageLine::from(error.0),
                         |(_, diagnostic)| self.file_message_line(&diagnostic),
                     );
@@ -1048,7 +1050,13 @@ impl Editor {
                             output.use_pre_read_background(prior.background, metrics);
                             output.command_line_scroll = pending.command_line_scroll;
                         }
-                    } else if pending.command_line_scroll > 0 {
+                    } else if pending.command_line_scroll > 0
+                        || directory
+                            && crate::native_message::native_file_message_width(
+                                diagnostic.bytes(),
+                                self.ambiwidth(),
+                            ) >= usize::from(self.message_footer_columns())
+                    {
                         self.show_message_output_lines(vec![diagnostic]);
                         if let Some(output) = self.history_output.as_mut() {
                             output.command_line_scroll = pending.command_line_scroll;
@@ -1057,14 +1065,35 @@ impl Editor {
                         self.report_text_cursor_message_lines(vec![diagnostic]);
                         self.show_silent_normal_error();
                     }
+                } else if directory
+                    && self.range_confirmation_io == Some(request)
+                    && let Some((_, diagnostic)) = &write_message
+                {
+                    if pending.range_opened && !pending.quit {
+                        self.overwrite_range_write_question();
+                    }
+                    self.report_text_cursor_message_lines(vec![self.file_message_line(diagnostic)]);
                 } else if !self.script_ex_active
                     && self.range_confirmation_io != Some(request)
-                    && let Some((opening, diagnostic)) = append_message
+                    && let Some((opening, diagnostic)) = write_message
                 {
-                    self.show_message_lines_output(vec![
+                    let messages = [
                         self.file_message_line(&opening),
                         self.file_message_line(&diagnostic),
-                    ]);
+                    ];
+                    if directory
+                        && pending.quit
+                        && let Some(mut prior) = pending.prior_output.take()
+                    {
+                        prior.lines.extend(messages);
+                        self.show_message_lines_output(prior.lines);
+                        let metrics = prior.background.text_metrics(self);
+                        if let Some(output) = self.history_output.as_mut() {
+                            output.use_pre_read_background(prior.background, metrics);
+                        }
+                    } else {
+                        self.show_message_lines_output(messages.into());
+                    }
                 } else {
                     self.message = Some(error.0);
                 }
