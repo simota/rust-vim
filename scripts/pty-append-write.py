@@ -52,7 +52,7 @@ CASES = [
     ('bom-create', 'w! >> out', 'appended', None, BOM + BODY, BOM + EDITED),
     ('symlink', 'w >> out', 'appended', PREFIX, BODY, PREFIX + EDITED),
     ('hardlink', 'w >> out', 'appended', PREFIX, BODY, PREFIX + EDITED),
-    ('bar', '1w >> out | 2w >> out', 'appended', PREFIX, BODY, PREFIX + NEW + b'beta\n'),
+    ('bar', '1w >> out | 2w >> out', '1L, 5B appended', PREFIX, BODY, PREFIX + NEW + b'beta\n'),
     ('single-arrow', 'w > out', 'E494:', PREFIX, BODY, PREFIX),
 ]
 assert subprocess.check_output([VIM, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
