@@ -118,6 +118,10 @@ CASES = [
          other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1),
     Case('permission-read-write', b'read other\nwrite\n', BODY, 'abc', '', readonly=True, columns=160,
          other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1),
+    Case('permission-read-bar-write-80', b'read other | write\n', BODY, 'abc', '', readonly=True,
+         other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1),
+    Case('permission-read-bar-write-160', b'read other | write\n', BODY, 'abc', '', readonly=True, columns=160,
+         other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1),
     Case('permission-read-silent', b'silent read other\n', BODY, 'abc', '', readonly=True, columns=40,
          other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1, acknowledge=False),
     Case('permission-read-silent-bang', b'silent! read other\n', BODY, 'abc', '', readonly=True, columns=160,
@@ -255,6 +259,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 63
+assert len(results) == 65
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

@@ -523,7 +523,10 @@ impl Editor {
                 Ok(effects) => effects,
                 Err(message) => {
                     self.fail_global();
-                    if let Some(report) = kept_file_report.take() {
+                    if self.startup_write_error.is_some() {
+                        kept_file_report = None;
+                        self.report_message(message);
+                    } else if let Some(report) = kept_file_report.take() {
                         let mut lines = self
                             .text_cursor_message
                             .as_ref()

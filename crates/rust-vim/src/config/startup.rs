@@ -32,7 +32,7 @@ pub struct Startup {
     file_report_kind: FileReportKind,
     late_file_report: Option<rv_engine::ByteText>,
     quit_write_reports: Vec<rv_engine::ByteText>,
-    source_diagnosed: bool,
+    source_diagnostic_line: Option<usize>,
     missing_read_line: Option<usize>,
     held_input: VecDeque<Event>,
 }
@@ -67,7 +67,7 @@ impl Startup {
             file_report_kind: FileReportKind::Read,
             late_file_report: None,
             quit_write_reports: Vec::new(),
-            source_diagnosed: false,
+            source_diagnostic_line: None,
             missing_read_line: None,
             held_input: VecDeque::new(),
         }
@@ -142,22 +142,22 @@ impl Startup {
         let Some(kind) = editor.take_startup_readonly_warning() else {
             return;
         };
-        let Some(line) = self.active_line else {
+        let Some(source_line) = self.active_line else {
             return;
         };
-        let line = format!("line {line:4}:{}", rv_engine::READONLY_WARNING);
+        let line = format!("line {source_line:4}:{}", rv_engine::READONLY_WARNING);
         if matches!(kind, rv_engine::StartupReadonlyWarning::Substitute) {
-            if !self.source_diagnosed {
+            if self.source_diagnostic_line.is_none() {
                 self.reports.push(rv_engine::format_native_message(
                     &self.source_error_header(),
                     false,
                 ));
             }
             self.reports.push(line.into());
-            self.source_diagnosed = true;
+            self.source_diagnostic_line = Some(source_line);
             return;
         }
-        let mut warning = if self.source_diagnosed {
+        let mut warning = if self.source_diagnostic_line.is_some() {
             rv_engine::ByteText::default()
         } else {
             rv_engine::truncate_native_message(
@@ -177,7 +177,7 @@ impl Startup {
             self.read_report.get_or_insert_default().push_text(&warning);
             self.file_report_kind = FileReportKind::ReadonlyWarning;
         }
-        self.source_diagnosed = true;
+        self.source_diagnostic_line = Some(source_line);
     }
     fn capture_write_error(&mut self, editor: &mut Editor) {
         let Some(line) = self.active_line else {
@@ -196,14 +196,16 @@ impl Startup {
                 self.file_report_kind = FileReportKind::Read;
             }
         }
-        if !self.source_diagnosed {
+        if self.source_diagnostic_line.is_none() {
             self.reports.push(rv_engine::format_native_message(
                 &self.source_error_header(),
                 false,
             ));
         }
-        self.source_diagnosed = true;
-        self.reports.push(format!("line {line:4}:").into());
+        if self.source_diagnostic_line != Some(line) {
+            self.reports.push(format!("line {line:4}:").into());
+            self.source_diagnostic_line = Some(line);
+        }
         self.reports.push(rv_engine::format_native_message(
             &error.diagnostic.to_bytes(),
             false,
@@ -275,7 +277,7 @@ impl Startup {
                 self.file_report_kind = FileReportKind::Read;
             } else if self.read_report.is_some()
                 || self.missing_read_line.is_some()
-                || self.source_diagnosed
+                || self.source_diagnostic_line.is_some()
                 || self.initial_confirmation_interrupted
             {
                 self.late_file_report = Some(report);
@@ -370,7 +372,7 @@ impl Startup {
                     if self.opening_file
                         && !self.reports.is_empty()
                         && self.missing_read_line.is_none()
-                        && !self.source_diagnosed
+                        && self.source_diagnostic_line.is_none()
                     {
                         if editor.edit_file_report_visible()
                             && let Some(bytes) = editor.message_bytes()
@@ -404,7 +406,7 @@ impl Startup {
                                 .or_else(|| self.kept_message.take()),
                         );
                     } else if self.missing_read_line.is_some()
-                        || self.source_diagnosed
+                        || self.source_diagnostic_line.is_some()
                         || self.initial_confirmation_interrupted
                     {
                         output.append(&mut self.reports);
@@ -523,7 +525,8 @@ impl Startup {
             } else {
                 if after_normal
                     && (self.file_report_kind == FileReportKind::Write
-                        || self.file_report_kind == FileReportKind::Read && !self.source_diagnosed)
+                        || self.file_report_kind == FileReportKind::Read
+                            && self.source_diagnostic_line.is_none())
                     && let Some(previous) = self.read_report.as_mut()
                 {
                     if let Some(kept) = self.kept_message.as_ref() {

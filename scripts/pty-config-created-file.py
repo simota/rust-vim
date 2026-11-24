@@ -125,7 +125,7 @@ for label, original, config, expected in CASES:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
             before = termios.tcgetattr(slave)
             raw = bytearray()
-            args = [VIM, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [BINARY, '-u', str(rc)]
+            args = [VIM, '--noplugin', '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [BINARY, '-u', str(rc)]
             process = subprocess.Popen(args+[str(source)], stdin=slave, stdout=slave, stderr=slave,
                                        env={**os.environ, 'HOME': str(root), 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK)})
             def pump(seconds):
