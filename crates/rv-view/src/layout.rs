@@ -1319,6 +1319,16 @@ impl Renderer {
         }
     }
     pub fn render(&mut self, editor: &Editor, frame: &mut Frame) {
+        self.render_with_message_background(editor, frame, None);
+    }
+
+    /// Use a terminal-owned screen as the background for new Ex output.
+    pub fn render_with_message_background(
+        &mut self,
+        editor: &Editor,
+        frame: &mut Frame,
+        background: Option<&Frame>,
+    ) {
         self.index.sync(
             editor.presentation_buffer(),
             editor.presentation_text_metrics(),
@@ -1362,7 +1372,7 @@ impl Renderer {
             .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
         self.command_echo_viewport = Some((buffer, editor.presentation_viewport()));
-        self.message_background.paint(editor, frame);
+        self.message_background.paint(editor, frame, background);
         let listing_heading = self.status_menu.before_command(editor, frame);
         super::render_history_output(editor, frame);
         self.render_completion_output(editor, frame, listing_heading.as_deref());

@@ -806,6 +806,37 @@ impl Editor {
             self.command_line_echo = None;
         }
     }
+    /// Ex output on an already-scrolled screen needs acknowledgement even if it fits the footer.
+    pub fn finish_command_on_scrolled_screen(&mut self) {
+        self.clear_completed_command_line_echo();
+        if self.retained_file_report_output.is_some() || !self.can_page_completed_command_message()
+        {
+            return;
+        }
+        if let Some(message) = self.text_cursor_message.as_ref()
+            && self.text_cursor_message_visible()
+        {
+            let lines = message.lines.clone().unwrap_or_else(|| {
+                vec![crate::MessageLine::new(
+                    message.bytes.clone(),
+                    message.display.clone(),
+                )]
+            });
+            self.show_message_output_lines(lines);
+        }
+    }
+
+    fn can_page_completed_command_message(&self) -> bool {
+        self.history_output.is_none()
+            && self.pending_load.is_none()
+            && self.pending_save.is_none()
+            && self.pending_shell.is_none()
+            && self.pending_readonly.is_none()
+            && self.pending_ex.is_none()
+            && !self.range_confirmation_is_pending()
+            && !self.substitution_is_waiting()
+    }
+
     pub(super) fn finish_wrapped_command_line(&mut self, scroll: usize) {
         if scroll == 0 {
             return;
@@ -814,14 +845,7 @@ impl Editor {
         self.command_line_echo = None;
         self.mark_wrapped_file_requests(scroll);
         self.mark_wrapped_silent_shell_io(scroll);
-        if self.history_output.is_none()
-            && self.pending_load.is_none()
-            && self.pending_save.is_none()
-            && self.pending_shell.is_none()
-            && self.pending_readonly.is_none()
-            && self.pending_ex.is_none()
-            && !self.range_confirmation_is_pending()
-            && !self.substitution_is_waiting()
+        if self.can_page_completed_command_message()
             && let Some(message) = self.message.clone()
         {
             self.show_output(vec![message]);

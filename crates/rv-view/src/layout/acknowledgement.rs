@@ -282,18 +282,27 @@ pub(super) struct Background {
     previous: Option<Frame>,
     initial: Option<Frame>,
     identity: Weak<()>,
+    terminal_screen: bool,
 }
 impl Background {
-    pub(super) fn paint(&mut self, editor: &Editor, frame: &mut Frame) {
-        let Some(output) = editor.history_output().filter(|o| o.uses_cached_body()) else {
+    pub(super) fn paint(&mut self, editor: &Editor, frame: &mut Frame, terminal: Option<&Frame>) {
+        let Some(output) = editor.history_output() else {
             self.initial = None;
             self.identity = Weak::new();
+            self.terminal_screen = false;
             return;
         };
         let identity = output.display_identity();
         if !self.identity.ptr_eq(&identity) {
-            self.initial = self.previous.clone();
+            self.terminal_screen = terminal.is_some();
+            self.initial = terminal
+                .or_else(|| self.previous.as_ref().filter(|_| output.uses_cached_body()))
+                .cloned();
             self.identity = identity;
+        }
+        if !self.terminal_screen && !output.uses_cached_body() {
+            self.initial = None;
+            self.identity = Weak::new();
         }
         if let Some(initial) = &self.initial
             && initial.dimensions() == frame.dimensions()

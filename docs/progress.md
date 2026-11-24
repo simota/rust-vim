@@ -4,11 +4,13 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+モード表示のページ待ちから開いたExで、出力がなければ完了済みのコマンド表示を消し、印字や設定照会の出力があれば表示中のページを確認画面の背景に使う。短い出力もEnter確認に渡す。旧版では `:set number` と `:set number?` が初回と以前のページの両方で画面差を示し、`:set nu?` と1行の `:print` は確認待ちにならなかった。通常モード、`silent`、エラー、複数行の印字、照会と後続入力の一括送信を対照にした。追加15対を含むモードページ送り56対で固定Vim 8.2.3995と画面、カーソル、保存バイト、端末復元が一致した。設定出力138対、通常ページ送り、印字と読込の回帰、整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件も通過した。証跡は `/tmp/rv-mode-pager-ex.Pq2Ng2/` の `red.log`、`commands-red.log`、`final-pager.log`、`final-packet.log`、`final-options.log`、`final-more.log`、`final-print.log`、`workspace.log`。
+
+ページ出力のEnter確認でさらに `:` を押した場合、現行版はコマンド行の背景を通常の本文に戻してしまう。確認から開いた次の短い照会もEnter確認にならない。物理幅10列では、固定Vimが各論理行を最下行から送り、改行後に右端の1文字を出す順序と、現行版のフレーム描画に差がある。比較した保存バイトは一致した。証跡は同ディレクトリの `follow-up.log`、`ack-response.log`、`narrow-trace.log`。幅8・高さ6行の起動メッセージと、1パケットで複数回行を開いた場合の画面差も残る。証跡は `/tmp/rv-mode-pager.NNwSNu/geometry.log` と `/tmp/rv-open-line.m9pfCc/batched-open.log`。
+
 Insertモードのページ待ちで `:` を押したときの動作を、ページ番号ではなく停止した再描画の段階で決める。固定Vim 8.2.3995では本文更新中に止まった場合、保留された `:` をInsertの入力取得が中断とともに消費する。入力待ち直前の再描画で止まった場合は、Normalで `:` を受け取って表示中のページの下にExを開く。本文更新中の停止からEnterで再開した場合、残っていたモード表示が1行を使うため、次の文字を受け取る前に再びページ待ちになる。デバッガで `typeahead_noflush` と消費時の `got_int` を観測し、高さ7行の初回と高さ8行の半ページ前進を対照にした。
 
 ページを戻って中断した場合は、直後に再描画しない本文行を保持し、次の操作がその行を変更するか全再描画した時点で置き換える。旧版では、追加した最初の9対のうち8対で画面または保存内容が異なった。追加14対を含むページ送り41対で画面、カーソル、保存バイト、端末復元が一致した。既存の狭幅63対、通常のページ送り8対、モード表示19対も通過した。整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件が通過した。証跡は `/tmp/rv-mode-pager-dismiss.n9CPvh/` の `red.log`、`first7.trace`、`second8-half.trace`、`third6.trace`、`matrix-restored.log`、`final-mode-pager.log`、`workspace.log` と各端末試験ログ。
-
-ページ待ちから実際に `:set number` を実行した場合、固定Vimは再描画時にコマンド表示を消すが現行版は保持する。`:set number?` の確認待ちでは、直前のモード名を含む画面行に差がある。通常モードからの `:set number` は一致した。証跡は同ディレクトリの `ex-after-page.log`。幅8・高さ6行の起動メッセージと、1パケットで複数回行を開いた場合の画面差も残る。証跡は `/tmp/rv-mode-pager.NNwSNu/geometry.log` と `/tmp/rv-open-line.m9pfCc/batched-open.log`。
 
 固定コミット `a29a703` の全CIは `pty-expansion-cancel.py` の保存待ちで終了コード1となった。現行版でもシェル展開とオプション展開で各2回失敗した。PTYに続けて書いたCtrl-Cと保存コマンドは `read(3, "\3:wq output\r", 4096) = 12` で一度に届いた。中断後にNormalのカーソルが再描画されてから次の保存を送る対照は、両種で各2回成功した。恒久試験はCtrl-Cと一緒に送った保存が実行されないことを追加確認し、中断後の保存・終了には従来の2秒の期限を適用する。両種で再度各2回成功した。破棄対象の保存を中断後に送る対照では、追加したファイル不存在の検査が失敗した。証跡は `/tmp/rust-vim-full-ci-numberwidth.uwdC6u/status.json` と `/tmp/rv-mode-scrollback.tJHSiK/` の `expansion-cancel.log`、`cancel-strace.log`、`cancel-after-redraw.log`、`expansion-final.log`、`cancel-assertion-control.log`。
 

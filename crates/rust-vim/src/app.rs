@@ -1045,10 +1045,14 @@ pub fn run(
             let show_was_empty = editor.output_terminal_override(*b"ve") == Some(&[]);
             let lookahead = input.borrow().has_terminal_lookahead(&event);
             let previous_mode = editor.mode();
+            let command_was_open = editor.command_line().is_some();
             let previous_body = (narrow_columns.is_some()
                 && previous_mode == rv_engine::Mode::Normal)
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
+            if command_was_open {
+                mode_message.finish_command(&mut editor);
+            }
             if previous_mode != rv_engine::Mode::Insert && editor.mode() == rv_engine::Mode::Insert
             {
                 let opened_line = previous_body.is_some_and(|(id, count)| {
@@ -1211,7 +1215,11 @@ pub fn run(
         preparations.borrow_mut().retain_pending(&editor);
         prepared.retain_pending(&editor);
         renderer.prepare_interactive(&mut editor);
-        renderer.render(&editor, &mut frame);
+        renderer.render_with_message_background(
+            &editor,
+            &mut frame,
+            mode_message.command_background(&editor),
+        );
         if let Some(rows) = shell_restore_rows {
             // Native still owns a full logical screen after reentering the
             // terminal. Only the rows exposed by message scroll are redrawn.

@@ -62,6 +62,17 @@ struct OpenedLine {
 }
 
 impl ModeMessage {
+    pub(super) fn finish_command(&self, editor: &mut Editor) {
+        if self.command_body.is_some() && editor.command_line().is_none() {
+            editor.finish_command_on_scrolled_screen();
+        }
+    }
+
+    pub(super) fn command_background(&self, editor: &Editor) -> Option<&Frame> {
+        editor.history_output()?;
+        self.command_body.as_ref().map(|body| &body.screen)
+    }
+
     pub(super) fn enter(
         &mut self,
         out: &mut impl Write,
@@ -204,13 +215,16 @@ impl ModeMessage {
                     *previous = Some(frame.clone());
                     return Ok(());
                 }
-                if let Some(mut logical) = body.logical.take() {
-                    rv_tui::restore_mode_scroll(out, rows, true, output)?;
-                    clear_row(&mut logical, 0);
-                    clear_row(&mut logical, rows - 1);
-                    *previous = Some(logical);
-                } else {
-                    *previous = None;
+                // Ex output scrolls the page before the editor restores the body.
+                if editor.history_output().is_none() {
+                    if let Some(mut logical) = body.logical.take() {
+                        rv_tui::restore_mode_scroll(out, rows, true, output)?;
+                        clear_row(&mut logical, 0);
+                        clear_row(&mut logical, rows - 1);
+                        *previous = Some(logical);
+                    } else {
+                        *previous = None;
+                    }
                 }
             } else {
                 *previous = None;
@@ -424,6 +438,7 @@ impl ModeMessage {
             } else if command_line && self.scrolled.is_some() {
                 let mut screen = frame.clone();
                 screen.scroll_region(0..rows, 1);
+                paint_replay_line(&mut screen, frame, rows - 2);
                 self.command_body = Some(CommandBody {
                     screen,
                     logical: Some(frame.clone()),
