@@ -601,6 +601,7 @@ impl StreamedOutput {
                         out,
                         dimensions,
                         rows - 1,
+                        *replayed == 0 && positioned.is_empty(),
                         cells.chain(prompt_cells(prompt, cols, ambiwidth)),
                         output,
                     )?;
@@ -780,6 +781,7 @@ fn append_history(
         out,
         dimensions,
         usize::from(dimensions.1 - 1).saturating_sub(history.minimum_scroll()) as u16,
+        true,
         lines.chain(prompt_cells(history.prompt(), cols, ambiwidth)),
         output,
     )

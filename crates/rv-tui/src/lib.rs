@@ -806,11 +806,13 @@ pub fn replay_scrolled_messages(
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
     let footer = rows - 1;
-    for chunks in lines {
+    for (index, chunks) in lines.into_iter().enumerate() {
         move_cursor(out, 0, footer, output.cursor_address)?;
         out.write_all(b"\r\n")?;
-        move_cursor(out, 0, footer - 1, output.cursor_address)?;
-        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        if index == 0 {
+            move_cursor(out, 0, footer - 1, output.cursor_address)?;
+            out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        }
         write_positioned_message_row(out, footer - 1, chunks, output)?;
     }
     Ok(())
@@ -849,6 +851,7 @@ pub fn append_scrolled_messages(
     out: &mut impl Write,
     (cols, rows): (u16, u16),
     start: u16,
+    clear: bool,
     lines: impl IntoIterator<Item = Vec<Cell>>,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
@@ -858,9 +861,11 @@ pub fn append_scrolled_messages(
         queue!(out, Hide)?;
     }
     let footer = rows - 1;
-    for row in start..rows {
-        move_cursor(out, 0, row, output.cursor_address)?;
-        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    if clear {
+        for row in start..rows {
+            move_cursor(out, 0, row, output.cursor_address)?;
+            out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        }
     }
     let mut row = start;
     let mut lines = lines.into_iter().peekable();

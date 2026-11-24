@@ -196,6 +196,12 @@ CASES = [
         for cols in (10, 11)
         for initial, back, forward in ((3, [b"k"], b"j"), (2, [b"k", b"k"], b" "))
     ],
+    *[
+        (f"forward replay preserves physical wrap at {cols} columns", (8, cols),
+         [b"i", b"1", b"2", b":", b"set " + b"nu? sw? " * 5 + b"nu? sw?\r",
+          b" ", b"b", b" ", b"G", b"\r"], b"12")
+        for cols in (9, 10, 11)
+    ],
 ]
 
 
