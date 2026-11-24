@@ -48,11 +48,15 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-cancel-pty-') as directory:
 
     try:
         until(lambda: '日'.encode() in data, 5)
+        normal_cursor = b'\x1b[1;1H\x1b[?25h'
+        command_start = len(data)
         os.write(master, b':set sh=~slow/sh | q!\r' if option else b':w `sh expand.sh` | q!\r')
         until(lambda: (root / 'started').exists(), 2)
+        until(lambda: normal_cursor in data[command_start:], 2)
+        cancel_start = len(data)
         interrupted = time.monotonic()
-        os.write(master, b'\x03')
-        # 取消後のTyped入力で保存し、保留していたq!が実行されないことも確認する。
+        os.write(master, b'\x03:w discarded\r')
+        until(lambda: normal_cursor in data[cancel_start:], 2)
         os.write(master, b':wq output\r')
         deadline = interrupted + 2
         while process.poll() is None:
@@ -62,6 +66,7 @@ with tempfile.TemporaryDirectory(prefix='rust-vim-cancel-pty-') as directory:
         assert (root / 'output').read_bytes() == '日\n'.encode()
         assert (root / 'input').read_bytes() == '日\n'.encode()
         assert not (root / 'candidate').exists()
+        assert not (root / 'discarded').exists()
         assert termios.tcgetattr(slave) == before
         # engineが遅い応答だけ捨ててshellを残す実装なら、このmarkerが現れる。
         time.sleep(max(0, interrupted + 3.3 - time.monotonic()))

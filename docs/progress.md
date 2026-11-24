@@ -4,6 +4,8 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+固定コミット `a29a703` の全CIは `pty-expansion-cancel.py` の保存待ちで終了コード1となった。現行版でもシェル展開とオプション展開で各2回失敗した。PTYに続けて書いたCtrl-Cと保存コマンドは `read(3, "\3:wq output\r", 4096) = 12` で一度に届いた。中断後にNormalのカーソルが再描画されてから次の保存を送る対照は、両種で各2回成功した。恒久試験はCtrl-Cと一緒に送った保存が実行されないことを追加確認し、中断後の保存・終了には従来の2秒の期限を適用する。両種で再度各2回成功した。破棄対象の保存を中断後に送る対照では、追加したファイル不存在の検査が失敗した。証跡は `/tmp/rust-vim-full-ci-numberwidth.uwdC6u/status.json` と `/tmp/rv-mode-scrollback.tJHSiK/` の `expansion-cancel.log`、`cancel-strace.log`、`cancel-after-redraw.log`、`expansion-final.log`、`cancel-assertion-control.log`。
+
 Insertモードの後続ページから戻った場合に、表示済みのモード名を再生する。`k`・`b`・`g` で戻り、`j`・`d`・Space・`G` で進む際に、前進行数を再生に使い切ったらページ待ちを続ける。実端末で高さ6・8行、物理幅10列、ページを戻った状態で縦または横にリサイズする経路を含む12対を追加した。最初の6対は修正前にすべて画面差があり、高さ8行の `g` と `b` では、本来ページ待ちで消費する数字まで保存された。修正後はモードページ送り27対、狭幅63対、通常のメッセージページ送り8対で固定Vim 8.2.3995との差が解消した。モードページ送りでは画面、カーソル、保存バイト、端末復元を確認した。整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件が通過した。証跡は `/tmp/rv-mode-scrollback.tJHSiK/` の `red.log`、`native-trace.log`、`final-pager.log`、`final-narrow.log`、`final-more.log`、`workspace-final.log`。
 
 後続ページでの `:` は固定Vimではコマンド行を開かず、現行版は開くため、次のキー列によって保存内容が異なる。`k` で1行戻って `q` を押した直後と、再生から復帰して追加入力なしでExを開いた直後には画面差が残る。証跡は同ディレクトリの `paths-physical.log`。幅8・高さ6行の起動メッセージと、1パケットで複数回行を開いた場合の画面差も残る。証跡は `/tmp/rv-mode-pager.NNwSNu/geometry.log` と `/tmp/rv-open-line.m9pfCc/batched-open.log`。
