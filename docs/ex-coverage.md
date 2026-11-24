@@ -123,6 +123,8 @@ Mapping照会: differential-mapping-list.pyは9 mode指定×remap/script×scope�
 
 証跡/tmp/rust-vim-history-audit-2105bfe。監査21611/errors=[]、予測hit、全worker/childの終了とOS handle消滅を確認。製品コード変更0、Rust2273/標準8gateは2105bfe受入時の成功を保持し今回再実行したとはしない。M3親、set/file/外部の残る契約、Native UB10、最新clone全CI/性能/fuzzと全goalは未達のまま維持する。
 
+基点 `111b38e` の隔離再監査では、case 404で保存直後、キューにあるCtrl-Rを処理する前の固定Vimを採取して410件中1件が差になった。100ms・250msの保存遅延を加えた対照で再現し、Normalモードに加えて未処理入力を確認する既存の採取条件を時刻指定にも適用した。元の410件の入力、時刻注入、本文・カーソル・レジスタ・マーク・履歴5値・ファイルバイトの全比較を通過した。一時ディレクトリ名の違いを揃えると、再実行間で変化した採取は固定Vimのcase 404だけだった。証跡は `/tmp/rv-m3-corpus-111b38e.xPxKVO/` の `differential-ex-history-time.original.json`、`differential-ex-history-time.fixed.json`、`history-404-delayed-write.json`、`history-observer-barrier-*-timed-redo.json`。
+
 ## 通常確認質問の原4画面（実装基点7f1aa7e、2026-11-14）
 
 全CIを止めた待機testを修正した後の追加監査で、通常確認だけ日本語の質問文が残る4差を発見した。元4入力の全回収後にinitial questionの等値をassertし、Engineのexact文面unitとともに先行redを保存した。literal1箇所の修正後、原Nativeを変えず初期4/回答後/後続queryの全frame/cursor・独立保存/TTYが一致した。
