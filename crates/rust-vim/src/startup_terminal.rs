@@ -217,16 +217,42 @@ fn poll_with_input(
                         response.push_back(b'\n');
                     }
                 }
+                let confirmation_ack = startup
+                    .is_complete()
+                    .then(|| startup.take_initial_confirmation_ack())
+                    .flatten();
                 if startup.is_complete()
-                    && let Some(report) = startup.take_initial_confirmation_ack()
+                    && (startup.stdout_overflowed() || startup.printed_after_confirmation())
+                    && io::stdout().is_terminal()
+                    && let Some(output) = editor.history_output()
+                    && let Some(lines) = output.message_lines()
                 {
+                    let report = confirmation_ack
+                        .flatten()
+                        .or_else(|| startup.take_completed_confirmation_report());
+                    let buffered: &[u8] = if response_newline && response.is_empty() {
+                        b"\n"
+                    } else {
+                        response.make_contiguous()
+                    };
                     pending_input = Some(rv_tui::with_raw_input(|| {
-                        let text = report.as_ref().map(|report| {
-                            let (rv_engine::StartupConfirmationReadReport::Read(text)
-                            | rv_engine::StartupConfirmationReadReport::Existing(text)
-                            | rv_engine::StartupConfirmationReadReport::New(text)) = report;
-                            rv_engine::format_native_message(&text.to_bytes(), false)
-                        });
+                        {
+                            let mut out = io::stdout().lock();
+                            rv_tui::finish_startup_redraw(&mut out, Some((0, 0)), (0, 0))?;
+                            if let Some(report) = &report {
+                                let line = confirmation_report_line(report);
+                                rv_tui::write_startup_output_line(&mut out, line.bytes())?;
+                            }
+                            write_startup_lines(&mut out, lines)?;
+                            out.write_all(output.prompt().as_bytes())?;
+                            out.flush()?;
+                        }
+                        read_acknowledgement_key(&mut input, editor, buffered)
+                    })?);
+                    effects.extend(startup.handle(editor, Event::Key(Key::Enter)));
+                } else if let Some(report) = confirmation_ack {
+                    pending_input = Some(rv_tui::with_raw_input(|| {
+                        let text = report.as_ref().map(confirmation_report_line);
                         let new_file = matches!(
                             report,
                             Some(rv_engine::StartupConfirmationReadReport::New(_))
@@ -238,23 +264,6 @@ fn poll_with_input(
                         )?;
                         read_acknowledgement_key(&mut input, editor, response.make_contiguous())
                     })?);
-                } else if startup.is_complete()
-                    && startup.stdout_overflowed()
-                    && io::stdout().is_terminal()
-                    && let Some(output) = editor.history_output()
-                    && let Some(lines) = output.message_lines()
-                {
-                    pending_input = Some(rv_tui::with_raw_input(|| {
-                        {
-                            let mut out = io::stdout().lock();
-                            rv_tui::finish_startup_redraw(&mut out, Some((0, 0)), (0, 0))?;
-                            write_startup_lines(&mut out, lines)?;
-                            out.write_all(output.prompt().as_bytes())?;
-                            out.flush()?;
-                        }
-                        read_acknowledgement_key(&mut input, editor, &[])
-                    })?);
-                    effects.extend(startup.handle(editor, Event::Key(Key::Enter)));
                 }
                 break;
             };
@@ -484,6 +493,15 @@ fn write_startup_lines(out: &mut impl Write, lines: &[rv_engine::MessageLine]) -
         rv_tui::write_startup_output_line(out, line.bytes())?;
     }
     Ok(())
+}
+
+fn confirmation_report_line(
+    report: &rv_engine::StartupConfirmationReadReport,
+) -> rv_engine::MessageLine {
+    let (rv_engine::StartupConfirmationReadReport::Read(text)
+    | rv_engine::StartupConfirmationReadReport::Existing(text)
+    | rv_engine::StartupConfirmationReadReport::New(text)) = report;
+    rv_engine::format_native_message(&text.to_bytes(), false)
 }
 
 fn sync_dimensions(editor: &mut Editor, cols: &mut u16, rows: &mut u16) -> bool {

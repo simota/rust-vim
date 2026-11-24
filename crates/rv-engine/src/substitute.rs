@@ -253,7 +253,10 @@ impl Replacement {
         ByteText::from_bytes(&bytes)
     }
     fn startup_question_line(&self) -> crate::MessageLine {
-        crate::format_native_message(&self.question_source().to_bytes(), false)
+        let mut bytes = self.question_source().to_bytes();
+        // Vim's smsg_attr formats into IObuff, with one byte reserved for NUL.
+        bytes.truncate(1024);
+        crate::format_native_message(&bytes, false)
     }
     fn render_string(&self, found: &rv_regex::Match, snapshot: &rv_core::Snapshot) -> ByteText {
         let mut output = ByteText::from("");

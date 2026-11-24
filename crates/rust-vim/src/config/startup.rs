@@ -21,12 +21,14 @@ pub struct Startup {
     printed_stdout: Vec<u8>,
     stdout_buffer_capacity: Option<usize>,
     stdout_overflowed: bool,
+    printed_after_confirmation: bool,
     file: Option<PathBuf>,
     opening_file: bool,
     complete: bool,
     confirmation_seen: bool,
     initial_confirmation_needs_ack: bool,
     initial_confirmation_eof_report: Option<rv_engine::StartupConfirmationReadReport>,
+    completed_confirmation_report: Option<rv_engine::StartupConfirmationReadReport>,
     initial_confirmation_interrupted: bool,
     initial_command_line_generation: Option<u64>,
     read_report: Option<rv_engine::ByteText>,
@@ -60,12 +62,14 @@ impl Startup {
             printed_stdout: Vec::new(),
             stdout_buffer_capacity: None,
             stdout_overflowed: false,
+            printed_after_confirmation: false,
             file,
             opening_file: false,
             complete: false,
             confirmation_seen: false,
             initial_confirmation_needs_ack: false,
             initial_confirmation_eof_report: None,
+            completed_confirmation_report: None,
             initial_confirmation_interrupted: false,
             initial_command_line_generation: None,
             read_report: None,
@@ -277,6 +281,14 @@ impl Startup {
     pub(crate) fn stdout_overflowed(&self) -> bool {
         self.stdout_overflowed
     }
+    pub(crate) fn printed_after_confirmation(&self) -> bool {
+        self.printed_after_confirmation
+    }
+    pub(crate) fn take_completed_confirmation_report(
+        &mut self,
+    ) -> Option<rv_engine::StartupConfirmationReadReport> {
+        self.completed_confirmation_report.take()
+    }
     pub(crate) fn overflow_reports_before_quit(&self) -> &[rv_engine::MessageLine] {
         if self.stdout_overflowed {
             &self.reports
@@ -286,6 +298,7 @@ impl Startup {
     }
     fn capture_prints(&mut self, editor: &mut Editor) {
         for mut line in editor.take_startup_prints() {
+            self.printed_after_confirmation |= self.confirmation_seen;
             let capacity = *self
                 .stdout_buffer_capacity
                 .get_or_insert_with(stdout_buffer_capacity);
@@ -329,10 +342,12 @@ impl Startup {
             self.reports
                 .push(format!("E484: Can't open file {}", path.display()).into());
         }
-        if let Some(report) = editor.take_startup_confirmation_read_report()
-            && self.initial_confirmation_needs_ack
-        {
-            self.initial_confirmation_eof_report = Some(report);
+        if let Some(report) = editor.take_startup_confirmation_read_report() {
+            if self.initial_confirmation_needs_ack {
+                self.initial_confirmation_eof_report = Some(report);
+            } else {
+                self.completed_confirmation_report = Some(report);
+            }
         }
         if let Some(report) = editor.take_file_read_report_text() {
             self.finish_preread_warning(editor, !self.opening_file);
@@ -494,7 +509,7 @@ impl Startup {
                     } else {
                         editor.show_message_lines_output(std::mem::take(&mut self.reports));
                     }
-                    if self.stdout_overflowed {
+                    if self.stdout_overflowed || self.printed_after_confirmation {
                         editor.scroll_startup_output_to_end();
                     }
                     effects.extend(self.release_input(editor));

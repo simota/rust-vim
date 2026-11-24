@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import signal
 import shutil
@@ -80,6 +81,16 @@ assert len(CASES) == 39
 RAW_FILE_UNITS = [('ascii',b'A'),('ff',bytes.fromhex('ff')),('surrogate',bytes.fromhex('eda080')),('above',bytes.fromhex('f4908080')),('five',bytes.fromhex('f888808080')),('six',bytes.fromhex('fdbfbfbfbfbf')),('arabic','بلا'.encode())]
 RAW_FILE_NAMES = { 'filename-'+name+'-'+str(io_first): unit for name,unit in RAW_FILE_UNITS for io_first in [False,True] }
 CASES += [('filename-'+name+'-'+str(io_first), (b'edit! $RAW_REPORT_SOURCE\n' if io_first else b'')+b's/^/Z/c\n', b'y', (b'Zabc' if io_first else b'Z')+b'\nnext\nlast\nend\n') for name,unit in RAW_FILE_UNITS for io_first in [False,True]]
+LONG_PRINT = b'Z' * 1025
+PRINT_CONFIRMATIONS = {
+    'print-confirm-short': (b's/^/Z/cp\n', b'y', b'Z', 0, b'Z'),
+    'print-confirm-long': (b's/^/' + LONG_PRINT + b'/cp\n', b'y', LONG_PRINT, 1024, b'Z'),
+    'print-confirm-next-line': (b's/^/' + LONG_PRINT + b'/c\np\n', b'y', LONG_PRINT, 1024, b'Z'),
+    'print-confirm-bar': (b's/^/' + LONG_PRINT + b'/c | p\n', b'y', LONG_PRINT, 1024, b'Z'),
+    'print-confirm-cancel': (b's/^/' + LONG_PRINT + b'/cp\n', b'n', b'abc', 0, b''),
+}
+CASES += [(label, config, answer, first + b'\nnext\nlast\nend\n')
+          for label, (config, answer, first, _, _) in PRINT_CONFIRMATIONS.items()]
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -104,6 +115,8 @@ for label, config, answer, expected in CASES:
                 data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, 24, 80]]]).encode(), timeout=10))
                 return {'cursor': data['cursor'], 'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
             def question(frame):
+                if label in PRINT_CONFIRMATIONS:
+                    return any('replace with ' in line for line in frame['rows'])
                 return any('^E/^Y)?' in line for line in frame['rows'])
             try:
                 deadline = time.monotonic() + 10
@@ -147,6 +160,18 @@ for label, config, answer, expected in CASES:
                 while process.poll() is None:
                     assert time.monotonic() < deadline, (label, who, screen())
                     pump(.02)
+                if label in PRINT_CONFIRMATIONS:
+                    pump(.05)
+                    _, _, _, flushed, remaining = PRINT_CONFIRMATIONS[label]
+                    start = events[-1]['raw_size']
+                    cooked, alternate, _ = bytes(raw[start:]).partition(b'\x1b[?1049h')
+                    assert alternate and cooked.count(b'Z') == flushed, (label, who)
+                    if answer == b'y':
+                        assert b'Press ENTER or type command to continue' in cooked, (label, who)
+                    assert not acknowledgements, (label, who)
+                    output = bytes(raw).rpartition(b'\x1b[?1049l')[2]
+                    output = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', output)
+                    assert output.lstrip(b'\r\n') == remaining, (label, who, output)
                 row[who] = {'initial': initial, 'before_enter': before_enter, 'canonical': canonical, 'echo': echo, 'question_before_enter': question(before_enter), 'ready': ready, 'before_acknowledgement': before_acknowledgement, 'acknowledgements': acknowledgements, 'saved': list(saved.read_bytes()), 'source': list(source.read_bytes()), 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'events': events, 'raw': list(raw), 'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['exit'] == 0 and row[who]['restored']
@@ -167,6 +192,6 @@ for label, config, answer, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 53
+assert len(observations) == 53 + len(PRINT_CONFIRMATIONS)
 assert not any(row['differences'] for row in observations)
-print('Startup confirmations: original39 and raw filename14 complete Native/Main comparisons passed', flush=True)
+print('Startup confirmations: original39, raw filename14 and print5 complete Native/Main comparisons passed', flush=True)
