@@ -53,7 +53,8 @@ def native_state(case, commands):
     (case / 'commands').write_bytes(b'\n'.join(commands))
     (case / 'probe').write_text(PROBE)
     subprocess.run([str(VIM), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term', '-S', 'probe'],
-                   cwd=case, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
+                   cwd=case, env=dict(os.environ, HOME=str(case)), stdin=subprocess.DEVNULL,
+                   capture_output=True, timeout=15, check=True)
     return json.loads((case / 'state').read_bytes())
 
 

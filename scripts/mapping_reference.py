@@ -3,7 +3,7 @@ import fcntl,json,os,pty,select,struct,subprocess,time,termios,shutil,tempfile
 from pathlib import Path
 
 def quote(value):return "'"+str(value).replace("'","''")+"'"
-def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False,key_steps=None,terminal_commands=None,capture_messages=False,observe_after_filter=False):
+def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,observed_options=None,filter_barriers=None,native_codepoints=False,register_bytes=False,finish_normal_observation=False,key_steps=None,terminal_commands=None,capture_messages=False,observe_after_filter=False,isolated_home=False):
     if observe_after_filter and (not filter_barriers or (time_steps is not None and set(time_steps) != {0})):
         raise ValueError('filter observation needs a completion barrier and supports only an initial clock step')
     root=Path(directory);root.mkdir(parents=True,exist_ok=True)
@@ -64,7 +64,10 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     initial_clock = ['-c', f'call test_settime({time_steps[0]})'] if observe_after_filter and time_steps is not None else []
     args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,*initial_clock,*(['-c','redir => g:observer_captured'] if capture_messages else []),'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
     original_termios = termios.tcgetattr(slave)
-    process=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'TERM':'xterm-256color'})
+    env = {**os.environ, 'TERM': 'xterm-256color'}
+    if isolated_home:
+        env['HOME'] = str(root)
+    process=subprocess.Popen(args,stdin=slave,stdout=slave,stderr=slave,env=env)
     artifact_root=os.environ.get('RV_MAPPING_FAILURE_ARTIFACTS')
     raw=bytearray() if artifact_root else None
     def pump():

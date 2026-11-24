@@ -55,7 +55,7 @@ for index,case in enumerate(cases):
   commands=[command.replace('edit! A','edit! '+str(source)).replace('edit! B','edit! '+str(other)).replace('read B','read '+str(other)) for command in case['commands']]
   keys=''.join(':'+command+'\r' for command in commands)+case['keys'];initial=case.get('initial','abcdef\nnext')
   options=['nu','sw','ic'] if index<58 else ['nu','sw','ic','nuw']
-  native=native_state(initial,'',keys,root,observed_options=options);native_file=list(source.read_bytes());other_native=list(other.read_bytes());source.write_text(initial+'\n')
+  native=native_state(initial,'',keys,root,observed_options=options,isolated_home=True);native_file=list(source.read_bytes());other_native=list(other.read_bytes());source.write_text(initial+'\n')
   program={'commands':[],'keys':keys+'\x1b','physical_keys':True,'key_delay_ms':10,'observed_options':options};(root/'program.json').write_text(json.dumps(program))
   result=subprocess.run(['target/debug/examples/ex-driver',str(source),str(root/'program.json'),'--commands'],capture_output=True,text=True,timeout=10);assert result.returncode==0,(case,result.stderr)
   rust=json.loads(result.stdout);item={'case':index,'input':case,'native':native,'rust':rust,'native_file':native_file,'rust_file':list(source.read_bytes()),'other_native':other_native,'other_rust':list(other.read_bytes()),'observer_exit':json.loads((root/'observer-exit.json').read_text())};observations.append(item)

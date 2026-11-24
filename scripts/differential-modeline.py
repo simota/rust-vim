@@ -91,7 +91,8 @@ def run_native(case, commands, startup):
         args = [*base, '-u', 'startup', '-es', '-S', 'probe', 'body']
     else:
         args = [*base, '-u', 'NONE', '--not-a-term', '-S', 'probe']
-    subprocess.run(args, cwd=case, stdin=subprocess.DEVNULL, capture_output=True, check=True, timeout=15)
+    subprocess.run(args, cwd=case, env=dict(os.environ, HOME=str(case)), stdin=subprocess.DEVNULL,
+                   capture_output=True, check=True, timeout=15)
     return json.loads((case / 'state').read_bytes())
 
 

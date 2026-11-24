@@ -90,7 +90,8 @@ def observe(case, commands):
     encoded = [cmd.encode() for cmd in commands]
     (case / 'commands').write_bytes(b'\n'.join(encoded))
     subprocess.run([str(REFERENCE), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term', '-S', 'probe'],
-                   cwd=case, stdin=subprocess.DEVNULL, capture_output=True, timeout=15, check=True)
+                   cwd=case, env=dict(os.environ, HOME=str(case)), stdin=subprocess.DEVNULL,
+                   capture_output=True, timeout=15, check=True)
     expected = json.loads((case / 'state').read_bytes())
     program = {'commands': [], 'byte_commands': [list(cmd) for cmd in encoded],
                'byte_times': [1000] * len(encoded), 'time_steps': {}, 'observe_native_text': True,

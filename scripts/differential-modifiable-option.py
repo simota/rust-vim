@@ -121,7 +121,7 @@ let t=undotree()
 call writefile([json_encode({'points':points,'modified':&mod,'options':options,'registers':registers,'marks':marks,'cursor':getpos('.')[1:2],'errors':errors,'seq_cur':t.seq_cur,'seq_last':t.seq_last,'save_cur':t.save_cur,'save_last':t.save_last})],'state')
 qa!
 ''')
-                    result = subprocess.run([str(VIM), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term', '-S', 'probe'], cwd=case, stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+                    result = subprocess.run([str(VIM), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term', '-S', 'probe'], cwd=case, env=dict(os.environ, HOME=str(case)), stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
                     assert result.returncode == 0, (start, name, result.stderr)
                     actual = json.loads((case / 'state').read_bytes())
                     actual['modified'] = bool(actual['modified'])
