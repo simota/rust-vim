@@ -385,6 +385,7 @@ fn poll_with_input(
                 0
             },
         );
+        let mut buffered_body = None;
         if !prior_prints.is_empty() {
             rv_view::ensure_cursor_visible(editor);
             let mut out = io::stdout().lock();
@@ -402,10 +403,38 @@ fn poll_with_input(
                 }
                 background(line.bytes(), line.display())?;
             }
-            background(prompt.as_bytes(), &prompt)?;
-            out.flush()?;
-            frame.clear_terminal_scrolls();
-            previous_display = frame.clone();
+            if report_bytes.is_none()
+                && out.is_terminal()
+                && std::env::var("TERM").is_ok_and(|term| term.starts_with("xterm"))
+                && editor.configured_color_count().is_none()
+                && [*b"cm", *b"cd", *b"vi", *b"ve", *b"me", *b"md", *b"mr"]
+                    .iter()
+                    .all(|&code| editor.output_terminal_override(code).is_none())
+            {
+                let (body, wraps, restored_rows) = rv_view::startup_body(editor);
+                let question: Vec<_> = prompt
+                    .graphemes(true)
+                    .map(|text| Cell::new(text, UnicodeWidthStr::width(text) as u16))
+                    .collect();
+                if rv_tui::draw_buffered_startup_question(
+                    &mut out,
+                    &body,
+                    &wraps,
+                    restored_rows,
+                    &mut frame,
+                    (col, row),
+                    &question,
+                )? {
+                    buffered_body = Some(body);
+                }
+            }
+            if buffered_body.is_none() {
+                out.write_all(prompt.as_bytes())?;
+                paint_cooked_output(&mut frame, &prompt, &mut col, &mut row);
+                out.flush()?;
+                frame.clear_terminal_scrolls();
+                previous_display = frame.clone();
+            }
         } else {
             let report = report_bytes
                 .as_ref()
@@ -428,41 +457,45 @@ fn poll_with_input(
                 col += width;
             }
         }
-        let body = rv_view::render_startup_buffer_update(
-            editor,
-            &mut frame,
-            previous.as_ref().map(|(_, body)| body),
-        );
-        if previous.is_none() {
-            for col in 0..cols {
-                frame.set_cell(col, rows.saturating_sub(1), Cell::default());
-            }
-        }
-        frame.set_cursor(Some((
-            // Before termcap, Native counts each UTF-8 byte in msg_puts_printf.
-            prompt.len().min(usize::from(cols.saturating_sub(1))) as u16,
-            rows.saturating_sub(1),
-        )));
-        if let Some((_, previous_body)) = previous.as_ref() {
-            let cursor = frame.cursor().expect("startup question cursor");
-            frame.set_cursor(None);
-            rv_tui::draw_with_terminal_output(
-                &mut io::stdout(),
-                Some(&previous_display),
-                &frame,
-                crate::app::terminal_output(editor),
-            )?;
-            let clear_from = rv_view::startup_body_output_end(&body, previous_body);
-            rv_tui::finish_startup_redraw(&mut io::stdout(), clear_from, cursor)?;
-            frame.set_cursor(Some(cursor));
+        let body = if let Some(body) = buffered_body {
+            body
         } else {
-            rv_tui::draw_with_terminal_output(
-                &mut io::stdout(),
-                (!prior_prints.is_empty()).then_some(&previous_display),
-                &frame,
-                crate::app::terminal_output(editor),
-            )?;
-        }
+            let body = rv_view::render_startup_buffer_update(
+                editor,
+                &mut frame,
+                previous.as_ref().map(|(_, body)| body),
+            );
+            if previous.is_none() {
+                for col in 0..cols {
+                    frame.set_cell(col, rows.saturating_sub(1), Cell::default());
+                }
+            }
+            let cursor = (
+                // Before termcap, Native counts each UTF-8 byte in msg_puts_printf.
+                prompt.len().min(usize::from(cols.saturating_sub(1))) as u16,
+                rows.saturating_sub(1),
+            );
+            if let Some((_, previous_body)) = previous.as_ref() {
+                rv_tui::draw_with_terminal_output(
+                    &mut io::stdout(),
+                    Some(&previous_display),
+                    &frame,
+                    crate::app::terminal_output(editor),
+                )?;
+                let clear_from = rv_view::startup_body_output_end(&body, previous_body);
+                rv_tui::finish_startup_redraw(&mut io::stdout(), clear_from, cursor)?;
+                frame.set_cursor(Some(cursor));
+            } else {
+                frame.set_cursor(Some(cursor));
+                rv_tui::draw_with_terminal_output(
+                    &mut io::stdout(),
+                    (!prior_prints.is_empty()).then_some(&previous_display),
+                    &frame,
+                    crate::app::terminal_output(editor),
+                )?;
+            }
+            body
+        };
         previous_question = Some((frame, body));
         if input.is_none() {
             input = Some(RawInput::open()?);

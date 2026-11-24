@@ -24,6 +24,7 @@ struct Painter<'a> {
     row: usize,
     col: u16,
     style: Style,
+    wraps: Option<&'a mut [bool]>,
 }
 #[derive(Clone, Copy)]
 struct SearchPaint<'a> {
@@ -55,14 +56,24 @@ impl SearchPaint<'_> {
 impl Painter<'_> {
     fn prepare(&mut self, width: u16) {
         if self.col == self.cols {
-            self.row += 1;
-            self.col = 0;
+            self.wrap();
         }
         if width > self.cols - self.col && width <= self.cols {
             self.put(self.col, Cell::new(">", 1));
-            self.row += 1;
-            self.col = 0;
+            self.wrap();
         }
+    }
+    fn wrap(&mut self) {
+        if self.row >= self.skip
+            && let Some(wrapped) = self
+                .wraps
+                .as_mut()
+                .and_then(|wraps| wraps.get_mut(self.row - self.skip))
+        {
+            *wrapped = true;
+        }
+        self.row += 1;
+        self.col = 0;
     }
     fn put(&mut self, col: u16, mut cell: Cell) {
         if self.style != Style::Normal {
@@ -119,14 +130,53 @@ fn tab_end(editor: &Editor) -> bool {
 pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
     render_buffer_with(editor, frame, None);
 }
+pub(super) fn render_startup_body(editor: &Editor, frame: &mut Frame, wraps: &mut [bool]) {
+    render_buffer_at(
+        editor,
+        frame,
+        None,
+        editor.presentation_viewport(),
+        Some(wraps),
+    );
+}
+pub(super) fn startup_rows_revealed(editor: &Editor) -> u16 {
+    let (top, skip) = editor.presentation_viewport();
+    let Some((_, byte)) = editor
+        .startup_cursor_before_substitution()
+        .filter(|&(line, _)| line == top)
+    else {
+        return 0;
+    };
+    let Some(text) = editor.presentation_buffer().line_content(top) else {
+        return 0;
+    };
+    let height = editor
+        .dimensions()
+        .1
+        .saturating_sub(1 + editor.status_line_rows());
+    let (_, row) = measure(
+        text,
+        editor.presentation_text_metrics(),
+        Some(byte),
+        tab_end(editor),
+    );
+    let revealed = (row + 1)
+        .saturating_sub(usize::from(height))
+        .saturating_sub(skip);
+    u16::try_from(revealed)
+        .ok()
+        .filter(|&n| n < height)
+        .unwrap_or(0)
+}
 fn render_buffer_with(editor: &Editor, frame: &mut Frame, index: Option<&mut Index>) {
-    render_buffer_at(editor, frame, index, editor.presentation_viewport());
+    render_buffer_at(editor, frame, index, editor.presentation_viewport(), None);
 }
 fn render_buffer_at(
     editor: &Editor,
     frame: &mut Frame,
     mut index: Option<&mut Index>,
     viewport: (usize, usize),
+    wraps: Option<&mut [bool]>,
 ) {
     let (cols, rows) = frame.dimensions();
     if cols == 0 {
@@ -157,6 +207,7 @@ fn render_buffer_at(
         row: 0,
         col: 0,
         style: Style::Normal,
+        wraps,
     };
     let mut line = topline;
     let highlights = editor.search_highlights();
@@ -602,6 +653,7 @@ fn measure_line(
         logical_cursor: None,
         native_row: 0,
         tab_end,
+        wraps: None,
     };
     draw_line(&mut painter, text, cursor, cursor.is_some());
     (painter.native_row, painter.logical_cursor)

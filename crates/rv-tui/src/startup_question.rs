@@ -1,0 +1,297 @@
+use super::{cell_attributes, color_index, move_cursor};
+use crossterm::{cursor::Hide, queue};
+use rv_view::{Cell, Frame, Style};
+use std::io::{self, Write};
+
+const BUFFER_SIZE: usize = 2047;
+const MAX_ESCAPE: usize = 80;
+
+#[derive(Clone, Copy)]
+enum Paint<'a> {
+    None,
+    Move(u16, u16),
+    CarriageReturn,
+    LineFeed,
+    Erase,
+    InsertRows(u16),
+    Cell(&'a Cell),
+}
+
+#[derive(Default)]
+struct Drawing<'a> {
+    bytes: Vec<u8>,
+    events: Vec<(usize, Paint<'a>)>,
+    flushed: usize,
+}
+
+impl<'a> Drawing<'a> {
+    fn push(&mut self, bytes: &[u8], special: bool, paint: Paint<'a>) {
+        if special && self.bytes.len() - self.flushed > BUFFER_SIZE - MAX_ESCAPE {
+            self.flushed = self.bytes.len();
+        }
+        self.bytes.extend_from_slice(bytes);
+        self.flushed += (self.bytes.len() - self.flushed) / BUFFER_SIZE * BUFFER_SIZE;
+        self.events.push((self.bytes.len(), paint));
+    }
+
+    fn position(&mut self, col: u16, row: u16) -> io::Result<()> {
+        let mut bytes = Vec::new();
+        move_cursor(&mut bytes, col, row, None)?;
+        self.push(&bytes, true, Paint::Move(col, row));
+        Ok(())
+    }
+
+    fn reach(
+        &mut self,
+        cursor: Option<(u16, u16)>,
+        col: u16,
+        row: u16,
+        cols: u16,
+        blank: &'a Cell,
+    ) -> io::Result<()> {
+        if cursor == Some((col, row)) {
+            return Ok(());
+        }
+        if let Some((last, above)) = cursor.filter(|&(last, above)| last < cols && above <= row)
+            && (above < row || last < col)
+        {
+            let start = if above == row { last } else { 0 };
+            // Vim compares the cost of writing through blank cells with an absolute move.
+            if usize::from(row - above) * 2 + usize::from(col - start) < 7 {
+                for _ in above..row {
+                    self.push(b"\r", false, Paint::CarriageReturn);
+                    self.push(b"\n", false, Paint::LineFeed);
+                }
+                for _ in start..col {
+                    self.push(b" ", false, Paint::Cell(blank));
+                }
+                return Ok(());
+            }
+        }
+        self.position(col, row)
+    }
+}
+
+struct Screen<'a> {
+    frame: &'a mut Frame,
+    column: u16,
+    row: u16,
+}
+
+impl Screen<'_> {
+    fn line_feed(&mut self) {
+        if self.row + 1 < self.frame.dimensions().1 {
+            self.row += 1;
+        } else {
+            self.frame.scroll_rows(1);
+        }
+    }
+
+    fn apply(&mut self, event: Paint<'_>) {
+        let (cols, rows) = self.frame.dimensions();
+        match event {
+            Paint::None => {}
+            Paint::Move(col, row) => {
+                self.column = col;
+                self.row = row;
+            }
+            Paint::CarriageReturn => self.column = 0,
+            Paint::LineFeed => self.line_feed(),
+            Paint::Erase => {
+                for row in self.row..rows {
+                    let start = if row == self.row {
+                        self.column.min(cols - 1)
+                    } else {
+                        0
+                    };
+                    for col in start..cols {
+                        self.frame.set_cell(col, row, Cell::default());
+                    }
+                }
+            }
+            Paint::InsertRows(count) => {
+                let bottom = rows - 1;
+                for row in (count..bottom).rev() {
+                    for col in 0..cols {
+                        let cell = self.frame.cell(col, row - count).unwrap().clone();
+                        self.frame.set_cell(col, row, cell);
+                    }
+                }
+                for row in 0..count {
+                    for col in 0..cols {
+                        self.frame.set_cell(col, row, Cell::default());
+                    }
+                }
+                self.column = 0;
+                self.row = 0;
+            }
+            Paint::Cell(cell) => {
+                if self.column.saturating_add(cell.width) > cols {
+                    self.column = 0;
+                    self.line_feed();
+                }
+                self.frame.set_cell(self.column, self.row, cell.clone());
+                for offset in 1..cell.width {
+                    self.frame
+                        .set_cell(self.column + offset, self.row, Cell::new("", 0));
+                }
+                self.column += cell.width;
+            }
+        }
+    }
+}
+
+/// Draw the first cooked xterm question if the body fills the terminal output buffer.
+/// The question is written between the already-flushed drawing and the pending drawing.
+pub fn draw_buffered_startup_question(
+    out: &mut impl Write,
+    body: &Frame,
+    wraps: &[bool],
+    restored_rows: u16,
+    display: &mut Frame,
+    origin: (u16, u16),
+    question: &[Cell],
+) -> io::Result<bool> {
+    let (cols, rows) = body.dimensions();
+    if cols == 0 || rows < 2 {
+        return Ok(false);
+    }
+    let mut drawing = Drawing::default();
+    let mut hide = Vec::new();
+    queue!(hide, Hide)?;
+    drawing.push(&hide, true, Paint::None);
+    drawing.push(b"\x1b[J", true, Paint::Erase);
+    if restored_rows != 0 {
+        drawing.push(
+            format!("\x1b[1;{}r", rows - 1).as_bytes(),
+            true,
+            Paint::None,
+        );
+        drawing.position(0, 0)?;
+        drawing.push(
+            format!("\x1b[{restored_rows}L").as_bytes(),
+            true,
+            Paint::InsertRows(restored_rows),
+        );
+        drawing.push(format!("\x1b[1;{rows}r").as_bytes(), true, Paint::None);
+    }
+
+    let mut cursor = None;
+    let mut style = Style::Normal;
+    let blank = Cell::default();
+    for row in 0..rows - 1 {
+        let first = body.cell(0, row).unwrap();
+        let end_of_buffer = first.style == Style::EndOfBuffer;
+        for col in 0..cols {
+            let cell = body.cell(col, row).unwrap();
+            if cell.width == 0 || (!end_of_buffer && *cell == blank) {
+                continue;
+            }
+            let next_style = if end_of_buffer {
+                Style::EndOfBuffer
+            } else {
+                cell.style
+            };
+            if style != next_style && style != Style::Normal {
+                drawing.push(b"\x1b[m", true, Paint::None);
+            }
+            drawing.reach(cursor, col, row, cols, &blank)?;
+            if style != next_style {
+                let attrs = cell_attributes(next_style, None);
+                if let Some(index) = attrs.foreground.and_then(color_index) {
+                    let sgr = if index < 8 {
+                        30 + index
+                    } else {
+                        90 + index - 8
+                    };
+                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
+                }
+                if let Some(index) = attrs.background.and_then(color_index) {
+                    let sgr = if index < 8 {
+                        40 + index
+                    } else {
+                        100 + index - 8
+                    };
+                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
+                }
+                if attrs.bold {
+                    drawing.push(b"\x1b[1m", true, Paint::None);
+                }
+                if attrs.reversed {
+                    drawing.push(b"\x1b[7m", true, Paint::None);
+                }
+                style = next_style;
+            }
+            let bytes = cell.terminal_bytes();
+            drawing.push(&bytes, bytes.len() > 1, Paint::Cell(cell));
+            let end = if cell.terminal_cursor_is_uncertain() {
+                u16::MAX
+            } else {
+                col + cell.width
+            };
+            cursor = Some((end, row));
+        }
+
+        if wraps[usize::from(row)]
+            && row + 1 < rows - 1
+            && cursor.is_some_and(|(_, drawn)| drawn == row)
+        {
+            let last = body.cell(cols - 1, row).unwrap();
+            if last.width == 1 && body.cell(0, row + 1).unwrap().width != 2 {
+                if cursor != Some((cols, row)) {
+                    drawing.reach(cursor, cols - 1, row, cols, &blank)?;
+                    let bytes = last.terminal_bytes();
+                    drawing.push(&bytes, bytes.len() > 1, Paint::Cell(last));
+                }
+                let repeated = if last.terminal_bytes().len() == 1 {
+                    last
+                } else {
+                    &blank
+                };
+                drawing.push(&repeated.terminal_bytes(), false, Paint::Cell(repeated));
+                cursor = None;
+            }
+        }
+    }
+    drawing.push(b"\x1b[J", true, Paint::Erase);
+    if drawing.flushed == 0 {
+        return Ok(false);
+    }
+
+    let (before, after) = drawing.bytes.split_at(drawing.flushed);
+    out.write_all(before)?;
+    out.flush()?;
+    for cell in question {
+        out.write_all(cell.text.as_bytes())?;
+    }
+    out.write_all(after)?;
+    out.write_all(b"\x1b[J")?;
+    let question_len: usize = question.iter().map(|cell| cell.text.len()).sum();
+    let column = question_len.min(usize::from(cols - 1)) as u16;
+    move_cursor(out, column, rows - 1, None)?;
+    queue!(out, crossterm::cursor::Show)?;
+    out.flush()?;
+
+    let mut screen = Screen {
+        frame: display,
+        column: origin.0,
+        row: origin.1,
+    };
+    let mut events = drawing.events.into_iter().peekable();
+    while events
+        .peek()
+        .is_some_and(|&(end, _)| end <= drawing.flushed)
+    {
+        screen.apply(events.next().unwrap().1);
+    }
+    for cell in question {
+        screen.apply(Paint::Cell(cell));
+    }
+    for (_, event) in events {
+        screen.apply(event);
+    }
+    screen.apply(Paint::Erase);
+    display.clear_terminal_scrolls();
+    display.set_cursor(Some((column, rows - 1)));
+    Ok(true)
+}

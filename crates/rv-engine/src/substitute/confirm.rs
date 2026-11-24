@@ -87,6 +87,10 @@ impl Editor {
                 .to_owned()
         })
     }
+    pub fn startup_cursor_before_substitution(&self) -> Option<(usize, usize)> {
+        let cursor = self.pending_substitute.as_ref()?.cursor;
+        Some((cursor.line, cursor.byte))
+    }
     pub(crate) fn substitute_question(&self) -> Option<&crate::MessageLine> {
         self.pending_substitute
             .as_ref()?

@@ -1,7 +1,9 @@
 //! crosstermによる端末の境界とFrameの差分出力。
 mod input;
+mod startup_question;
 mod terminal_parameters;
 pub use input::{DecodedInput, InputDecoder};
+pub use startup_question::draw_buffered_startup_question;
 use std::io::{self, Write};
 
 use crossterm::{
@@ -463,6 +465,29 @@ fn move_cursor(out: &mut impl Write, col: u16, row: u16, address: Option<&[u8]>)
     }
 }
 
+fn color_index(color: Color) -> Option<u8> {
+    match color {
+        Color::Black => Some(0),
+        Color::DarkRed => Some(1),
+        Color::DarkGreen => Some(2),
+        Color::DarkYellow => Some(3),
+        Color::DarkBlue => Some(4),
+        Color::DarkMagenta => Some(5),
+        Color::DarkCyan => Some(6),
+        Color::Grey => Some(7),
+        Color::DarkGrey => Some(8),
+        Color::Red => Some(9),
+        Color::Green => Some(10),
+        Color::Yellow => Some(11),
+        Color::Blue => Some(12),
+        Color::Magenta => Some(13),
+        Color::Cyan => Some(14),
+        Color::White => Some(15),
+        Color::AnsiValue(index) => Some(index),
+        Color::Reset | Color::Rgb { .. } => None,
+    }
+}
+
 fn write_color(
     out: &mut impl Write,
     color: Color,
@@ -473,28 +498,8 @@ fn write_color(
         if format.is_empty() || Colored::ansi_color_disabled_memoized() {
             return Ok(());
         }
-        let index = match color {
-            Color::Black => Some(0),
-            Color::DarkRed => Some(1),
-            Color::DarkGreen => Some(2),
-            Color::DarkYellow => Some(3),
-            Color::DarkBlue => Some(4),
-            Color::DarkMagenta => Some(5),
-            Color::DarkCyan => Some(6),
-            Color::Grey => Some(7),
-            Color::DarkGrey => Some(8),
-            Color::Red => Some(9),
-            Color::Green => Some(10),
-            Color::Yellow => Some(11),
-            Color::Blue => Some(12),
-            Color::Magenta => Some(13),
-            Color::Cyan => Some(14),
-            Color::White => Some(15),
-            Color::AnsiValue(index) => Some(index),
-            Color::Reset | Color::Rgb { .. } => None,
-        };
         if let Some(bytes) =
-            index.and_then(|index| terminal_parameters::color_sequence(format, index))
+            color_index(color).and_then(|index| terminal_parameters::color_sequence(format, index))
         {
             return out.write_all(&bytes);
         }

@@ -227,6 +227,16 @@ fn render_completion_output(editor: &Editor, frame: &mut Frame) {
 pub fn render_startup_buffer(editor: &Editor, frame: &mut Frame) {
     render_startup_buffer_update(editor, frame, None);
 }
+
+/// The logical body and its row boundaries before the first cooked question.
+pub fn startup_body(editor: &Editor) -> (Frame, Vec<bool>, u16) {
+    let (cols, rows) = editor.dimensions();
+    let mut body = Frame::new(cols, rows);
+    let mut wraps = vec![false; usize::from(rows)];
+    layout::render_startup_body(editor, &mut body, &mut wraps);
+    let restore = layout::startup_rows_revealed(editor);
+    (body, wraps, restore)
+}
 /// Keep Native's logical screen cache separate from the cooked terminal contents.
 pub fn render_startup_buffer_update(
     editor: &Editor,

@@ -105,6 +105,23 @@ CASES += [(label, b's/^/' + first + b'/p' + separator + b'2s/^/Y/c\n', b'y',
           for label, (first, separator, _, _, _) in PRINT_BEFORE_CONFIRMATION.items()]
 PRINT_BEFORE_CONFIRMATION['generated-print-before-confirm'] = (b'abc', b'\n', 80, 0, b'abc')
 CASES.append(('generated-print-before-confirm', b'normal! iabc\np\ns/^/Y/c\n', b'y', b'Yabc\n'))
+GENERATED_PRINTS = {'generated-print-before-confirm'}
+for length in (1023, 1024, 1025, 1040, 2049):
+    for cols in (40, 80, 160):
+        label = f'generated-print-{length}-{cols}'
+        body = b'Z' * length
+        flushed = (length - 1) // 1024 * 1024
+        GENERATED_PRINTS.add(label)
+        PRINT_BEFORE_CONFIRMATION[label] = (body, b'\n', cols, flushed, body[flushed:])
+        CASES.append((label, b'normal! i' + body + b'\np\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
+for name, text in [('spaces', 'ab cd  ef ' * 120), ('wide', '界' * 365), ('combining', 'zé' * 280)]:
+    body = text.encode()
+    flushed = (len(body) - 1) // 1024 * 1024
+    for cols in (80, 160):
+        label = f'generated-print-{name}-{cols}'
+        GENERATED_PRINTS.add(label)
+        PRINT_BEFORE_CONFIRMATION[label] = (body, b'\n', cols, flushed, body[flushed:])
+        CASES.append((label, b'normal! i' + body + b'\np\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -119,7 +136,7 @@ for label, config, answer, expected in CASES:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
             before = termios.tcgetattr(slave)
             args = [binary, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', str(rc)]
-            if label != 'generated-print-before-confirm':
+            if label not in GENERATED_PRINTS:
                 args.append(str(source))
             process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
             raw, events = bytearray(), []
@@ -192,10 +209,14 @@ for label, config, answer, expected in CASES:
                         _, _, _, flushed, remaining = PRINT_CONFIRMATIONS[label]
                         assert cooked.count(b'Z') == flushed, (label, who)
                     else:
-                        _, _, _, flushed, remaining = PRINT_BEFORE_CONFIRMATION[label]
+                        body, _, _, flushed, remaining = PRINT_BEFORE_CONFIRMATION[label]
                         printed, question_bytes, _ = bytes(raw[:events[0]['raw_size']]).partition(
                             b'replace with Y (y/n/a/q/l/^E/^Y)?')
-                        assert question_bytes and printed.count(b'Z') == flushed, (label, who, printed)
+                        assert question_bytes, (label, who, printed)
+                        if label in GENERATED_PRINTS:
+                            assert printed.partition(b'\x1b')[0] == body[:flushed], (label, who, printed)
+                        else:
+                            assert printed.count(b'Z') == flushed, (label, who, printed)
                         assert b'Z' not in cooked, (label, who)
                     assert alternate and not acknowledgements, (label, who)
                     if answer == b'y':
