@@ -1,5 +1,5 @@
 use MappingMode::{Command, Insert, Normal, Operator, Select, Visual};
-use rv_engine::{Editor, ExSilence, Key, MappingMode, MappingOptions, MappingScope};
+use rv_engine::{ByteText, Editor, ExSilence, Key, MappingMode, MappingOptions, MappingScope};
 
 pub(super) fn handles(name: &str) -> bool {
     name.ends_with("map") || name.ends_with("mapclear")
@@ -74,18 +74,34 @@ struct MappingSyntax {
     special_keys: bool,
 }
 
+fn literal_key(source: &ByteText, character: char, chars: &mut std::str::Chars<'_>) -> Key {
+    let start = source.len() - chars.as_str().len() - character.len_utf8();
+    if let Some((codepoint, len)) = source.raw_codepoint_at(start) {
+        for _ in 1..len / 2 {
+            chars.next();
+        }
+        Key::Native(codepoint)
+    } else {
+        key(character)
+    }
+}
+
 fn keys(
     editor: &mut Editor,
-    text: &str,
+    source: &ByteText,
     simplify: bool,
     keep_trailing_quote: bool,
     syntax: MappingSyntax,
 ) -> Result<Vec<Key>, String> {
     let mut out = Vec::new();
+    let text = source.as_str();
+    let original = source.has_raw_bytes().then(|| source.to_bytes());
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
         if c == '\x16' || (c == '\\' && syntax.quote_backslash) {
-            if let Some(c) = chars.next().or(keep_trailing_quote.then_some(c)) {
+            if let Some(quoted) = chars.next() {
+                out.push(literal_key(source, quoted, &mut chars));
+            } else if keep_trailing_quote {
                 out.push(key(c));
             }
             continue;
@@ -161,10 +177,15 @@ fn keys(
                 }
             }
         }
-        let raw = &text[text.len() - chars.as_str().len() - c.len_utf8()..];
+        let start = text.len() - chars.as_str().len() - c.len_utf8();
+        let raw = original
+            .as_deref()
+            .map_or(&text.as_bytes()[start..], |bytes| {
+                &bytes[source.native_offset(start)..]
+            });
         if let Some((name, _)) = editor
             .effective_terminal_codes()
-            .filter(|(_, bytes)| !bytes.is_empty() && *bytes == raw.as_bytes())
+            .filter(|(_, bytes)| !bytes.is_empty() && *bytes == raw)
             .min_by_key(|(name, _)| *name)
         {
             out.push(match &name {
@@ -178,18 +199,29 @@ fn keys(
             });
             break;
         }
-        out.push(key(c));
+        out.push(literal_key(source, c, &mut chars));
     }
     Ok(out)
 }
 fn display_native(value: rv_engine::NativeCodepoint, from: bool) -> rv_engine::ByteText {
     let encoded = rv_engine::ByteText::from(value);
     let bytes = encoded.to_bytes();
-    if bytes.len() <= 4 {
+    if let [byte @ 0x80..=0x9f] = bytes.as_slice() {
+        return if from && *byte == 0x80 {
+            "X".into()
+        } else {
+            format!("<{}>", char::from(*byte)).into()
+        };
+    }
+    let unescaped_special = bytes.contains(&0x80);
+    if bytes.len() <= 4 && (from || !unescaped_special) {
         return encoded;
     }
+    if !from && rv_engine::native_unprintable(value.value()) {
+        return crate::options::terminal_codes::command_line_special_key(value.value() as i32, 0);
+    }
     // Vim 8.2 mb_unescape collects at most four bytes (src/mbyte.c).
-    if !from || !bytes.contains(&0x80) {
+    if !from || !unescaped_special {
         return if value.value() as u8 == 0 {
             rv_engine::ByteText::default()
         } else {
@@ -342,11 +374,12 @@ pub(super) fn report_error(editor: &mut Editor, error: &str) {
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
+    arguments: &ByteText,
     silence: ExSilence,
 ) -> Result<(), String> {
     let name = command.command.name;
     let modes = modes(name, command.force)?;
-    let mut text = command.arguments;
+    let mut text = arguments.as_str();
     if name.ends_with("mapclear") {
         let scope = if let Some(rest) = text.strip_prefix("<buffer>") {
             text = rest.trim_start_matches([' ', '\t']);
@@ -360,11 +393,12 @@ pub(super) fn execute(
         editor.clear_mappings_in_scope(scope, &modes);
         return Ok(());
     }
-    let unquoted;
-    if !editor.cpoptions_contains(b'b') {
-        unquoted = crate::dequote_mapping_separators(text);
-        text = &unquoted;
-    }
+    let unquoted = if editor.cpoptions_contains(b'b') {
+        std::borrow::Cow::Borrowed(arguments)
+    } else {
+        crate::dequote_mapping_separators(arguments)
+    };
+    text = unquoted.as_str();
     let mut options = MappingOptions {
         remap: !name.contains("noremap"),
         ..MappingOptions::default()
@@ -404,8 +438,9 @@ pub(super) fn execute(
         if text.is_empty() {
             return Err("E474: Invalid argument".into());
         }
-        let simplified = keys(editor, text, true, true, syntax)?;
-        let primary = keys(editor, text, false, true, syntax)?;
+        let argument = crate::text_part(&unquoted, text);
+        let simplified = keys(editor, &argument, true, true, syntax)?;
+        let primary = keys(editor, &argument, false, true, syntax)?;
         let first = editor.remove_mapping_in_scope(options.scope, &modes, &simplified);
         return if primary == simplified {
             first
@@ -424,7 +459,8 @@ pub(super) fn execute(
             break;
         }
     }
-    let lhs = keys(editor, &text[..end], false, true, syntax)?;
+    let lhs_text = crate::text_part(&unquoted, &text[..end]);
+    let lhs = keys(editor, &lhs_text, false, true, syntax)?;
     let rhs = text[end..].trim_start_matches([' ', '\t']);
     if lhs.is_empty() || rhs.is_empty() {
         if !lhs.is_empty() {
@@ -514,8 +550,14 @@ pub(super) fn execute(
     let rhs = if rhs.eq_ignore_ascii_case("<nop>") {
         Vec::new()
     } else {
-        keys(editor, rhs, true, false, syntax)?
+        keys(
+            editor,
+            &crate::text_part(&unquoted, rhs),
+            true,
+            false,
+            syntax,
+        )?
     };
-    let simplified = keys(editor, &text[..end], true, true, syntax)?;
+    let simplified = keys(editor, &lhs_text, true, true, syntax)?;
     editor.set_mapping_pair_with_options(&modes, simplified, lhs, rhs, options)
 }

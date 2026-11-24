@@ -513,19 +513,22 @@ fn file_argument_separator(text: &str) -> Option<(usize, char)> {
     argument_separators(text, true).find(|&(at, _)| !backslash_before(text, at))
 }
 
-fn dequote_mapping_separators(text: &str) -> std::borrow::Cow<'_, str> {
-    let mut unquoted = String::new();
+fn dequote_mapping_separators(
+    source: &rv_engine::ByteText,
+) -> std::borrow::Cow<'_, rv_engine::ByteText> {
+    let text = source.as_str();
+    let mut unquoted = rv_engine::ByteText::default();
     let mut start = 0;
     for (at, _) in argument_separators(text, false) {
         if backslash_before(text, at) {
-            unquoted.push_str(&text[start..at - 1]);
+            unquoted.push_text(&source.slice(start..at - 1));
             start = at;
         }
     }
     if start == 0 {
-        std::borrow::Cow::Borrowed(text)
+        std::borrow::Cow::Borrowed(source)
     } else {
-        unquoted.push_str(&text[start..]);
+        unquoted.push_text(&source.slice(start..source.len()));
         std::borrow::Cow::Owned(unquoted)
     }
 }

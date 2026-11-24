@@ -4,6 +4,12 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+原バイトを含む `:map` 系の左右辺を実行入口へ接続した。単独の不正バイトや過長UTF-8は通常のUTF-8文字と区別して再マップし、実行に渡す時点で文字へ変換する。サロゲートなどスカラー値ではないコードは拡張UTF-8として挿入する。固定Vim 8.2.3995との40件で、直接指定とCtrl-Vによる引用、解除前後、原FFと `ÿ` の区別、連鎖、一覧の原バイト、保存内容が一致した。数値引用のサロゲートとUnicode上限外4バイト値は、実端末でも画面・カーソル・保存・端末復元が一致した。
+
+残る確認は、5バイト値を左辺に入力した直後のコマンド行表示と、原バイトを名前に含む `<t_…>` の扱い。5バイト値の定義・連鎖・保存は一致したが、実端末1対でVimが空欄にした位置にRustが `^` を残した。端末コード名の補助5条件では3条件で一覧のバイト列が異なった。先行テストは原FFを使った定義が拒否され、本文が `QW` になって失敗した。証跡は `/tmp/rv-raw-mapping.tKHQbj/` の `red.log`、`native.log`、`distinct-input.log`、`final-targeted.log`、`pty-initial.log`、`named-probe.log`。
+
+既存のキー名字句解析336件、マッピング一覧90件と端末比較、整形、全機能ビルド、全ターゲット・全機能のClippy、workspace全テストを確認した。`++enc` の仕様記述を現行実装に合わせ、原バイトの文字コード名は隔離した同じ実行物でC/C.UTF-8各142件が一致した。作業ディレクトリで並行実行した初回は、Cargoが検証中のex-driverを置き換えたためハッシュ検査に失敗した。隔離再検証ではハッシュも一致した。証跡は同じディレクトリの `workspace.log`、`differential-mapping-key-lexer.log`、`differential-mapping-list.log`、`differential-raw-encoding-names.log`、`encoding-check.log`。
+
 幅9列・高さ8行に残っていた `shortmess` と `showmode` の設定照会を修正した。端末へ送ったバイトを比較し、固定Vim 8.2.3995は前回の論理位置から近い行の先頭へ改行する一方、Rustは毎回絶対位置を指定していたことを確認した。再表示したチャンク、次の行送り、確認プロンプトの間で論理カーソルを引き継ぐと、`shortmess` 3回と `showmode` 4回の差が消えた。`showmode` 5回・6回の初回ページ差も、最下行に達する前の連続した出力行で同じカーソル移動を使うことで一致した。設定5種×端末寸法5種の補助比較は23対から25対すべての一致になった。2〜6回の最小化調査10対もすべて一致し、全対で保存バイトを照合した。証跡は `/tmp/rv-pager-relative.nMui8w/` の `first-observation.log`、`before-initial.log`、`after-initial.log`、`initial-option-matrix.log` と観測JSON。
 
 恒久比較には幅9・10・11列の12対を追加した。修正前に4対で画面差を再現し、修正後の全125対で画面、カーソル、保存内容、端末復元が一致した。狭幅端末63対、通常ページ送り8対、リサイズ26対、整形、全機能ビルド、全ターゲット・全機能のClippy、workspace全テストも成功した。証跡は同じディレクトリの `expanded-red.log`、`expanded-green.log`、`initial-mode-pager.log`、`narrow-terminal.log`、`more-navigation.log`、`more-resize.log` と `workspace.log`。

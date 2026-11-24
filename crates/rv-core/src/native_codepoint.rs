@@ -1,9 +1,16 @@
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct NativeCodepoint(u32);
+pub struct NativeCodepoint {
+    value: u32,
+    width: u8,
+}
 
 impl NativeCodepoint {
     pub const fn len_utf8(self) -> usize {
-        match self.0 {
+        self.width as usize
+    }
+
+    const fn canonical_width(value: u32) -> u8 {
+        match value {
             0..=0x7f => 1,
             0x80..=0x7ff => 2,
             0x800..=0xffff => 3,
@@ -14,23 +21,37 @@ impl NativeCodepoint {
     }
     pub const fn new(value: u32) -> Option<Self> {
         if value <= 0x7fff_ffff {
-            Some(Self(value))
+            Some(Self {
+                value,
+                width: Self::canonical_width(value),
+            })
         } else {
             None
         }
     }
 
+    pub(crate) const fn from_raw(value: u32, width: u8) -> Self {
+        Self { value, width }
+    }
+
+    pub const fn has_noncanonical_encoding(self) -> bool {
+        self.width != Self::canonical_width(self.value)
+    }
+
     pub const fn value(self) -> u32 {
-        self.0
+        self.value
     }
 
     pub fn as_char(self) -> Option<char> {
-        char::from_u32(self.0)
+        char::from_u32(self.value)
     }
 }
 
 impl From<char> for NativeCodepoint {
     fn from(value: char) -> Self {
-        Self(value as u32)
+        Self {
+            value: value as u32,
+            width: value.len_utf8() as u8,
+        }
     }
 }

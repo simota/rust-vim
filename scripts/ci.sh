@@ -161,6 +161,7 @@ python3 scripts/pty-ctrl-c-mapping.py
 python3 scripts/pty-raw-interrupt-boundary.py
 python3 scripts/pty-generated-modifier-widths.py
 python3 scripts/pty-character-mapping-rhs.py
+python3 scripts/pty-raw-mapping.py
 python3 scripts/pty-read-screen-cache.py
 python3 scripts/pty-history-message-lifetime.py
 python3 scripts/pty-readonly-read-report.py
@@ -372,6 +373,7 @@ python3 scripts/pty-option-string-raw.py
 python3 scripts/differential-special-key-mapping.py
 python3 scripts/differential-character-modifiers.py
 python3 scripts/differential-mapping-key-lexer.py
+python3 scripts/differential-raw-mapping.py
 python3 scripts/differential-home-end.py
 python3 scripts/test-history-observer.py
 python3 scripts/differential-ex-history.py

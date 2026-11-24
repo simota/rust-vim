@@ -8,11 +8,16 @@ pub struct ByteText {
 }
 impl From<crate::NativeCodepoint> for ByteText {
     fn from(character: crate::NativeCodepoint) -> Self {
-        if let Some(c) = character.as_char() {
+        if !character.has_noncanonical_encoding()
+            && let Some(c) = character.as_char()
+        {
             return c.to_string().into();
         }
         let value = character.value();
         let length = character.len_utf8();
+        if length == 1 {
+            return Self::from_bytes(&[value as u8]);
+        }
         let mut bytes = vec![(0xffu8 << (8 - length)) | (value >> (6 * (length - 1))) as u8];
         for index in (0..length - 1).rev() {
             bytes.push(0x80 | ((value >> (6 * index)) & 0x3f) as u8);
@@ -199,6 +204,18 @@ impl ByteText {
     /// 完全な原UTF8列の値と格納byte長。原byteの由来がある列だけを読む。
     pub fn raw_utf8_at(&self, byte: usize) -> Option<(u32, usize)> {
         raw_utf8_at(byte, |at| self.raw_byte_at(at))
+    }
+
+    pub fn raw_codepoint_at(&self, at: usize) -> Option<(crate::NativeCodepoint, usize)> {
+        if let Some((value, len)) = self.raw_utf8_at(at) {
+            Some((
+                crate::NativeCodepoint::from_raw(value, (len / 2) as u8),
+                len,
+            ))
+        } else {
+            let value = self.raw_byte_at(at)?;
+            Some((crate::NativeCodepoint::from_raw(u32::from(value), 1), 2))
+        }
     }
     pub fn raw_byte_at(&self, byte: usize) -> Option<u8> {
         self.raw

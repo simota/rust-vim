@@ -736,6 +736,16 @@ impl Editor {
                 });
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        let key = match key {
+            Key::Native(value) if value.has_noncanonical_encoding() => {
+                if let Some(character) = value.as_char() {
+                    Key::received_character(character, 0)
+                } else {
+                    Key::Native(rv_core::NativeCodepoint::new(value.value()).expect("native key"))
+                }
+            }
+            _ => key,
+        };
         if self.command_line.is_none()
             && let Some((_, display)) = self.retained_file_report_output.as_mut()
         {

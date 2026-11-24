@@ -387,6 +387,7 @@ impl Executor {
             }
             if source.has_raw_bytes()
                 && !(command.command.is_print()
+                    || is_mapping
                     || (history && silence != ExSilence::Inherit)
                     || matches!(
                         name,
@@ -1032,7 +1033,8 @@ impl Executor {
                 continue;
             }
             if is_mapping {
-                if let Err(error) = mapping::execute(editor, &command, silence)
+                let arguments = crate::text_part(source, command.arguments);
+                if let Err(error) = mapping::execute(editor, &command, &arguments, silence)
                     && silence != ExSilence::MessagesAndErrors
                 {
                     if !messages.is_empty() {
