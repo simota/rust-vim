@@ -59,6 +59,14 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
+def acknowledgement_ready(screen, interrupted=False):
+    prompt = 'Press ENTER or type command to continue'
+    if interrupted:
+        prompt = 'Interrupt: ' + prompt
+    return (screen['rows'][-1] == prompt
+            and screen['cursor'] == [len(prompt), len(screen['rows']) - 1])
+
+
 def observe(case, native):
     label, original, readonly, command, interrupt, stops, marker = case
     with tempfile.TemporaryDirectory(prefix='rv-preparation-interrupt-') as directory:
@@ -138,12 +146,11 @@ def observe(case, native):
             def completed():
                 current = screen()
                 if stops:
-                    return ('Press ENTER' in current['rows'][-1]
-                            and any('Interrupt' in row for row in current['rows']))
+                    return acknowledgement_ready(current, interrupted=True)
                 if not child.exists():
                     return False
                 if readonly and command != 'write !':
-                    return 'Press ENTER' in current['rows'][-1]
+                    return acknowledgement_ready(current)
                 return (current['cursor'] == [0, 0]
                         and current['rows'][0].startswith(original[:6].decode()))
 
