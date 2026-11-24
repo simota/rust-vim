@@ -232,6 +232,21 @@ for name, options, length, cols in [
     body = b'Z' * length
     config = b'set ' + options + b'\nnormal! i' + body + b'\ns/^/Y/c\n'
     CASES.append((label, config, b'y', b'Y' + body + b'\n'))
+for name, options, length, cols in [
+    ('foreground', b't_AF=\x1b[38;5;%p1%dm', 1025, 160),
+    ('background', b't_AB=\x1b[48;5;%p1%dm', 1025, 80),
+    ('empty-foreground', b't_AF=', 3, 160),
+    ('empty-background', b't_AB=', 1025, 160),
+    ('foreground-and-number', b'number t_AF=\x1b[38;5;%p1%03dm', 1025, 160),
+    ('foreground-fallback', b't_AF= t_Sf=\x1b[38;5;%p1%03dm', 1025, 160),
+    ('background-fallback', b't_AB= t_Sb=\x1b[48;5;%p1%03dm', 3, 160),
+]:
+    label = f'palette-confirm-{name}'
+    GENERATED_CONFIRM_WIDTHS[label] = cols
+    COOKED_BYTE_CONFIRMATIONS.add(label)
+    body = b'Z' * length
+    config = b'set ' + options + b'\nnormal! i' + body + b'\ns/^/Y/c\n'
+    CASES.append((label, config, b'y', b'Y' + body + b'\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}

@@ -1,4 +1,4 @@
-use super::{TerminalOutput, cell_attributes, color_index, move_cursor};
+use super::{TerminalOutput, cell_attributes, color_index, move_cursor, terminal_parameters};
 use rv_view::{Cell, Frame, Style};
 use std::io::{self, Write};
 
@@ -46,6 +46,21 @@ impl<'a> Drawing<'a> {
         if !bytes.is_empty() {
             self.push(bytes, true, Paint::None);
         }
+    }
+
+    fn color(&mut self, index: u8, capability: Option<&[u8]>, background: bool) {
+        if let Some(format) = capability {
+            if let Some(bytes) = terminal_parameters::color_sequence(format, index) {
+                self.style(&bytes);
+            }
+            return;
+        }
+        let sgr = match index {
+            0..=7 => format!("\x1b[{}m", if background { 40 } else { 30 } + index),
+            8..=15 => format!("\x1b[{}m", if background { 100 } else { 90 } + index - 8),
+            _ => format!("\x1b[{};5;{index}m", if background { 48 } else { 38 }),
+        };
+        self.style(sgr.as_bytes());
     }
 
     fn reach(
@@ -228,12 +243,12 @@ fn draw_body<'a>(
     let bold = question.output.bold_attributes.unwrap_or(b"\x1b[1m");
     let reverse = question.output.reverse_attributes.unwrap_or(b"\x1b[7m");
     let fill_end_of_buffer = !matches!(colors, Some(..=1)) || question.erase.line.is_empty();
-    let number_highlight: &[u8] = match colors {
-        Some(..=1) => b"\x1b[4m",
-        Some(8 | 16) => b"\x1b[33m",
-        Some(88) => b"\x1b[38;5;32m",
-        Some(..=255) => b"\x1b[36m",
-        _ => b"\x1b[38;5;130m",
+    let number_color = match colors {
+        Some(..=1) => None,
+        Some(8 | 16) => Some(3),
+        Some(88) => Some(32),
+        Some(..=255) => Some(6),
+        _ => Some(130),
     };
     for row in 0..rows - 1 {
         let first = body.cell(0, row).unwrap();
@@ -276,23 +291,17 @@ fn draw_body<'a>(
                     drawing.style(reverse);
                 }
                 if let Some(index) = attrs.foreground.and_then(color_index) {
-                    let sgr = if index < 8 {
-                        30 + index
-                    } else {
-                        90 + index - 8
-                    };
-                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
+                    drawing.color(index, question.output.foreground_color, false);
                 }
                 if let Some(index) = attrs.background.and_then(color_index) {
-                    let sgr = if index < 8 {
-                        40 + index
-                    } else {
-                        100 + index - 8
-                    };
-                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
+                    drawing.color(index, question.output.background_color, true);
                 }
                 if number {
-                    drawing.push(number_highlight, true, Paint::None);
+                    if let Some(index) = number_color {
+                        drawing.color(index, question.output.foreground_color, false);
+                    } else {
+                        drawing.style(b"\x1b[4m");
+                    }
                 }
                 style = next_style;
                 numbering = number;
@@ -375,10 +384,20 @@ impl TerminalOutput<'_> {
                 .into_iter()
                 .flatten()
                 .all(is_cursor_visibility_sequence)
-            && self.foreground_color.is_none()
-            && self.background_color.is_none()
+            && [self.foreground_color, self.background_color]
+                .into_iter()
+                .flatten()
+                .all(is_palette_sequence)
             && leading_resets.iter().all(|reset| is_sgr_sequence(reset))
     }
+}
+
+fn is_palette_sequence(format: &[u8]) -> bool {
+    // The cooked body uses ANSI colors and the extended LineNr palette entries.
+    (0..16).chain([32, 130]).all(|index| {
+        terminal_parameters::color_sequence(format, index)
+            .is_some_and(|bytes| is_sgr_sequence(&bytes))
+    })
 }
 
 fn is_sgr_sequence(mut bytes: &[u8]) -> bool {
@@ -496,6 +515,8 @@ pub fn draw_buffered_startup_question(
         && output.reset_attributes.is_none()
         && output.bold_attributes.is_none()
         && output.reverse_attributes.is_none()
+        && output.foreground_color.is_none()
+        && output.background_color.is_none()
         && question.leading_resets.is_empty()
     {
         return Ok(false);

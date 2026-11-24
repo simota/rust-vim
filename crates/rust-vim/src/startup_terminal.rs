@@ -429,9 +429,11 @@ fn poll_with_input(
                 };
                 let (body, wraps, restored_rows) = rv_view::startup_body(editor);
                 let mut output = crate::app::terminal_output(editor);
-                output.color_count = output
-                    .color_count
-                    .or_else(|| (term.as_deref() == Ok("xterm")).then_some(8));
+                if term.as_deref() == Ok("xterm")
+                    && editor.output_terminal_override(*b"Co").is_none()
+                {
+                    output.color_count = Some(8);
+                }
                 let question: Vec<_> = prompt
                     .graphemes(true)
                     .map(|text| Cell::new(text, UnicodeWidthStr::width(text) as u16))
