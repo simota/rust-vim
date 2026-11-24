@@ -50,18 +50,23 @@ fn modified_alias_scopes_reset_and_dynamic_queries_follow_edits_and_history() {
 
 #[test]
 fn all_resets_honor_the_scope_of_the_manual_modified_flag() {
-    for (command, local, global) in [
-        ("set all&", false, false),
-        ("setlocal all&", false, true),
-        ("setglobal all&", true, false),
-        ("set all&vi", false, false),
-        ("set all&vim", false, false),
+    for (command, local, global, message) in [
+        ("set all&", false, false, None),
+        ("setlocal all&", false, true, None),
+        ("setglobal all&", true, false, None),
+        ("set all&vi", false, false, Some("  viminfo='100,<50,s10,h")),
+        (
+            "set all&vim",
+            false,
+            false,
+            Some("E518: Unknown option: vim"),
+        ),
     ] {
         let mut e = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
         e.execute_ex("set mod");
         assert!(e.is_modified());
         e.execute_ex(command);
-        assert_eq!(e.message(), None, "{command}");
+        assert_eq!(e.message(), message, "{command}");
         assert_eq!(
             e.option("mod"),
             Some(&OptionValue::Bool(local)),

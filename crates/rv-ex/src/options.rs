@@ -28,17 +28,29 @@ fn set_arguments(arguments: &ByteText) -> (ByteText, Vec<usize>) {
     (text, positions)
 }
 
-fn set_words_indexed(arguments: &ByteText, split_termcap: bool) -> Vec<(ByteText, usize, bool)> {
+fn set_words_indexed(arguments: &ByteText, split_special: bool) -> Vec<(ByteText, usize, bool)> {
     let mut words = Vec::new();
     let mut word = ByteText::from("");
     let mut separated_operator = false;
     let mut chars = arguments.as_str().char_indices().peekable();
     while let Some((at, c)) = chars.next() {
-        if split_termcap && word.is_empty() && arguments.as_str()[at..].starts_with("termcap") {
-            // Vim resumes option parsing immediately after this keyword.
-            let end = at + "termcap".len();
+        let keyword = split_special
+            .then(|| &arguments.as_str().as_bytes()[at..])
+            .filter(|_| word.is_empty())
+            .and_then(|bytes| match bytes {
+                [b't', b'e', b'r', b'm', b'c', b'a', b'p', ..] => Some("termcap"),
+                [b'a', b'l', b'l', b'&', ..] => Some("all&"),
+                [b'a', b'l', b'l', tail @ ..]
+                    if !tail.first().is_some_and(u8::is_ascii_alphabetic) =>
+                {
+                    Some("all")
+                }
+                _ => None,
+            });
+        if let Some(keyword) = keyword {
+            let end = at + keyword.len();
             words.push((arguments.slice(at..end), end, false));
-            chars.nth("termcap".len() - 2);
+            chars.nth(keyword.len() - 2);
         } else if c == '\\' {
             if let Some((next_at, next)) = chars.next() {
                 word.push_text(&arguments.slice(next_at..next_at + next.len_utf8()));
@@ -414,7 +426,6 @@ pub(super) fn apply_modeline(
             silence: rv_engine::ExSilence::Inherit,
         },
         &mut argument,
-        false,
     )
     .map_err(|error| {
         set_error_report(
@@ -451,7 +462,6 @@ pub(super) fn execute_set(
         messages,
         mode,
         &mut error_argument,
-        false,
     ) {
         Ok(effects) => Ok(effects),
         Err(_) if mode.silence == rv_engine::ExSilence::MessagesAndErrors => Ok(None),
@@ -487,7 +497,6 @@ fn execute_set_words(
     messages: &mut Vec<rv_engine::MessageLine>,
     mode: SetMode<'_>,
     error_argument: &mut ByteText,
-    bulk_reset: bool,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let SetMode {
         name: command_name,
@@ -535,30 +544,11 @@ fn execute_set_words(
             }
             continue;
         }
-        if matches!(word, "all&" | "all&vi" | "all&vim") {
+        if word == "all&" {
             if command_name == "modeline" {
                 return Err("E518: Unknown option".into());
             }
-            let suffix = &word[3..];
-            editor.reset_modified_option_with_target(target);
-            let resets = rv_engine::OPTION_DEFS
-                .iter()
-                .filter(|def| def.name != "modified")
-                .map(|def| format!("{}{suffix}", def.name))
-                .collect::<Vec<_>>()
-                .join(" ");
-            if let Some(effects) = execute_set_words(
-                editor,
-                &ByteText::from(resets),
-                &ByteText::from(""),
-                messages,
-                mode,
-                error_argument,
-                true,
-            )? {
-                return Ok(Some(effects));
-            }
-            editor.clear_completed_command_line_echo();
+            editor.reset_all_options(target)?;
             continue;
         }
         if command_name != "modeline"
@@ -677,15 +667,14 @@ fn execute_set_words(
                 ("history", "&vi") => Some(OptionValue::Int(0)),
                 ("more" | "modeline", "&vi") => Some(OptionValue::Bool(false)),
                 ("fileformats", "&vi") => Some(OptionValue::Str("".into())),
+                ("viminfo", "&vi") => Some(OptionValue::Str("".into())),
                 ("shortmess", "&vi") => Some(OptionValue::Str("S".into())),
                 ("cpoptions", "&vi") => Some(OptionValue::Str(
                     "aAbBcCdDeEfFgHiIjJkKlLmMnoOpPqrRsStuvwWxXyZ$!%*-+<>;".into(),
                 )),
                 _ => None,
             };
-            if bulk_reset {
-                editor.reset_option_in_bulk(name, target, default_override)?;
-            } else if let Some(value) = default_override {
+            if let Some(value) = default_override {
                 editor.set_option_with_target(name, value, target)?;
             } else {
                 editor.reset_option_with_target(name, target)?;
@@ -760,6 +749,8 @@ fn execute_set_words(
                 | "isident"
                 | "fileencodings"
                 | "fileformats"
+                | "viminfo"
+                | "viminfofile"
                 | "wildmode"
         ) && ["+=", "^=", "-="]
             .iter()
@@ -855,7 +846,10 @@ fn execute_set_words(
                 target,
             )
             .map_err(|error| {
-                if error.starts_with("E21:") || error.starts_with("E539:") {
+                if ["E21:", "E526:", "E527:", "E528:", "E539:"]
+                    .iter()
+                    .any(|code| error.starts_with(code))
+                {
                     error
                 } else {
                     "E474: Invalid argument".into()

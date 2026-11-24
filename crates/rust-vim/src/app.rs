@@ -593,12 +593,17 @@ pub fn run(
         home.as_ref()
             .and_then(|path| std::fs::canonicalize(path).ok()),
     );
-    editor.set_home_directory(home);
+    editor.set_home_directory(home.clone());
     let StartupPaths {
         config,
         files: arguments,
         viminfo,
     } = startup_paths(args, std::env::var_os("HOME"))?;
+    if let Some(path) = viminfo {
+        editor
+            .set_option("viminfofile", rv_engine::OptionValue::Str(path))
+            .expect("viminfofile option");
+    }
     let file = arguments.first().cloned();
     editor.set_startup_arguments(arguments);
     editor.set_oldfiles(Vec::new());
@@ -660,7 +665,7 @@ pub fn run(
     if matches!(startup_effects.as_slice(), [Effect::Quit]) {
         return finish(None);
     }
-    if let Some(path) = viminfo {
+    if let Some(path) = crate::viminfo::startup_path(&editor, home.as_deref()) {
         editor.set_oldfiles(crate::viminfo::oldfiles(&path).unwrap_or_default());
     }
     let (cols, rows) = rv_tui::size()?;
@@ -1883,7 +1888,7 @@ fn next_event(
 struct StartupPaths {
     config: Option<std::path::PathBuf>,
     files: Vec<std::path::PathBuf>,
-    viminfo: Option<std::path::PathBuf>,
+    viminfo: Option<std::ffi::OsString>,
 }
 
 fn startup_paths(
@@ -1894,7 +1899,7 @@ fn startup_paths(
     let mut config = home
         .as_ref()
         .map(|home| home.join(".config/rust-vim/init.vim"));
-    let mut viminfo = home.map(|home| home.join(".viminfo"));
+    let mut viminfo = None;
     let mut files = Vec::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
@@ -1913,11 +1918,10 @@ fn startup_paths(
                     },
                 )
             })?;
-            let path = (value != "NONE").then(|| value.into());
             if arg == "-u" {
-                config = path;
+                config = (value != "NONE").then(|| value.into());
             } else {
-                viminfo = path;
+                viminfo = Some(value);
             }
         } else {
             files.push(arg.into());
@@ -1992,14 +1996,11 @@ mod tests {
                 Some("/home/example".into()),
             )
         };
-        assert_eq!(
-            parse(&[]).unwrap().viminfo,
-            Some("/home/example/.viminfo".into())
-        );
+        assert_eq!(parse(&[]).unwrap().viminfo, None);
         let explicit = parse(&["-i", "history", "--", "-i"]).unwrap();
         assert_eq!(explicit.viminfo, Some("history".into()));
         assert_eq!(explicit.files, [std::path::PathBuf::from("-i")]);
-        assert_eq!(parse(&["-i", "NONE"]).unwrap().viminfo, None);
+        assert_eq!(parse(&["-i", "NONE"]).unwrap().viminfo, Some("NONE".into()));
         assert!(parse(&["-i"]).is_err());
     }
 

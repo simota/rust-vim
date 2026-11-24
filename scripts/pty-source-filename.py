@@ -187,13 +187,24 @@ oldfiles = b'# File history\n*encoding=utf-8\n\n> raw\xff.txt\n\n> two space.txt
 for label, history, script, steps, expected in [
     ('oldfile-read', 'history', b'', ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'RAW\nBODY\n'),
     ('oldfile-default', None, b'', ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'RAW\nBODY\n'),
+    ('oldfile-viminfo-name', None, b"set vi='100,nother-history\n",
+     ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'THREE\nBODY\n'),
+    ('oldfile-viminfo-explicit-priority', 'history', b"set vi='100,nother-history\n",
+     ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'RAW\nBODY\n'),
+    ('oldfile-viminfofile-from-config', 'NONE', b'set vif=other-history\n',
+     ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'THREE\nBODY\n'),
+    ('oldfile-viminfo-empty', 'history', b'set vi=\n',
+     ((b'BODY', b':0r #<1\r'), ('E684: list index out of range: 1', b'\x0c:q!\r')), None),
+    ('oldfile-viminfofile-bulk-reset', 'other-history', b'set all&\n',
+     ((b'BODY', b':0r #<1\r:w! captured\r:q!\r'),), b'RAW\nBODY\n'),
     ('oldfile-negative', 'history', b'', ((b'BODY', b':0r #<-1\r:w! captured\r:q!\r'),), b'TWO\nBODY\n'),
     ('oldfile-shell', 'history', b'set shell=./capture-args\n',
      ((b'BODY', b':!echo #<1:t\r'), (b'ENTER or type command to continue', b'\r:q!\r')), b'-c\0echo raw\xff.txt\0'),
     ('oldfile-tab', 'history', b'', ((b'BODY', b':e #<2\t'), (b'space.txt', b'\r:w! captured\r:q!\r')), b'TWO\n'),
     ('oldfiles-deferred-until-after-config', 'history', b'!./capture-args #<1\n', ((b'BODY', b':q!\r'),), None),
 ]:
-    inputs = {'history': oldfiles, '.viminfo': oldfiles, 'start.txt': b'BODY\n', os.fsdecode(b'raw\xff.txt'): b'RAW\n',
+    inputs = {'history': oldfiles, '.viminfo': oldfiles, 'other-history': b'> three.txt\n',
+              'start.txt': b'BODY\n', os.fsdecode(b'raw\xff.txt'): b'RAW\n',
               'two space.txt': b'TWO\n', 'three.txt': b'THREE\n', 'capture-args': capture_script}
     row = {'name': label}
     for side, native in [('native', True), ('rust', False)]:
@@ -201,7 +212,9 @@ for label, history, script, steps, expected in [
                             use_default_history=history is None)
         assert row[side]['exit'] == 0 and row[side]['restored'], (label, side, row[side])
         if expected is None:
-            assert b'E684: list index out of range: 1' in report.plain(bytes(row[side]['raw'])), (label, side)
+            error = 'E684: list index out of range: 1'
+            assert (error.encode() in report.plain(bytes(row[side]['raw']))
+                    or any(error in footer for footer in row[side]['observed_footers'])), (label, side)
     captured = None if expected is None else list(expected)
     row['differences'] = [side for side in ('native', 'rust') if row[side]['captured'] != captured]
     rows.append(row)
@@ -474,4 +487,4 @@ for label, keys, expected in [
     output.write_text(json.dumps(rows))
     print(label, row['differences'], flush=True)
 
-assert len(rows)==91 and not any(row['differences'] for row in rows)
+assert len(rows)==96 and not any(row['differences'] for row in rows)

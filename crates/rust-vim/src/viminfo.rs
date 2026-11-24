@@ -2,12 +2,48 @@ use std::{
     ffi::OsString,
     fs::OpenOptions,
     io::{self, BufRead, BufReader},
-    os::unix::{ffi::OsStringExt, fs::OpenOptionsExt},
+    os::unix::{
+        ffi::{OsStrExt, OsStringExt},
+        fs::OpenOptionsExt,
+    },
     path::{Path, PathBuf},
 };
 
 const CTRL_V: u8 = 0x16;
 const MAX_CONTINUATION: usize = 1_000_000;
+
+pub(crate) fn startup_path(editor: &rv_engine::Editor, home: Option<&Path>) -> Option<PathBuf> {
+    let rv_engine::OptionValue::Str(options) = editor.option("viminfo")? else {
+        unreachable!("viminfo type");
+    };
+    let rv_engine::OptionValue::Str(file) = editor.option("viminfofile")? else {
+        unreachable!("viminfofile type");
+    };
+    if options.is_empty() || file == "NONE" {
+        return None;
+    }
+    let name = if file.is_empty() {
+        let mut parts = options.as_bytes();
+        loop {
+            if let Some(name) = parts.strip_prefix(b"n") {
+                break std::ffi::OsStr::from_bytes(name);
+            }
+            if let Some(split) = parts.iter().position(|&byte| byte == b',') {
+                parts = &parts[split + 1..];
+            } else {
+                break std::ffi::OsStr::new("");
+            }
+        }
+    } else {
+        file.as_os_str()
+    };
+    if name.is_empty() {
+        return home.map(|home| home.join(".viminfo"));
+    }
+    Some(crate::fileio::expand_environment(Path::new(name), |name| {
+        std::env::var_os(name)
+    }))
+}
 
 pub(crate) fn oldfiles(path: &Path) -> io::Result<Vec<PathBuf>> {
     let file = OpenOptions::new()

@@ -46,6 +46,24 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("unix,dos".into()),
         },
         OptionDef {
+            name: "viminfo",
+            short: Some("vi"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("'100,<50,s10,h".into()),
+        },
+        OptionDef {
+            name: "viminfofile",
+            short: Some("vif"),
+            scope: OptionScope::Global,
+            expands_environment: true,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("".into()),
+        },
+        OptionDef {
             name: "fileencodings",
             short: Some("fencs"),
             scope: OptionScope::Global,
@@ -618,6 +636,7 @@ pub(super) struct Options {
     values: HashMap<&'static str, OptionValue>,
     defaults: HashMap<&'static str, OptionValue>,
     redirect_was_set: bool,
+    paste_effects_active: bool,
 }
 impl Default for Options {
     fn default() -> Self {
@@ -629,9 +648,51 @@ impl Default for Options {
             values: defaults.clone(),
             defaults,
             redirect_was_set: false,
+            paste_effects_active: false,
         }
     }
 }
+
+fn validate_viminfo(value: &std::ffi::OsStr) -> Result<(), String> {
+    let value = value.as_encoded_bytes();
+    if value.is_empty() {
+        return Ok(());
+    }
+    let mut marks = false;
+    let mut parts = value.split(|&byte| byte == b',').peekable();
+    while let Some(part) = parts.next() {
+        match part {
+            [b'n', ..] => break,
+            [b'r', ..] => continue,
+            [] if parts.peek().is_none() => break,
+            [] => return Err("E539: Illegal character <,>".into()),
+            [flag, argument @ ..] => match flag {
+                b'!' | b'h' | b'c' if argument.is_empty() => {}
+                b'%' if argument.iter().all(u8::is_ascii_digit) => {}
+                b'\'' | b'"' | b'/' | b':' | b'<' | b'@' | b'f' | b's' => {
+                    if !argument.first().is_some_and(u8::is_ascii_digit) {
+                        return Err(format!(
+                            "E526: Missing number after <{}>",
+                            char::from(*flag)
+                        ));
+                    }
+                    if !argument.iter().all(u8::is_ascii_digit) {
+                        return Err("E527: Missing comma".into());
+                    }
+                    marks |= *flag == b'\'';
+                }
+                b'!' | b'h' | b'c' | b'%' => return Err("E527: Missing comma".into()),
+                _ => return Err(format!("E539: Illegal character <{}>", char::from(*flag))),
+            },
+        }
+    }
+    if marks {
+        Ok(())
+    } else {
+        Err("E528: Must specify a ' value".into())
+    }
+}
+
 // New buffers inherit these saved values. The saved expandtab is buffer-local.
 const INHERITED_BINARY_OPTIONS: [&str; 3] = [
     "textwidth_before_binary",
@@ -976,7 +1037,7 @@ impl super::Editor {
             let OptionValue::Bool(paste) = value else {
                 unreachable!("paste type");
             };
-            let was_paste = self.paste_enabled();
+            let was_paste = std::mem::replace(&mut self.options.paste_effects_active, paste);
             update_paste_options(&mut self.options.values, was_paste, paste, true);
             for values in self.buffer_options.values_mut() {
                 update_paste_options(values, was_paste, paste, false);
@@ -1107,6 +1168,12 @@ impl super::Editor {
             && crate::command_line_completion::parse_wildmode(mode).is_none()
         {
             return Err("E474: Invalid argument".into());
+        }
+        if def.name == "viminfo" {
+            let OptionValue::Str(value) = &value else {
+                unreachable!("viminfo type");
+            };
+            validate_viminfo(value)?;
         }
         if def.name == "isfname" {
             let OptionValue::Str(value) = &value else {
@@ -1275,15 +1342,33 @@ impl super::Editor {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         self.set_option_with_target(name, self.options.defaults[def.name].clone(), target)
     }
-    pub fn reset_option_in_bulk(
-        &mut self,
-        name: &str,
-        target: OptionTarget,
-        default_override: Option<OptionValue>,
-    ) -> Result<(), String> {
-        let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
-        let value = default_override.unwrap_or_else(|| self.options.defaults[def.name].clone());
-        self.assign_option(def, value, target)
+    pub fn reset_all_options(&mut self, target: OptionTarget) -> Result<(), String> {
+        self.reset_modified_option_with_target(target);
+        for def in OPTION_DEFS.iter() {
+            let value = self.options.defaults[def.name].clone();
+            match def.name {
+                "modified" | "scroll" => {}
+                "paste" => {
+                    self.options.values.insert("paste", value);
+                }
+                "binary" => {
+                    if target != OptionTarget::Local {
+                        self.options.values.insert("binary", value.clone());
+                    }
+                    if target != OptionTarget::Global {
+                        let OptionValue::Bool(binary) = value else {
+                            unreachable!("binary type");
+                        };
+                        let buffer = self.windows[self.active_window].buffer;
+                        self.set_buffer_binary(buffer, binary, false);
+                    }
+                }
+                _ => self.assign_option(def, value, target)?,
+            }
+        }
+        self.reset_scroll_for_height();
+        self.request_terminal_redraw();
+        Ok(())
     }
     pub fn report_text_cursor_message(&mut self, message: String) {
         self.remember_ex_scrollback_output(&message);
