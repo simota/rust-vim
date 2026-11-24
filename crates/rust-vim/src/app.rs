@@ -1017,6 +1017,7 @@ pub fn run(
         let mut shell_restore_rows = None;
         loop {
             if let Event::Resize { cols, rows } = event {
+                mode_message.discard_output_background();
                 let physical = rv_tui::narrow_physical_columns(cols);
                 if (cols, rows) == editor.dimensions() && physical != narrow_columns {
                     previous = None;
@@ -1046,13 +1047,17 @@ pub fn run(
             let lookahead = input.borrow().has_terminal_lookahead(&event);
             let previous_mode = editor.mode();
             let command_was_open = editor.command_line().is_some();
+            let displayed_output = mode_message.displays_output(&editor);
             let previous_body = (narrow_columns.is_some()
                 && previous_mode == rv_engine::Mode::Normal)
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
             if command_was_open {
                 mode_message.finish_command(&mut editor);
+            } else if displayed_output {
+                mode_message.continue_from_output(&mut editor, previous.as_ref());
             }
+            mode_message.show_search_preview(&editor);
             if previous_mode != rv_engine::Mode::Insert && editor.mode() == rv_engine::Mode::Insert
             {
                 let opened_line = previous_body.is_some_and(|(id, count)| {

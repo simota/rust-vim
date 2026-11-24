@@ -1608,6 +1608,7 @@ impl Editor {
                                 )
                             }),
                     preview_started: false,
+                    on_scrolled_screen: false,
                     last_preview_end: None,
                 });
                 self.command_line_cursor = None;

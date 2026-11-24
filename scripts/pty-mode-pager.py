@@ -2,6 +2,7 @@
 """Compare paging caused by an Insert mode announcement."""
 import importlib.util
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 
 spec = importlib.util.spec_from_file_location(
@@ -15,6 +16,7 @@ BODY = b"alpha\nabcdefghijklmno\nlast\n"
 SECOND_PAGE_6 = [b"i", b"1", b"\r", b"2"]
 SECOND_PAGE_8 = [b"i", b"1", b"2", b" ", b"3", b"4", b"5", b"6"]
 AFTER_HALF_PAGE_8 = [b"i", b"1", b"2", b"d", b"3", b"4"]
+PRINT_ACK = [b"i", b"1", b":", b"p\r"]
 CASES = [
     ("escape", (6, 12), [b"i", b"1", b"2", b"\x1b:"], b"1"),
     ("quit", (6, 12), [b"i", b"1", b"q", b"2", b"\x1b:"], b"1"),
@@ -99,18 +101,49 @@ CASES = [
      [b"i", b"1", b":", b"set nu?\r\r"], b"1"),
     ("query and normal edit in a single packet", (6, 12),
      [b"i", b"1", b":", b"set nu?\rx"], b""),
+    ("command from print acknowledgement", (6, 12),
+     [*PRINT_ACK, b":", b"set sw=4\r"], b"1"),
+    ("query from print acknowledgement", (6, 12),
+     [*PRINT_ACK, b":", b"set nu?\r", b"\r"], b"1"),
+    ("second query from repeated acknowledgement", (6, 12),
+     [*PRINT_ACK, b":", b"set nu?\r", b":", b"set nu?\r", b"\r"], b"1"),
+    ("search from print acknowledgement", (6, 12),
+     [*PRINT_ACK, b"/", b"last\r", b"\r"], b"1"),
+    ("backward search from print acknowledgement", (6, 12),
+     [*PRINT_ACK, b"?", b"alpha\r", b"\r"], b"1"),
+    ("cancel command from print acknowledgement", (6, 12),
+     [*PRINT_ACK, b":", b"set number", b"\x1b\x0c"], b"1"),
+    ("cancel search from print acknowledgement", (6, 12),
+     [*PRINT_ACK, b"/", b"alpha", b"\x1b\x0c"], b"1"),
+    ("command from acknowledgement in one packet", (6, 12),
+     [*PRINT_ACK, b":set sw=4\r"], b"1"),
+    ("wrap warning from acknowledgement", (6, 12),
+     [*PRINT_ACK, b"/", b"alpha\r", b"\r"], b"1"),
+    ("search failure from acknowledgement", (6, 12),
+     [*PRINT_ACK, b"/", b"absent\r", b"\r", b"\r"], b"1"),
+    ("command after resizing an acknowledgement", (6, 12),
+     [*PRINT_ACK, (8, 12), b":", b"set nu?\r", b"\r"], b"1"),
+    ("search preview clears the acknowledgement screen", (6, 12),
+     [*PRINT_ACK, b"/", b"alpha", b"\r", b"\r"], b"1", "set incsearch\n"),
+    ("search preview clears the acknowledgement screen without a match", (6, 12),
+     [*PRINT_ACK, b"/", b"absent", b"\r", b"\r"], b"1", "set incsearch\n"),
 ]
 
 
 def main():
     failures = []
-    for label, size, keys, prefix in CASES:
-        actual = [
-            report.observe((label, BODY, b"", b"G", False), b"", native,
-                           following=[*keys, b"\x1b\x0c"], initial_size=size,
-                           disable_viminfo=True)
-            for native in (True, False)
-        ]
+    for label, size, keys, prefix, *settings in CASES:
+        with TemporaryDirectory(prefix="rv-mode-pager-") as directory:
+            config = None
+            if settings:
+                config = Path(directory) / "vimrc"
+                config.write_text(settings[0])
+            actual = [
+                report.observe((label, BODY, b"", b"G", False), b"", native,
+                               following=[*keys, b"\x1b\x0c"], initial_size=size,
+                               disable_viminfo=True, startup_config=config)
+                for native in (True, False)
+            ]
         native, rust = actual
         saved = BODY.removesuffix(b"last\n") + prefix + b"last\n"
         assert bytes(native["saved"]) == saved, label

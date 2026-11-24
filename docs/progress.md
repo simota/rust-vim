@@ -4,9 +4,13 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+モードページの出力をEnter確認している間に `:`・`/`・`?` を開くと、最下行を入力で置き換え、次の照会や検索結果も同じ画面に出す。検索を確定すると、追加行がない場合も確認を続ける。一周の警告と未一致の診断は幅で省略せず、ちょうど論理幅に達した警告の後に空行を加えない。確認中のリサイズ後に入力を開く場合と、`incsearch` が検索を開始した場合は通常本文を使う。証跡は `/tmp/rv-mode-pager-ack.xK0Eya/` の `red.log`、`probe.log`、`probe-2.log`、`final-probe.log`、`preview-red.log`。
+
+追加13対を含むモードページ送り69対でVim 8.2.3995と画面、カーソル、保存バイト、端末復元が一致した。通常ページ送り8対、既存の検索と `incsearch` の実端末試験、整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件が通過した。初期候補の検証時は同じ `target` で別のビルドを並行し、Rustdocが依存クレートを見つけられなかった。同一作業ツリーのビルドを直列化し、最終版でRustdocまで通過した。証跡は同ディレクトリの `workspace.log`、`workspace-complete.log`、`complete-pager.log`、`complete-search.log`、`complete-incsearch.log`、`complete-more.log`。
+
 モード表示のページ待ちから開いたExで、出力がなければ完了済みのコマンド表示を消し、印字や設定照会の出力があれば表示中のページを確認画面の背景に使う。短い出力もEnter確認に渡す。旧版では `:set number` と `:set number?` が初回と以前のページの両方で画面差を示し、`:set nu?` と1行の `:print` は確認待ちにならなかった。通常モード、`silent`、エラー、複数行の印字、照会と後続入力の一括送信を対照にした。追加15対を含むモードページ送り56対で固定Vim 8.2.3995と画面、カーソル、保存バイト、端末復元が一致した。設定出力138対、通常ページ送り、印字と読込の回帰、整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件も通過した。証跡は `/tmp/rv-mode-pager-ex.Pq2Ng2/` の `red.log`、`commands-red.log`、`final-pager.log`、`final-packet.log`、`final-options.log`、`final-more.log`、`final-print.log`、`workspace.log`。
 
-ページ出力のEnter確認でさらに `:` を押した場合、現行版はコマンド行の背景を通常の本文に戻してしまう。確認から開いた次の短い照会もEnter確認にならない。物理幅10列では、固定Vimが各論理行を最下行から送り、改行後に右端の1文字を出す順序と、現行版のフレーム描画に差がある。比較した保存バイトは一致した。証跡は同ディレクトリの `follow-up.log`、`ack-response.log`、`narrow-trace.log`。幅8・高さ6行の起動メッセージと、1パケットで複数回行を開いた場合の画面差も残る。証跡は `/tmp/rv-mode-pager.NNwSNu/geometry.log` と `/tmp/rv-open-line.m9pfCc/batched-open.log`。
+設定照会を物理幅9〜12列・高さ6行または8行で比較した16対は保存バイトが一致した。幅9〜11列の12対には画面差があり、幅12列の4対は一致した。固定Vimは各論理行を最下行から送り、改行後に右端の1文字を出す。現行版は整形済みのフレームを描画する。`:set all` の先頭に表示される設定項目にも差が残る。証跡は `/tmp/rv-mode-pager-ex.Pq2Ng2/narrow-trace.log` と `/tmp/rv-mode-pager-ack.xK0Eya/` の `physical.log`、`final-probe.log`。幅8・高さ6行の起動メッセージと、1パケットで複数回行を開いた場合の画面差も残る。証跡は `/tmp/rv-mode-pager.NNwSNu/geometry.log` と `/tmp/rv-open-line.m9pfCc/batched-open.log`。
 
 Insertモードのページ待ちで `:` を押したときの動作を、ページ番号ではなく停止した再描画の段階で決める。固定Vim 8.2.3995では本文更新中に止まった場合、保留された `:` をInsertの入力取得が中断とともに消費する。入力待ち直前の再描画で止まった場合は、Normalで `:` を受け取って表示中のページの下にExを開く。本文更新中の停止からEnterで再開した場合、残っていたモード表示が1行を使うため、次の文字を受け取る前に再びページ待ちになる。デバッガで `typeahead_noflush` と消費時の `got_int` を観測し、高さ7行の初回と高さ8行の半ページ前進を対照にした。
 

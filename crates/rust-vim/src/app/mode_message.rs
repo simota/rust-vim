@@ -5,6 +5,7 @@ use std::{
     borrow::Cow,
     io::{self, Write},
     ops::Range,
+    rc::Weak,
 };
 
 #[derive(Default)]
@@ -13,6 +14,7 @@ pub(super) struct ModeMessage {
     opened_line: Option<OpenedLine>,
     pager: Option<ModePager>,
     command_body: Option<CommandBody>,
+    displayed_output: Weak<()>,
     replayed_body: Option<Frame>,
     pending_restore: Option<(ModeScrollback, Frame)>,
     retained_body: Option<RetainedBody>,
@@ -65,6 +67,42 @@ impl ModeMessage {
     pub(super) fn finish_command(&self, editor: &mut Editor) {
         if self.command_body.is_some() && editor.command_line().is_none() {
             editor.finish_command_on_scrolled_screen();
+        }
+    }
+
+    pub(super) fn displays_output(&self, editor: &Editor) -> bool {
+        editor
+            .history_output()
+            .is_some_and(|output| self.displayed_output.ptr_eq(&output.display_identity()))
+    }
+
+    pub(super) fn continue_from_output(&mut self, editor: &mut Editor, previous: Option<&Frame>) {
+        if editor.command_line().is_some()
+            && editor.history_output().is_none()
+            && let Some(previous) =
+                previous.filter(|frame| frame.dimensions() == editor.dimensions())
+        {
+            let mut screen = previous.clone();
+            screen.clear_terminal_scrolls();
+            let (_, rows) = screen.dimensions();
+            clear_row(&mut screen, rows.saturating_sub(1));
+            self.command_body = Some(CommandBody {
+                screen,
+                logical: None,
+                first_draw: false,
+            });
+            editor.keep_scrolled_screen_for_search();
+        }
+    }
+
+    pub(super) fn discard_output_background(&mut self) {
+        self.displayed_output = Weak::new();
+    }
+
+    pub(super) fn show_search_preview(&mut self, editor: &Editor) {
+        if self.command_body.is_some() && editor.search_preview_started() {
+            self.command_body = None;
+            self.scrolled = None;
         }
     }
 
@@ -192,6 +230,9 @@ impl ModeMessage {
             self.retained_body = None;
         }
         if let Some(body) = &mut self.command_body {
+            if let Some(history) = editor.history_output() {
+                self.displayed_output = history.display_identity();
+            }
             if body.screen.dimensions() == (cols, rows) && previous.is_some() {
                 if editor.command_line().is_some() {
                     let mut command = body.screen.clone();

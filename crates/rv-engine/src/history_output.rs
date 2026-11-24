@@ -1118,6 +1118,21 @@ pub(super) struct HistoryContinuation {
     previous_command: Option<rv_core::ByteText>,
 }
 impl Editor {
+    pub(super) fn show_scrolled_search_output(&mut self, lines: Vec<crate::MessageLine>) {
+        let display = lines
+            .iter()
+            .map(|line| line.display().to_owned())
+            .collect::<Vec<_>>();
+        self.show_wrapped_search_output(
+            HistoryOutput::prepare_lines(&display, true),
+            HistoryBackground::capture(self),
+            false,
+        );
+        if let Some(output) = &mut self.history_output {
+            output.install_message_lines(lines, self.cols, true);
+        }
+    }
+
     pub(super) fn show_wrapped_search_output(
         &mut self,
         lines: Vec<String>,

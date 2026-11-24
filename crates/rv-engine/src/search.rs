@@ -315,10 +315,17 @@ pub(super) struct SearchInput {
     pub top_screen_row: usize,
     pub desired_column: Option<crate::motion::Column>,
     pub after_completion_acknowledgement: bool,
+    pub on_scrolled_screen: bool,
     pub preview_started: bool,
     pub last_preview_end: Option<Pos>,
 }
 impl Editor {
+    pub fn keep_scrolled_screen_for_search(&mut self) {
+        if let Some(search) = &mut self.search_input {
+            search.on_scrolled_screen = !search.preview_started;
+        }
+    }
+
     pub(super) fn restore_search_origin(&mut self) {
         if let Some(input) = self.search_input {
             let pos = self.buffer().floor_pos(input.origin);
@@ -380,7 +387,15 @@ impl Editor {
                     }
                 }
                 Err(error) => {
-                    if input.after_completion_acknowledgement {
+                    if input.on_scrolled_screen {
+                        wrapped_diagnostic =
+                            self.search_acknowledgement_diagnostics(&error, forward);
+                        if matches!(error, SearchFailure::NotFound)
+                            && self.option("wrapscan") == Some(&OptionValue::Bool(true))
+                        {
+                            wrapped = Some(forward);
+                        }
+                    } else if input.after_completion_acknowledgement {
                         diagnostic = self.search_acknowledgement_diagnostics(&error, forward);
                     } else if wrapped_echo.is_some() && !continuing_output {
                         wrapped_diagnostic =
@@ -420,8 +435,21 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
+        let scrolled_output = (input.on_scrolled_screen
+            && (result.is_ok() || wrapped_diagnostic.is_some()))
+        .then(|| {
+            let mut lines = wrapped_diagnostic.take().unwrap_or_default();
+            if let Some(direction) = wrapped.filter(|_| !self.short_message(b's')) {
+                lines.insert(0, self.search_wrap_message(direction).to_owned().into());
+            }
+            lines
+        });
         let wrapped_output = wrapped_echo
-            .filter(|_| !continuing_output && (result.is_ok() || wrapped_diagnostic.is_some()))
+            .filter(|_| {
+                scrolled_output.is_none()
+                    && !continuing_output
+                    && (result.is_ok() || wrapped_diagnostic.is_some())
+            })
             .map(|mut lines| {
                 if let Some(diagnostic) = wrapped_diagnostic {
                     lines = diagnostic
@@ -454,7 +482,8 @@ impl Editor {
                     crate::history_output::HistoryBackground::capture(self),
                 )
             });
-        if wrapped_output.is_none()
+        if scrolled_output.is_none()
+            && wrapped_output.is_none()
             && let Ok(next) = result
             && (!continuing_output || self.continues_file_report())
         {
@@ -484,6 +513,10 @@ impl Editor {
         }
         self.check_pcmark();
         self.finish_change();
+        if let Some(lines) = scrolled_output {
+            self.show_scrolled_search_output(lines);
+            return true;
+        }
         if let Some((mut lines, background)) = wrapped_output {
             if self.mode() != crate::Mode::Insert
                 && !(successful_yank && (self.message.is_some() || self.history_output.is_some()))

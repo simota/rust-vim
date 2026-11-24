@@ -206,6 +206,10 @@ impl Editor {
         let result = self.current_search_result()?;
         result.show_all.then_some(&result.map)
     }
+    pub fn search_preview_started(&self) -> bool {
+        self.search_input.is_some_and(|input| input.preview_started)
+    }
+
     pub fn search_preview(&self) -> Option<&SearchPreviewMatch> {
         if let Some(task) = self
             .pending_substitute
@@ -322,10 +326,9 @@ impl Editor {
         });
         let pattern = pattern.to_owned();
         if preview.is_some() {
-            self.search_input
-                .as_mut()
-                .expect("search input")
-                .preview_started = true;
+            let input = self.search_input.as_mut().expect("search input");
+            input.preview_started = true;
+            input.on_scrolled_screen = false;
         }
         self.next_request = self
             .next_request
