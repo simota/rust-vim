@@ -161,7 +161,7 @@ pub(super) struct Cycle {
     menu: bool,
     menu_visible: bool,
     first_visible: usize,
-    started_by_wild: bool,
+    listed_in_menu: bool,
     kind: Option<FilenameCompletionKind>,
 }
 
@@ -547,7 +547,7 @@ impl Editor {
             menu: false,
             menu_visible: false,
             first_visible: 0,
-            started_by_wild: key == CompletionKey::Wild,
+            listed_in_menu: false,
             kind,
         };
         self.apply_completion_cycle(cycle, key, true);
@@ -590,12 +590,13 @@ impl Editor {
             // Vim consumes an unchanged plain longest stage during the first Tab.
             cycle.stage = 1;
         }
-        if cycle.stages[cycle.stage].full
-            && key != CompletionKey::Longest
-            && (first || matches!(key, CompletionKey::Wild))
-            && wildmenu
-        {
+        let stage = cycle.stages[cycle.stage];
+        let full_stage = key == CompletionKey::Wild && stage.full;
+        let list_in_menu = first && full_stage && !stage.list;
+        let navigate = matches!(key, CompletionKey::Next | CompletionKey::Previous);
+        if wildmenu && (list_in_menu || full_stage && !stage.longest || navigate) {
             cycle.menu = true;
+            cycle.listed_in_menu |= list_in_menu;
             self.retained_completion_menu = None;
         }
         let mut selected = false;
@@ -606,7 +607,6 @@ impl Editor {
             self.replace_completion(&mut cycle, &replacement);
             selected = true;
         } else {
-            let stage = cycle.stages[cycle.stage];
             cycle.stage = (cycle.stage + 1).min(cycle.stages.len() - 1);
             if stage.longest && (!first_longest_only || skipped_longest) {
                 self.apply_longest_completion(&mut cycle);
@@ -733,17 +733,19 @@ impl Editor {
         }
     }
     pub(super) fn completion_menu_accepts_arrows(&self) -> bool {
-        self.command_completion
-            .as_ref()
-            .is_some_and(|cycle| cycle.menu && cycle.started_by_wild)
+        self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
+            && self
+                .command_completion
+                .as_ref()
+                .is_some_and(|cycle| cycle.listed || cycle.listed_in_menu)
     }
 
     pub(super) fn complete_menu_directory(&mut self, key: crate::Key) -> Option<Vec<Effect>> {
-        if !self.completion_menu_accepts_arrows() {
-            return None;
-        }
         let cycle = self.command_completion.as_ref()?;
-        if !cycle.kind.is_some_and(file_menu_kind) {
+        if !cycle.menu
+            || !cycle.kind.is_some_and(file_menu_kind)
+            || self.option("wildmenu") != Some(&crate::OptionValue::Bool(true))
+        {
             return None;
         }
         let command = self.command_line.as_ref()?;

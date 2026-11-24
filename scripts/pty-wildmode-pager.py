@@ -26,6 +26,9 @@ cases = [
     ('nomore', 36, 'list:full', 'nomore', [b'\t', b'\t']),
     ('exact-height', 21, 'list', 'more', [b'\t', b'\t', b'\r']),
     ('one-row-over', 24, 'list', 'more', [b'\t', b'q']),
+    ('menu-after-last-page', 36, 'list', 'more', [b'\t', b'G', b'\x1b[C', b'\x10']),
+    ('menu-after-quit-list', 36, 'list', 'more', [b'\t', b'q', b'\x1b[C', b'\x10']),
+    ('menu-after-nomore', 36, 'list', 'nomore', [b'\t', b'\x0e', b'\x10']),
 ]
 records = []
 for name, count, mode, more, keys in cases:
@@ -35,8 +38,9 @@ for name, count, mode, more, keys in cases:
         for i in range(count):
             (fixture / f'entry-{i:02}').write_bytes(original)
         for side, native in [('native', True), ('rust', False)]:
+            menu = ' wildmenu' if name.startswith('menu-') else ''
             result = report.observe(
-                (name, original, f':set wildmode={mode} {more}\r'.encode(), b':edit entry-', False),
+                (name, original, f':set wildmode={mode} {more}{menu}\r'.encode(), b':edit entry-', False),
                 b'', native, following=keys + [b'\x03', b'\x03', b'\x0c'],
                 settle_command_escape=False, initial_size=(8, 30), cwd=fixture,
             )
