@@ -98,6 +98,7 @@ pub struct HistoryOutput {
     kept_message: Option<String>,
     kept_text_message: Option<rv_core::ByteText>,
     pub(super) retain_file_report_on_ack: bool,
+    file_report_search: Option<FileReportSearch>,
     pub(super) reuse_read_screen: bool,
     restore_edited_body: bool,
     pub(super) command_line_scroll: usize,
@@ -139,9 +140,16 @@ enum CompletionInputOutput {
     Continuation,
 }
 
+#[derive(Clone, Copy)]
+struct FileReportSearch {
+    input_reached_bottom: bool,
+    overwrote_report: bool,
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum FileReportDisplay {
     Confirmed,
+    ConfirmedSearch,
     DirectInput,
     AfterDirectInput { rows: usize, column: u16 },
     AfterDirectOutput,
@@ -387,6 +395,16 @@ impl HistoryOutput {
             true,
         )
         .0
+    }
+    pub fn file_report_search_rows(&self, columns: u16, rows: u16) -> usize {
+        let height = usize::from(rows);
+        let prompt = self.wrapped_prompt(columns).len().min(height);
+        let padding = self.minimum_scroll().saturating_sub(self.shown());
+        (prompt + padding + 1).min(height)
+    }
+    pub fn file_report_prompt_cursor_at_bottom(&self) -> bool {
+        self.file_report_search
+            .is_some_and(|search| search.input_reached_bottom)
     }
     pub(super) fn use_background(&mut self, background: HistoryBackground) {
         self.background = background;
@@ -777,6 +795,7 @@ impl HistoryOutput {
             kept_message: None,
             kept_text_message: None,
             retain_file_report_on_ack: false,
+            file_report_search: None,
             reuse_read_screen: false,
             restore_edited_body: false,
             command_line_scroll: 0,
@@ -1548,11 +1567,20 @@ impl Editor {
             .as_ref()
             .is_some_and(HistoryOutput::continues_completion_acknowledgement)
     }
-    pub(super) fn start_file_report_continuation(&mut self, previous: &HistoryOutput) {
-        let mut prompt = previous.wrapped_prompt(self.cols);
-        prompt.pop();
+    pub(super) fn start_file_report_continuation(
+        &mut self,
+        previous: &HistoryOutput,
+        search_input_rows: Option<usize>,
+    ) {
         let mut lines = previous.lines[..previous.shown()].to_vec();
-        lines.extend(prompt);
+        let overwrote_report = lines.last().is_some_and(|line| !line.is_empty());
+        if search_input_rows.is_some() {
+            lines.pop();
+        } else {
+            let mut prompt = previous.wrapped_prompt(self.cols);
+            prompt.pop();
+            lines.extend(prompt);
+        }
         let mut output = HistoryOutput::new(
             lines,
             self.cols,
@@ -1562,6 +1590,17 @@ impl Editor {
             self.message_paging_enabled(),
         );
         output.retain_file_report_on_ack = true;
+        if let Some(input_rows) = search_input_rows {
+            let available = previous.file_report_search_rows(self.cols, self.rows);
+            output.file_report_search = Some(FileReportSearch {
+                input_reached_bottom: input_rows >= available,
+                overwrote_report,
+            });
+            output.command_line_scroll = output.shown()
+                + available
+                    .max(input_rows)
+                    .saturating_sub(output.wrapped_prompt(self.cols).len());
+        }
         output.streaming = true;
         output.completion_input = Some(CompletionInputOutput::Continuation);
         self.command_completion_output = Some(output);
@@ -1571,6 +1610,15 @@ impl Editor {
             .as_ref()
             .is_some_and(|output| {
                 output.retain_file_report_on_ack && output.continues_completion_acknowledgement()
+            })
+    }
+    pub(super) fn file_report_search_overwrites_report(&self) -> bool {
+        self.command_completion_output
+            .as_ref()
+            .is_some_and(|output| {
+                output
+                    .file_report_search
+                    .is_some_and(|search| search.overwrote_report)
             })
     }
     pub(super) fn finish_completion_acknowledgement(&mut self, keep_without_output: bool) {
@@ -1584,12 +1632,15 @@ impl Editor {
             if keep_without_output {
                 previous.streaming = false;
                 previous.completion_input = Some(CompletionInputOutput::Acknowledgement);
+                previous.retain_file_report_on_ack &= previous.file_report_search.is_none();
                 self.history_output = Some(previous);
                 self.command_line_echo = None;
             }
             return;
         }
         let file_report = previous.retain_file_report_on_ack;
+        let file_report_search = previous.file_report_search;
+        let previous_scroll = previous.command_line_scroll;
         let background = previous.background;
         let mut lines = previous
             .message_lines
@@ -1629,7 +1680,11 @@ impl Editor {
         if let Some(output) = self.history_output.as_mut() {
             output.use_background(background);
             output.completion_input = Some(CompletionInputOutput::Acknowledgement);
-            output.retain_file_report_on_ack = file_report;
+            output.retain_file_report_on_ack = file_report && file_report_search.is_none();
+            output.file_report_search = file_report_search;
+            if file_report_search.is_some() {
+                output.command_line_scroll = previous_scroll;
+            }
         }
     }
     pub(super) fn show_completion_diagnostics(&mut self, messages: Vec<String>) {

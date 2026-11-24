@@ -449,6 +449,11 @@ impl Editor {
             .as_ref()
             .map(|(output, _)| output)
     }
+    pub fn retained_file_report_search_rows(&self) -> Option<usize> {
+        let (output, display) = self.retained_file_report_output.as_ref()?;
+        (*display == crate::history_output::FileReportDisplay::ConfirmedSearch)
+            .then(|| output.file_report_search_rows(self.cols, self.rows))
+    }
     pub fn retained_file_report_input_tail(&self) -> Option<(usize, u16)> {
         let (_, display) = self.retained_file_report_output.as_ref()?;
         match *display {

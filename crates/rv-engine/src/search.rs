@@ -436,7 +436,7 @@ impl Editor {
                 bytes.extend(self.search_pattern.as_ref()?.to_bytes());
                 let mut lines = Vec::new();
                 if wrapscan && self.continues_file_report() {
-                    lines.push(Self::search_wrap_message(forward).to_owned().into());
+                    lines.push(self.search_wrap_message(forward).to_owned().into());
                 }
                 lines.push(crate::format_native_message(&bytes, false));
                 Some(lines)
@@ -542,13 +542,18 @@ impl Editor {
         self.command_line_echo = Some(echo);
     }
     fn report_search_wrap(&mut self, forward: bool) {
-        self.report_text_cursor_message(Self::search_wrap_message(forward).into());
+        self.report_text_cursor_message(self.search_wrap_message(forward).into());
     }
-    fn search_wrap_message(forward: bool) -> &'static str {
-        if forward {
+    fn search_wrap_message(&self, forward: bool) -> &'static str {
+        let message = if forward {
             "search hit BOTTOM, continuing at TOP"
         } else {
             "search hit TOP, continuing at BOTTOM"
+        };
+        if self.file_report_search_overwrites_report() {
+            message.get(..usize::from(self.cols)).unwrap_or(message)
+        } else {
+            message
         }
     }
     pub(super) fn normal_search_position(&self, mut pos: Pos) -> Pos {

@@ -700,6 +700,9 @@ impl Editor {
             match (key, *display) {
                 (Key::Char(':' | '\x03'), FileReportDisplay::Confirmed)
                 | (Key::Char(':' | '/' | '?'), FileReportDisplay::DirectInput) => {}
+                (Key::Char('/' | '?'), FileReportDisplay::Confirmed) => {
+                    *display = FileReportDisplay::ConfirmedSearch;
+                }
                 (
                     Key::Char(':' | '/' | '?'),
                     FileReportDisplay::AfterDirectInput { .. }
@@ -1161,13 +1164,23 @@ impl Editor {
                             .then(|| self.completed_command_line_echo().cloned())
                             .flatten()
                     });
-                    if let Some((output, FileReportDisplay::DirectInput)) = file_report.as_ref() {
-                        self.start_file_report_continuation(output);
+                    if let Some((
+                        output,
+                        display @ (FileReportDisplay::DirectInput
+                        | FileReportDisplay::ConfirmedSearch),
+                    )) = file_report.as_ref()
+                    {
+                        self.start_file_report_continuation(
+                            output,
+                            (*display == FileReportDisplay::ConfirmedSearch).then_some(scroll + 1),
+                        );
                     }
                     if let Some(input) = self.search_input.take() {
                         self.complete_search_input(&command, input);
                         self.finish_completion_acknowledgement(true);
-                        self.finish_wrapped_command_line(scroll);
+                        if !matches!(file_report, Some((_, FileReportDisplay::ConfirmedSearch))) {
+                            self.finish_wrapped_command_line(scroll);
+                        }
                         return Vec::new();
                     }
                     let start =
@@ -1539,7 +1552,11 @@ impl Editor {
                             .retained_file_report_output
                             .as_ref()
                             .is_some_and(|(_, display)| {
-                                *display == crate::history_output::FileReportDisplay::DirectInput
+                                matches!(
+                                    display,
+                                    FileReportDisplay::DirectInput
+                                        | FileReportDisplay::ConfirmedSearch
+                                )
                             }),
                     preview_started: false,
                     last_preview_end: None,

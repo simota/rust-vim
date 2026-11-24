@@ -50,6 +50,18 @@ cases = [
     ('no-footer-space-direct-backspace', 18, b'ru', b'e ', short_name),
     ('no-footer-space-direct-interrupted', 18, b'ru', b'e ', short_name),
     ('no-footer-space-direct-wrapped', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-search-cancel', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-search-match', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-search-backward', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-search-miss', 18, b'ru', b'r ', short_name),
+    ('no-footer-space-search-wrap', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-search-preview', 18, b'ru is', b'e ', short_name),
+    ('no-footer-space-short-search-match', 21, b'ru', b'e ', short_name),
+    ('no-footer-space-short-search-backward', 21, b'ru', b'e ', short_name),
+    ('no-footer-space-short-search-miss', 20, b'ru', b'e ', short_name),
+    ('no-footer-space-search-longmatch', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-search-interrupt', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-search-resize', 18, b'ru', b'e ', short_name),
     ('one-footer-cell', 20, b'ru', b'e ', short_name),
     ('two-footer-cells', 21, b'ru', b'e ', short_name),
     ('three-footer-cells', 22, b'ru', b'e ', short_name),
@@ -73,7 +85,7 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
     for label, columns, options, command, filename in cases:
         argument = b'prefix-*.txt' if label.endswith('-expanded') else filename
         prelude = b':set ' + options + b'\r'
-        if label.endswith('-command-line') or '-direct-' in label:
+        if label.endswith('-command-line') or '-direct-' in label or '-search-' in label:
             prelude = b':set ttimeout ttimeoutlen=20\r' + prelude
         case = (label, body, prelude, b':' + command + argument + b'\r', False)
         ready = None
@@ -92,7 +104,7 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
             else:
                 text = b'"' + b'x' * 20 if '-wrapped-' in label else b'se'
                 following = [b':', text, b'\x1b', b'\x0c']
-        elif label.endswith('-interrupt'):
+        elif label.endswith('-interrupt') and '-search-' not in label:
             following = [b'\x03', b'\r']
         elif '-direct-' in label:
             acknowledgement, following = {
@@ -108,6 +120,18 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
                 'backspace': (b':', [b'\x08', b'j']),
                 'interrupted': (b'/', [b'next', b'\x03', b'j']),
                 'wrapped': (b':', [b'"' + b'a' * 30, b'\x1b', b'j']),
+            }[label.rsplit('-', 1)[1]]
+        elif '-search-' in label:
+            following = {
+                'cancel': [b'/', b'next', b'\x1b'],
+                'match': [b'/', b'next', b'\r', b'\r'],
+                'backward': [b'?', b'last', b'\r', b'\r'],
+                'miss': [b'/', b'miss', b'\r', b'\r'],
+                'wrap': [b'/', b'x' * 18, b'x' * 20, b'x' * 22, b'x' * 20, b'\x1b'],
+                'preview': [b'/', b'next', b'\x1b'],
+                'longmatch': [b'/', b'\\m' * 40 + b'next', b'\r', b'\r'],
+                'interrupt': [b'/', b'next', b'\x03', b'j'],
+                'resize': [b'/', b'next', (24, 30), b'\x1b', b'j'],
             }[label.rsplit('-', 1)[1]]
         results = []
         for side in (True, False):

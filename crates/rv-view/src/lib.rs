@@ -486,7 +486,8 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
         let tail = editor.retained_file_report_input_tail();
         if editor.command_line().is_some() || tail.is_some() {
             let (cols, rows) = frame.dimensions();
-            if let Some(row) = rows.checked_sub(1) {
+            let available = editor.retained_file_report_search_rows().unwrap_or(1);
+            for row in rows.saturating_sub(available as u16)..rows {
                 for col in 0..cols {
                     frame.set_cell(col, row, Cell::default());
                 }
@@ -607,7 +608,9 @@ fn render_history_output_value(
     for (index, line) in prompt_lines.iter().skip(skipped).enumerate() {
         render_history_line(frame, (prompt_row + index) as u16, line, editor.ambiwidth());
     }
-    if prompt_lines.len() > 1 && prompt_lines.last().is_some_and(String::is_empty) {
+    if padding > 0 && output.file_report_prompt_cursor_at_bottom() {
+        frame.set_cursor(Some((0, rows - 1)));
+    } else if prompt_lines.len() > 1 && prompt_lines.last().is_some_and(String::is_empty) {
         frame.set_pending_wrap_cursor((prompt_row + prompt_height).saturating_sub(2) as u16);
     } else {
         let width = prompt_lines
@@ -813,11 +816,12 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         echo
     });
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
-        render_command_line_echo(
+        render_command_line_echo_at(
             echo,
             frame,
             editor.command_line_display_rows(),
             editor.completion_body_scroll(),
+            editor.retained_file_report_search_rows().unwrap_or(1),
         );
         if echo.cursor_after_body_redraw() {
             position_after_body_redraw(frame, editor.presentation_number_gutter_width());
@@ -975,12 +979,23 @@ fn render_command_line_echo(
     reserved: usize,
     extra_scroll: usize,
 ) {
+    render_command_line_echo_at(echo, frame, reserved, extra_scroll, 1);
+}
+
+fn render_command_line_echo_at(
+    echo: &CommandLineEcho,
+    frame: &mut Frame,
+    reserved: usize,
+    extra_scroll: usize,
+    available: usize,
+) {
     let (cols, rows) = frame.dimensions();
     if cols == 0 || rows == 0 {
         return;
     }
     let reserved = reserved.min(usize::from(rows)).max(1);
-    let shift = (reserved - 1 + extra_scroll).min(usize::from(rows));
+    let available = available.min(usize::from(rows)).max(1);
+    let shift = (reserved.saturating_sub(available) + extra_scroll).min(usize::from(rows));
     if shift > 0 {
         for row in 0..usize::from(rows) {
             for col in 0..cols {
@@ -996,7 +1011,7 @@ fn render_command_line_echo(
             }
         }
     }
-    let start_row = usize::from(rows) - reserved;
+    let start_row = usize::from(rows) - reserved.max(available);
     let capacity = reserved * usize::from(cols);
     let display_end = capacity - usize::from(!echo.completed_first_row());
     for cell in &echo.cells {
