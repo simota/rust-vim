@@ -395,11 +395,14 @@ fn poll_with_input(
         let can_buffer = previous.is_none()
             && io::stdout().is_terminal()
             && term.as_deref().is_ok_and(|term| term.starts_with("xterm"))
-            && [
-                *b"cm", *b"vi", *b"ve", *b"me", *b"md", *b"mr", *b"AF", *b"AB",
-            ]
-            .iter()
-            .all(|&code| editor.output_terminal_override(code).is_none());
+            && [*b"cm", *b"me", *b"md", *b"mr", *b"AF", *b"AB"]
+                .iter()
+                .all(|&code| editor.output_terminal_override(code).is_none())
+            && [*b"vi", *b"ve"].iter().all(|&code| {
+                editor
+                    .output_terminal_override(code)
+                    .is_none_or(is_cursor_visibility_sequence)
+            });
         let erase = erase.filter(|_| can_buffer);
         let has_cooked_prefix =
             !prior_prints.is_empty() || erase.is_some() && report_bytes.is_some();
@@ -453,6 +456,8 @@ fn poll_with_input(
                             .configured_color_count()
                             .or_else(|| (term.as_deref() == Ok("xterm")).then_some(8)),
                         erase,
+                        hide_cursor: editor.output_terminal_override(*b"vi"),
+                        show_cursor: editor.output_terminal_override(*b"ve"),
                     },
                 )? {
                     buffered_body = Some(body);
@@ -644,6 +649,16 @@ fn paint_cooked_output(frame: &mut Frame, text: &str, col: &mut u16, row: &mut u
             *col += width;
         }
     }
+}
+
+fn is_cursor_visibility_sequence(bytes: &[u8]) -> bool {
+    bytes.len().is_multiple_of(6)
+        && bytes.chunks_exact(6).all(|code| {
+            matches!(
+                code,
+                b"\x1b[?25h" | b"\x1b[?25l" | b"\x1b[?12h" | b"\x1b[?12l"
+            )
+        })
 }
 
 fn write_startup_lines(out: &mut impl Write, lines: &[rv_engine::MessageLine]) -> io::Result<()> {

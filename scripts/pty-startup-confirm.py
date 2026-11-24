@@ -197,6 +197,23 @@ for name, options, length, cols, edited in [
         config += b'normal! i' + body + b'\ns/^/Y/c\n'
         expected = b'Y' + body + b'\n'
     CASES.append((label, config, b'y', expected))
+CURSOR_SHOW_DISABLED = set()
+for name, options, length, cols in [
+    ('default-hide', b't_vi=\x1b[?25l', 1025, 160),
+    ('default-show', b't_ve=\x1b[?25h', 1025, 80),
+    ('empty-hide', b't_vi=', 3, 160),
+    ('empty-show', b't_ve=', 1025, 160),
+    ('empty-both', b't_vi= t_ve=', 1025, 160),
+    ('blink-hide', b't_vi=\x1b[?12l\x1b[?25l', 1025, 160),
+]:
+    label = f'cursor-confirm-{name}'
+    if options.endswith(b't_ve='):
+        CURSOR_SHOW_DISABLED.add(label)
+    GENERATED_CONFIRM_WIDTHS[label] = cols
+    COOKED_BYTE_CONFIRMATIONS.add(label)
+    body = b'Z' * length
+    config = b'set ' + options + b'\nnormal! i' + body + b'\ns/^/Y/c\n'
+    CASES.append((label, config, b'y', b'Y' + body + b'\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -229,6 +246,8 @@ for label, config, answer, expected in CASES:
                     return any('replace with ' in line for line in frame['rows'])
                 if label in PRINT_BEFORE_CONFIRMATION:
                     return b'replace with Y (y/n/a/q/l/^E/^Y)?' in raw
+                if label in CURSOR_SHOW_DISABLED:
+                    return b'\x1b[24;34H' in raw
                 if label in FILE_CONFIRM_WIDTHS or label in GENERATED_CONFIRM_WIDTHS:
                     return b'\x1b[?25h' in raw
                 return any('^E/^Y)?' in line for line in frame['rows'])
@@ -260,8 +279,15 @@ for label, config, answer, expected in CASES:
                     os.write(master, b'\r')
                 pump(.3)
                 deadline = time.monotonic() + 10
-                while (b'\x1b[?25h' not in raw.partition(b'\x1b[?1049h')[2]
-                       and not any('Press ENTER' in line for line in screen()['rows'])):
+                def after_response():
+                    _, alternate, display = raw.partition(b'\x1b[?1049h')
+                    if label in CURSOR_SHOW_DISABLED:
+                        if alternate and any(line.startswith('YZZ') for line in screen()['rows']):
+                            return True
+                    elif b'\x1b[?25h' in display:
+                        return True
+                    return any('Press ENTER' in line for line in screen()['rows'])
+                while not after_response():
                     assert time.monotonic() < deadline, (label, who, screen())
                     pump(.02)
                 before_acknowledgement = screen()

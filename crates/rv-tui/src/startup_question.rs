@@ -1,5 +1,4 @@
 use super::{cell_attributes, color_index, move_cursor};
-use crossterm::{cursor::Hide, queue};
 use rv_view::{Cell, Frame, Style};
 use std::io::{self, Write};
 
@@ -340,6 +339,8 @@ pub struct CookedQuestion<'a> {
     pub number_width: u16,
     pub color_count: Option<i64>,
     pub erase: CookedQuestionErase,
+    pub hide_cursor: Option<&'a [u8]>,
+    pub show_cursor: Option<&'a [u8]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -364,15 +365,15 @@ pub fn draw_buffered_startup_question(
         return Ok(false);
     }
     let mut drawing = Drawing::default();
-    let mut hide = Vec::new();
-    queue!(hide, Hide)?;
+    let hide = question.hide_cursor.unwrap_or(b"\x1b[?25l");
+    let show = question.show_cursor.unwrap_or(b"\x1b[?25h");
     let has_report = matches!(
         question.prefix,
         CookedQuestionPrefix::ReadReport | CookedQuestionPrefix::ReadReportAndPrint
     );
     let (message_erase, erase_event) = question.erase.message();
-    if !has_report {
-        drawing.push(&hide, true, Paint::None);
+    if !has_report && !hide.is_empty() {
+        drawing.push(hide, true, Paint::None);
     }
     if !message_erase.is_empty()
         && matches!(
@@ -413,6 +414,8 @@ pub fn draw_buffered_startup_question(
         && question.prefix != CookedQuestionPrefix::ReadReport
         && question.color_count.is_none()
         && !question.erase.configured
+        && question.hide_cursor.is_none()
+        && question.show_cursor.is_none()
     {
         return Ok(false);
     }
@@ -420,7 +423,7 @@ pub fn draw_buffered_startup_question(
     let (before, after) = drawing.bytes.split_at(drawing.flushed);
     if has_report {
         // The read report consumes the initial hide sequence before the body is buffered.
-        out.write_all(&hide)?;
+        out.write_all(hide)?;
     }
     if question.prefix == CookedQuestionPrefix::ReadReport {
         out.write_all(message_erase)?;
@@ -437,7 +440,7 @@ pub fn draw_buffered_startup_question(
     let question_len: usize = question.cells.iter().map(|cell| cell.text.len()).sum();
     let column = question_len.min(usize::from(cols - 1)) as u16;
     move_cursor(out, column, rows - 1, None)?;
-    queue!(out, crossterm::cursor::Show)?;
+    out.write_all(show)?;
     out.flush()?;
 
     let mut screen = Screen {
