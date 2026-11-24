@@ -91,6 +91,20 @@ PRINT_CONFIRMATIONS = {
 }
 CASES += [(label, config, answer, first + b'\nnext\nlast\nend\n')
           for label, (config, answer, first, _, _) in PRINT_CONFIRMATIONS.items()]
+PRINT_BEFORE_CONFIRMATION = {
+    'short-print-before-confirm': (b'Z', b'\n', 80, 0, b'Z'),
+    'full-print-before-confirm': (b'Z' * 1024, b'\n', 80, 0, b'Z' * 1024),
+    'long-print-before-confirm': (LONG_PRINT, b'\n', 80, 1024, b'Z'),
+    'narrow-print-before-confirm': (LONG_PRINT, b'\n', 40, 1024, b'Z'),
+    'huge-print-before-confirm': (b'Z' * 2049, b'\n', 80, 2048, b'Z'),
+    'multiple-prints-before-confirm': (LONG_PRINT, b'\n2p\n', 80, 1024, b'Znext'),
+    'bar-print-before-confirm': (LONG_PRINT, b' | ', 80, 1024, b'Z'),
+}
+CASES += [(label, b's/^/' + first + b'/p' + separator + b'2s/^/Y/c\n', b'y',
+           first + b'\nYnext\nlast\nend\n')
+          for label, (first, separator, _, _, _) in PRINT_BEFORE_CONFIRMATION.items()]
+PRINT_BEFORE_CONFIRMATION['generated-print-before-confirm'] = (b'abc', b'\n', 80, 0, b'abc')
+CASES.append(('generated-print-before-confirm', b'normal! iabc\np\ns/^/Y/c\n', b'y', b'Yabc\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -101,10 +115,13 @@ for label, config, answer, expected in CASES:
             source.write_bytes(TEXT)
             rc.write_bytes(config.replace(b'@SOURCE@', os.fsencode(source)))
             master, slave = pty.openpty()
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+            cols = PRINT_BEFORE_CONFIRMATION[label][2] if label in PRINT_BEFORE_CONFIRMATION else 80
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
             before = termios.tcgetattr(slave)
             args = [binary, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', str(rc)]
-            process = subprocess.Popen(args + [str(source)], stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
+            if label != 'generated-print-before-confirm':
+                args.append(str(source))
+            process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
             raw, events = bytearray(), []
             def pump(seconds):
                 end = time.monotonic() + seconds
@@ -112,11 +129,13 @@ for label, config, answer, expected in CASES:
                     if select.select([master], [], [], min(.01, max(0, end-time.monotonic())))[0]:
                         raw.extend(os.read(master, 65536))
             def screen():
-                data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, 24, 80]]]).encode(), timeout=10))
+                data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, 24, cols]]]).encode(), timeout=10))
                 return {'cursor': data['cursor'], 'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
             def question(frame):
                 if label in PRINT_CONFIRMATIONS:
                     return any('replace with ' in line for line in frame['rows'])
+                if label in PRINT_BEFORE_CONFIRMATION:
+                    return b'replace with Y (y/n/a/q/l/^E/^Y)?' in raw
                 return any('^E/^Y)?' in line for line in frame['rows'])
             try:
                 deadline = time.monotonic() + 10
@@ -145,6 +164,11 @@ for label, config, answer, expected in CASES:
                 else:
                     os.write(master, b'\r')
                 pump(.3)
+                deadline = time.monotonic() + 10
+                while (b'\x1b[?25h' not in raw.partition(b'\x1b[?1049h')[2]
+                       and not any('Press ENTER' in line for line in screen()['rows'])):
+                    assert time.monotonic() < deadline, (label, who, screen())
+                    pump(.02)
                 before_acknowledgement = screen()
                 acknowledgements = []
                 deadline = time.monotonic() + 10
@@ -160,15 +184,22 @@ for label, config, answer, expected in CASES:
                 while process.poll() is None:
                     assert time.monotonic() < deadline, (label, who, screen())
                     pump(.02)
-                if label in PRINT_CONFIRMATIONS:
+                if label in PRINT_CONFIRMATIONS or label in PRINT_BEFORE_CONFIRMATION:
                     pump(.05)
-                    _, _, _, flushed, remaining = PRINT_CONFIRMATIONS[label]
                     start = events[-1]['raw_size']
                     cooked, alternate, _ = bytes(raw[start:]).partition(b'\x1b[?1049h')
-                    assert alternate and cooked.count(b'Z') == flushed, (label, who)
+                    if label in PRINT_CONFIRMATIONS:
+                        _, _, _, flushed, remaining = PRINT_CONFIRMATIONS[label]
+                        assert cooked.count(b'Z') == flushed, (label, who)
+                    else:
+                        _, _, _, flushed, remaining = PRINT_BEFORE_CONFIRMATION[label]
+                        printed, question_bytes, _ = bytes(raw[:events[0]['raw_size']]).partition(
+                            b'replace with Y (y/n/a/q/l/^E/^Y)?')
+                        assert question_bytes and printed.count(b'Z') == flushed, (label, who, printed)
+                        assert b'Z' not in cooked, (label, who)
+                    assert alternate and not acknowledgements, (label, who)
                     if answer == b'y':
                         assert b'Press ENTER or type command to continue' in cooked, (label, who)
-                    assert not acknowledgements, (label, who)
                     output = bytes(raw).rpartition(b'\x1b[?1049l')[2]
                     output = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', output)
                     assert output.lstrip(b'\r\n') == remaining, (label, who, output)
@@ -192,6 +223,6 @@ for label, config, answer, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 53 + len(PRINT_CONFIRMATIONS)
+assert len(observations) == 53 + len(PRINT_CONFIRMATIONS) + len(PRINT_BEFORE_CONFIRMATION)
 assert not any(row['differences'] for row in observations)
-print('Startup confirmations: original39, raw filename14 and print5 complete Native/Main comparisons passed', flush=True)
+print(f'Startup confirmations: {len(observations)} complete Native/Main comparisons passed', flush=True)

@@ -284,6 +284,13 @@ impl Startup {
     pub(crate) fn printed_after_confirmation(&self) -> bool {
         self.printed_after_confirmation
     }
+    pub(crate) fn take_reports_before_confirmation(&mut self) -> Vec<rv_engine::MessageLine> {
+        if self.printed_stdout.is_empty() {
+            Vec::new()
+        } else {
+            std::mem::take(&mut self.reports)
+        }
+    }
     pub(crate) fn take_completed_confirmation_report(
         &mut self,
     ) -> Option<rv_engine::StartupConfirmationReadReport> {

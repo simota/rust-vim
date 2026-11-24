@@ -562,6 +562,7 @@ impl Editor {
             && self.history_output.is_none()
             && self.global.is_none()
             && self.normal_frames.is_empty()
+            && !(self.startup_source.is_some() && self.substitution_is_waiting())
             && !self.edit_file_report_visible()
             && let Some(message) = self.message.as_ref()
             && let Some(report) = kept_file_report

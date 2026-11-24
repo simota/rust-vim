@@ -52,7 +52,7 @@ fn poll_with_input(
     let mut pending_input = None;
     let mut response = std::collections::VecDeque::new();
     let mut response_newline = false;
-    let mut displayed_report = None;
+    let mut printed_before_question = false;
     let mut previous_question: Option<(Frame, Frame)> = None;
     loop {
         if !editor.substitution_is_waiting() && signals.take() {
@@ -221,6 +221,11 @@ fn poll_with_input(
                     .is_complete()
                     .then(|| startup.take_initial_confirmation_ack())
                     .flatten();
+                let buffered: &[u8] = if response_newline && response.is_empty() {
+                    b"\n"
+                } else {
+                    response.make_contiguous()
+                };
                 if startup.is_complete()
                     && (startup.stdout_overflowed() || startup.printed_after_confirmation())
                     && io::stdout().is_terminal()
@@ -230,11 +235,6 @@ fn poll_with_input(
                     let report = confirmation_ack
                         .flatten()
                         .or_else(|| startup.take_completed_confirmation_report());
-                    let buffered: &[u8] = if response_newline && response.is_empty() {
-                        b"\n"
-                    } else {
-                        response.make_contiguous()
-                    };
                     pending_input = Some(rv_tui::with_raw_input(|| {
                         {
                             let mut out = io::stdout().lock();
@@ -250,7 +250,10 @@ fn poll_with_input(
                         read_acknowledgement_key(&mut input, editor, buffered)
                     })?);
                     effects.extend(startup.handle(editor, Event::Key(Key::Enter)));
-                } else if let Some(report) = confirmation_ack {
+                } else if confirmation_ack.is_some()
+                    || startup.is_complete() && printed_before_question
+                {
+                    let report = confirmation_ack.flatten();
                     pending_input = Some(rv_tui::with_raw_input(|| {
                         let text = report.as_ref().map(confirmation_report_line);
                         let new_file = matches!(
@@ -262,7 +265,7 @@ fn poll_with_input(
                             text.as_ref().map(|line| line.bytes()),
                             new_file,
                         )?;
-                        read_acknowledgement_key(&mut input, editor, response.make_contiguous())
+                        read_acknowledgement_key(&mut input, editor, buffered)
                     })?);
                 }
                 break;
@@ -342,7 +345,14 @@ fn poll_with_input(
         for col in 0..cols {
             frame.set_cell(col, rows.saturating_sub(1), Cell::default());
         }
-        let previous_display = frame.clone();
+        let mut previous_display = frame.clone();
+        let prior_prints = if previous.is_none() {
+            startup.take_reports_before_confirmation()
+        } else {
+            Vec::new()
+        };
+        printed_before_question |= !prior_prints.is_empty();
+        let mut report_bytes = None;
         if let Some(report) = startup.take_initial_confirmation_report() {
             let (report, clear) = match report {
                 rv_engine::StartupConfirmationReadReport::Read(text)
@@ -360,13 +370,8 @@ fn poll_with_input(
                 }
                 frame = shifted;
             }
-            displayed_report = Some(report.display().to_owned());
+            report_bytes = Some(report);
         }
-        let display = if previous.is_some() {
-            prompt.clone()
-        } else {
-            format!("{}{prompt}", displayed_report.as_deref().unwrap_or(""))
-        };
         let (mut col, mut row) = (
             0,
             if previous.is_some() {
@@ -375,20 +380,48 @@ fn poll_with_input(
                 0
             },
         );
-        for text in display.graphemes(true) {
-            let width = UnicodeWidthStr::width(text) as u16;
-            if col + width > cols {
-                col = 0;
-                row += 1;
+        if !prior_prints.is_empty() {
+            rv_view::ensure_cursor_visible(editor);
+            let mut out = io::stdout().lock();
+            let mut background = |bytes: &[u8], text: &str| -> io::Result<()> {
+                out.write_all(bytes)?;
+                paint_cooked_output(&mut frame, text, &mut col, &mut row);
+                Ok(())
+            };
+            if let Some(report) = &report_bytes {
+                background(report.bytes(), report.display())?;
             }
-            if row >= rows {
-                break;
+            for (index, line) in prior_prints.iter().enumerate() {
+                if index != 0 || report_bytes.is_some() {
+                    background(b"\r\n", "\r\n")?;
+                }
+                background(line.bytes(), line.display())?;
             }
-            frame.set_cell(col, row, Cell::new(text, width));
-            for offset in 1..width {
-                frame.set_cell(col + offset, row, Cell::new("", 0));
+            background(prompt.as_bytes(), &prompt)?;
+            out.flush()?;
+            frame.clear_terminal_scrolls();
+            previous_display = frame.clone();
+        } else {
+            let report = report_bytes
+                .as_ref()
+                .filter(|_| previous.is_none())
+                .map_or("", rv_engine::MessageLine::display);
+            let display = format!("{report}{prompt}");
+            for text in display.graphemes(true) {
+                let width = UnicodeWidthStr::width(text) as u16;
+                if col + width > cols {
+                    col = 0;
+                    row += 1;
+                }
+                if row >= rows {
+                    break;
+                }
+                frame.set_cell(col, row, Cell::new(text, width));
+                for offset in 1..width {
+                    frame.set_cell(col + offset, row, Cell::new("", 0));
+                }
+                col += width;
             }
-            col += width;
         }
         let body = rv_view::render_startup_buffer_update(
             editor,
@@ -420,7 +453,7 @@ fn poll_with_input(
         } else {
             rv_tui::draw_with_terminal_output(
                 &mut io::stdout(),
-                None,
+                (!prior_prints.is_empty()).then_some(&previous_display),
                 &frame,
                 crate::app::terminal_output(editor),
             )?;
@@ -486,6 +519,32 @@ fn poll_with_input(
         effects,
         input: pending_input,
     })
+}
+
+fn paint_cooked_output(frame: &mut Frame, text: &str, col: &mut u16, row: &mut u16) {
+    let (cols, rows) = frame.dimensions();
+    if cols == 0 || rows == 0 {
+        return;
+    }
+    for glyph in text.graphemes(true) {
+        let width = UnicodeWidthStr::width(glyph) as u16;
+        let newline = glyph.ends_with('\n');
+        if newline || col.saturating_add(width) > cols {
+            *col = 0;
+            if *row == rows - 1 {
+                frame.scroll_rows(1);
+            } else {
+                *row += 1;
+            }
+        }
+        if !newline && width > 0 && width <= cols {
+            frame.set_cell(*col, *row, Cell::new(glyph, width));
+            for offset in 1..width {
+                frame.set_cell(*col + offset, *row, Cell::new("", 0));
+            }
+            *col += width;
+        }
+    }
 }
 
 fn write_startup_lines(out: &mut impl Write, lines: &[rv_engine::MessageLine]) -> io::Result<()> {
