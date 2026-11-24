@@ -696,6 +696,8 @@ pub struct OptionDef {
 
 `:set` の構文(`nu`, `nonu`, `nu!`, `sw=4`, `sw+=2`)はこの表から共通の処理で扱います。オプションを足すときにパーサを変更する必要はありません。
 
+`:set`、`:setlocal`、`:setglobal` では、設定名と演算子の間に空白やタブを入れられます。代入値は演算子の直後から読みます。`:set sw = 4` は数値の代入に失敗し、診断に入力時の空白を含めます。環境変数展開後の続行にも元の入力位置を使います。
+
 Boolは名前だけで有効化、no接頭辞で無効化、inv接頭辞または!で反転、?で照会します。Intは代入・:代入・+=・^=・-=を扱い、^=は乗算です。負号、16進/2進、全桁が0〜7の先頭0付き8進数を受理し、それ以外の先頭0付き数値は10進として解釈します。入力の範囲外はi64端へ飽和し、演算はLinux 64bit基準の折り返しを再現します。設定済みの単語は、後の単語が失敗しても戻しません。minimumを下回ったIntはbelow_minimumの方針に従って下限または宣言した既定値へ補正し、エラーにして後続を止めます。
 
 現在のグローバル定義にはignorecase/ic、smartcase/scs、timeout/to、ttimeout（Bool）とtimeoutlen/tm、ttimeoutlen/ttm（Int）を含みます。timeoutは既定true、他のBoolはfalse、timeoutlenは1000/下限0、ttimeoutlenは-1/下限制限なしです。検索やマッピングでこれらの値を使う機能は、それぞれのM3実装へ接続します。number/nuはWindowのBool（既定false）、shiftwidth/swはBufferのInt（既定8/下限0）です。負のswは0へclampせず宣言した既定値8へ戻してエラーにします。その他のローカルオプションはM4へ残します。ambiwidth/ambwはGlobalの文字列でsingle/doubleだけを受け付け、不正な値は以前の値を保持してエラーにします。

@@ -6,6 +6,14 @@ assert subprocess.check_output(['vim','--version'],text=True).startswith('VIM - 
 cases=['set sw? badoption=x nu','set sw? | set badoption=x | set nu','set shcf? badoption=x','set shcf? sh=~/tool badoption=x','set hi? hi=-1','set hi? hi=10001','set sw? sw=abc','set sw? nosw','set nu? nu=1','set sw? sw?bad','set shcf? noshcf','set sw? <F1>!','set sw? t_zz?','set sw? ambw=bad']
 cases += ['set '+word for word in ['badoption=x','badoption=x  nu',r'badoption=a\ b nu','sw=abc','nu=1','noshcf','sw?bad','t_zz?','<M-x>=ABC <M-x>&','<M-x>=ABC <M-x>&bad','<Up>= <Up>?','t_F3?','<M->>=ABC']]
 cases += [prefix+word+' | set nu' for prefix in ['set sw? ','set sw? sw? ','set sw? | set ','set sw? sh=~/tool '] for word in ['badoption=x','hi=-1','hi=10001','sw=abc','noshcf','nu=1','ambw=bad','sw?bad','t_zz?']]
+assert len(cases)==63
+spaced_arguments = [
+ 'sw \t=4 sw +=2 sw ^=2 sw -=1 sw ?', 'sw :4', 'sw &vim', 'sw <', 'sw !',
+ 'nu ?', 'nu !', 'nu &vi', 'invnu !', 'nu =1', 'sw = 4 nu', 'sw += 2 nu',
+ 'sw : abc', 'badoption =4 nu', 'badoption +=4 nu', 'sw \x16=4',
+ r'shcf =foo\ bar', 'sh =~/tool sw \x16=4 nu | set sw ?',
+]
+cases += [f'{scope} {arguments}' for scope in ('set','setlocal','setglobal') for arguments in spaced_arguments]
 output=Path(os.environ.get('RV_SET_ERRORS_OBSERVATIONS','target/set-errors.json'));output.parent.mkdir(parents=True,exist_ok=True);rows=[]
 with tempfile.TemporaryDirectory(prefix='rv-set-errors-') as directory:
  root=Path(directory)
@@ -22,5 +30,5 @@ with tempfile.TemporaryDirectory(prefix='rv-set-errors-') as directory:
    rows.append({'case':index,'command':command,'source':source,'native_raw':list(native_raw),'native_exception':exception,'native':native,'rust':rust,'native_exit':native_run.returncode,'rust_exit':run.returncode,'differences':[] if native==rust else ['state']})
    print(index,command,rows[-1]['differences'],flush=True)
  finally:output.write_text(json.dumps(rows))
-assert len(rows)==63 and not any(row['differences'] for row in rows),[(row['case'],row['native'],row['rust']) for row in rows if row['differences']]
+assert len(rows)==len(cases)==117 and not any(row['differences'] for row in rows),[(row['case'],row['native'],row['rust']) for row in rows if row['differences']]
 print(f'Set errors: {len(rows)} complete state/query/diagnostic byte reports matched Vim 8.2',flush=True)

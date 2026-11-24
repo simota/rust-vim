@@ -3,6 +3,21 @@ fn editor() -> Editor {
     Editor::default().with_ex_handler(std::rc::Rc::new(rv_ex::Executor))
 }
 #[test]
+fn spaced_termcode_operators_preserve_quoted_input_code_bytes() {
+    let mut e = editor();
+    e.execute_ex("set t_zz \t=a\\ b <Up> :\x1bOA t_so =standout t_so +=!");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.terminal_code(*b"zz"), Some(b"a\\ b".as_slice()));
+    assert_eq!(e.terminal_code(*b"ku"), Some(b"\x1bOA".as_slice()));
+    assert_eq!(
+        e.output_terminal_code(*b"so"),
+        Some(b"standout!".as_slice())
+    );
+
+    e.execute_ex("set t_zz !");
+    assert_eq!(e.message(), Some("t_zz             a\\ b"));
+}
+#[test]
 fn set_meta_code_retains_the_actual_escape_bytes_without_editing_text() {
     let mut e = editor();
     assert!(e.execute_ex("set <M-x>=\x1bx").is_empty());

@@ -53,6 +53,26 @@ fn integer_options_parse_bases_and_arithmetic() {
     e.execute_ex("set tm? notm?");
     assert_eq!(e.message(), Some("  timeoutlen=1000\n  timeoutlen=1000"));
 }
+
+#[test]
+fn set_operators_accept_spaces_before_the_operator() {
+    let mut e = editor();
+    e.execute_ex("setlocal sw \t=4 sw +=2 sw ^=2 sw -=1");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(11)));
+    assert_eq!(e.global_option("sw"), Some(&OptionValue::Int(8)));
+
+    e.execute_ex("setglobal sw :3");
+    e.execute_ex("setlocal sw <");
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(3)));
+    e.execute_ex("set sw ! number ?");
+    assert_eq!(e.message(), Some("  shiftwidth=3\nnonumber"));
+    e.execute_ex("set number ! sw &vim shq =foo\\ bar");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.option("number"), Some(&OptionValue::Bool(true)));
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(8)));
+    assert_eq!(e.option("shq"), Some(&OptionValue::Str("foo bar".into())));
+}
 #[test]
 fn negative_timeout_is_clamped_and_stops_remaining_assignments() {
     let mut e = editor();

@@ -16,6 +16,24 @@ fn set_failure_keeps_queries_and_stops_following_assignments() {
 }
 
 #[test]
+fn set_spaced_assignment_preserves_the_source_argument_in_errors() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    editor.execute_ex("set sw = 4 nu");
+    assert_eq!(
+        editor.message(),
+        Some("E521: Number required after =: sw = ")
+    );
+    editor.execute_ex("set badoption =4 nu");
+    assert_eq!(
+        editor.message(),
+        Some("E518: Unknown option: badoption =4 ")
+    );
+    editor.execute_ex("set badoption +=4 nu");
+    assert_eq!(editor.message(), Some("E518: Unknown option: badoption "));
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+}
+
+#[test]
 fn set_error_keeps_non_utf8_query_bytes_and_its_display_projection() {
     use std::{ffi::OsString, os::unix::ffi::OsStringExt};
     let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
@@ -53,6 +71,23 @@ fn set_error_after_expansion_keeps_the_same_set_separator() {
         Some("  shiftwidth=8\nE518: Unknown option: badoption=x")
     );
     assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+}
+
+#[test]
+fn set_spaced_assignment_resumes_after_environment_expansion() {
+    use rv_engine::{Effect, Event};
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    let effects = editor.execute_ex("set sh \t=$RV_VALUE sw \u{16}=4 | set nu");
+    let Effect::ExpandOption { request, .. } = effects[0] else {
+        panic!("expected option expansion")
+    };
+    editor.handle(Event::OptionExpanded {
+        request,
+        result: Ok("/bin/sh".into()),
+    });
+    assert_eq!(editor.message(), None);
+    assert_eq!(editor.option("sw"), Some(&OptionValue::Int(4)));
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
 }
 
 #[test]

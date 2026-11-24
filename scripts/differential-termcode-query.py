@@ -28,6 +28,13 @@ cases += [{'commands':['set t_zz=','set t_zz?'],'names':[[122,122]]},
           {'commands':['set t_zz?'],'names':[[122,122]]},
           {'commands':['set t_zz=ABC <Up>=\x1bOA','set nu? t_zz? <Up>? sw?'],'names':[[122,122],[107,117]]}]
 assert len(cases)==1122
+cases += [
+ {'commands': [f'{scope} {name} \t=ABC', f'{scope} {name} {operator}'], 'names': [pair]}
+ for scope in ('set', 'setlocal', 'setglobal')
+ for name, pair in names[:3]
+ for operator in ('?', '!')
+]
+assert len(cases)==1140
 observations=[]
 for index,case in enumerate(cases):
  with tempfile.TemporaryDirectory(prefix='rust-vim-termcode-query-') as directory:

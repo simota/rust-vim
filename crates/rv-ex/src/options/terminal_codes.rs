@@ -390,6 +390,9 @@ pub(crate) fn complete_value(
 pub(super) fn accepts_quoted_tab(raw: &str) -> bool {
     split(raw, |_| true).is_some_and(|(_, suffix)| assignment_value(suffix).is_some())
 }
+pub(super) fn is_name(word: &str) -> bool {
+    split(word, |_| true).is_some_and(|(_, suffix)| suffix.is_empty())
+}
 pub(super) fn execute(
     editor: &mut Editor,
     raw_text: &rv_engine::ByteText,
@@ -406,8 +409,17 @@ pub(super) fn execute(
     }) else {
         return Ok(false);
     };
+    let trimmed_suffix = suffix.trim_start_matches([' ', '\t']);
+    let spaced_query = trimmed_suffix == "!" && trimmed_suffix.len() != suffix.len();
+    let suffix = trimmed_suffix;
     if OUTPUT_CODES.contains(&name) {
-        execute_output(editor, name, word, messages, hidden)?;
+        if spaced_query {
+            if !hidden {
+                super::emit_option_report(editor, messages, output_code_report(editor, name));
+            }
+        } else {
+            execute_output(editor, name, word, messages, hidden)?;
+        }
         return Ok(true);
     }
     if matches!(suffix, "&" | "&vi" | "&vim") {
@@ -425,7 +437,7 @@ pub(super) fn execute(
         }
         .into());
     }
-    if matches!(suffix, "" | "?") {
+    if matches!(suffix, "" | "?") || spaced_query {
         let code = editor
             .terminal_code(name)
             .filter(|code| !code.is_empty())

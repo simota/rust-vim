@@ -28,15 +28,16 @@ fn set_arguments(arguments: &ByteText) -> (ByteText, Vec<usize>) {
     (text, positions)
 }
 
-fn set_words_indexed(arguments: &ByteText, split_termcap: bool) -> Vec<(ByteText, usize)> {
+fn set_words_indexed(arguments: &ByteText, split_termcap: bool) -> Vec<(ByteText, usize, bool)> {
     let mut words = Vec::new();
     let mut word = ByteText::from("");
-    let mut chars = arguments.as_str().char_indices();
+    let mut separated_operator = false;
+    let mut chars = arguments.as_str().char_indices().peekable();
     while let Some((at, c)) = chars.next() {
         if split_termcap && word.is_empty() && arguments.as_str()[at..].starts_with("termcap") {
             // Vim resumes option parsing immediately after this keyword.
             let end = at + "termcap".len();
-            words.push((arguments.slice(at..end), end));
+            words.push((arguments.slice(at..end), end, false));
             chars.nth("termcap".len() - 2);
         } else if c == '\\' {
             if let Some((next_at, next)) = chars.next() {
@@ -45,23 +46,48 @@ fn set_words_indexed(arguments: &ByteText, split_termcap: bool) -> Vec<(ByteText
                 word.push(c);
             }
         } else if matches!(c, ' ' | '\t') {
-            if !word.is_empty() {
-                words.push((std::mem::replace(&mut word, ByteText::from("")), at));
+            if word.is_empty() {
+                continue;
+            }
+            let next = arguments.as_str()[at..].trim_start_matches([' ', '\t']);
+            if !separated_operator && starts_spaced_set_operator(word.as_str(), next) {
+                while chars.next_if(|&(_, c)| matches!(c, ' ' | '\t')).is_some() {}
+                separated_operator = true;
+            } else {
+                words.push((
+                    std::mem::replace(&mut word, ByteText::from("")),
+                    at,
+                    separated_operator,
+                ));
+                separated_operator = false;
             }
         } else {
             word.push_text(&arguments.slice(at..at + c.len_utf8()));
         }
     }
     if !word.is_empty() {
-        words.push((word, arguments.len()));
+        words.push((word, arguments.len(), separated_operator));
     }
     words
+}
+
+fn starts_spaced_set_operator(word: &str, next: &str) -> bool {
+    if matches!(word, "all" | "termcap") {
+        return false;
+    }
+    match next.as_bytes() {
+        [b'=', ..] if word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') => true,
+        [b'=' | b':' | b'?' | b'!' | b'&' | b'<', ..] | [b'+' | b'^' | b'-', b'=', ..] => {
+            find_set_option(word).is_some() || terminal_codes::is_name(word)
+        }
+        _ => false,
+    }
 }
 
 fn set_words(arguments: &str) -> Vec<String> {
     set_words_indexed(&arguments.into(), false)
         .into_iter()
-        .map(|(word, _)| word.as_str().to_owned())
+        .map(|(word, _, _)| word.as_str().to_owned())
         .collect()
 }
 
@@ -340,6 +366,19 @@ enum Prefix {
     Invert,
 }
 
+fn find_set_option(raw_name: &str) -> Option<(Prefix, &str, &'static OptionDef)> {
+    option_definition(raw_name)
+        .map(|def| (Prefix::Plain, raw_name, def))
+        .or_else(|| {
+            [("no", Prefix::No), ("inv", Prefix::Invert)]
+                .into_iter()
+                .find_map(|(text, prefix)| {
+                    let name = raw_name.strip_prefix(text)?;
+                    option_definition(name).map(|def| (prefix, name, def))
+                })
+        })
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct SetMode<'a> {
     pub name: &'a str,
@@ -455,7 +494,7 @@ fn execute_set_words(
     }
     let mut failed_sid_expansion = false;
     let mut start = 0;
-    for (word_bytes, end) in words {
+    for (word_bytes, end, separated_operator) in words {
         let word = word_bytes.as_str();
         let raw =
             arguments.as_str()[start..end].trim_start_matches(|c: char| c.is_ascii_whitespace());
@@ -524,18 +563,7 @@ fn execute_set_words(
             .find(['=', ':', '?', '&', '<', '+', '^', '-', '!'])
             .unwrap_or(word.len());
         let raw_name = &word[..split];
-        let (prefix, name, def) = if let Some(def) = option_definition(raw_name) {
-            (Prefix::Plain, raw_name, def)
-        } else if let Some((prefix, name, def)) = [("no", Prefix::No), ("inv", Prefix::Invert)]
-            .into_iter()
-            .find_map(|(text, prefix)| {
-                raw_name
-                    .strip_prefix(text)
-                    .and_then(|name| option_definition(name).map(|def| (prefix, name, def)))
-            })
-        {
-            (prefix, name, def)
-        } else {
+        let Some((prefix, name, def)) = find_set_option(raw_name) else {
             return Err("E518: Unknown option".into());
         };
         if command_name == "modeline"
@@ -599,7 +627,7 @@ fn execute_set_words(
         .expect("declared option")
         .clone();
         if suffix == "?"
-            || (suffix.is_empty()
+            || ((suffix.is_empty() || separated_operator && suffix == "!")
                 && prefix == Prefix::Plain
                 && !matches!(old, OptionValue::Bool(_)))
         {
