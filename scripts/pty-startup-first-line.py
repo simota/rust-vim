@@ -36,6 +36,7 @@ NATIVE_ONLY = argparse.ArgumentParser()
 NATIVE_ONLY.add_argument('--native-only', action='store_true')
 NATIVE_ONLY = NATIVE_ONLY.parse_args().native_only
 TEXT = b'abc\nnext\nlast\nend\n'
+ACK = 'Press ENTER or type command to continue'
 CASES = [
     ('read-other', TEXT, b'read @OTHER@\n', b'abc\nother\nsecond\nnext\nlast\nend\n'),
     ('read-zero', TEXT, b'0read @OTHER@\n', b'other\nsecond\nabc\nnext\nlast\nend\n'),
@@ -102,17 +103,31 @@ for label, original, config, expected in CASES:
             def screen():
                 full = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0,24,80]]]).encode(), timeout=10))
                 return {'cursor': full['cursor'], 'rows': [''.join(x).rstrip().replace(directory, '<root>') for x in full['grid']]}
+            def wait_frame(ready):
+                deadline = time.monotonic() + 10
+                frame = screen()
+                while not ready(frame):
+                    assert time.monotonic() < deadline and process.poll() is None, (label, who, frame)
+                    pump(.025)
+                    frame = screen()
+                return frame
+
+            expected_rows = expected.decode().splitlines() or ['']
+            def body_ready(frame):
+                rows = frame['rows']
+                return rows[:len(expected_rows)] == expected_rows and rows[-2] == '~'
+
             try:
                 pump(.3)
-                initial = screen()
-                acknowledgements = []
-                deadline = time.monotonic() + 10
-                while any('Press ENTER' in line for line in screen()['rows']):
-                    assert time.monotonic() < deadline, screen()
+                if label.startswith(('global-', 'inverse-')):
+                    initial = before_save = wait_frame(body_ready)
+                    acknowledgements = []
+                else:
+                    initial = wait_frame(lambda frame: frame['rows'][frame['cursor'][1]] == ACK)
                     os.write(master, b'\r')
                     pump(.15)
-                    acknowledgements.append(screen())
-                before_save = screen()
+                    before_save = wait_frame(body_ready)
+                    acknowledgements = [before_save]
                 os.write(master, (':wq! ++enc=utf-8 '+str(saved)+'\r').encode())
                 deadline = time.monotonic() + 10
                 while process.poll() is None:

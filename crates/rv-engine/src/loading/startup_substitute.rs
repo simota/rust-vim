@@ -125,31 +125,7 @@ impl Editor {
             &pending.path
         };
         let is_new_file = loaded.meta.is_none();
-        let report = if let Some(meta) = loaded.meta.as_ref() {
-            let mut flags = String::new();
-            if loaded.readonly {
-                flags.push_str("[readonly]");
-            }
-            if !loaded.is_empty_file() && !loaded.options.endofline {
-                flags.push_str("[noeol]");
-            }
-            match loaded.options.format {
-                rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => flags.push_str("[dos]"),
-                rv_core::FileFormat::Mac => flags.push_str("[mac]"),
-                rv_core::FileFormat::Unix => {}
-            }
-            if !flags.is_empty() {
-                flags.push(' ');
-            }
-            let count = if loaded.is_empty_file() {
-                0
-            } else {
-                loaded.text.split('\n').count()
-            };
-            self.file_report(report_path, &format!("{flags}{count}L, {}B", meta.len))
-        } else {
-            self.file_report(report_path, "[New]")
-        };
+        let report = self.loaded_file_report(report_path, &loaded);
         let cursor = self.windows[pending.window].cursor;
         let text = task.planned[0].1.clone();
         let split = text.as_str().rfind('\n');

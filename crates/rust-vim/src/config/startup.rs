@@ -27,6 +27,7 @@ pub struct Startup {
     initial_confirmation_interrupted: bool,
     initial_command_line_generation: Option<u64>,
     read_report: Option<rv_engine::ByteText>,
+    read_report_prefix: Vec<rv_engine::MessageLine>,
     kept_message: Option<rv_engine::ByteText>,
     file_report_kind: FileReportKind,
     late_file_report: Option<rv_engine::ByteText>,
@@ -61,6 +62,7 @@ impl Startup {
             initial_confirmation_interrupted: false,
             initial_command_line_generation: None,
             read_report: None,
+            read_report_prefix: Vec::new(),
             kept_message: None,
             file_report_kind: FileReportKind::Read,
             late_file_report: None,
@@ -144,7 +146,7 @@ impl Startup {
             return;
         };
         let line = format!("line {line:4}:{}", rv_engine::READONLY_WARNING);
-        if kind == rv_engine::StartupReadonlyWarning::Substitute {
+        if matches!(kind, rv_engine::StartupReadonlyWarning::Substitute) {
             if !self.source_diagnosed {
                 self.reports.push(rv_engine::format_native_message(
                     &self.source_error_header(),
@@ -165,8 +167,16 @@ impl Startup {
             )
         };
         warning.push_text(&line.into());
-        self.read_report.get_or_insert_default().push_text(&warning);
-        self.file_report_kind = FileReportKind::ReadonlyWarning;
+        if let rv_engine::StartupReadonlyWarning::Read(mut opening) = kind {
+            opening.push_text(&warning);
+            let mut rows = editor.startup_message_rows(&opening);
+            rows.pop();
+            self.read_report_prefix
+                .extend(rows.into_iter().map(Into::into));
+        } else {
+            self.read_report.get_or_insert_default().push_text(&warning);
+            self.file_report_kind = FileReportKind::ReadonlyWarning;
+        }
         self.source_diagnosed = true;
     }
     fn capture_write_error(&mut self, editor: &mut Editor) {
@@ -376,6 +386,7 @@ impl Startup {
                         self.opening_file = false;
                     }
                     self.complete = true;
+                    let mut output = std::mem::take(&mut self.read_report_prefix);
                     if let Some(mut report) = self.read_report.take() {
                         if let Some(kept) = self.kept_message.as_ref() {
                             report.push_text(kept);
@@ -384,10 +395,10 @@ impl Startup {
                         let display = rv_engine::format_native_message(&bytes, false)
                             .display()
                             .to_owned();
-                        self.reports
-                            .insert(0, rv_engine::MessageLine::new(bytes, display));
+                        output.push(rv_engine::MessageLine::new(bytes, display));
+                        output.append(&mut self.reports);
                         editor.show_startup_message_lines_output(
-                            std::mem::take(&mut self.reports),
+                            output,
                             self.late_file_report
                                 .take()
                                 .or_else(|| self.kept_message.take()),
@@ -396,8 +407,9 @@ impl Startup {
                         || self.source_diagnosed
                         || self.initial_confirmation_interrupted
                     {
+                        output.append(&mut self.reports);
                         editor.show_startup_message_lines_output(
-                            std::mem::take(&mut self.reports),
+                            output,
                             self.late_file_report.take(),
                         );
                     } else {

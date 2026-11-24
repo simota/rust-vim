@@ -18,10 +18,10 @@ pub enum StartupConfirmationReadReport {
     New(ByteText),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StartupReadonlyWarning {
     Insert,
     Substitute,
+    Read(ByteText),
 }
 
 pub(super) struct SavedFileOptions {
@@ -1456,33 +1456,7 @@ impl Editor {
                     if let Some(diagnostic) = diagnostic {
                         return self.file_report(report_path, &diagnostic);
                     }
-                    let Some(meta) = loaded.meta.as_ref() else {
-                        return self.file_report(report_path, "[New]");
-                    };
-                    let empty = loaded.is_empty_file();
-                    let count = if empty {
-                        0
-                    } else {
-                        loaded.text.split('\n').count()
-                    };
-                    let mut flags = String::new();
-                    if loaded.readonly {
-                        flags.push_str("[readonly]");
-                    }
-                    if !empty && !loaded.options.endofline {
-                        flags.push_str("[noeol]");
-                    }
-                    match loaded.options.format {
-                        rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => {
-                            flags.push_str("[dos]")
-                        }
-                        rv_core::FileFormat::Mac => flags.push_str("[mac]"),
-                        rv_core::FileFormat::Unix => {}
-                    }
-                    if !flags.is_empty() {
-                        flags.push(' ');
-                    }
-                    self.file_report(report_path, &format!("{}{}L, {}B", flags, count, meta.len))
+                    self.loaded_file_report(report_path, &loaded)
                 });
                 if let Some(put) = pending.startup_put.take() {
                     return self.finish_startup_put(pending, put, loaded, edit_report);

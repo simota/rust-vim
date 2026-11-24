@@ -1336,6 +1336,8 @@ PTYのMore/read観測では、SPACEで既存の件数計算上40件すべてを�
 
 起動readは対象fileを取得後、最初の非空appendで未読込argumentのLoadを要求する。元readのPendingLoad/Loaded/保存済みundo行範囲/Ex継続を第二Loadへ所有させ、応答後にCoreへ純粋な物理Transaction群を適用して元read要求へ戻る。argumentは通常readのtargetのcodec/meta/readonlyとなり、read ++editだけが取得側optionを上書きする。空/失敗readはargumentを先行読込せず、後置openの報告を初期ACK後へ保つ。未作成readのsource位置付きE484はRootが型付き結果から組み立てる。変更markはappend開始位置、操作終端と行数報告はnested argumentの追加行も含める。確認付き/複数行/特殊join置換やput等の最初の行操作とpermission/暗黙writeは引き続き残件とする。末尾改行は従来設計どおり有無を保持し、起動readでもNative nofixeolを対照とする。Native既定の末尾LF補完との差は別に保持し、fixendoflineオプション全般の対応とは区別する。
 
+起動設定の `:read` が引数ファイルを遅延読込し、読み取り専用の本文を変更する場合は、引数ファイルの読込報告に設定のファイル名・行番号とW10が続く。`:read` の結果はその最終表示行を上書きし、端末幅で折り返した先行行は残る。続く設定行の保存拒否は同じ設定ファイル名を繰り返さない。`silent[!]` の読込ではこの出力を抑止する。
+
 履歴PTYの前置saveは、保存byteの可視化に加えて本文cursorへの入力再開まで同じ10秒以内で待つ。atomic rename後もdirectory syncとFileSaved処理は未完了になり得るためである。元44ケース/打鍵/比較を保ち、従来の400ms書込前遅延と700ms directory sync遅延下のex-number/global-zero-timeで、警告区間・全画面/ACK・保存/元file/終了/復元を比較する。
 
 

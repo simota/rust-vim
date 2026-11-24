@@ -36,6 +36,33 @@ impl Editor {
         report.push_text(&ByteText::from(suffix));
         report
     }
+    pub(super) fn loaded_file_report(&self, path: &std::path::Path, loaded: &Loaded) -> ByteText {
+        let Some(meta) = loaded.meta.as_ref() else {
+            return self.file_report(path, "[New]");
+        };
+        let empty = loaded.is_empty_file();
+        let count = if empty {
+            0
+        } else {
+            loaded.text.split('\n').count()
+        };
+        let mut flags = String::new();
+        if loaded.readonly {
+            flags.push_str("[readonly]");
+        }
+        if !empty && !loaded.options.endofline {
+            flags.push_str("[noeol]");
+        }
+        match loaded.options.format {
+            rv_core::FileFormat::Dos | rv_core::FileFormat::Empty => flags.push_str("[dos]"),
+            rv_core::FileFormat::Mac => flags.push_str("[mac]"),
+            rv_core::FileFormat::Unix => {}
+        }
+        if !flags.is_empty() {
+            flags.push(' ');
+        }
+        self.file_report(path, &format!("{flags}{count}L, {}B", meta.len))
+    }
     pub fn take_startup_read_missing(&mut self) -> Option<PathBuf> {
         self.startup_read_missing.take()
     }
@@ -82,6 +109,16 @@ impl Editor {
             }
         };
         let modelines = self.file_modelines(&loaded.text);
+        let warning_report = (self.script_ex_active
+            && read.pending.silence == ExSilence::Inherit
+            && loaded.readonly)
+            .then(|| {
+                let path = self
+                    .startup_file_report_name
+                    .as_deref()
+                    .unwrap_or(&argument.path);
+                self.loaded_file_report(path, &loaded)
+            });
         let after = read.pending.after.expect("read address");
         let count = read.loaded.text.split('\n').count();
         assert!(
@@ -147,6 +184,9 @@ impl Editor {
             argument.binary_override.is_some(),
         );
         self.set_buffer_readonly(target, loaded.readonly);
+        if let Some(report) = warning_report {
+            self.record_startup_readonly_warning(target, StartupReadonlyWarning::Read(report));
+        }
         self.buffer_names.insert(target, argument.path.clone());
         let warning = if loaded.recovery.is_some() {
             Some("未完了の保存を検出しました。保存前の内容です。:recover で元ファイルを復元してください".into())
