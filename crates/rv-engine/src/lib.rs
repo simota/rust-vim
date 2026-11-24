@@ -1022,12 +1022,16 @@ impl Editor {
             Event::TerminalKey(key)
                 if self.message_acknowledgement.is_some()
                     || self.history_output.is_some()
+                    || self.completion_page_active()
                     || self.pending_substitute.is_some() =>
             {
                 self.handle(Event::Key(key))
             }
             Event::TerminalKey(key) => self.terminal_key(key),
             Event::Interrupt => {
+                if self.consume_completion_page_key(Key::Char('\x03')) {
+                    return Vec::new();
+                }
                 let macro_active = self.macro_active;
                 let escape = (self.mode == Mode::Insert || self.command_line.is_some())
                     && self.input.iter().next().is_some_and(|input| {
@@ -1102,7 +1106,10 @@ impl Editor {
             Event::Key(key) | Event::DirectKey(key) => {
                 let mut input = QueuedKey::typed(key);
                 input.remap = matches!(event, Event::Key(_));
-                if self.message_acknowledgement.is_some() || self.history_output.is_some() {
+                if self.message_acknowledgement.is_some()
+                    || self.history_output.is_some()
+                    || self.completion_page_active()
+                {
                     self.input.push_back(input);
                     return self.drain_input();
                 }
@@ -1125,14 +1132,21 @@ impl Editor {
                     || self.pending_history_output.is_some()
                     || self.history_output.is_some();
                 self.input.extend(keys);
-                if busy && self.physical_ctrl_c_interrupts() && self.input.has_typed_interrupt() {
+                if busy
+                    && !self.completion_page_active()
+                    && self.physical_ctrl_c_interrupts()
+                    && self.input.has_typed_interrupt()
+                {
                     return self.handle(Event::Key(Key::Char('\x03')));
                 }
                 self.drain_input()
             }
             Event::ContinueInput => {
                 self.input_scheduled = false;
-                if self.physical_ctrl_c_interrupts() && self.input.has_typed_interrupt() {
+                if !self.completion_page_active()
+                    && self.physical_ctrl_c_interrupts()
+                    && self.input.has_typed_interrupt()
+                {
                     return self.handle(Event::Key(Key::Char('\x03')));
                 }
                 self.drain_input()

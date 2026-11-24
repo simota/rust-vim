@@ -1,4 +1,4 @@
-use rv_engine::{Editor, Event, Key, OptionValue};
+use rv_engine::{Editor, Event, Key, OptionValue, QueuedKey};
 use std::rc::Rc;
 
 fn input(editor: &mut Editor, line: &str) {
@@ -76,6 +76,26 @@ fn long_candidate_list_uses_more_keys_then_returns_to_the_original_command() {
     let output = editor.command_completion_output().expect("retained page");
     assert!(!output.more());
     assert_eq!(output.shown(), 9);
+}
+
+#[test]
+fn interrupting_a_completion_page_keeps_the_command_line() {
+    let interrupt = Key::Char('\x03');
+    for event in [
+        Event::Key(interrupt),
+        Event::TerminalKey(interrupt),
+        Event::Interrupt,
+        Event::Input(vec![QueuedKey::typed(interrupt)]),
+    ] {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        editor.handle(Event::Resize { rows: 8, cols: 30 });
+        input(&mut editor, ":cnoremap <C-C> X\r:set wim=list more\r:\t");
+        assert!(editor.command_completion_output().unwrap().more());
+        editor.handle(event);
+        assert!(!editor.command_completion_output().unwrap().more());
+        input(&mut editor, "s");
+        assert_eq!(editor.command_line(), Some("s"));
+    }
 }
 
 #[test]

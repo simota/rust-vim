@@ -85,6 +85,16 @@ cases.extend([
         ('quit-edit', 30, [b'\x04', (10, 45), b'q', b'7', b'\x04', b'\t']),
     )
 ])
+cases.extend([
+    (f'resize-quit-at-column-{width}-page', 'full', b':edit entry-', 30,
+     [b'\x04', (8, width), b'j', b'q'])
+    for width in (13, 16, 18, 19, 20, 21, 25, 28, 29)
+])
+cases.extend([
+    (f'resize-interrupt-at-column-{width}-page', 'full', b':edit entry-', 30,
+     [b'\x04', (8, width), b'j', b'\x03'])
+    for width in (16, 20, 21)
+])
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-completion-list-') as directory:
     fixture = Path(directory)

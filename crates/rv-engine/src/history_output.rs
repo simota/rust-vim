@@ -3,6 +3,7 @@ use crate::{
 };
 use rv_core::{Buffer, IoError, UndoBranch};
 use std::collections::BTreeMap;
+use std::ops::Range;
 use std::rc::{Rc, Weak};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -121,7 +122,7 @@ pub struct HistoryOutput {
     help: bool,
     interrupted: bool,
     streaming: bool,
-    pub(super) completion_listing: bool,
+    completion_candidates: Option<BTreeMap<usize, Vec<Range<usize>>>>,
     completion_input: Option<CompletionInputOutput>,
     ambiwidth: crate::Ambiwidth,
 }
@@ -393,14 +394,61 @@ impl HistoryOutput {
         self.shown
     }
     pub fn more(&self) -> bool {
-        if self.completion_listing {
+        if self.is_completion_listing() {
             self.paging && self.page_end <= self.lines.len()
         } else {
             self.shown < self.lines.len()
         }
     }
     pub fn is_completion_listing(&self) -> bool {
-        self.completion_listing
+        self.completion_candidates.is_some()
+    }
+    fn quit_completion_page(&mut self, cols: u16) {
+        self.paging = false;
+        if self.screen_changes.is_empty() {
+            return;
+        }
+        let (row, offset) = self.positions[self.shown - 1];
+        let mut tail = Vec::new();
+        if self.shown == self.printed && offset != 0 {
+            let line = &self.raw_lines[row];
+            let end = self
+                .completion_candidates
+                .as_ref()
+                .and_then(|rows| rows.get(&row))
+                .and_then(|candidates| {
+                    candidates
+                        .iter()
+                        .find(|c| c.start < offset && offset < c.end)
+                })
+                .map_or(offset, |candidate| candidate.end);
+            if end < line.len() {
+                let (lines, positions) = Self::wrap_from(
+                    std::slice::from_ref(line),
+                    (0, end),
+                    cols,
+                    self.ambiwidth,
+                    false,
+                );
+                self.positions.truncate(self.shown);
+                self.positions.extend(
+                    positions
+                        .into_iter()
+                        .map(|(index, byte)| (row + index, byte)),
+                );
+                tail = lines;
+            }
+        }
+        self.lines.truncate(self.shown);
+        self.lines.extend(tail.iter().cloned());
+        self.shown = self.lines.len();
+        self.printed = self.shown;
+        self.positions.truncate(self.shown);
+        self.record_screen_change(HistoryScreenChange::Forward {
+            lines: tail,
+            highlights: HistoryHighlights::default(),
+            prompt: "",
+        });
     }
     fn prepare_listing_scrollback(&mut self, page: usize) -> bool {
         if !self
@@ -452,7 +500,7 @@ impl HistoryOutput {
         };
         if let Some(count) = back.filter(|_| self.paging) {
             let before = self.shown;
-            let first_page = page + usize::from(self.completion_listing);
+            let first_page = page + usize::from(self.is_completion_listing());
             if before <= page || self.prepare_listing_scrollback(page) {
                 self.page_end = self
                     .shown
@@ -461,7 +509,7 @@ impl HistoryOutput {
                     .min(self.shown);
                 self.shown = self.lines.len().min(self.page_end);
             }
-            if !self.completion_listing || !self.screen_changes.is_empty() {
+            if !self.is_completion_listing() || !self.screen_changes.is_empty() {
                 let first = self.shown.saturating_sub(page);
                 let moved = before != self.shown;
                 if moved
@@ -517,7 +565,7 @@ impl HistoryOutput {
         self.page_end = self.shown.saturating_add(count);
         self.shown = self.lines.len().min(self.page_end);
         self.printed = self.printed.max(self.shown);
-        if !self.completion_listing || !self.screen_changes.is_empty() {
+        if !self.is_completion_listing() || !self.screen_changes.is_empty() {
             self.record_screen_change(HistoryScreenChange::Forward {
                 lines: self.lines[first..self.shown].to_vec(),
                 highlights: self.screen_highlights(first..self.shown),
@@ -672,7 +720,7 @@ impl HistoryOutput {
             help: false,
             interrupted: false,
             streaming: false,
-            completion_listing: false,
+            completion_candidates: None,
             completion_input: None,
             ambiwidth,
         }
@@ -1517,22 +1565,27 @@ impl Editor {
         let previous = self
             .command_completion_output
             .take()
-            .filter(|output| output.completion_listing);
+            .filter(HistoryOutput::is_completion_listing);
         let mut lines = previous
             .as_ref()
             .map(|output| output.lines[..output.shown].to_vec())
             .unwrap_or_default();
         let begin = lines.len();
         lines.push(heading);
+        let mut candidate_rows = BTreeMap::new();
         for row in 0..rows {
             let mut line = String::new();
+            let mut spans = Vec::new();
             for candidate in candidates.iter().skip(row).step_by(rows) {
                 if !line.is_empty() {
                     let padding = (width - ambiwidth.width(&line) % width) % width;
                     line.extend(std::iter::repeat_n(' ', padding));
                 }
+                let start = line.len();
                 line.push_str(candidate.display());
+                spans.push(start..line.len());
             }
+            candidate_rows.insert(lines.len(), spans);
             lines.push(line);
         }
         let mut output = HistoryOutput::new(
@@ -1544,7 +1597,7 @@ impl Editor {
             self.message_paging_enabled(),
         );
         output.streaming = true;
-        output.completion_listing = true;
+        output.completion_candidates = Some(candidate_rows);
         let replay = previous.filter(|output| !output.screen_changes.is_empty());
         let replaying = replay.is_some();
         if let Some(previous) = replay {
@@ -1580,7 +1633,7 @@ impl Editor {
         if let Some(output) = self
             .command_completion_output
             .as_mut()
-            .filter(|output| output.completion_listing)
+            .filter(|output| output.is_completion_listing())
         {
             if output.more() {
                 output.resize(cols, rows);
@@ -1593,26 +1646,13 @@ impl Editor {
         let Some(output) = self
             .command_completion_output
             .as_mut()
-            .filter(|output| output.completion_listing && output.more())
+            .filter(|output| output.is_completion_listing() && output.more())
         else {
             return false;
         };
         output.help = false;
         if matches!(key, Key::Char('q' | '\x03') | Key::Escape) {
-            output.paging = false;
-            if !output.screen_changes.is_empty() {
-                let first = output.shown;
-                while output.shown < output.lines.len() && output.positions[output.shown - 1].1 != 0
-                {
-                    output.shown += 1;
-                }
-                output.printed = output.printed.max(output.shown);
-                output.record_screen_change(HistoryScreenChange::Forward {
-                    lines: output.lines[first..output.shown].to_vec(),
-                    highlights: output.screen_highlights(first..output.shown),
-                    prompt: "",
-                });
-            }
+            output.quit_completion_page(self.cols);
         } else if !output.navigate_page(key, self.rows) {
             output.help = true;
             output.record_screen_change(HistoryScreenChange::Prompt {
@@ -1621,6 +1661,10 @@ impl Editor {
             });
         }
         true
+    }
+    pub(super) fn completion_page_active(&self) -> bool {
+        self.command_completion_output()
+            .is_some_and(|output| output.is_completion_listing() && output.more())
     }
     pub fn command_completion_output(&self) -> Option<&HistoryOutput> {
         self.command_completion_output.as_ref()

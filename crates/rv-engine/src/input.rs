@@ -690,7 +690,7 @@ impl Editor {
                 || self
                     .command_completion_output
                     .as_ref()
-                    .is_some_and(|output| output.completion_listing))
+                    .is_some_and(crate::HistoryOutput::is_completion_listing))
         {
             self.command_completion_output = None;
         }

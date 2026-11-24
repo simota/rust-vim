@@ -680,7 +680,8 @@ impl Editor {
         if self.range_confirmation_is_pending() {
             return false;
         }
-        if self.message_acknowledgement.is_some()
+        if self.completion_page_active()
+            || self.message_acknowledgement.is_some()
             || self.history_output.is_some()
             || self.pending_readonly.is_some()
             || self.pending_shell.is_some()
@@ -719,7 +720,8 @@ impl Editor {
         if self.range_confirmation_is_pending() {
             return None;
         }
-        if self.message_acknowledgement.is_some()
+        if self.completion_page_active()
+            || self.message_acknowledgement.is_some()
             || self.pending_substitute.is_some()
             || self.record_register_pending
             || self.command_line_register.is_some()
