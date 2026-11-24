@@ -1046,20 +1046,25 @@ impl Editor {
         silence: crate::ExSilence,
         messages: Vec<crate::MessageLine>,
     ) {
-        let has_suffix = self
-            .pending_ex
-            .as_ref()
-            .is_some_and(|pending| pending.request == request && pending.load_command.is_some());
-        let output = (has_suffix || !messages.is_empty()).then(|| FileContinuationOutput {
-            lines: messages,
-            background: crate::history_output::HistoryBackground::capture(self),
-            retain_previous_message: true,
-            scroll: None,
-        });
+        let output =
+            (self.has_edit_command_after_load(request) || !messages.is_empty()).then(|| {
+                FileContinuationOutput {
+                    lines: messages,
+                    background: crate::history_output::HistoryBackground::capture(self),
+                    retain_previous_message: true,
+                    scroll: None,
+                }
+            });
         if let Some(pending) = self.pending_ex.as_mut().filter(|ex| ex.request == request) {
             pending.file_transition_output = output;
             pending.load_command_silence = silence;
         }
+    }
+
+    pub(super) fn has_edit_command_after_load(&self, request: RequestId) -> bool {
+        self.pending_ex
+            .as_ref()
+            .is_some_and(|pending| pending.request == request && pending.load_command.is_some())
     }
 
     pub(super) fn take_file_transition_output(

@@ -53,6 +53,7 @@ pub(super) struct PendingLoad {
     window: WindowId,
     path: PathBuf,
     edit: bool,
+    edit_from_first_line: bool,
     edit_scroll: usize,
     edit_echo: Option<crate::CommandLineEcho>,
     startup: bool,
@@ -805,6 +806,7 @@ impl Editor {
         if !force && self.is_modified() {
             return Err(self.unsaved_file_change_error());
         }
+        let edit_from_first_line = path.is_none() && self.cpoptions_contains(b'g');
         let path = path
             .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
             .ok_or("E32: No file name")?;
@@ -816,7 +818,9 @@ impl Editor {
             path
         };
         let effects = self.start_load(path, true, None);
-        self.pending_load.as_mut().expect("edit load").silence = silence;
+        let pending = self.pending_load.as_mut().expect("edit load");
+        pending.edit_from_first_line = edit_from_first_line;
+        pending.silence = silence;
         if silence != ExSilence::Inherit {
             self.clear_message();
         }
@@ -1505,6 +1509,7 @@ impl Editor {
             window: self.active_window,
             path: path.clone(),
             edit,
+            edit_from_first_line: false,
             edit_scroll: 0,
             edit_echo: if edit && after.is_none() && self.short_message(b'F') {
                 self.completed_command_line_echo().cloned()
@@ -1750,7 +1755,13 @@ impl Editor {
                 self.record_saved_file_options(target);
                 self.initialize_recovery_modified(target);
                 let cursor = if pending.edit {
-                    let row = cursor.line.min(self.buffers[target].line_count() - 1);
+                    let row = if pending.edit_from_first_line
+                        || self.has_edit_command_after_load(request)
+                    {
+                        0
+                    } else {
+                        cursor.line.min(self.buffers[target].line_count() - 1)
+                    };
                     crate::motion::destination(
                         &self.buffers[target],
                         Pos { line: row, byte: 0 },
