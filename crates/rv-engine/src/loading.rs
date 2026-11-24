@@ -151,6 +151,13 @@ impl Editor {
             .filter(|load| load.request == request && load.edit && load.after.is_none())
             .map(|load| self.file_report_text(&load.path))
     }
+
+    pub fn startup_edit_read_prefix(&self, request: RequestId) -> Option<ByteText> {
+        let load = self.pending_load.as_ref().filter(|load| {
+            load.request == request && load.edit && load.silence == ExSilence::Inherit
+        })?;
+        Some(self.file_message_text_for_rows(&self.file_report(&load.path, ""), 1))
+    }
     /// Cancel only the initial read owned by this request; its result may arrive later.
     pub fn cancel_startup_file_read(&mut self, request: RequestId) -> bool {
         if self

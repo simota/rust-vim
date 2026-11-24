@@ -570,7 +570,7 @@ pub fn load_file_configured(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
 ) -> Result<rv_core::Loaded, rv_core::IoError> {
-    let report = load_file_configured_report(path, overrides)?;
+    let report = load_file_configured_report(path, overrides, || {})?;
     if let Some(diagnostic) = report.diagnostic {
         return Err(rv_core::IoError(format!(
             "{}: {}",
@@ -681,7 +681,16 @@ pub fn load_file_configured_event(
     path: &std::path::Path,
     options: rv_engine::FileIoOptions,
 ) -> rv_engine::Event {
-    match load_file_configured_report(path, options) {
+    load_file_configured_event_with_read_start(request, path, options, || {})
+}
+
+pub(crate) fn load_file_configured_event_with_read_start(
+    request: rv_engine::RequestId,
+    path: &std::path::Path,
+    options: rv_engine::FileIoOptions,
+    on_read_start: impl FnOnce(),
+) -> rv_engine::Event {
+    match load_file_configured_report(path, options, on_read_start) {
         Ok(ConfiguredFileLoad {
             loaded,
             empty_buffer,
@@ -719,11 +728,13 @@ pub fn load_file_configured_state(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
 ) -> Result<(rv_core::Loaded, bool), rv_core::IoError> {
-    load_file_configured_report(path, overrides).map(|report| (report.loaded, report.empty_buffer))
+    load_file_configured_report(path, overrides, || {})
+        .map(|report| (report.loaded, report.empty_buffer))
 }
 fn load_file_configured_report(
     path: &std::path::Path,
     overrides: rv_engine::FileIoOptions,
+    on_read_start: impl FnOnce(),
 ) -> Result<ConfiguredFileLoad, rv_core::IoError> {
     use std::io::Read;
     let mut diagnostic = None;
@@ -792,6 +803,7 @@ fn load_file_configured_report(
         let readonly = file_readonly(path, &before_meta);
         let before = meta(before_meta);
         let mut bytes = Vec::new();
+        on_read_start();
         file.read_to_end(&mut bytes)?;
         let after = meta(file.metadata()?);
         if before != after {

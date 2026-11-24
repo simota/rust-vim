@@ -198,6 +198,18 @@ pub fn startup_read_prefix_bytes(out: &mut impl Write, name: &[u8]) -> io::Resul
     out.write_all(b"\" ")?;
     out.flush()
 }
+pub fn startup_edit_read_prefix(out: &mut impl Write, prefix: &[u8], rows: u16) -> io::Result<()> {
+    queue!(
+        out,
+        Hide,
+        Clear(ClearType::FromCursorDown),
+        MoveTo(0, rows.saturating_sub(1)),
+        Clear(ClearType::FromCursorDown)
+    )?;
+    out.write_all(prefix)?;
+    queue!(out, Clear(ClearType::FromCursorDown))?;
+    out.flush()
+}
 pub fn startup_read_report(out: &mut impl Write, report: &str, clear: bool) -> io::Result<()> {
     startup_read_report_bytes(out, report.as_bytes(), clear)
 }

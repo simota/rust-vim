@@ -8,6 +8,8 @@ VIM=shutil.which('vim');BINARY=str(Path(os.environ.get('RV_BIN',ROOT/'target/deb
 VERSION=subprocess.check_output([VIM,'--version'],text=True);assert VERSION.startswith('VIM - Vi IMproved 8.2 ')
 CLOCK=OUT.with_name(OUT.stem+'-clock.so')
 subprocess.run(['cc','-Wall','-Wextra','-Werror','-shared','-fPIC',str(ROOT/'scripts/support/startup-wall-clock.c'),'-ldl','-o',str(CLOCK)],check=True)
+READ_GATE=OUT.with_name(OUT.stem+'-read-gate.so')
+subprocess.run(['cc','-Wall','-Wextra','-Werror','-shared','-fPIC',str(ROOT/'scripts/support/pause-startup-read.c'),'-ldl','-o',str(READ_GATE)],check=True)
 subprocess.run(['python3','-c','import time; assert time.time()==1000; before=time.monotonic(); time.sleep(.02); assert time.monotonic()-before>=.02'],env={**os.environ,'LD_PRELOAD':str(CLOCK)},check=True)
 TEXT=b'abc\nnext\nlast\nend\n'
 plans=[('first-shrink',[(12,40)],[],False),('first-grow',[(30,100)],[],False),('second-shrink',[],[(12,40)],False),('second-grow',[],[(30,100)],False),('second-interrupt',[],[],True),('second-shrink-interrupt',[],[(12,40)],True)]
@@ -100,7 +102,13 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
     rc.write_bytes(config.replace(b'@SOURCE@',os.fsencode(source)).replace(b'@SECOND@',os.fsencode(second)))
     master,slave=pty.openpty();sizes=[[0,24,80]];fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
     args=[binary,'-Nu',str(rc),'-N','-n','-i','NONE'] if native else [binary,'-u',str(rc)]
-    process=subprocess.Popen(args+([str(source)] if not generated else []),stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'HOME':directory,'TERM':'xterm-256color','LD_PRELOAD':str(CLOCK)})
+    env={**os.environ,'HOME':directory,'TERM':'xterm-256color','LD_PRELOAD':str(CLOCK)}
+    if opens_second_file or reloads_file:
+     gate={'PATH':second if opens_second_file else source,'ARMED':root/'armed',
+           'WAITING':root/'waiting','RELEASE':root/'release'}
+     env.update({f'RV_PAUSE_READ_{name}':str(path) for name,path in gate.items()})
+     env['LD_PRELOAD']+=f':{READ_GATE}'
+    process=subprocess.Popen(args+([str(source)] if not generated else []),stdin=slave,stdout=slave,stderr=slave,env=env)
     raw=bytearray();events=[];frames=[]
     def pump(seconds):
      end=time.monotonic()+seconds
@@ -119,7 +127,21 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      deadline=time.monotonic()+10
      while not any('^E/^Y)?' in x for x in screen()['rows']):
       assert time.monotonic()<deadline,(label,who,screen());pump(.02)
-     pump(.15);capture('first-question');resize(first_plan,'first-resize');offset=len(raw);send(b'y\x04')
+     pump(.15);capture('first-question');resize(first_plan,'first-resize');offset=len(raw)
+     if opens_second_file or reloads_file:gate['ARMED'].touch()
+     send(b'y\x04')
+     if opens_second_file or reloads_file:
+      deadline=time.monotonic()+10
+      while not gate['WAITING'].exists():
+       assert process.poll() is None and time.monotonic()<deadline,(label,who,screen())
+       pump(.02)
+      prefix=b'"~/second" ' if opens_second_file else b'"~/source" '
+      while not silent and prefix not in raw[offset:] and time.monotonic()<deadline:
+       pump(.02)
+      pump(.04)
+      reading=bytes(raw[offset:]);events.append({'phase':'blocked-read','raw_size':len(raw),'prefix':list(reading)})
+      assert (prefix not in reading)==silent and b'replace with YY' not in reading,(label,who,reading)
+      gate['RELEASE'].touch()
      if viewport:
       deadline=time.monotonic()+10
       question_row=first_plan[-1][0] if first_plan else 24

@@ -286,6 +286,11 @@ fn poll_with_input(
             };
             effects.remove(0);
             let startup_argument = editor.is_startup_argument_load(request);
+            let mut edit_prefix = if previous_question.is_some() && io::stdout().is_terminal() {
+                editor.startup_edit_read_prefix(request)
+            } else {
+                None
+            };
             if startup_argument
                 && previous_question.is_some()
                 && let Some(name) = editor.startup_read_name_text(request)
@@ -295,9 +300,22 @@ fn poll_with_input(
                     rv_engine::format_native_message(&name.to_bytes(), false).bytes(),
                 )?;
             }
+            let (read_start, read_started) = edit_prefix
+                .as_ref()
+                .map(|_| std::sync::mpsc::channel())
+                .unzip();
             crate::app::spawn_worker(sender, move || {
                 Ok(if startup_argument {
                     crate::fileio::load_startup_argument_event(request, &path, options)
+                } else if let Some(read_start) = read_start {
+                    crate::fileio::load_file_configured_event_with_read_start(
+                        request,
+                        &path,
+                        options,
+                        || {
+                            let _ = read_start.send(());
+                        },
+                    )
                 } else {
                     crate::fileio::load_file_configured_event(request, &path, options)
                 })
@@ -309,7 +327,21 @@ fn poll_with_input(
                     )?);
                     break;
                 }
-                match receiver.recv_timeout(std::time::Duration::from_millis(10)) {
+                let event = receiver.recv_timeout(std::time::Duration::from_millis(10));
+                if read_started
+                    .as_ref()
+                    .is_some_and(|notice| notice.try_recv().is_ok())
+                    && let Some(mut prefix) = edit_prefix.take()
+                {
+                    if sync_dimensions(editor, &mut cols, &mut rows)
+                        && let Some(resized_prefix) = editor.startup_edit_read_prefix(request)
+                    {
+                        prefix = resized_prefix;
+                    }
+                    let prefix = rv_engine::format_native_message(&prefix.to_bytes(), false);
+                    rv_tui::startup_edit_read_prefix(&mut io::stdout(), prefix.bytes(), rows)?;
+                }
+                match event {
                     Ok(event) => {
                         let event = event?;
                         let completed = matches!(
