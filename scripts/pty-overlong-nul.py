@@ -1,0 +1,47 @@
+#!/usr/bin/env python3
+"""過長UTF-8でNULを受け取った後の端末入力順をVim 8.2と比較する。"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location('report', Path(__file__).with_name('pty-global-read-report.py'))
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+report.OTHER = b'unused\n'
+assert 'Big version without GUI' in report.VERSION
+
+output = Path(os.environ.get('RV_OVERLONG_NUL_PTY', 'target/overlong-nul-pty.json'))
+output.parent.mkdir(parents=True, exist_ok=True)
+rows = []
+original = b'alpha\nnext\nlast\n'
+for name, setup, inputs in [
+    ('coalesced', b'', [b'\xc0\x80=ABC', b'Z', b'Y']),
+    ('split-after-nul', b'', [b'\xc0\x80', b'=ABC', b'Z', b'Y']),
+    ('split-within-nul', b'', [b'\xc0', b'\x80=ABC', b'Z']),
+    ('long-direct-read', b'', [b'\xc0\x80ABC', b'Z' + b'q' * 100]),
+    ('three-byte-nul', b'', [b'\xe0\x80\x80ABC', b'Z!']),
+    ('literal-nul', b'', [b'\x00ABC', b'Z!']),
+    ('overlong-nonzero', b'', [b'\xc1\x81ABC', b'Z!']),
+    ('direct-key-no-mapping', b':cnoremap Z ZZ\r', [b'\xc0\x80A', b'Z', b'Z']),
+    ('direct-termcode', b'', [b'\xc0\x80A', b'\x1b[D', b'Z']),
+    ('direct-utf8', b'', [b'\xc0\x80A', b'\xc3\xa9X', b'Z']),
+    ('direct-split-termcode', b'', [b'\xc0\x80A', b'\x1b[', b'D', b'Z']),
+    ('direct-split-utf8', b'', [b'\xc0\x80A', b'\xc3', b'\xa9X', b'Z']),
+    ('direct-timeout', b':set ttimeout ttimeoutlen=100\r', [b'\xc0\x80', b'\x1b', b'j']),
+    ('direct-interrupt', b'', [b'\xc0\x80A', b'\x03Z', b'j']),
+]:
+    row = {'name': name}
+    for side, native in [('native', True), ('rust', False)]:
+        result = report.observe((name, original, setup, b':set t_', False), b'', native,
+                                following=inputs, cleanup=b'\x1b\x1b', settle_command_escape=False)
+        assert bytes(result['saved']) == bytes(result['source']) == original
+        assert result['exit'] == 0 and result['restored']
+        row[side] = result
+    row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'saved', 'restored']
+                          if row['native'][key] != row['rust'][key]]
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(name, row['differences'], flush=True)
+
+assert len(rows) == 14 and not any(row['differences'] for row in rows)

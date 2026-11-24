@@ -102,6 +102,16 @@ impl InputDecoder {
         }
     }
 
+    /// Use the active bindings for a direct terminal read with its own byte buffer.
+    pub fn direct_read_decoder(&self) -> Self {
+        Self {
+            codes: self.codes.clone(),
+            fallback_codes: self.fallback_codes.clone(),
+            native_utf8: self.native_utf8,
+            ..Self::default()
+        }
+    }
+
     /// Rebuilds the table by native name. Later entries replace defaults;
     /// empty values remove codes. Pending input is rechecked, never discarded.
     pub fn set_named_codes<'a>(

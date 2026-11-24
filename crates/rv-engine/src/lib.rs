@@ -277,6 +277,8 @@ pub enum Event {
     Interrupt,
     TerminalKey(Key),
     Key(Key),
+    /// A physical key read directly from the terminal with mappings bypassed.
+    DirectKey(Key),
     Input(Vec<QueuedKey>),
     ContinueInput,
     Resize {
@@ -938,7 +940,11 @@ impl Editor {
         self.sync_undo_time();
         if matches!(
             event,
-            Event::Interrupt | Event::Key(_) | Event::TerminalKey(_) | Event::Input(_)
+            Event::Interrupt
+                | Event::Key(_)
+                | Event::DirectKey(_)
+                | Event::TerminalKey(_)
+                | Event::Input(_)
         ) {
             self.insert_escape_preview = false;
             self.mapping_wait_preview = false;
@@ -1085,9 +1091,11 @@ impl Editor {
                 self.input.push_terminal(raw, key);
                 self.drain_input()
             }
-            Event::Key(key) => {
+            Event::Key(key) | Event::DirectKey(key) => {
+                let mut input = QueuedKey::typed(key);
+                input.remap = matches!(event, Event::Key(_));
                 if self.message_acknowledgement.is_some() || self.history_output.is_some() {
-                    self.input.push_back(QueuedKey::typed(key));
+                    self.input.push_back(input);
                     return self.drain_input();
                 }
                 if key == Key::Char('\x03') && self.physical_ctrl_c_interrupts() {
@@ -1096,7 +1104,7 @@ impl Editor {
                     self.record_typed_key(key);
                     return self.interrupt_key();
                 }
-                self.input.push_back(QueuedKey::typed(key));
+                self.input.push_back(input);
                 self.drain_input()
             }
             Event::Input(keys) => {

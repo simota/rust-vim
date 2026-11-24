@@ -254,6 +254,7 @@ python3 scripts/pty-shell-pipe-input.py
 python3 scripts/pty-filter.py
 python3 scripts/pty-cooked-terminal.py
 python3 scripts/pty-raw-input.py
+python3 scripts/pty-overlong-nul.py
 python3 scripts/differential-shell.py
 python3 scripts/differential-filename-substitution.py
 python3 scripts/differential-filename-substitution.py --bytes

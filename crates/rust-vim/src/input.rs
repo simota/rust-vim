@@ -3,7 +3,7 @@ use std::{
     fs::File,
     io::{self, Read},
     os::fd::{AsFd, AsRawFd, BorrowedFd},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 #[derive(Debug, PartialEq, Eq)]
@@ -91,13 +91,14 @@ pub fn configure_terminal_profile(editor: &mut rv_engine::Editor) {
 }
 mod terminal_bridge;
 pub(crate) mod typeahead;
-use rv_engine::{Editor, Effect, TimerId};
+use rv_engine::{Editor, Effect, Key, TimerId};
 use rv_tui::{DecodedInput, InputDecoder};
 use std::collections::VecDeque;
 
 /// Decoder state owned by the application loop; timers use Engine's ID space.
 pub struct InputState {
     decoder: InputDecoder,
+    pub(crate) direct_read: Option<DirectRead>,
     bridge: terminal_bridge::TerminalBridge,
     overrides: Vec<([u8; 2], Vec<u8>)>,
     ready: VecDeque<DecodedInput>,
@@ -112,6 +113,7 @@ pub struct InputState {
     literal_terminal_input: bool,
     accepts_terminal_insert_quote: bool,
     timeout: Option<Duration>,
+    direct_timeout: Option<Duration>,
     editor_signature: Option<(rv_engine::BufferId, u64)>,
     native_read_signature: Option<(rv_engine::BufferId, u64)>,
 }
@@ -136,6 +138,7 @@ impl Default for InputState {
         let ready_widths = decoder.take_native_widths().into();
         Self {
             decoder,
+            direct_read: None,
             bridge: Default::default(),
             overrides: Vec::new(),
             ready,
@@ -150,6 +153,7 @@ impl Default for InputState {
             literal_terminal_input: false,
             accepts_terminal_insert_quote: false,
             timeout: Some(Duration::from_millis(1000)),
+            direct_timeout: None,
             editor_signature: None,
             native_read_signature: None,
         }
@@ -175,6 +179,12 @@ impl InputState {
             self.timer_dirty = true;
         }
         let timeout = editor.terminal_input_timeout();
+        self.direct_timeout = matches!(
+            editor.option("ttimeout"),
+            Some(rv_engine::OptionValue::Bool(true))
+        )
+        .then_some(timeout)
+        .flatten();
         if timeout != self.timeout {
             self.timeout = timeout;
             self.timer_dirty = true;
@@ -257,6 +267,21 @@ impl InputState {
             self.escape_preview_visible = false;
         }
         key.map(|key| (key, self.ready_widths.pop_front().expect("decoded width")))
+    }
+    pub(crate) fn begin_direct_read(&mut self) -> Option<usize> {
+        if !self.bridge.forwarded.is_empty()
+            || !self.bridge.events.is_empty()
+            || self.ready_raw.front().is_none_or(|bytes| bytes.len() <= 1)
+            || !matches!(self.peek(), Some(DecodedInput::Key(key)) if key.code == rv_tui::KeyCode::Char('\0'))
+        {
+            return None;
+        }
+        let (_, width) = self.pop_native().expect("decoded overlong NUL");
+        self.direct_read = Some(DirectRead::new(
+            self.decoder.direct_read_decoder(),
+            self.direct_timeout,
+        ));
+        Some(width)
     }
     pub fn timer(&mut self, editor: &mut Editor) -> Option<Effect> {
         if !self.bridge.events.is_empty()
@@ -345,14 +370,25 @@ impl InputState {
     }
     fn replace_packet(&mut self, code: rv_tui::KeyCode) {
         let ids = self.bridge.forwarded.keys().copied().collect::<Vec<_>>();
-        self.bridge.forwarded.clear();
-        self.bridge.pending = None;
-        self.bridge.events.clear();
+        self.discard_packet();
         if code == rv_tui::KeyCode::Esc && !ids.is_empty() {
             self.bridge
                 .events
                 .push_back((rv_engine::Event::DiscardTerminalInput { ids }, 0));
         }
+        self.ready
+            .push_back(DecodedInput::Key(rv_tui::KeyEvent::new(
+                code,
+                rv_tui::KeyModifiers::NONE,
+            )));
+        self.ready_widths.push_back(0);
+        self.ready_raw.push_back(Vec::new());
+    }
+    pub(crate) fn discard_packet(&mut self) {
+        self.direct_read = None;
+        self.bridge.forwarded.clear();
+        self.bridge.pending = None;
+        self.bridge.events.clear();
         drop(self.decoder.finish());
         self.ready.clear();
         self.ready_widths.clear();
@@ -362,13 +398,53 @@ impl InputState {
         self.escape_preview_visible = false;
         self.deadline = None;
         self.timer_dirty = true;
-        self.ready
-            .push_back(DecodedInput::Key(rv_tui::KeyEvent::new(
-                code,
-                rv_tui::KeyModifiers::NONE,
-            )));
-        self.ready_widths.push_back(0);
-        self.ready_raw.push_back(Vec::new());
+    }
+}
+
+pub(crate) struct DirectRead {
+    decoder: InputDecoder,
+    pub(crate) key: Option<Key>,
+    capacity: usize,
+    last_read: Option<Instant>,
+    timeout: Option<Duration>,
+}
+
+impl DirectRead {
+    fn new(decoder: InputDecoder, timeout: Option<Duration>) -> Self {
+        Self {
+            decoder,
+            key: None,
+            capacity: 150,
+            last_read: None,
+            timeout,
+        }
+    }
+    pub(crate) fn read_limit(&mut self) -> usize {
+        let used = self.decoder.native_pending_len();
+        if (self.capacity - 6 - used) / 3 < 10 {
+            self.capacity += 100;
+        }
+        (self.capacity - 6 - used) / 3
+    }
+    pub(crate) fn push(&mut self, bytes: &[u8]) {
+        self.last_read = Some(Instant::now());
+        self.key = self
+            .decoder
+            .push(bytes)
+            .into_iter()
+            .find_map(crate::app::decoded_key);
+    }
+    pub(crate) fn expire(&mut self) {
+        if let Some((last, timeout)) = self.last_read.zip(self.timeout)
+            && self.decoder.needs_timeout()
+            && last.elapsed().as_millis() / 100 >= timeout.as_millis().div_ceil(100)
+        {
+            self.key = self
+                .decoder
+                .expire()
+                .into_iter()
+                .find_map(crate::app::decoded_key);
+        }
     }
 }
 

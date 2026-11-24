@@ -1236,8 +1236,17 @@ impl InputReader {
         self.prefer_input = false;
     }
     fn key(&mut self) -> Option<Event> {
+        if let Some(read) = &self.state.direct_read {
+            let key = read.key?;
+            self.state.direct_read = None;
+            return Some(Event::DirectKey(key));
+        }
         self.state
             .buffer_literal_protocol(&mut self.readonly_typeahead);
+        if let Some(width) = self.state.begin_direct_read() {
+            self.typeahead.consume_key(width);
+            return None;
+        }
         let (event, width) = self.state.pop_event_native()?;
         self.typeahead.delivered(width);
         Some(if std::mem::take(&mut self.signal_event) {
@@ -1258,16 +1267,19 @@ impl InputReader {
         // got_int drains ui_inchar until empty before delivering Ctrl-C.
         // More retains its existing one-packet Escape response.
         if !signal || self.signal_event {
-            loop {
-                match self.raw.read_packet(Some(Duration::ZERO), 4096) {
-                    Ok(RawRead::Bytes(_)) => {}
-                    Ok(RawRead::Timeout | RawRead::Eof) => break,
-                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                    Err(error) => return Err(error),
-                }
-            }
+            self.drain_interrupted_raw()?;
         }
         Ok(())
+    }
+    fn drain_interrupted_raw(&mut self) -> io::Result<()> {
+        loop {
+            match self.raw.read_packet(Some(Duration::ZERO), 4096) {
+                Ok(RawRead::Bytes(_)) => {}
+                Ok(RawRead::Timeout | RawRead::Eof) => return Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                Err(error) => return Err(error),
+            }
+        }
     }
     fn take_interrupt_signal(&self) -> bool {
         self.message_signals.take() && !self.ignore_startup_signal
@@ -1301,6 +1313,9 @@ impl InputReader {
         }
     }
     fn read(&mut self, wait: Option<Duration>) -> io::Result<bool> {
+        if self.state.direct_read.is_some() {
+            return self.read_direct_key(wait);
+        }
         let buffered = !self.readonly_typeahead.is_empty()
             || !self.typeahead.ui.is_empty()
             || self.state.native_pending_len() > 0
@@ -1360,6 +1375,65 @@ impl InputReader {
         } else {
             Ok(false)
         }
+    }
+    fn read_direct_key(&mut self, wait: Option<Duration>) -> io::Result<bool> {
+        if self.take_interrupt_signal() {
+            return self.interrupt_direct_read();
+        }
+        let read = self
+            .state
+            .direct_read
+            .as_mut()
+            .expect("direct terminal read");
+        if read.key.is_some() {
+            return Ok(true);
+        }
+        // The retained typebuf suffix is read only after this direct key.
+        let limit = read.read_limit();
+        let result = if self.typeahead.ui.is_empty() {
+            self.raw.read_packet(wait, limit)
+        } else {
+            Ok(RawRead::Bytes(
+                self.typeahead
+                    .ui
+                    .drain(..limit.min(self.typeahead.ui.len()))
+                    .collect(),
+            ))
+        };
+        if self.take_interrupt_signal() {
+            return self.interrupt_direct_read();
+        }
+        let read = self
+            .state
+            .direct_read
+            .as_mut()
+            .expect("direct terminal read");
+        match result {
+            Ok(RawRead::Bytes(bytes)) if crate::input::contains_interrupt(&bytes) => {
+                return self.interrupt_direct_read();
+            }
+            Ok(RawRead::Bytes(bytes)) => read.push(&bytes),
+            Ok(RawRead::Timeout) => read.expire(),
+            Ok(RawRead::Eof) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "terminal input closed",
+                ));
+            }
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => return Ok(false),
+            Err(error) => return Err(error),
+        }
+        Ok(read.key.is_some())
+    }
+    fn interrupt_direct_read(&mut self) -> io::Result<bool> {
+        let mut read = self.state.direct_read.take().expect("direct terminal read");
+        self.readonly_typeahead.clear();
+        self.typeahead.interrupt();
+        self.state.discard_packet();
+        self.drain_interrupted_raw()?;
+        read.key = Some(Key::Escape);
+        self.state.direct_read = Some(read);
+        Ok(true)
     }
     fn acknowledge(&mut self, editor: &mut Editor) -> io::Result<Option<DecodedInput>> {
         let count = editor.reclaim_terminal_input();
