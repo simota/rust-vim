@@ -428,6 +428,17 @@ impl Editor {
                         .into_iter()
                         .map(|line| line.display().to_owned())
                         .collect();
+                } else if !lines.is_empty() {
+                    let room = ((lines.len() + 1) * usize::from(self.cols)).saturating_sub(1);
+                    if let Some(displayed) = self.search_count_display(forward, room) {
+                        let echo = crate::CommandLineEcho::message_echo(
+                            &displayed,
+                            "",
+                            self.cols,
+                            self.ambiwidth(),
+                        );
+                        lines = echo.physical_rows(self.cols).take(lines.len()).collect();
+                    }
                 }
                 if let Some(direction) = wrapped.filter(|_| !self.short_message(b's')) {
                     lines.insert(
@@ -455,6 +466,7 @@ impl Editor {
                 self.echo_search_pattern(forward);
             }
         }
+        let previous_line_count = self.buffer().line_count();
         self.commit_search_result(before, result, input.op, input.register);
         if let Some(lines) = diagnostic {
             if !continuing_output && let [line] = lines.as_slice() {
@@ -471,9 +483,19 @@ impl Editor {
         }
         self.check_pcmark();
         self.finish_change();
-        if let Some((lines, background)) = wrapped_output {
+        if let Some((mut lines, background)) = wrapped_output {
             if self.mode() != crate::Mode::Insert {
-                self.show_wrapped_search_output(lines, background);
+                let line_count = self.buffer().line_count();
+                let deleted_lines =
+                    input.op == Some(crate::Operator::Delete) && line_count < previous_line_count;
+                if deleted_lines
+                    && self.global.is_none()
+                    && let Some(report) =
+                        self.line_delta_report(line_count as isize - previous_line_count as isize)
+                {
+                    lines.push(report);
+                }
+                self.show_wrapped_search_output(lines, background, deleted_lines);
             }
             return true;
         }
@@ -656,23 +678,16 @@ impl Editor {
         let Some(count) = self.search_count(position) else {
             return false;
         };
-        let Some((delimiter, pattern)) = self.search_display_pattern(forward) else {
-            return false;
-        };
         let indicator = if wrapped && !self.short_message(b's') {
             format!("W {count}")
         } else {
             count
         };
         let room = usize::from(self.message_footer_columns()).saturating_sub(1);
-        let mut message = delimiter.as_bytes().to_vec();
-        message.extend(pattern.to_bytes());
-        message.resize(
-            room.saturating_sub(1)
-                .max(message.len() + SEARCH_COUNT_SPACE + 1),
-            b' ',
-        );
-        let displayed = crate::truncate_native_message(&message, room, self.ambiwidth()).to_bytes();
+        let Some(displayed) = self.search_count_display(forward, room) else {
+            return false;
+        };
+        let displayed = displayed.to_bytes();
         let mut message = displayed[..displayed.len().saturating_sub(indicator.len())].to_vec();
         message.extend_from_slice(indicator.as_bytes());
         let mut echo = crate::CommandLineEcho::message_echo(
@@ -684,6 +699,21 @@ impl Editor {
         echo.cursor = None;
         self.command_line_echo = Some(echo);
         true
+    }
+    fn search_count_display(&self, forward: bool, room: usize) -> Option<ByteText> {
+        let (delimiter, pattern) = self.search_display_pattern(forward)?;
+        let mut message = delimiter.as_bytes().to_vec();
+        message.extend(pattern.to_bytes());
+        message.resize(
+            room.saturating_sub(1)
+                .max(message.len() + SEARCH_COUNT_SPACE + 1),
+            b' ',
+        );
+        Some(crate::truncate_native_message(
+            &message,
+            room,
+            self.ambiwidth(),
+        ))
     }
 
     fn search_count(&self, position: Pos) -> Option<String> {

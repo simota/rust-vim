@@ -433,7 +433,7 @@ impl ScreenCache {
                     body: frame.clone(),
                     before: Buffer::from_snapshot(e.presentation_buffer().snapshot()),
                     changes,
-                    scroll: output.shown(),
+                    scroll: output.body_restore_scroll(frame.dimensions().0),
                     viewport,
                     metrics,
                     buffer: id,

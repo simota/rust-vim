@@ -92,6 +92,11 @@ pub struct HistoryRestore {
     before_input: bool,
 }
 
+enum EditedBodyRestore {
+    Ex,
+    WrappedSearch,
+}
+
 pub struct HistoryOutput {
     display_identity: Rc<()>,
     starts_on_blank_screen: bool,
@@ -100,7 +105,7 @@ pub struct HistoryOutput {
     pub(super) retain_file_report_on_ack: bool,
     file_report_search: Option<FileReportSearch>,
     pub(super) reuse_read_screen: bool,
-    restore_edited_body: bool,
+    restore_edited_body: Option<EditedBodyRestore>,
     pub(super) command_line_scroll: usize,
     pub(super) background: HistoryBackground,
     pre_read_metrics: Option<crate::TextMetrics>,
@@ -355,7 +360,16 @@ impl HistoryOutput {
         self.retains_visible_body
     }
     pub fn restores_edited_body(&self) -> bool {
-        self.restore_edited_body
+        self.restore_edited_body.is_some()
+    }
+    pub fn body_restore_scroll(&self, columns: u16) -> usize {
+        let prompt_scroll = match self.restore_edited_body {
+            Some(EditedBodyRestore::WrappedSearch) => {
+                self.wrapped_prompt(columns).len().saturating_sub(1)
+            }
+            _ => 0,
+        };
+        self.shown() + prompt_scroll
     }
     /// Whether the most recently drawn cells supply the output background.
     pub fn uses_cached_body(&self) -> bool {
@@ -797,7 +811,7 @@ impl HistoryOutput {
             retain_file_report_on_ack: false,
             file_report_search: None,
             reuse_read_screen: false,
-            restore_edited_body: false,
+            restore_edited_body: None,
             command_line_scroll: 0,
             background,
             pre_read_metrics: None,
@@ -1095,17 +1109,21 @@ impl Editor {
         &mut self,
         lines: Vec<String>,
         background: HistoryBackground,
+        restore_edited_body: bool,
     ) {
         self.command_line_echo = None;
         self.message = None;
-        self.history_output = Some(HistoryOutput::new(
+        let mut output = HistoryOutput::new(
             lines,
             self.cols,
             self.rows,
             background,
             self.ambiwidth(),
             self.message_paging_enabled(),
-        ));
+        );
+        output.restore_edited_body =
+            restore_edited_body.then_some(EditedBodyRestore::WrappedSearch);
+        self.history_output = Some(output);
     }
     /// Start a resumed Ex command with the output it already produced.
     pub fn take_ex_output_messages(&mut self) -> Vec<crate::MessageLine> {
@@ -1330,7 +1348,7 @@ impl Editor {
     pub fn use_ex_line_edit_background(&mut self, background: HistoryBackground) {
         if let Some(output) = self.history_output.as_mut() {
             output.use_background(background);
-            output.restore_edited_body = true;
+            output.restore_edited_body = Some(EditedBodyRestore::Ex);
         }
     }
 

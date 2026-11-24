@@ -173,5 +173,34 @@ for label, motion, length, cols, setup in change_cases:
     assert native['post']['rows'][-1] == ('' if label == 'change-hidden-mode' else '-- INSERT --')
     assert bytes(native['saved']) == b'\n'.join(saved_lines) and bytes(native['source']) == content
     record(label, native, rust)
-assert len(results) == sum(map(len, (cases, search_count_cases, wrapped_cases, repeat_error_cases, change_cases)))
+
+delete_cases = [
+    ('delete-one', 24, 26, 1, b':set shm-=S report=0\r', b'', '1 line less'),
+    ('delete-three', 24, 26, 3, b':set shm-=S\r', b'', '3 fewer lines'),
+    ('delete-report-threshold', 24, 26, 3, b':set shm-=S report=3\r', b'', ''),
+    ('delete-default', 24, 26, 3, b'', b'', '3 fewer lines'),
+    ('delete-wide', 40, 41, 3, b':set shm-=S\r', b'', '3 fewer lines'),
+    ('delete-multirow', 24, 48, 3, b':set shm-=S\r', b'', '3 fewer lines'),
+    ('delete-offset', 24, 26, 1, b':set shm-=S report=0\r', b'/+1', '3 fewer lines'),
+    ('delete-at-edge', 24, 23, 1, b':set shm-=S report=0\r', b'', '1 line less'),
+    ('delete-narrow', 12, 14, 3, b':set shm-=S\r', b'', '3 fewer line\ns'),
+]
+for label, cols, length, count, setup, suffix, message in delete_cases:
+    pattern = b'x' * length
+    tail = pattern + b'\nnext\n' + pattern + b'\nlast\n'
+    content = b''.join(f'pre{i}\n'.encode() for i in range(count)) + tail
+    expected = pattern + b'\nlast\n' if suffix else tail
+    case = (label, content, timeout + setup, b'd/' + pattern + suffix + b'\r', False)
+    native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=[b'\x0c'],
+                                   initial_size=(24, cols)) for side in (True, False)]
+    rows = native['post']['rows']
+    assert any('Press ENTER' in row for row in rows), (label, rows)
+    if message:
+        assert message in '\n'.join(rows), (label, rows)
+    else:
+        assert not any('fewer lines' in row for row in rows), (label, rows)
+    assert bytes(native['saved']) == expected and bytes(native['source']) == content
+    record(label, native, rust)
+assert len(results) == sum(map(len, (cases, search_count_cases, wrapped_cases,
+                                    repeat_error_cases, change_cases, delete_cases)))
 assert not any(row['differences'] for row in results)
