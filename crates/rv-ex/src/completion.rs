@@ -408,7 +408,7 @@ fn complete_impl(
             files::is_shell_context(parsed.command.name, parsed.force, &text[at..])
         });
         if !plus_command && !shell_context {
-            if parsed.terminator == Some('|') {
+            if matches!(parsed.terminator, Some('|' | '\n')) {
                 offset += text.len() - remaining.len();
                 text = remaining;
                 continue;

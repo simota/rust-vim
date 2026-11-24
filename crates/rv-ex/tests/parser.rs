@@ -93,6 +93,22 @@ fn splits_a_range_name_force_and_unicode_filename_without_executing() {
 }
 
 #[test]
+fn file_command_boundaries_follow_ex_quoting() {
+    for command in ["edit", "read", "write", "wq", "quit", "edit ++ff=unix +1"] {
+        let input = format!("{command} name\nset nu");
+        let (parsed, tail) = rv_ex::parse_next(&input).unwrap().unwrap();
+        assert_eq!(parsed.terminator, Some('\n'), "{input:?}");
+        assert!(parsed.arguments.ends_with("name"), "{parsed:?}");
+        assert_eq!(tail, "set nu");
+    }
+    let (parsed, tail) = rv_ex::parse_next(r"edit name\\|tail|set nu")
+        .unwrap()
+        .unwrap();
+    assert_eq!(parsed.arguments, r"name\\|tail");
+    assert_eq!(tail, "set nu");
+}
+
+#[test]
 fn retains_whole_default_and_address_only_ranges() {
     assert_eq!(parse_line("%y").unwrap()[0].range, RangeSpec::Whole);
     assert_eq!(parse_line("y").unwrap()[0].range, RangeSpec::Default);

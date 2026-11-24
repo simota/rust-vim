@@ -61,6 +61,27 @@ fn escaping_and_expansion_keep_filename_byte_origin() {
     }
 }
 
+#[test]
+fn file_argument_unquotes_separators_before_path_escapes() {
+    for (input, name) in [
+        (
+            b"write! raw\xff\\\\|tail|set nu".as_slice(),
+            b"raw\xff|tail".as_slice(),
+        ),
+        (b"write! raw\xff\\\\\ntail|set nu", b"raw\xff\ntail"),
+        (b"write! raw\xff\\\\\"tail|set nu", b"raw\xff\"tail"),
+        (b"write! raw\xff\x16|tail|set nu", b"raw\xff\x16|tail"),
+        (b"write! raw\xff\\", b"raw\xff\\"),
+    ] {
+        let mut editor = editor();
+        let effects = editor.execute_ex_text(&ByteText::from_bytes(input));
+        let [Effect::SaveFile { path, .. }] = effects.as_slice() else {
+            panic!("{input:?}: {effects:?} {:?}", editor.message());
+        };
+        assert_eq!(path.as_os_str().as_bytes(), name, "{input:?}");
+    }
+}
+
 fn named_editor() -> Editor {
     let mut editor = editor();
     for name in [b"dir/old\xff.txt".as_slice(), b"dir/current\xfe.txt"] {

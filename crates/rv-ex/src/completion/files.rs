@@ -58,7 +58,7 @@ pub(super) fn complete(
             return Context::Command(start + 1);
         }
         skip_prefix(&mut text, &mut start, end);
-        if let Some((at, terminator)) = tail_terminator(text.as_str()) {
+        if let Some((at, terminator)) = crate::file_argument_separator(text.as_str()) {
             return if terminator == '"' {
                 Context::Completion(CommandLineCompletion::Literal)
             } else {
@@ -159,16 +159,4 @@ fn skip_prefix(text: &mut ByteText, start: &mut usize, end: usize) {
     let used = text.len() - rest.len();
     *text = text.slice(used..text.len());
     *start += used;
-}
-
-fn tail_terminator(text: &str) -> Option<(usize, char)> {
-    let mut chars = text.char_indices();
-    while let Some((at, c)) = chars.next() {
-        if c == '\u{16}' {
-            chars.next();
-        } else if matches!(c, '|' | '\n' | '"') && (at == 0 || text.as_bytes()[at - 1] != b'\\') {
-            return Some((at, c));
-        }
-    }
-    None
 }

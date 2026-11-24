@@ -492,7 +492,7 @@ fn shell_argument_end(text: &str) -> (usize, Option<usize>) {
         .map_or((text.len(), None), |(at, _)| (at, Some(at + 1)))
 }
 
-fn mapping_separators(text: &str, trailing_comment: bool) -> impl Iterator<Item = (usize, char)> {
+fn argument_separators(text: &str, trailing_comment: bool) -> impl Iterator<Item = (usize, char)> {
     let mut quoted = false;
     text.char_indices().filter(move |&(_, c)| {
         if std::mem::take(&mut quoted) {
@@ -503,11 +503,19 @@ fn mapping_separators(text: &str, trailing_comment: bool) -> impl Iterator<Item 
     })
 }
 
+fn backslash_before(text: &str, at: usize) -> bool {
+    at != 0 && text.as_bytes()[at - 1] == b'\\'
+}
+
+fn file_argument_separator(text: &str) -> Option<(usize, char)> {
+    argument_separators(text, true).find(|&(at, _)| !backslash_before(text, at))
+}
+
 fn dequote_mapping_separators(text: &str) -> std::borrow::Cow<'_, str> {
     let mut unquoted = String::new();
     let mut start = 0;
-    for (at, _) in mapping_separators(text, false) {
-        if text[..at].ends_with('\\') {
+    for (at, _) in argument_separators(text, false) {
+        if backslash_before(text, at) {
             unquoted.push_str(&text[start..at - 1]);
             start = at;
         }
@@ -517,6 +525,24 @@ fn dequote_mapping_separators(text: &str) -> std::borrow::Cow<'_, str> {
     } else {
         unquoted.push_str(&text[start..]);
         std::borrow::Cow::Owned(unquoted)
+    }
+}
+
+fn dequote_filename_separators(text: &rv_engine::ByteText) -> Option<rv_engine::ByteText> {
+    let input = text.as_str();
+    let mut unquoted = rv_engine::ByteText::default();
+    let mut start = 0;
+    for (at, _) in argument_separators(input, true) {
+        if backslash_before(input, at) {
+            unquoted.push_text(&text.slice(start..at - 1));
+            start = at;
+        }
+    }
+    if start == 0 {
+        None
+    } else {
+        unquoted.push_text(&text.slice(start..text.len()));
+        Some(unquoted)
     }
 }
 
@@ -535,8 +561,8 @@ fn argument_end(
     }
     if definition.name.ends_with("map") || definition.name.ends_with("mapclear") {
         let backslash_quotes = !cpo_bar || definition.trailing_comment;
-        return mapping_separators(text, definition.trailing_comment)
-            .find(|&(at, _)| !backslash_quotes || !text[..at].ends_with('\\'))
+        return argument_separators(text, definition.trailing_comment)
+            .find(|&(at, _)| !backslash_quotes || !backslash_before(text, at))
             .map_or((text.len(), None), |(at, c)| {
                 (at, (c != '"').then_some(at + 1))
             });
@@ -545,7 +571,8 @@ fn argument_end(
     if definition.name == "put" && text.starts_with('"') {
         start = 1;
     }
-    if matches!(definition.name, "write" | "wq" | "read" | "edit") {
+    let has_filename = matches!(definition.name, "write" | "wq" | "read" | "edit");
+    if has_filename {
         // Native consumes ++opt before looking for shell, bar or comment syntax.
         while text[start..].starts_with("++") {
             start += if text[start..].starts_with("++edit") {
@@ -561,8 +588,15 @@ fn argument_end(
             return shell_argument_end(text);
         }
         if definition.name == "edit" && text[start..].starts_with('+') {
-            start += plus_command_word_end(&text[start..]);
+            let arguments = &text[start..];
+            start =
+                text.len() - plus_command_tail(arguments, plus_command_word_end(arguments)).len();
         }
+    }
+    if has_filename || definition.name == "quit" {
+        return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
+            (start + at, (c != '"').then_some(start + at + 1))
+        });
     }
     if definition.bar_policy == BarPolicy::Substitute
         && text.as_bytes().first().is_some_and(|byte| !byte.is_ascii())
@@ -620,6 +654,16 @@ fn plus_command_word_end(text: &str) -> usize {
         }
     }
     text.len()
+}
+
+fn plus_command_tail(text: &str, word_end: usize) -> &str {
+    let tail = &text[word_end..];
+    let tail = if word_end > 1 && !tail.is_empty() {
+        &tail[1..]
+    } else {
+        tail
+    };
+    tail.trim_start_matches([' ', '\t'])
 }
 
 fn binary_option_prefix(text: &str) -> Option<(usize, bool)> {

@@ -1354,7 +1354,7 @@ impl Executor {
             let plus_command = if name == "edit" && command.arguments.starts_with('+') {
                 let end = crate::plus_command_word_end(command.arguments);
                 let word = crate::text_part(source, &command.arguments[1..end]);
-                command.arguments = command.arguments[end..].trim_start_matches([' ', '\t']);
+                command.arguments = crate::plus_command_tail(command.arguments, end);
                 let mut unquoted = ByteText::default();
                 let mut chars = word.as_str().char_indices();
                 while let Some((at, c)) = chars.next() {
@@ -1719,6 +1719,8 @@ fn filename(
         ffi::OsString,
         os::unix::ffi::{OsStrExt, OsStringExt},
     };
+    let unquoted = crate::dequote_filename_separators(source);
+    let source = unquoted.as_ref().unwrap_or(source);
     let argument = source.as_str();
     let to_path = |text: &ByteText| PathBuf::from(OsString::from_vec(text.to_bytes()));
     let mut resolved = resolved.iter();
@@ -1738,10 +1740,12 @@ fn filename(
             None
         };
         match c {
-            '\\' | '\u{16}' => {
-                let (escaped_at, escaped) = chars
-                    .next()
-                    .ok_or("ファイル名のエスケープが閉じられていません")?;
+            '\\' => {
+                let Some((escaped_at, escaped)) = chars.next() else {
+                    path.push('\\');
+                    pattern.push('\\');
+                    break;
+                };
                 if path.is_empty() && escaped == '~' {
                     expand_tilde = false;
                 }
