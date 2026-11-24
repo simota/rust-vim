@@ -17,6 +17,67 @@ fn spaced_termcode_operators_preserve_quoted_input_code_bytes() {
     e.execute_ex("set t_zz !");
     assert_eq!(e.message(), Some("t_zz             a\\ b"));
 }
+
+#[test]
+fn input_termcode_names_consume_two_native_bytes() {
+    let cases: [([u8; 2], &[u8]); 8] = [
+        ([0xff, b'x'], b""),
+        ([b'x', 0xff], b"t_x\xff"),
+        ([0x80, 0xfe], b""),
+        ([0xc3, 0xa9], b""),
+        ([0xe7, 0x95], b""),
+        ([0xff, b'>'], b""),
+        ([b'=', 0xff], b"t_=\xff"),
+        ([0xc0, 0x80], b""),
+    ];
+    for (id, label) in cases {
+        for bracketed in [false, true] {
+            let mut e = editor();
+            let name = if bracketed {
+                [b"<t_", id.as_slice(), b">"].concat()
+            } else {
+                [b"t_", id.as_slice()].concat()
+            };
+            let command = |prefix: &[u8], suffix: &[u8]| {
+                rv_engine::ByteText::from_bytes(&[prefix, &name, suffix].concat())
+            };
+            e.execute_ex_text(&command(b"set ", b"=ABC"));
+            assert_eq!(e.message(), None, "{id:?}, {bracketed}");
+            assert_eq!(e.terminal_code(id), Some(b"ABC".as_slice()));
+            e.execute_ex_text(&command(b"setlocal ", b" =GHI|set ic"));
+            assert_eq!(e.message(), None, "{id:?}, {bracketed}");
+            assert_eq!(e.option("ignorecase"), Some(&OptionValue::Bool(true)));
+            assert_eq!(e.terminal_code(id), Some(b"GHI".as_slice()));
+            e.execute_ex_text(&command(b"setglobal ", b"?"));
+            let mut report = label.to_vec();
+            report.resize(17, b' ');
+            report.extend(b"GHI");
+            assert_eq!(e.message_bytes(), Some(report.as_slice()));
+            e.execute_ex_text(&command(b"set ", b"&"));
+            assert!(
+                e.message()
+                    .is_some_and(|message| message.starts_with("E522:"))
+            );
+            assert_eq!(e.terminal_code(id), Some(b"GHI".as_slice()));
+        }
+    }
+}
+
+#[test]
+fn a_three_byte_character_cannot_form_one_input_termcode_name() {
+    for (name, error) in [("t_界", "E846:"), ("<t_界>", "E474:")] {
+        let mut e = editor();
+        e.execute_ex(&format!("set {name}=X|set ic"));
+        assert!(
+            e.message()
+                .is_some_and(|message| message.starts_with(error)),
+            "{name}: {:?}",
+            e.message()
+        );
+        assert_eq!(e.terminal_codes().count(), 0);
+        assert_eq!(e.option("ignorecase"), Some(&OptionValue::Bool(false)));
+    }
+}
 #[test]
 fn set_meta_code_retains_the_actual_escape_bytes_without_editing_text() {
     let mut e = editor();

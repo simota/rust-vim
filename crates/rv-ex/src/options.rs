@@ -50,7 +50,7 @@ fn set_words_indexed(arguments: &ByteText, split_termcap: bool) -> Vec<(ByteText
                 continue;
             }
             let next = arguments.as_str()[at..].trim_start_matches([' ', '\t']);
-            if !separated_operator && starts_spaced_set_operator(word.as_str(), next) {
+            if !separated_operator && starts_spaced_set_operator(&word, next) {
                 while chars.next_if(|&(_, c)| matches!(c, ' ' | '\t')).is_some() {}
                 separated_operator = true;
             } else {
@@ -71,14 +71,21 @@ fn set_words_indexed(arguments: &ByteText, split_termcap: bool) -> Vec<(ByteText
     words
 }
 
-fn starts_spaced_set_operator(word: &str, next: &str) -> bool {
-    if matches!(word, "all" | "termcap") {
+fn starts_spaced_set_operator(word: &ByteText, next: &str) -> bool {
+    if matches!(word.as_str(), "all" | "termcap") {
         return false;
     }
     match next.as_bytes() {
-        [b'=', ..] if word.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') => true,
+        [b'=', ..]
+            if word
+                .as_str()
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_') =>
+        {
+            true
+        }
         [b'=' | b':' | b'?' | b'!' | b'&' | b'<', ..] | [b'+' | b'^' | b'-', b'=', ..] => {
-            find_set_option(word).is_some() || terminal_codes::is_name(word)
+            find_set_option(word.as_str()).is_some() || terminal_codes::is_name(word)
         }
         _ => false,
     }

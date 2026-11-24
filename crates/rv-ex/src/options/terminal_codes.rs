@@ -2,7 +2,7 @@ pub(crate) mod completion_names;
 mod lookup;
 mod modifiers;
 mod names;
-use rv_engine::Editor;
+use rv_engine::{ByteText, Editor};
 
 // The lexer also skips a literal '>' or '-' after a modifier and the two
 // arbitrary bytes of t_xx, as Native find_special_key does.
@@ -312,23 +312,30 @@ fn assignment_value(suffix: &str) -> Option<&str> {
 // the modifier parsing used by :set execution.
 pub(crate) fn complete_value(
     editor: &Editor,
-    word: &str,
+    word: &ByteText,
     start: usize,
     boolean: bool,
 ) -> Option<rv_engine::CommandLineCompletion> {
     use rv_engine::CommandLineCompletion;
     let mut bracket_value = None;
-    let (name, suffix) = if word.starts_with("t_") && word.len() >= 4 {
-        let bytes = word.as_bytes();
-        ([bytes[2], bytes[3]], word.get(4..)?)
-    } else if let Some(inner) = word.strip_prefix('<') {
+    let native_suffix;
+    let text = word.as_str();
+    let (name, suffix) = if text.starts_with("t_") {
+        let bytes = word.to_bytes();
+        let (name, end) = direct_name(&bytes).ok()??;
+        native_suffix = ByteText::from_bytes(&bytes[end..]);
+        (name, native_suffix.as_str())
+    } else if let Some(inner) = text.strip_prefix('<') {
         let Some(end) = inner.find('>') else {
             return Some(CommandLineCompletion::Unavailable);
         };
         let key = &inner[..end];
-        let name = if key.starts_with("t_") && key.len() == 4 {
-            let bytes = key.as_bytes();
-            let name = [bytes[2], bytes[3]];
+        let name = if key.starts_with("t_") {
+            let bytes = word.slice(1..word.len()).to_bytes();
+            let [b't', b'_', first, second, ..] = bytes.as_slice() else {
+                return Some(CommandLineCompletion::Literal);
+            };
+            let name = [*first, *second];
             bracket_value = editor
                 .terminal_code(name)
                 .filter(|value| !value.is_empty())
@@ -390,8 +397,22 @@ pub(crate) fn complete_value(
 pub(super) fn accepts_quoted_tab(raw: &str) -> bool {
     split(raw, |_| true).is_some_and(|(_, suffix)| assignment_value(suffix).is_some())
 }
-pub(super) fn is_name(word: &str) -> bool {
-    split(word, |_| true).is_some_and(|(_, suffix)| suffix.is_empty())
+fn direct_name(bytes: &[u8]) -> Result<Option<([u8; 2], usize)>, &'static str> {
+    match bytes {
+        [b't', b'_', first, second, ..] => Ok(Some(([*first, *second], 4))),
+        [b'<', b't', b'_', first, second, b'>', ..] => Ok(Some(([*first, *second], 6))),
+        [b'<', b't', b'_', _, _, ..] => Err("E474: Invalid argument"),
+        _ => Ok(None),
+    }
+}
+pub(super) fn is_name(word: &ByteText) -> bool {
+    let text = word.as_str();
+    if text.starts_with("t_") || text.starts_with("<t_") {
+        let bytes = word.to_bytes();
+        return direct_name(&bytes)
+            .is_ok_and(|name| name.is_some_and(|(_, end)| end == bytes.len()));
+    }
+    split(text, |_| true).is_some_and(|(_, suffix)| suffix.is_empty())
 }
 pub(super) fn execute(
     editor: &mut Editor,
@@ -401,14 +422,25 @@ pub(super) fn execute(
     hidden: bool,
 ) -> Result<bool, String> {
     let raw = raw_text.as_str();
-    let Some((name, suffix)) = split(raw, |name| {
+    let direct = if raw.starts_with("t_") || raw.starts_with("<t_") {
+        let bytes = raw_text.to_bytes();
+        direct_name(&bytes)?.map(|(name, end)| (name, ByteText::from_bytes(&bytes[end..])))
+    } else {
+        None
+    };
+    let (name, suffix_text) = if let Some(direct) = direct {
+        direct
+    } else if let Some((name, suffix)) = split(raw, |name| {
         editor
             .terminal_code(name)
             .is_some_and(|value| !value.is_empty())
             || editor.reset_terminal_code(name).is_ok()
-    }) else {
+    }) {
+        (name, raw_text.slice(raw.len() - suffix.len()..raw.len()))
+    } else {
         return Ok(false);
     };
+    let suffix = suffix_text.as_str();
     let trimmed_suffix = suffix.trim_start_matches([' ', '\t']);
     let spaced_query = trimmed_suffix == "!" && trimmed_suffix.len() != suffix.len();
     let suffix = trimmed_suffix;
@@ -462,8 +494,8 @@ pub(super) fn execute(
     };
     editor.set_terminal_code(
         name,
-        raw_text
-            .slice(raw.len() - value.len()..raw.len())
+        suffix_text
+            .slice(suffix_text.len() - value.len()..suffix_text.len())
             .to_bytes(),
     );
     Ok(true)
@@ -471,9 +503,9 @@ pub(super) fn execute(
 
 fn key_code_report(name: [u8; 2], code: &[u8]) -> rv_engine::MessageLine {
     let mut label = if name[0] > b'~' {
-        "     ".to_owned()
+        b"     ".to_vec()
     } else {
-        format!("t_{}{} ", char::from(name[0]), char::from(name[1]))
+        [b't', b'_', name[0], name[1], b' '].to_vec()
     };
     let (prefix, display_name) = modifiers::alias(name).unwrap_or(("", name));
     let key_name = if display_name[0] == 242 {
@@ -499,18 +531,16 @@ fn key_code_report(name: [u8; 2], code: &[u8]) -> rv_engine::MessageLine {
         })
     });
     if let Some(key_name) = key_name {
-        label.push('<');
-        label.push_str(prefix);
-        label.push_str(&key_name);
-        label.push('>');
+        label.push(b'<');
+        label.extend(prefix.bytes());
+        label.extend(key_name.bytes());
+        label.push(b'>');
     }
-    if let Some(end) = label.find('\0') {
+    if let Some(end) = label.iter().position(|&byte| byte == 0) {
         label.truncate(end);
     }
-    label.push(' ');
-    while label.len() < 17 {
-        label.push(' ');
-    }
+    label.push(b' ');
+    label.resize(label.len().max(17), b' ');
     display_code(code, label)
 }
 
@@ -635,8 +665,10 @@ const OUTPUT_CODES: &[[u8; 2]] = &[
     *b"vi", *b"VS", *b"vs", *b"WP", *b"WS", *b"xn", *b"xs", *b"ZH", *b"ZR", *b"8f", *b"8b", *b"8u",
 ];
 
-fn display_code(bytes: &[u8], mut text: String) -> rv_engine::MessageLine {
+fn display_code(bytes: &[u8], mut label: Vec<u8>) -> rv_engine::MessageLine {
     use rv_engine::{MessageHighlight, MessageLine, MessageStyle};
+    let mut text = String::from_utf8_lossy(&label).into_owned();
+    let label_end = text.len();
     let mut highlights = Vec::new();
     let mut offset = 0;
     while offset < bytes.len() {
@@ -682,7 +714,8 @@ fn display_code(bytes: &[u8], mut text: String) -> rv_engine::MessageLine {
         }
         offset += valid.len();
     }
-    MessageLine::from(text).with_highlights(highlights)
+    label.extend_from_slice(&text.as_bytes()[label_end..]);
+    MessageLine::new(label, text).with_highlights(highlights)
 }
 
 pub(super) fn mapping_name(text: &str) -> Option<(&str, &str)> {

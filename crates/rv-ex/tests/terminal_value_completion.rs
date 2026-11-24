@@ -78,6 +78,42 @@ fn raw_terminal_candidates_keep_original_bytes_through_execution() {
 }
 
 #[test]
+fn terminal_values_complete_after_two_native_name_bytes() {
+    use rv_engine::{ByteText, CommandLineCompletion, ExHandler};
+
+    for id in [[0xff, b'x'], [b'x', 0xff], [0xc3, 0xa9], [0xff, b'>']] {
+        for bracketed in [false, true] {
+            let mut editor = editor();
+            editor.set_terminal_code(id, b"A B\xff".to_vec());
+            let name = if bracketed {
+                [b"<t_", id.as_slice(), b">"].concat()
+            } else {
+                [b"t_", id.as_slice()].concat()
+            };
+            let prefix = b"set nu|setlocal ".as_slice();
+            for operator in [b"=".as_slice(), b":", b"+=", b"^=", b"-="] {
+                let mut command = ByteText::from_bytes(&[prefix, &name, operator].concat());
+                let candidate = rv_ex::Executor.complete_command_line_text(&editor, &command);
+                if bracketed && id[1] == b'>' {
+                    assert!(matches!(candidate, CommandLineCompletion::Unavailable));
+                    continue;
+                }
+                let CommandLineCompletion::Matches { start, matches } = candidate else {
+                    panic!("{id:?} {bracketed}: {candidate:?}");
+                };
+                assert_eq!(start, command.len());
+                assert_eq!(matches, [ByteText::from_bytes(b"A\\ B\xff")]);
+                command.push_text(&matches[0]);
+                assert_eq!(
+                    command.to_bytes(),
+                    [prefix, &name, operator, b"A\\ B\xff"].concat()
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn set_ex_quoting_precedes_option_quoting_and_preserves_terminal_bytes() {
     use std::os::unix::ffi::OsStrExt;
     let cases: &[(&str, &[u8], &[u8], bool)] = include!("fixtures/terminal_set_escaping.rs");

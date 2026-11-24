@@ -1,5 +1,5 @@
 use crate::{BarPolicy, Cursor};
-use rv_engine::{CommandLineCompletion, Editor, OptionValue};
+use rv_engine::{ByteText, CommandLineCompletion, Editor, OptionValue};
 
 fn starts_with(name: &str, prefix: &str, ignorecase: bool) -> bool {
     if ignorecase {
@@ -105,7 +105,7 @@ fn commands(
 }
 fn setting_value(
     editor: &Editor,
-    word: &str,
+    word: &ByteText,
     start: usize,
     boolean: bool,
     global: bool,
@@ -115,6 +115,7 @@ fn setting_value(
     {
         return completion;
     }
+    let word = word.as_str();
     let split = word
         .find(|c| !option_name_character(c))
         .unwrap_or(word.len());
@@ -212,14 +213,14 @@ pub(crate) fn escape_option_value(bytes: &[u8]) -> rv_engine::ByteText {
 fn settings(
     editor: &Editor,
     global: bool,
-    arguments: &str,
+    arguments: &ByteText,
     offset: usize,
     ignorecase: bool,
     smartcase: bool,
 ) -> CommandLineCompletion {
     let mut start = 0;
     let mut escaped = false;
-    for (i, c) in arguments.char_indices() {
+    for (i, c) in arguments.as_str().char_indices() {
         if escaped {
             escaped = false;
         } else if c == '\\' {
@@ -228,7 +229,7 @@ fn settings(
             start = i + c.len_utf8();
         }
     }
-    let mut prefix = &arguments[start..];
+    let mut prefix = &arguments.as_str()[start..];
     let mut boolean = false;
     if let Some(rest) = prefix
         .strip_prefix("no")
@@ -245,7 +246,13 @@ fn settings(
     }
     if prefix.starts_with('<') {
         if prefix.contains('>') {
-            return setting_value(editor, prefix, offset + start, boolean, global);
+            return setting_value(
+                editor,
+                &arguments.slice(start..arguments.len()),
+                offset + start,
+                boolean,
+                global,
+            );
         }
         let matches = if boolean {
             Vec::new()
@@ -273,7 +280,13 @@ fn settings(
         };
     }
     if !prefix.chars().all(option_name_character) && !terminal_name {
-        return setting_value(editor, prefix, offset + start, boolean, global);
+        return setting_value(
+            editor,
+            &arguments.slice(start..arguments.len()),
+            offset + start,
+            boolean,
+            global,
+        );
     }
     if wildcard && prefix.starts_with("t_") && prefix.len() > 3 {
         return CommandLineCompletion::Unavailable;
@@ -422,7 +435,7 @@ fn complete_impl(
             return settings(
                 editor,
                 parsed.command.name == "setglobal",
-                &text[argument_offset..],
+                &original.slice(offset + argument_offset..offset + text.len()),
                 offset + argument_offset,
                 ignorecase,
                 smartcase,
