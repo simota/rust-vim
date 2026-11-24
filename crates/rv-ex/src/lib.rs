@@ -1,6 +1,7 @@
 //! Exの純粋な構文解析と、同期のコマンド実行。
 mod address;
 mod completion;
+mod cursor_expression;
 fn text_part(source: &rv_engine::ByteText, part: &str) -> rv_engine::ByteText {
     if part.is_empty() {
         return "".into();

@@ -25,6 +25,7 @@ files = {
     'target:r.txt': b'COLON\n',
     'target<.txt': b'LESS\n',
     '<cfile>': b'LITERAL\n',
+    '<cexpr>': b'LITERAL EXPR\n',
     '<anything>': b'UNKNOWN\n',
 }
 cases = [
@@ -53,6 +54,12 @@ cases = [
     ('write', b'new.txt\n', b'', b'w <cfile>', b'new.txt\n'),
     ('empty-legacy-root', b'.hidden\n', b'', b'e <cfile><.txt', b'.hidden\n'),
     ('empty-extension', b'target\n', b'', b'r <cfile>:e.txt', b'target\n'),
+    ('cexpr', b'target.txt\n', b'8l', b'e <cexpr>', target),
+    ('cexpr-suffix', b'target\n', b'', b'e <cexpr>:r.txt', b'COLON\n'),
+    ('cexpr-less-tail', b'target\n', b'', b'e <cexpr><.txt', b'LESS\n'),
+    ('cexpr-read', b'target.txt\n', b'8l', b'r <cexpr>', b'target.txt\nTARGET\n'),
+    ('cexpr-nothing', b'a\n   \n', b'j', b'r <cexpr>|set number', b'a\n   \n'),
+    ('quoted-cexpr', b'target.txt\n', b'8l', b'e \\<cexpr>', b'LITERAL EXPR\n'),
 ]
 output = Path(os.environ.get('RV_CURSOR_FILENAME_PTY', 'target/cursor-filename-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
@@ -84,5 +91,5 @@ for label, body, prelude, command, saved in cases:
     output.write_text(json.dumps(rows))
     print(label, item['differences'], item['saved_as_expected'], flush=True)
 
-assert len(rows) == 25
+assert len(rows) == 31
 assert not any(row['differences'] or not row['saved_as_expected'] for row in rows)

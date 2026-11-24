@@ -81,7 +81,7 @@ pub(crate) fn expand(
             unnamed = path.is_none();
             path.map_or_else(Vec::new, |path| path.as_os_str().as_bytes().to_vec())
         };
-        let suffix = if matches!(token, Some("<cword>" | "<cWORD>")) {
+        let suffix = if token.is_some_and(crate::filename::is_cursor_text) {
             ""
         } else {
             &command[at + used..]

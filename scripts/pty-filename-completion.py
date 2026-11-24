@@ -109,6 +109,12 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         ('edit-braced-literal', b':e ${PWD}/al'),
         ('shell-arg-braced-literal', b':!cat ${PWD}/al'),
     ])
+    cursor_expression_cases = {
+        'cursor-expression': (b':e <cexpr>', ':e alpha'),
+        'cursor-expression-suffix': (b':e <cexpr>.b', ':e alpha.bak'),
+    }
+    cases.extend((name, b'', command, [b'\t'])
+                 for name, (command, _) in cursor_expression_cases.items())
     rows = []
     for name, prelude, command, following in cases:
         cwd = fixture / 'numbered' if name in numbered_cases else fixture
@@ -128,7 +134,8 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         for side in ['native', 'rust']:
             assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
             assert row[side]['exit'] == 0 and row[side]['restored']
-            if name in numbered_cases:
+            expected = numbered_cases.get(name) or cursor_expression_cases.get(name)
+            if expected is not None:
                 footer = row[side]['following'][0]['screen']['rows'][-1]
-                assert footer == numbered_cases[name][1], (name, side, footer)
-    assert len(rows) == 45 and not any(row['differences'] for row in rows)
+                assert footer == expected[1], (name, side, footer)
+    assert len(rows) == 47 and not any(row['differences'] for row in rows)

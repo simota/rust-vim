@@ -98,7 +98,7 @@ pub(crate) fn expression(
             value: ByteText::from_bytes(&crate::filename::expand_variable(editor, token).ok()?),
             used: token.len(),
             unnamed: false,
-            allow_modifiers: !matches!(token, "<cword>" | "<cWORD>"),
+            allow_modifiers: !crate::filename::is_cursor_text(token),
         });
     }
     if let Some((index, used)) = crate::filename::oldfile_reference(text) {

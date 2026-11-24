@@ -1836,7 +1836,7 @@ fn filename(
                 };
                 let suffix_at = chars.peek().map_or(argument.len(), |(at, _)| *at);
                 let suffix = &argument[suffix_at..];
-                let (value, used) = if matches!(variable, Some("<cword>" | "<cWORD>")) {
+                let (value, used) = if variable.is_some_and(crate::filename::is_cursor_text) {
                     (value, 0)
                 } else if suffix.starts_with('<') {
                     if unnamed {
