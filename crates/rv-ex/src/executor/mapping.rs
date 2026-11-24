@@ -78,15 +78,16 @@ fn keys(
     editor: &mut Editor,
     text: &str,
     simplify: bool,
+    keep_trailing_quote: bool,
     syntax: MappingSyntax,
 ) -> Result<Vec<Key>, String> {
     let mut out = Vec::new();
     let mut chars = text.chars();
     while let Some(c) = chars.next() {
-        if c == '\x16'
-            || (c == '\\' && (syntax.quote_backslash || chars.clone().next() == Some('|')))
-        {
-            out.push(key(chars.next().unwrap_or(c)));
+        if c == '\x16' || (c == '\\' && syntax.quote_backslash) {
+            if let Some(c) = chars.next().or(keep_trailing_quote.then_some(c)) {
+                out.push(key(c));
+            }
             continue;
         }
         if c == '<' && syntax.special_keys {
@@ -359,6 +360,11 @@ pub(super) fn execute(
         editor.clear_mappings_in_scope(scope, &modes);
         return Ok(());
     }
+    let unquoted;
+    if !editor.cpoptions_contains(b'b') {
+        unquoted = crate::dequote_mapping_separators(text);
+        text = &unquoted;
+    }
     let mut options = MappingOptions {
         remap: !name.contains("noremap"),
         ..MappingOptions::default()
@@ -398,8 +404,8 @@ pub(super) fn execute(
         if text.is_empty() {
             return Err("E474: Invalid argument".into());
         }
-        let simplified = keys(editor, text, true, syntax)?;
-        let primary = keys(editor, text, false, syntax)?;
+        let simplified = keys(editor, text, true, true, syntax)?;
+        let primary = keys(editor, text, false, true, syntax)?;
         let first = editor.remove_mapping_in_scope(options.scope, &modes, &simplified);
         return if primary == simplified {
             first
@@ -418,7 +424,7 @@ pub(super) fn execute(
             break;
         }
     }
-    let lhs = keys(editor, &text[..end], false, syntax)?;
+    let lhs = keys(editor, &text[..end], false, true, syntax)?;
     let rhs = text[end..].trim_start_matches([' ', '\t']);
     if lhs.is_empty() || rhs.is_empty() {
         if !lhs.is_empty() {
@@ -508,8 +514,8 @@ pub(super) fn execute(
     let rhs = if rhs.eq_ignore_ascii_case("<nop>") {
         Vec::new()
     } else {
-        keys(editor, rhs, true, syntax)?
+        keys(editor, rhs, true, false, syntax)?
     };
-    let simplified = keys(editor, &text[..end], true, syntax)?;
+    let simplified = keys(editor, &text[..end], true, true, syntax)?;
     editor.set_mapping_pair_with_options(&modes, simplified, lhs, rhs, options)
 }

@@ -182,35 +182,35 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("map", "map", Split, literal),
     command!("noremap", "no", Split, literal),
     command!("unmap", "unm", Split, literal),
-    command!("mapclear", "mapc", Split, literal),
+    command!("mapclear", "mapc", Split),
     command!("nmap", "nm", Split, literal),
     command!("nnoremap", "nn", Split, literal),
     command!("nunmap", "nun", Split, literal),
-    command!("nmapclear", "nmapc", Split, literal),
+    command!("nmapclear", "nmapc", Split),
     command!("vmap", "vm", Split, literal),
     command!("vnoremap", "vn", Split, literal),
     command!("vunmap", "vu", Split, literal),
-    command!("vmapclear", "vmapc", Split, literal),
+    command!("vmapclear", "vmapc", Split),
     command!("smap", "smap", Split, literal),
     command!("snoremap", "snor", Split, literal),
     command!("sunmap", "sunm", Split, literal),
-    command!("smapclear", "smapc", Split, literal),
+    command!("smapclear", "smapc", Split),
     command!("xmap", "xm", Split, literal),
     command!("xnoremap", "xn", Split, literal),
     command!("xunmap", "xu", Split, literal),
-    command!("xmapclear", "xmapc", Split, literal),
+    command!("xmapclear", "xmapc", Split),
     command!("omap", "om", Split, literal),
     command!("onoremap", "ono", Split, literal),
     command!("ounmap", "ou", Split, literal),
-    command!("omapclear", "omapc", Split, literal),
+    command!("omapclear", "omapc", Split),
     command!("imap", "im", Split, literal),
     command!("inoremap", "ino", Split, literal),
     command!("iunmap", "iu", Split, literal),
-    command!("imapclear", "imapc", Split, literal),
+    command!("imapclear", "imapc", Split),
     command!("cmap", "cm", Split, literal),
     command!("cnoremap", "cno", Split, literal),
     command!("cunmap", "cu", Split, literal),
-    command!("cmapclear", "cmapc", Split, literal),
+    command!("cmapclear", "cmapc", Split),
 ];
 
 pub fn resolve_command(name: &str) -> Option<&'static CommandDef> {
@@ -492,10 +492,39 @@ fn shell_argument_end(text: &str) -> (usize, Option<usize>) {
         .map_or((text.len(), None), |(at, _)| (at, Some(at + 1)))
 }
 
+fn mapping_separators(text: &str, trailing_comment: bool) -> impl Iterator<Item = (usize, char)> {
+    let mut quoted = false;
+    text.char_indices().filter(move |&(_, c)| {
+        if std::mem::take(&mut quoted) {
+            return false;
+        }
+        quoted = c == '\x16';
+        matches!(c, '|' | '\n') || c == '"' && trailing_comment
+    })
+}
+
+fn dequote_mapping_separators(text: &str) -> std::borrow::Cow<'_, str> {
+    let mut unquoted = String::new();
+    let mut start = 0;
+    for (at, _) in mapping_separators(text, false) {
+        if text[..at].ends_with('\\') {
+            unquoted.push_str(&text[start..at - 1]);
+            start = at;
+        }
+    }
+    if start == 0 {
+        std::borrow::Cow::Borrowed(text)
+    } else {
+        unquoted.push_str(&text[start..]);
+        std::borrow::Cow::Owned(unquoted)
+    }
+}
+
 fn argument_end(
     text: &str,
     definition: &CommandDef,
     magic: bool,
+    cpo_bar: bool,
     source: Option<&rv_engine::ByteText>,
 ) -> (usize, Option<usize>) {
     if definition.name == "!" {
@@ -503,6 +532,14 @@ fn argument_end(
     }
     if definition.bar_policy == BarPolicy::Keep {
         return (text.len(), None);
+    }
+    if definition.name.ends_with("map") || definition.name.ends_with("mapclear") {
+        let backslash_quotes = !cpo_bar || definition.trailing_comment;
+        return mapping_separators(text, definition.trailing_comment)
+            .find(|&(at, _)| !backslash_quotes || !text[..at].ends_with('\\'))
+            .map_or((text.len(), None), |(at, c)| {
+                (at, (c != '"').then_some(at + 1))
+            });
     }
     let mut start = 0;
     if definition.name == "put" && text.starts_with('"') {
@@ -711,25 +748,27 @@ fn range_prefix(input: &str, magic: bool) -> Result<RangeSpec<'_>, ParseError> {
 
 /// 一つずつ解析できるため、後続コマンドのエラー前に成功した編集を保てる。
 pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
-    parse_next_with_mode(input, false, true, None)
+    parse_next_with_mode(input, false, true, false, None)
 }
 pub(crate) fn parse_next_for_execution(
     input: &str,
     magic: bool,
 ) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
-    parse_next_with_mode(input, true, magic, None)
+    parse_next_with_mode(input, true, magic, false, None)
 }
 pub(crate) fn parse_next_text<'a>(
     input: &'a str,
     source: &rv_engine::ByteText,
     magic: bool,
+    cpo_bar: bool,
 ) -> Result<Option<(ParsedCommand<'a>, &'a str)>, ParseError> {
-    parse_next_with_mode(input, true, magic, Some(source))
+    parse_next_with_mode(input, true, magic, cpo_bar, Some(source))
 }
 fn parse_next_with_mode<'a>(
     input: &'a str,
     saturate_line_numbers: bool,
     magic: bool,
+    cpo_bar: bool,
     source: Option<&rv_engine::ByteText>,
 ) -> Result<Option<(ParsedCommand<'a>, &'a str)>, ParseError> {
     let mut cursor = Cursor {
@@ -782,7 +821,7 @@ fn parse_next_with_mode<'a>(
     let (end, next) = if read_shell {
         shell_argument_end(arguments)
     } else {
-        argument_end(arguments, command, magic, source)
+        argument_end(arguments, command, magic, cpo_bar, source)
     };
     let terminator = arguments[end..].chars().next();
     let raw = &arguments[..end];

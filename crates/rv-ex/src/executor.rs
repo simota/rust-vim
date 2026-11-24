@@ -249,7 +249,12 @@ impl Executor {
         let mut line_edit_background = None;
         let mut delete_report = None;
         loop {
-            let parsed = match crate::parse_next_text(input, source, editor.magic()) {
+            let parsed = match crate::parse_next_text(
+                input,
+                source,
+                editor.magic(),
+                editor.cpoptions_contains(b'b'),
+            ) {
                 Ok(parsed) => parsed,
                 Err(error) => {
                     let (silence, operand) = crate::leading_ex_silence(input);

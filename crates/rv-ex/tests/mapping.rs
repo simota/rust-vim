@@ -14,7 +14,10 @@ fn input(e: &mut Editor, keys: &str) {
             })
         })
         .collect();
-    let mut effects = e.handle(Event::Input(keys));
+    let effects = e.handle(Event::Input(keys));
+    finish_input(e, effects);
+}
+fn finish_input(e: &mut Editor, mut effects: Vec<Effect>) {
     while effects.contains(&Effect::ContinueInput) {
         effects = e.handle(Event::ContinueInput);
     }
@@ -850,6 +853,52 @@ fn cpoptions_b_controls_quoting_for_definition_and_unmap() {
             .iter()
             .any(|m| m.lhs == chars("a b"))
     );
+}
+
+#[test]
+fn mapping_bars_follow_the_current_cpoptions() {
+    use rv_engine::{MappingMode, MappingScope};
+    let rhs = |e: &rv_engine::Editor, name| {
+        e.mapping_definitions_in_scope(MappingScope::Global, MappingMode::Normal)
+            .into_iter()
+            .find(|(lhs, _, _)| *lhs == [Key::Char(name)])
+            .map(|(_, rhs, _)| rhs)
+            .unwrap()
+    };
+    let chars = |text: &str| text.chars().map(Key::Char).collect::<Vec<_>>();
+    let mut e = editor("abc");
+    let effects = e.execute_ex(r"nmap Q x\\|y|normal! l");
+    finish_input(&mut e, effects);
+    assert_eq!(rhs(&e, 'Q'), chars(r"x\|y"));
+    assert_eq!(e.cursor(), (0, 1));
+
+    e.execute_ex(r"set cpo-=B | nmap Q x\\|y");
+    assert_eq!(rhs(&e, 'Q'), chars("x|y"));
+
+    let effects = e.execute_ex(r"set cpo+=bB | nmap Q x\|normal! l");
+    finish_input(&mut e, effects);
+    assert_eq!(rhs(&e, 'Q'), chars("x\\"));
+    assert_eq!(e.cursor(), (0, 2));
+
+    e.execute_ex("nmap Q x\x16|y");
+    assert_eq!(rhs(&e, 'Q'), chars("x|y"));
+}
+
+#[test]
+fn mapping_line_breaks_and_mapclear_comments_use_ex_boundaries() {
+    use rv_engine::{MappingMode, MappingScope};
+    let mut e = editor("abc");
+    let effects = e.execute_ex("nmap Q x\nnormal! l");
+    finish_input(&mut e, effects);
+    assert_eq!(e.cursor(), (0, 1));
+    let mappings = e.mapping_definitions_in_scope(MappingScope::Global, MappingMode::Normal);
+    assert!(mappings.contains(&(vec![Key::Char('Q')], vec![Key::Char('x')], true)));
+    e.execute_ex("nmapclear \" remove the mappings | normal! l");
+    assert!(
+        e.mapping_definitions_in_scope(MappingScope::Global, MappingMode::Normal)
+            .is_empty()
+    );
+    assert_eq!(e.cursor(), (0, 1));
 }
 
 #[test]

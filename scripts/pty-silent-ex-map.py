@@ -2,6 +2,7 @@
 """Exのsilent修飾とマッピング照会を固定Vimの実端末と比較する。"""
 import importlib.util
 import json
+import os
 from pathlib import Path
 
 observer_path = Path(__file__).resolve().with_name('pty-global-read-report.py')
@@ -76,8 +77,14 @@ setup = b':nmap Q :nunmap Z<Bar>set ' + b' ' * 79 + b'number<CR>\r'
 for modifier in (b'silent', b'silent!'):
     name = f'normal-wrap-inner-{modifier.decode()}'
     cases.append((name, setup, b':' + modifier + b' normal Q', [b'j', b'\x0c'], body))
+cases += [
+    ('map-bar-backslash', b'', b':nmap Q :set nu\\|set report=9<CR>', [b'Q'], body),
+    ('map-bar-separator', b':set cpo+=b\r', b':nmap Q l\\|set nu', [], body),
+    ('map-bar-ctrl-v', b':set cpo+=b\r', b':nmap Q :set nu\x16\x16|set report=9<CR>', [b'Q'], body),
+    ('mapclear-comment', b':nnoremap w 0x\r', b':nmapclear " comment | set nu', [b'w'], body),
+]
 
-output = observer.ROOT / 'target/silent-ex-map-pty.json'
+output = Path(os.environ.get('RV_SILENT_EX_MAP_OBSERVATIONS', observer.ROOT / 'target/silent-ex-map-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
 fields = ('during', 'post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
 results = []
