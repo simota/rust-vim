@@ -160,6 +160,7 @@ python3 scripts/pty-read-screen-cache.py
 python3 scripts/pty-history-message-lifetime.py
 python3 scripts/pty-readonly-read-report.py
 python3 scripts/differential-filter-preparation.py
+python3 scripts/differential-filter-marks.py
 python3 scripts/pty-filter-preparation.py
 python3 scripts/differential-readonly-silent-mapping.py
 python3 scripts/pty-readonly-silent-mapping.py

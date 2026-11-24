@@ -286,6 +286,7 @@ pub struct ParsedCommand<'a> {
     pub implicit: bool,
     pub force: bool,
     pub silence: rv_engine::ExSilence,
+    pub keep_marks: bool,
     pub arguments: &'a str,
     /// 引数を切った文字。:sの特別結合はbar/commentがある場合は選ばない。
     pub terminator: Option<char>,
@@ -723,7 +724,7 @@ fn trim_argument(text: &str) -> &str {
 
 // Native skip_rangeはコマンド名の事前走査では集合を解析しない。
 fn preliminary_command(input: &str) -> Option<&'static str> {
-    let (_, text) = leading_ex_silence(input);
+    let (_, _, text) = leading_ex_modifiers(input);
     let mut chars = text.char_indices().peekable();
     while let Some(&(_, c)) = chars.peek() {
         if !" \t0123456789.$%'/?-+,;\\".contains(c) {
@@ -765,15 +766,24 @@ fn preliminary_command(input: &str) -> Option<&'static str> {
         resolve_command(&rest[..end]).map(|command| command.name)
     }
 }
-fn leading_ex_silence(input: &str) -> (rv_engine::ExSilence, &str) {
+fn leading_ex_modifiers(input: &str) -> (rv_engine::ExSilence, bool, &str) {
     use rv_engine::ExSilence;
     let mut rest = input.trim_start_matches([' ', '\t', ':']);
     let mut silence = ExSilence::Inherit;
+    let mut keep_marks = false;
     loop {
         let name_len = rest.bytes().take_while(u8::is_ascii_alphabetic).count();
         let (name, tail) = rest.split_at(name_len);
-        if name.len() < 3 || !"silent".starts_with(name) || tail.starts_with('(') {
-            return (silence, rest);
+        if name.len() < 3 || tail.starts_with('(') {
+            return (silence, keep_marks, rest);
+        }
+        if "keepmarks".starts_with(name) {
+            keep_marks = true;
+            rest = tail.trim_start_matches([' ', '\t', ':']);
+            continue;
+        }
+        if !"silent".starts_with(name) {
+            return (silence, keep_marks, rest);
         }
         if let Some(tail) = tail.strip_prefix('!') {
             silence = ExSilence::MessagesAndErrors;
@@ -787,7 +797,7 @@ fn leading_ex_silence(input: &str) -> (rv_engine::ExSilence, &str) {
     }
 }
 fn range_prefix(input: &str, magic: bool) -> Result<RangeSpec<'_>, ParseError> {
-    let (_, input) = leading_ex_silence(input);
+    let (_, _, input) = leading_ex_modifiers(input);
     let mut cursor = Cursor {
         text: input,
         at: 0,
@@ -840,8 +850,8 @@ fn parse_next_with_mode<'a>(
         cursor.take();
         cursor.spaces();
     }
-    let (silence, rest) = leading_ex_silence(&input[cursor.at..]);
-    if silence != rv_engine::ExSilence::Inherit {
+    let (silence, keep_marks, rest) = leading_ex_modifiers(&input[cursor.at..]);
+    if silence != rv_engine::ExSilence::Inherit || keep_marks {
         cursor.at = input.len() - rest.len();
     }
     if cursor.peek().is_none() || cursor.peek() == Some('"') {
@@ -899,6 +909,7 @@ fn parse_next_with_mode<'a>(
             implicit,
             force,
             silence,
+            keep_marks,
             arguments,
             terminator,
         },

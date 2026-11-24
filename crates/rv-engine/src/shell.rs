@@ -14,6 +14,7 @@ struct PendingFilter {
     version: u64,
     lines: std::ops::Range<usize>,
     mode: ShellIoMode,
+    keep_marks: bool,
     cursor: rv_core::Pos,
     temporary: bool,
     silence: crate::ExSilence,
@@ -311,12 +312,24 @@ impl Editor {
         diagnostic: Option<String>,
         silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
+        self.execute_filter_os_with_mark_policy(command, lines, diagnostic, silence, false)
+    }
+
+    pub fn execute_filter_os_with_mark_policy(
+        &mut self,
+        command: &std::ffi::OsStr,
+        lines: std::ops::Range<usize>,
+        diagnostic: Option<String>,
+        silence: crate::ExSilence,
+        keep_marks: bool,
+    ) -> Result<Vec<Effect>, String> {
         self.execute_shell_io_with_silence(
             command,
             lines,
             ShellIoMode::Replace,
             diagnostic,
             silence,
+            keep_marks,
         )
     }
     pub fn execute_shell_io_os(
@@ -332,6 +345,7 @@ impl Editor {
             mode,
             diagnostic,
             crate::ExSilence::Inherit,
+            false,
         )
     }
 
@@ -342,6 +356,7 @@ impl Editor {
         mode: ShellIoMode,
         diagnostic: Option<String>,
         silence: crate::ExSilence,
+        keep_marks: bool,
     ) -> Result<Vec<Effect>, String> {
         let silence = silence.with_parent(self.ex_silence());
         if mode != ShellIoMode::Write
@@ -417,6 +432,7 @@ impl Editor {
             version: snapshot.version(),
             lines: lines.clone(),
             mode,
+            keep_marks: keep_marks || !self.cpoptions_contains(b'R'),
             cursor: self.windows[self.active_window].cursor,
             temporary,
             silence,
@@ -930,6 +946,7 @@ impl Editor {
                             at,
                             deleted,
                             inserted,
+                            keep_marks: filter.keep_marks,
                         },
                         undo_save: if filter.readonly_undo_reserved {
                             UndoSave::Continue

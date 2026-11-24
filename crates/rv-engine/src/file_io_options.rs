@@ -294,7 +294,7 @@ impl Editor {
             Some(self.windows[self.active_window].buffer),
         );
         let mut effects =
-            self.execute_shell_io_with_silence(command, lines, mode, diagnostic, silence)?;
+            self.execute_shell_io_with_silence(command, lines, mode, diagnostic, silence, false)?;
         for effect in &mut effects {
             let effect = match effect {
                 Effect::PrepareFilter { filter, .. } => filter.as_mut(),

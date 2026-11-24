@@ -257,7 +257,7 @@ impl Executor {
             ) {
                 Ok(parsed) => parsed,
                 Err(error) => {
-                    let (silence, operand) = crate::leading_ex_silence(input);
+                    let (silence, _, operand) = crate::leading_ex_modifiers(input);
                     if silence.with_parent(editor.ex_silence()) == ExSilence::MessagesAndErrors {
                         return Ok(Vec::new());
                     }
@@ -898,11 +898,12 @@ impl Executor {
                             editor.execute_shell_os_with_silence(&value, diagnostic, silence)
                         } else {
                             let range = file_range.expect("filter range");
-                            editor.execute_filter_os_with_silence(
+                            editor.execute_filter_os_with_mark_policy(
                                 &value,
                                 range.first.max(1) - 1..range.last.max(1),
                                 diagnostic,
                                 silence,
+                                command.keep_marks,
                             )
                         }
                     }

@@ -1073,6 +1073,10 @@ Mainと明示設定付きの実pty driverはapp::runを共有します。Rootの
 Readは最後のアドレスの後へ挿入し、最後の新規行の先頭非空白へ移動します。tempfileのundo用cursorは最初のアドレスの列0で保存し、0番地だけはCoreのcursor_before_startとして表してundo/redo先の先頭非空白を選びます。0 byteでもundo headerを予約し、LF一つの出力とは区別します。非ゼロ終了の部分出力も適用し、I/O失敗時は元cursorへ戻します。Writeは既定で全行、指定時はその行範囲を送信し、本文/undo/保存状態/cursorを変更せず、実行前に操作markを設定します。空commandは直前履歴を繰り返さず実行しません。`r!!`のscript先頭bangは履歴展開まで保持します。既定の符号化/復号経路を共用し、++/追加codecと画面・先読み入力境界は引き続き未完了です。
 
 
+### 外部フィルタのマーク
+
+番地付きの `:!` は、既定では置換前の範囲にあるマークを出力内の対応する行へ引き継ぎます。`cpoptions` に `R` がある場合は、置換前の行にあるローカルマークを消します。`:keepmarks`（最短形 `:kee`）は、そのコマンドのフィルタで対応する行のマークを保持します。互換オプションと修飾子から求めた保持方針は、シェルの要求から本文の更新まで引き継ぎます。
+
 ### shellredirとshelltemp
 
 shellredir/srrはGlobalの文字列、shelltemp/stmpはGlobalのBoolです。起動時shell名に基づくsrrの既定はsh系で>%s 2>&1、csh/tcshで>&、その他で>です。Nativeと同じraw先頭word/path tailで判定し、引用解除後の実行名と混同しません。runtimeのset shellでは変更せず、明示したsrrを起動時既定値で上書きしません。要求はFileOptionsとは別の所有ShellIoOptionsを持ち、発行後の設定変更に影響されません。

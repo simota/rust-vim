@@ -47,11 +47,12 @@ pub enum MarkPolicy {
         deleted: usize,
         inserted: usize,
     },
-    /// 外部filter。対応する出力行があるmarkは元の行・列を保持する。
+    /// 外部filter。マークを保持する設定では、対応する出力行の行・列を保つ。
     Filter {
         at: usize,
         deleted: usize,
         inserted: usize,
+        keep_marks: bool,
     },
     Move {
         first: usize,

@@ -336,9 +336,17 @@ impl Buffer {
             at,
             deleted,
             inserted,
+            ..
         } = tx.mark_policy
         {
             let filter = matches!(tx.mark_policy, MarkPolicy::Filter { .. });
+            let keep_filter_marks = matches!(
+                tx.mark_policy,
+                MarkPolicy::Filter {
+                    keep_marks: true,
+                    ..
+                }
+            );
             assert!(
                 at <= self.line_count() && deleted <= self.line_count() - at,
                 "line change outside buffer"
@@ -387,7 +395,7 @@ impl Buffer {
                     return true;
                 }
                 if pos.line >= at && pos.line < at + deleted {
-                    if filter && pos.line < at + inserted {
+                    if keep_filter_marks && pos.line < at + inserted {
                         return true;
                     }
                     if (matches!(name, '<' | '>')
@@ -484,7 +492,7 @@ impl Buffer {
             });
         let empty = if let MarkPolicy::Reload { empty } = tx.mark_policy {
             empty
-        } else if matches!(tx.mark_policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } | MarkPolicy::Filter { at: 0, deleted, inserted: 0 } if deleted == self.line_count())
+        } else if matches!(tx.mark_policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } | MarkPolicy::Filter { at: 0, deleted, inserted: 0, .. } if deleted == self.line_count())
             && rope.len_bytes() == 0
         {
             true

@@ -33,6 +33,7 @@ fn replace(buffer: &mut Buffer, at: usize, deleted: usize, text: &str, inserted:
             at,
             deleted,
             inserted,
+            keep_marks: true,
         },
         undo_save: UndoSave::Save,
         cursor_before: Pos::default(),

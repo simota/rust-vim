@@ -17,7 +17,7 @@ impl Buffer {
         }
         if let MarkPolicy::Reload { .. } = policy {
             self.global_lines.clear();
-        } else if matches!(policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } | MarkPolicy::Filter { at: 0, deleted, inserted: 0 } if deleted == self.line_count())
+        } else if matches!(policy, MarkPolicy::Linewise { at: 0, deleted, inserted: 0 } | MarkPolicy::Filter { at: 0, deleted, inserted: 0, .. } if deleted == self.line_count())
         {
             let last = self.global_lines.contains(&(self.line_count() - 1));
             self.global_lines.clear();
