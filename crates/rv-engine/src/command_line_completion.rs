@@ -268,23 +268,36 @@ fn file_menu_kind(kind: FilenameCompletionKind) -> bool {
 }
 
 fn completion_uses_path_tail(pattern: &ByteText) -> bool {
-    pattern
+    let Some((parent, _)) = pattern.as_str().rsplit_once('/') else {
+        return false;
+    };
+    let mut bytes = parent.bytes();
+    while let Some(byte) = bytes.next() {
+        match byte {
+            b'\\' => {
+                bytes.next();
+            }
+            b'*' | b'?' | b'[' => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+fn filename_tail(candidate: &ByteText) -> ByteText {
+    let start = candidate
         .as_str()
-        .rsplit_once('/')
-        .is_some_and(|(parent, _)| !parent.contains(['*', '?', '[', '{']))
+        .trim_end_matches('/')
+        .rfind('/')
+        .map_or(0, |index| index + 1);
+    candidate.slice(start..candidate.len())
 }
 
 fn filename_list_label(candidate: &ByteText, show_tail: bool) -> ByteText {
-    let bytes = candidate.to_bytes();
     let bytes = if show_tail {
-        let stem = bytes.strip_suffix(b"/").unwrap_or(&bytes);
-        let start = stem
-            .iter()
-            .rposition(|&byte| byte == b'/')
-            .map_or(0, |i| i + 1);
-        &bytes[start..]
+        filename_tail(candidate).to_bytes()
     } else {
-        &bytes
+        candidate.to_bytes()
     };
     let mut unescaped = Vec::with_capacity(bytes.len());
     let mut input = bytes.iter().copied();
@@ -298,22 +311,40 @@ fn filename_list_label(candidate: &ByteText, show_tail: bool) -> ByteText {
     ByteText::from_bytes(&unescaped)
 }
 
-fn parent_menu_pattern(original: &ByteText) -> ByteText {
-    let Some((directory, _)) = original.as_str().rsplit_once('/') else {
-        return "../".into();
+fn parent_menu_pattern(current: &ByteText) -> ByteText {
+    let path = current.as_str();
+    let mut separators = path
+        .strip_suffix('/')
+        .unwrap_or(path)
+        .rmatch_indices('/')
+        .map(|(index, _)| index)
+        .filter(|&index| index > 0);
+    let prefix = match (separators.next(), separators.next()) {
+        (None, _) => 0,
+        (Some(_), Some(parent)) if path[parent..].starts_with("/../") => parent + 4,
+        (Some(_), Some(parent)) => return current.slice(0..parent + 1),
+        (Some(_), None) if path.starts_with("../") => 3,
+        (Some(_), None) => return ByteText::default(),
     };
-    if directory.is_empty() {
-        return "/".into();
+    let mut replacement = current.slice(0..prefix);
+    replacement.push_text(&"../".into());
+    replacement
+}
+
+fn child_menu_pattern(current: &ByteText) -> Option<ByteText> {
+    let path = current.as_str();
+    if path
+        .strip_suffix('/')
+        .is_some_and(|stem| !stem.ends_with(".."))
+    {
+        return Some(current.clone());
     }
-    if directory == "." {
-        return "../".into();
+    if !path.starts_with("../") {
+        return None;
     }
-    if directory.rsplit('/').next() == Some("..") {
-        let mut parent = original.slice(0..directory.len() + 1);
-        parent.push_text(&"../".into());
-        return parent;
-    }
-    original.slice(0..directory.rfind('/').map_or(0, |index| index + 1))
+    let (parent, _) = path.rsplit_once('/')?;
+    let prefix = parent.strip_suffix("..")?;
+    (prefix.is_empty() || prefix.ends_with('/')).then(|| current.slice(0..prefix.len()))
 }
 
 impl Editor {
@@ -612,7 +643,14 @@ impl Editor {
                 self.apply_longest_completion(&mut cycle);
             }
             if stage.list && !cycle.listed && !menu_already_visible {
-                self.show_completion_candidates(&cycle.matches);
+                if cycle.kind.is_some_and(file_menu_kind)
+                    && completion_uses_path_tail(&cycle.original)
+                {
+                    let labels: Vec<_> = cycle.matches.iter().map(filename_tail).collect();
+                    self.show_completion_candidates(&labels);
+                } else {
+                    self.show_completion_candidates(&cycle.matches);
+                }
                 cycle.listed = true;
             }
             let select_match = if skipped_longest {
@@ -659,8 +697,13 @@ impl Editor {
     pub(super) fn discard_command_completion(&mut self) {
         if self.command_completion.take().is_some()
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
-            && let Some(value) = self.wildmenu_saved_laststatus.take()
         {
+            self.restore_wildmenu_status_line();
+        }
+    }
+
+    fn restore_wildmenu_status_line(&mut self) {
+        if let Some(value) = self.wildmenu_saved_laststatus.take() {
             self.set_option("laststatus", crate::OptionValue::Int(value))
                 .expect("laststatus type");
             self.retained_completion_menu = None;
@@ -742,8 +785,7 @@ impl Editor {
 
     pub(super) fn complete_menu_directory(&mut self, key: crate::Key) -> Option<Vec<Effect>> {
         let cycle = self.command_completion.as_ref()?;
-        if !cycle.menu
-            || !cycle.kind.is_some_and(file_menu_kind)
+        if !cycle.kind.is_some_and(file_menu_kind)
             || self.option("wildmenu") != Some(&crate::OptionValue::Bool(true))
         {
             return None;
@@ -751,18 +793,28 @@ impl Editor {
         let command = self.command_line.as_ref()?;
         let current = command.slice(cycle.start..cycle.end);
         let replacement = match key {
-            crate::Key::Down if current.ends_with('/') => current.clone(),
-            crate::Key::Up => parent_menu_pattern(&cycle.original),
+            crate::Key::Down => child_menu_pattern(&current)?,
+            crate::Key::Up => parent_menu_pattern(&current),
             _ => return None,
         };
         let mut cycle = self.command_completion.take().expect("active wildmenu");
         self.replace_completion(&mut cycle, &replacement);
-        let previous_output = self.command_completion_output.take();
+        let previous_output = self
+            .command_completion_output
+            .take_if(|output| !output.is_completion_listing());
         let effects = self.complete_command_line(CompletionKey::Wild);
         if effects.is_none() {
             self.replace_completion(&mut cycle, &current);
             self.command_completion = Some(cycle);
-            self.command_completion_output = previous_output;
+            if previous_output.is_some() {
+                self.command_completion_output = previous_output;
+            }
+        } else if self
+            .command_completion
+            .as_ref()
+            .is_none_or(|next| !next.menu)
+        {
+            self.restore_wildmenu_status_line();
         }
         effects
     }

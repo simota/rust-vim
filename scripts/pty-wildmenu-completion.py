@@ -46,17 +46,43 @@ cases = [
     ('status-resizes-viewport', 'full', b':set ls=2', 80,
      [b'\r', b'G', b':set ls=0\r', b'\x0c'], b'alpha\n' + b'line\n' * 30 + b'last\n'),
 ]
-records = []
-with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory:
-    parent = Path(directory)
-    fixture = parent / 'work'
+directory_cases = [
+    ('up-after-file-list', 'list', b':edit pre', 80, [b'\t', up, right]),
+    ('up-after-file-list-longest', 'list:longest', b':edit pre', 80, [b'\t', up, right]),
+    ('up-after-file-longest', 'longest', b':edit pre', 80, [b'\t', up, right]),
+    ('up-after-explicit-relative-path', 'full', b':edit ./pre', 80, [b'\t', up]),
+    ('up-from-current-file-match', 'full', b':edit **/a*', 80, [b'\t', up]),
+    ('down-from-parent', 'full', b':edit ../', 80, [b'\t', left, down]),
+    ('down-after-selecting-listed-directory', 'list', b':edit tr', 80, [b'\t', right, down]),
+    ('list-keeps-globbed-directory', 'list', b':edit tree/*/a', 80, [b'\t', right]),
+    ('list-shortens-escaped-directory', 'list', br':edit stars\*/in', 80, [b'\t', right]),
+    ('up-to-single-candidate', 'full', b':edit single/sub/a', 80,
+     [b'\t', up, b'\x1b\x0c', b':set ls?\r']),
+]
+
+
+def make_fixture(directory, extra=()):
+    fixture = Path(directory) / 'work'
     fixture.mkdir()
-    for name in ('../parent-a', '../parent-b', 'prefix-one', 'prefix-two',
-                 'tree/leaf', 'tree/deep/a', 'treehouse/leaf'):
+    names = ('../parent-a', '../parent-b', 'prefix-one', 'prefix-two',
+             'tree/leaf', 'tree/deep/a', 'treehouse/leaf')
+    for name in names + extra:
         path = fixture / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(original)
-    for name, mode, command, cols, keys, *contents in cases:
+    return fixture
+
+
+records = []
+with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory, \
+        tempfile.TemporaryDirectory(prefix='rv-wildmenu-paths-') as paths:
+    fixture = make_fixture(directory)
+    navigation_fixture = make_fixture(paths, (
+        'tree/deep/aa', 'stars*/inside-a', 'stars*/inside-b', 'single/sub/a', 'single/sub/aa',
+    ))
+    inputs = [(fixture, case) for case in cases]
+    inputs.extend((navigation_fixture, case) for case in directory_cases)
+    for cwd, (name, mode, command, cols, keys, *contents) in inputs:
         row = {'name': name, 'mode': mode}
         config = f':set wildmenu wildmode={mode}\r'.encode()
         text = contents[0] if contents else original
@@ -64,7 +90,7 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory:
             row[side] = report.observe(
                 (name, text, config, command, False), b'', native,
                 following=keys + [b'\x1b\x0c'], settle_command_escape=False,
-                initial_size=(24, cols), cwd=fixture,
+                initial_size=(24, cols), cwd=cwd,
             )
             assert row[side]['saved'] == row[side]['source'] == list(text)
         row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',
@@ -72,5 +98,5 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory:
         records.append(row)
         output.write_text(json.dumps(records))
         print(name, row['differences'], flush=True)
-assert len(records) == len(cases) and not any(row['differences'] for row in records)
+assert len(records) == len(inputs) and not any(row['differences'] for row in records)
 print(f'Wildmenu completion: {len(records)} Native/Main PTY pairs matched', flush=True)
