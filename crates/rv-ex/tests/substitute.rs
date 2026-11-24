@@ -5,6 +5,78 @@ fn editor(text: &str) -> Editor {
 }
 
 #[test]
+fn case_folded_substitution_checks_the_capture_before_editing() {
+    for (body, pattern) in [("k", "K"), ("s", "ſ"), ("kKX", "K")] {
+        for replacement in ["&", r"\0"] {
+            let mut e = editor(body);
+            e.execute_ex(&format!("s/{pattern}/{replacement}/gi | set number"));
+            assert_eq!(e.message(), Some("E43: Damaged match string"));
+            assert_eq!(e.buffer().text(), body);
+            assert!(!e.is_modified());
+            assert_eq!(
+                e.option("number"),
+                Some(&rv_engine::OptionValue::Bool(false))
+            );
+        }
+    }
+}
+
+#[test]
+fn case_folded_literal_replacement_stays_inside_the_matched_line() {
+    for (body, pattern) in [("k\nnext", "K"), ("s\nnext", "ſ")] {
+        for flags in ["i", "ic"] {
+            let mut e = editor(body);
+            e.execute_ex(&format!("1s/{pattern}/X/{flags}"));
+            if flags == "ic" {
+                assert!(e.substitution_is_waiting());
+                e.handle(Event::Key(Key::Char('y')));
+            }
+            assert_eq!(e.buffer().text(), "X\nnext");
+            assert!(e.is_modified());
+            e.execute_ex("undo");
+            assert_eq!(e.buffer().text(), body);
+        }
+    }
+}
+
+#[test]
+fn case_folded_substitute_confirmation_checks_only_accepted_captures() {
+    for body in ["k\nnext", "kKX\nnext"] {
+        for (key, expected) in [('y', Some("E43: Damaged match string")), ('n', None)] {
+            let mut e = editor(body);
+            e.execute_ex("1s/K/&/ic | set number");
+            assert!(e.substitution_is_waiting());
+            e.handle(Event::Key(Key::Char(key)));
+            assert_eq!(e.message(), expected);
+            assert_eq!(e.buffer().text(), body);
+            assert!(!e.substitution_is_waiting());
+            assert_eq!(
+                e.option("number"),
+                Some(&rv_engine::OptionValue::Bool(key == 'n'))
+            );
+        }
+    }
+}
+
+#[test]
+fn damaged_capture_preserves_the_replacements_already_accepted() {
+    let mut e = editor("K k\nnext");
+    e.execute_ex("1s/K/Z&/gic | set number");
+    for _ in 0..2 {
+        assert!(e.substitution_is_waiting());
+        e.handle(Event::Key(Key::Char('y')));
+    }
+    assert_eq!(e.message(), Some("E43: Damaged match string"));
+    assert_eq!(e.buffer().text(), "ZK k\nnext");
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    e.execute_ex("undo");
+    assert_eq!(e.buffer().text(), "K k\nnext");
+}
+
+#[test]
 fn silent_substitution_hides_printing_without_saving_silence_in_the_flags() {
     let mut e = editor("a a\na a");
     e.execute_ex("silent 1s/a/X/p");

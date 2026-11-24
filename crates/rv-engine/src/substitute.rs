@@ -271,8 +271,24 @@ impl Replacement {
         }
         output
     }
-    fn render(&self, found: &rv_regex::Match, snapshot: &rv_core::Snapshot) -> ByteText {
-        self.render_capture(found, snapshot, false)
+    fn render(
+        &self,
+        found: &rv_regex::Match,
+        snapshot: &rv_core::Snapshot,
+    ) -> Result<ByteText, String> {
+        if let Some(Some(group)) = found.groups.first()
+            && (group.end < found.range.end
+                || snapshot
+                    .chunk_at_byte(group.end)
+                    .is_some_and(|(chunk, offset)| !chunk.is_char_boundary(group.end - offset)))
+            && self
+                .parts
+                .iter()
+                .any(|part| matches!(part, ReplacementPart::Capture(0)))
+        {
+            return Err("E43: Damaged match string".into());
+        }
+        Ok(self.render_capture(found, snapshot, false))
     }
     fn render_capture(
         &self,
@@ -939,9 +955,6 @@ impl Editor {
                     pending = Some(found);
                     break;
                 }
-                if !options.count_only && (found.consumed.end > end || found.range.end > end) {
-                    return Err("複数行にまたがる置換は未実装です".into());
-                }
                 if previous_end == Some(found.range.end) && found.range.start == found.range.end {
                     let content = self.buffer().line_content(line).expect("substitute line");
                     let Some(next) = content.next_boundary(found.range.end - start) else {
@@ -957,7 +970,7 @@ impl Editor {
                     let begin = native_offset(original, found.range.start - start);
                     let finish = native_offset(original, found.range.end - start);
                     output.extend_from_slice(&bytes[copied..begin]);
-                    output.extend_from_slice(&replacement.render(&found, &snapshot).to_bytes());
+                    output.extend_from_slice(&replacement.render(&found, &snapshot)?.to_bytes());
                     copied = finish;
                 }
                 matched = true;

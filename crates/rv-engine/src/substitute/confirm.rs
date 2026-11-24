@@ -33,6 +33,7 @@ pub(crate) struct PendingSubstitute {
     changed: Option<Pos>,
     cursor: Pos,
     stop: bool,
+    replacement_error: Option<String>,
     after: ByteText,
     parent: Option<QueuedKey>,
     pub(crate) scroll: Option<RequestId>,
@@ -175,6 +176,7 @@ impl Editor {
             changed: None,
             cursor: self.windows[self.active_window].cursor,
             stop: false,
+            replacement_error: None,
             after: "".into(),
             parent: self.current_input,
             scroll: None,
@@ -190,7 +192,11 @@ impl Editor {
                 self.pending_substitute = Some(task);
             }
         } else {
+            let error = task.replacement_error.take();
             self.finish_substitute(task, false);
+            if let Some(error) = error {
+                return Err(error);
+            }
         }
         Ok(())
     }
@@ -246,9 +252,7 @@ impl Editor {
                     .line as isize
                     + 1;
             }
-            if let Err(error) = self.accept_substitute(&mut task, found, key != Key::Char('n')) {
-                return self.fail_substitute_confirmation(task, error);
-            }
+            self.accept_substitute(&mut task, found, key != Key::Char('n'));
         }
         self.continue_substitute_confirmation(task)
     }
@@ -342,7 +346,13 @@ impl Editor {
                     Vec::new()
                 }
             }
-            Ok(false) => self.finish_substitute(task, true),
+            Ok(false) => {
+                if let Some(error) = task.replacement_error.take() {
+                    self.fail_substitute_confirmation(task, error)
+                } else {
+                    self.finish_substitute(task, true)
+                }
+            }
             Err(error) => {
                 task.warning_background = None;
                 self.fail_substitute_confirmation(task, error)
@@ -368,24 +378,47 @@ impl Editor {
         task: &mut PendingSubstitute,
         found: rv_regex::Match,
         accept: bool,
-    ) -> Result<(), String> {
+    ) {
         let row = task.row.as_mut().expect("substitute row");
         let first = self.buffers[task.buffer]
             .byte_to_pos(found.range.start)
             .expect("match start");
-        let last = self.buffers[task.buffer]
-            .byte_to_pos(found.range.end.min(row.snapshot.len_bytes()))
-            .expect("match end")
-            .line;
+        let multiline = task.regex.may_match_newline();
+        let limit = if multiline {
+            row.snapshot.len_bytes()
+        } else {
+            row.limit
+        };
+        let end = found.range.end.min(limit);
+        let last = if multiline {
+            self.buffers[task.buffer]
+                .byte_to_pos(end)
+                .expect("match end")
+                .line
+        } else {
+            first.line
+        };
         row.previous_end = Some(found.range.end);
         row.at = found.next_start(&row.snapshot).unwrap_or(row.limit);
         let crossed = last > row.row;
         let at_end = found.range.end >= row.limit;
         if accept {
+            let text = if multiline {
+                task.replacement.render_capture(&found, &row.snapshot, true)
+            } else {
+                match task.replacement.render(&found, &row.snapshot) {
+                    Ok(text) => text,
+                    Err(error) => {
+                        task.replacement_error = Some(error);
+                        task.stop = true;
+                        return;
+                    }
+                }
+            };
             if row.start.is_none() {
                 row.advanced |= first.line > row.row;
                 row.row = first.line;
-                let start = if task.regex.may_match_newline() {
+                let start = if multiline {
                     found.range.start
                 } else {
                     self.buffers[task.buffer]
@@ -400,15 +433,10 @@ impl Editor {
             }
             row.output
                 .push_text(&slice(&row.snapshot, row.copied..found.range.start));
-            let text = if task.regex.may_match_newline() {
-                task.replacement.render_capture(&found, &row.snapshot, true)
-            } else {
-                task.replacement.render(&found, &row.snapshot)
-            };
             row.output.push_text(&text);
-            row.copied = found.range.end.min(row.snapshot.len_bytes());
+            row.copied = end;
             row.last = last;
-            row.virtual_end = found.range.end > row.snapshot.len_bytes();
+            row.virtual_end = multiline && found.range.end > row.snapshot.len_bytes();
             task.changes += 1;
             task.cursor = Pos {
                 line: first.line,
@@ -421,10 +449,9 @@ impl Editor {
         if !accept && crossed {
             row.finish = true;
         }
-        if !task.regex.may_match_newline() && at_end {
+        if !multiline && at_end {
             row.finish = true;
         }
-        Ok(())
     }
     fn insert_substitute_prefix(&mut self, task: &mut PendingSubstitute) {
         let row = task.row.as_mut().unwrap();
@@ -611,7 +638,7 @@ impl Editor {
                 task.got_match = true;
             }
             if !task.options.confirm {
-                self.accept_substitute(task, found, true)?;
+                self.accept_substitute(task, found, true);
                 continue;
             }
             self.present_substitute(task, &found)?;
@@ -735,8 +762,13 @@ impl Editor {
                 cursor_after: Pos::default(),
             });
         }
-        let mut range = (found.range.start as isize + delta) as usize
-            ..(found.range.end as isize + delta) as usize;
+        let end = if task.regex.may_match_newline() {
+            found.range.end
+        } else {
+            found.range.end.min(row.limit)
+        };
+        let mut range =
+            (found.range.start as isize + delta) as usize..(end as isize + delta) as usize;
         let cursor = preview
             .byte_to_pos(range.start.min(preview.len_bytes()))
             .unwrap();
