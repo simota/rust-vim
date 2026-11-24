@@ -972,6 +972,14 @@ pub fn run(
             editor.set_time(crate::unix_time());
             let redraw = editor.screen_redraw_generation();
             let geometry = editor.screen_geometry_generation();
+            let diagnostic = (editor.command_line().is_some()
+                && editor.has_completion_input_diagnostic())
+            .then(|| {
+                let (cols, rows) = editor.dimensions();
+                let mut diagnostic = Frame::new(cols, rows);
+                renderer.render(&editor, &mut diagnostic);
+                diagnostic
+            });
             let previous_hide = editor.output_terminal_override(*b"vi").map(<[u8]>::to_vec);
             let show_was_empty = editor.output_terminal_override(*b"ve") == Some(&[]);
             let effects = startup.handle(&mut editor, event);
@@ -986,9 +994,34 @@ pub fn run(
             } else {
                 transition_hide = None;
             }
+            let mut waited_for_diagnostic = false;
             if editor.screen_redraw_generation() != redraw
                 && editor.screen_geometry_generation() == geometry
             {
+                if let Some(mut diagnostic) = diagnostic
+                    && editor.command_line().is_none()
+                    && editor.history_output().is_none()
+                    && editor.message().is_none()
+                    && effects
+                        .iter()
+                        .all(|effect| matches!(effect, Effect::ContinueInput))
+                {
+                    let (_, rows) = diagnostic.dimensions();
+                    diagnostic.set_cursor(Some((0, rows.saturating_sub(1))));
+                    rv_tui::draw_with_terminal_output(
+                        &mut out,
+                        previous.as_ref(),
+                        &diagnostic,
+                        terminal_output(&editor),
+                    )?;
+                    let mut input = input.borrow_mut();
+                    if input.prefetch_readonly_typeahead()?
+                        || crate::readonly_warning::wait(&input.raw, Duration::from_millis(1006))?
+                    {
+                        input.interrupt_packet(true)?;
+                    }
+                    waited_for_diagnostic = true;
+                }
                 if editor.option_report_clears_on_redraw() {
                     rv_view::render(&editor, &mut frame);
                     rv_tui::draw_with_terminal_output(
@@ -1050,6 +1083,7 @@ pub fn run(
             }
             handled += 1;
             if continuation
+                || waited_for_diagnostic
                 || editor.normal_interrupt_hint_visible()
                 || handled == 64
                 || (deferred_shell_ack.get() && !editor.global_is_active())

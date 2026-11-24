@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""E436後の再描画待ち、端末モード、保留入力を固定Vimと比較する。"""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import time
+
+spec = importlib.util.spec_from_file_location('report', Path(__file__).with_name('pty-global-read-report.py'))
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+report.OTHER = b'unused\n'
+assert 'Big version without GUI' in report.VERSION
+
+output = Path(os.environ.get('RV_COMPLETION_REDRAW_PTY', 'target/completion-redraw-pty.json'))
+output.parent.mkdir(parents=True, exist_ok=True)
+
+def after_delay(_screen):
+    time.sleep(1.15)
+    return b''
+
+original = b'alpha\nnext\nlast\n'
+rows = []
+for name, following, expected_isig in [
+    ('assignment', [b'\t', b'\r', after_delay], [False, True, False]),
+    ('movement', [b'\t', b'\r', b'j', after_delay], [False, True, True, False]),
+    ('interrupt', [b'\t', b'\r', b'\x03', after_delay], [False, True, False, False]),
+    ('error-ack', [b'\t', b'Z|set report?\r', after_delay, b'\r'], [False] * 4),
+    ('ordinary-redraw', [b'\r', b'j'], [False, False]),
+    ('ctrl-d', [b'\x04', b'\r', after_delay], [False, True, False]),
+    ('repeated', [b'\t', b'\t', b'\r', after_delay], [False, False, True, False]),
+    ('coalesced', [b'\t\r', after_delay], [True, False]),
+    ('coalesced-movement', [b'\t\rj', after_delay], [True, False]),
+    ('later-option-error', [b'\t', b'Z report?\r', after_delay, b'\r'], [False] * 4),
+    ('edited-assignment', [b'\t', b'\x15silent set <t_zz>=Z\r', after_delay], [False, True, False]),
+    ('edited-normal', [b'\t', b'\x15set <t_zz>=Z|normal! j\r', after_delay], [False, True, False]),
+    ('edited-query', [b'\t', b'\x15set <t_zz>=Z|set report?\r', b'\r'], [False] * 3),
+    ('edited-two-queries', [b'\t', b'\x15set <t_zz>=Z|set report? sw?\r', b'\r'], [False] * 3),
+]:
+    row = {'name': name}
+    for side, native in [('native', True), ('rust', False)]:
+        result = report.observe((name, original, b'', b':set <t_zz>=', False), b'', native,
+                                following=following, following_local_modes=True,
+                                settle_command_escape=False)
+        assert bytes(result['source']) == bytes(result['saved']) == original
+        assert result['exit'] == 0 and result['restored']
+        row[side] = result
+    row['differences'] = [key for key in ('post', 'acknowledged', 'following', 'saved', 'restored')
+                          if row['native'][key] != row['rust'][key]]
+    modes = [phase['local_modes'] for phase in row['native']['following']]
+    assert [flags['ISIG'] for flags in modes] == expected_isig, (name, modes)
+    assert all(not flags['ICANON'] and not flags['ECHO'] for flags in modes), (name, modes)
+    rows.append(row)
+    output.write_text(json.dumps(rows))
+    print(name, row['differences'], flush=True)
+
+assert len(rows) == 14 and not any(row['differences'] for row in rows)

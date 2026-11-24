@@ -482,6 +482,7 @@ impl Editor {
     ) -> Vec<Effect> {
         self.sync_undo_time();
         self.preserve_ex_command_register = false;
+        let redraw = self.screen_redraw_generation;
         if self.pending_ex.is_some()
             || self.pending_shell.is_some()
             || self.range_confirmation_is_pending()
@@ -590,6 +591,9 @@ impl Editor {
             self.report_text_cursor_message_lines(lines);
         }
         self.activate_text_cursor_lines();
+        if self.screen_redraw_generation != redraw {
+            self.finish_redrawn_completion_diagnostic();
+        }
         if self.command_line.is_none() && self.message.is_some() {
             self.command_line_echo = None;
         }

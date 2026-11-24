@@ -1281,6 +1281,35 @@ impl Editor {
     pub(super) fn show_completion_diagnostic(&mut self, message: String) {
         self.show_completion_diagnostics(vec![message]);
     }
+    /// A completion diagnostic is displayed over or immediately above the command line.
+    pub fn has_completion_input_diagnostic(&self) -> bool {
+        self.command_completion_output
+            .as_ref()
+            .is_some_and(|output| {
+                matches!(
+                    output.completion_input,
+                    Some(CompletionInputOutput::Overlay | CompletionInputOutput::History)
+                )
+            })
+    }
+    pub(super) fn finish_redrawn_completion_diagnostic(&mut self) {
+        if self.command_line.is_some() {
+            return;
+        }
+        let Some(output) = self.command_completion_output.as_mut() else {
+            return;
+        };
+        match output.completion_input {
+            Some(CompletionInputOutput::History) => {
+                output.completion_input = Some(CompletionInputOutput::Continuation);
+                self.finish_completion_acknowledgement(false);
+            }
+            Some(CompletionInputOutput::Overlay) if self.history_output.is_none() => {
+                self.command_completion_output = None;
+            }
+            _ => {}
+        }
+    }
     pub(super) fn completion_input_overlay(&self) -> bool {
         self.command_completion_output
             .as_ref()

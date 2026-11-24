@@ -31,7 +31,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False, disable_viminfo=False, target_files=(), expected_source=None):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False, disable_viminfo=False, target_files=(), expected_source=None, following_local_modes=False):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -194,7 +194,12 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                 pump(.25)
                 if following_ready is not None and keys in following_ready:
                     wait(lambda: following_ready[keys](screen()))
-                subsequent.append({'keys': list(keys), 'screen': screen()})
+                phase = {'keys': list(keys), 'screen': screen()}
+                if following_local_modes:
+                    frame_flags = termios.tcgetattr(slave)[3]
+                    phase['local_modes'] = {name: bool(frame_flags & getattr(termios, name))
+                                            for name in ('ICANON', 'ISIG', 'ECHO')}
+                subsequent.append(phase)
             if cleanup:
                 os.write(master, cleanup)
                 pump(.2)
