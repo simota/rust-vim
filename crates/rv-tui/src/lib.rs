@@ -29,6 +29,12 @@ pub use crossterm::terminal::size;
 
 pub struct Terminal;
 
+#[derive(Clone, Copy, Default)]
+pub struct CookedScreen<'a> {
+    pub leave: Option<&'a [u8]>,
+    pub enter: Option<&'a [u8]>,
+}
+
 impl Terminal {
     pub fn enter() -> io::Result<Self> {
         terminal::enable_raw_mode()?;
@@ -40,39 +46,54 @@ impl Terminal {
     }
 
     pub fn restore(&self) -> io::Result<()> {
-        let screen = execute!(
-            io::stdout(),
-            SetAttribute(Attribute::NoReverse),
-            ResetColor,
-            Show,
-            LeaveAlternateScreen
-        );
+        self.leave_screen(None)
+    }
+
+    fn leave_screen(&self, code: Option<&[u8]>) -> io::Result<()> {
+        let screen = (|| {
+            let mut out = io::stdout().lock();
+            queue!(out, SetAttribute(Attribute::NoReverse), ResetColor, Show)?;
+            if let Some(code) = code {
+                out.write_all(code)?;
+            } else {
+                queue!(out, LeaveAlternateScreen)?;
+            }
+            out.flush()
+        })();
         let raw = terminal::disable_raw_mode();
         screen.and(raw)
     }
 
     /// 呼出側は、callback中に端末入力の別readerが動かないようにする。
     pub fn with_cooked_mode<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        self.with_cooked_terminal(true, work)
+        self.with_cooked_screen(CookedScreen::default(), work)
+    }
+
+    pub fn with_cooked_screen<T>(
+        &self,
+        screen: CookedScreen<'_>,
+        work: impl FnOnce() -> io::Result<T>,
+    ) -> io::Result<T> {
+        self.with_cooked_terminal(Some(screen), work)
     }
 
     pub fn with_cooked_input<T>(&self, work: impl FnOnce() -> io::Result<T>) -> io::Result<T> {
-        self.with_cooked_terminal(false, work)
+        self.with_cooked_terminal(None, work)
     }
 
     fn with_cooked_terminal<T>(
         &self,
-        leave_screen: bool,
+        screen: Option<CookedScreen<'_>>,
         work: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         let mut resume = CookedResume {
             cooked: None,
             tty: None,
             pending: true,
-            leave_screen,
+            screen,
         };
-        if leave_screen {
-            self.restore()?;
+        if let Some(screen) = screen {
+            self.leave_screen(screen.leave)?;
         } else {
             terminal::disable_raw_mode()?;
             execute!(io::stdout(), Show)?;
@@ -106,13 +127,13 @@ impl Terminal {
     }
 }
 
-struct CookedResume {
+struct CookedResume<'a> {
     cooked: Option<rustix::termios::Termios>,
     tty: Option<std::fs::File>,
     pending: bool,
-    leave_screen: bool,
+    screen: Option<CookedScreen<'a>>,
 }
-impl CookedResume {
+impl CookedResume<'_> {
     fn restore(&mut self) -> io::Result<()> {
         self.pending = false;
         if let Some(cooked) = &self.cooked {
@@ -127,14 +148,19 @@ impl CookedResume {
             }
         }
         terminal::enable_raw_mode()?;
-        if self.leave_screen {
-            execute!(io::stdout(), EnterAlternateScreen, Hide)
-        } else {
-            Ok(())
+        if let Some(screen) = self.screen {
+            let mut out = io::stdout().lock();
+            if let Some(code) = screen.enter {
+                out.write_all(code)?;
+            } else {
+                queue!(out, EnterAlternateScreen)?;
+            }
+            execute!(out, Hide)?;
         }
+        Ok(())
     }
 }
-impl Drop for CookedResume {
+impl Drop for CookedResume<'_> {
     fn drop(&mut self) {
         if self.pending
             && let Err(error) = self.restore()

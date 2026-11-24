@@ -79,8 +79,8 @@ def run(case,native):
             else:
                 command=(':!/usr/bin/python3 '+str(child)+(' %:t:S' if case.startswith('filename') else '')).encode()
                 if argument is not None:command+=b' argument\t'
-                send(command+b'\r'+(b'payload\r' if case=='typeahead' else b''))
-            if case in ('input','interrupt'):
+                send(command+b'\r'+(b'x' if case=='typeahead' else b''))
+            if case in ('input','interrupt','typeahead'):
                 wait(ready.exists);send(b'payload\r' if case in ('input','typeahead') else b'\x03')
             if case != 'missing-shell-history':
                 wait(lambda:b'Press ENTER or type command to continue' in raw)
@@ -96,6 +96,7 @@ def run(case,native):
             if case=='interrupt':assert b'Command terminated' in raw
             if case=='missing':assert b'Cannot execute shell /nonexistent/rust-vim-shell' in raw
             if case=='missing-shell-history':send(b'x:wq\r')
+            elif case=='typeahead':send(b':wq\r')
             elif case=='ack-tail':send(b'\rx:wq\r')
             else:
                 send(b'x' if case=='ack-x' else b'\r');time.sleep(.15);send(b':wq\r' if case=='ack-x' else b'x:wq\r')
@@ -107,7 +108,7 @@ def run(case,native):
             if proc.poll() is None:proc.kill();proc.wait()
             os.close(master);os.close(slave)
 
-for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail,argument-raw,argument-unicode,argument-overlong,argument-markers,empty-shell-history,empty-after-command,missing-shell-history').split(','):
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,typeahead,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail,argument-raw,argument-unicode,argument-overlong,argument-markers,empty-shell-history,empty-after-command,missing-shell-history').split(','):
     item={'case':case};observations.append(item)
     errors=[]
     for label,native in [('native',True),('rust',False)]:

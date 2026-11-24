@@ -779,6 +779,8 @@ pub fn run(
             xescape,
         } = effect
         {
+            let leave_screen = editor.output_terminal_override(*b"te").map(<[u8]>::to_vec);
+            let enter_screen = editor.output_terminal_override(*b"ti").map(<[u8]>::to_vec);
             let response = crate::shell::run_interactive_with_display(
                 &terminal,
                 crate::fileio::ExpansionShell {
@@ -793,6 +795,10 @@ pub fn run(
                     silence,
                     warn_modified,
                     save_error: save_error.as_deref(),
+                    screen: rv_tui::CookedScreen {
+                        leave: leave_screen.as_deref(),
+                        enter: enter_screen.as_deref(),
+                    },
                 },
                 || {
                     let mut input = input.borrow_mut();

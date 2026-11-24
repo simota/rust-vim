@@ -89,6 +89,7 @@ pub(crate) struct ShellDisplay<'a> {
     pub silence: rv_engine::ExSilence,
     pub warn_modified: bool,
     pub save_error: Option<&'a str>,
+    pub screen: rv_tui::CookedScreen<'a>,
 }
 
 pub(crate) fn run_interactive_with_display<K>(
@@ -121,7 +122,7 @@ pub(crate) fn run_interactive_with_display<K>(
         }
         out.flush()?;
     }
-    let result = terminal.with_cooked_mode(|| {
+    let result = terminal.with_cooked_screen(display.screen, || {
         let mut out = io::stdout();
         if !quiet || save_error.is_some() {
             out.write_all(b"\n")?;
