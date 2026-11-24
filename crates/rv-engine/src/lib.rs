@@ -569,7 +569,7 @@ pub struct Editor {
     startup_source: Option<(std::path::PathBuf, usize)>,
     startup_prints: Option<Vec<Vec<u8>>>,
     startup_terminal_resets: Vec<Vec<u8>>,
-    startup_edit_snapshot: Option<(BufferId, rv_core::Snapshot)>,
+    startup_edit_snapshot: Option<(BufferId, RequestId, rv_core::Snapshot)>,
     range_confirmation_output: Option<Vec<u8>>,
     range_confirmation_io: Option<RequestId>,
     range_confirmation_deferred: Option<range_confirmation::PendingRangeConfirmation>,

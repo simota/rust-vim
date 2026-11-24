@@ -91,8 +91,13 @@ struct StartupInsert {
 }
 impl Editor {
     pub fn startup_edit_snapshot(&self) -> Option<&rv_core::Snapshot> {
-        let (buffer, snapshot) = self.startup_edit_snapshot.as_ref()?;
+        let (buffer, _, snapshot) = self.startup_edit_snapshot.as_ref()?;
         (*buffer == self.windows[self.active_window].buffer).then_some(snapshot)
+    }
+
+    pub fn startup_edit_request(&self) -> Option<RequestId> {
+        let (buffer, request, _) = self.startup_edit_snapshot.as_ref()?;
+        (*buffer == self.windows[self.active_window].buffer).then_some(*request)
     }
 
     /// 設定内の最初の行操作に起動argumentの読込を接続する。
@@ -1697,7 +1702,7 @@ impl Editor {
                 if self.startup_prints.is_some() {
                     self.startup_edit_snapshot = pending
                         .edit
-                        .then(|| (target, self.buffers[target].snapshot()));
+                        .then(|| (target, request, self.buffers[target].snapshot()));
                 }
                 if self.message.is_none()
                     && let Some(report) = edit_report

@@ -2,7 +2,7 @@ use crate::{
     config::Startup,
     input::{RawInput, RawRead},
 };
-use rv_engine::{BufferId, Editor, Effect, Event, Key};
+use rv_engine::{BufferId, Editor, Effect, Event, Key, RequestId};
 use rv_view::{Cell, Frame};
 use std::io::{self, IsTerminal, Write};
 use unicode_segmentation::UnicodeSegmentation;
@@ -16,6 +16,7 @@ struct StartupQuestionScreen {
     body: Frame,
     viewport: (usize, usize),
     buffer: BufferId,
+    edit_request: Option<RequestId>,
 }
 
 pub(crate) struct StartupOutput {
@@ -351,6 +352,11 @@ fn poll_with_input(
             .window(editor.active_window_id())
             .expect("active window")
             .buffer_id();
+        let edit_request = editor.startup_edit_request();
+        let opened_buffer = edit_request.is_some()
+            && previous
+                .as_ref()
+                .is_some_and(|screen| screen.edit_request != edit_request);
         let mut frame = Frame::new(cols, rows);
         if let Some(old) = previous.as_ref().map(|screen| &screen.display) {
             for row in 0..rows.min(old.dimensions().1) {
@@ -377,7 +383,7 @@ fn poll_with_input(
                 rv_engine::StartupConfirmationReadReport::New(text) => (text, true),
             };
             let report = rv_engine::format_native_message(&report.to_bytes(), false);
-            if previous.is_some() {
+            if previous.is_some() && !opened_buffer {
                 rv_tui::startup_read_report_bytes(&mut io::stdout(), report.bytes(), clear)?;
                 let mut shifted = Frame::new(cols, rows);
                 for row in 0..rows.saturating_sub(1) {
@@ -409,26 +415,28 @@ fn poll_with_input(
             && term.as_deref().is_ok_and(|term| term.starts_with("xterm"))
             && crate::app::terminal_output(editor).supports_cooked_confirmation(&leading_resets);
         let erase = erase.filter(|_| can_buffer);
-        let has_cooked_prefix =
-            !prior_prints.is_empty() || erase.is_some() && report_bytes.is_some();
+        let write_cooked_prompt =
+            opened_buffer || !prior_prints.is_empty() || erase.is_some() && report_bytes.is_some();
         let continuing = previous.as_ref().is_some_and(|screen| {
-            screen.buffer == buffer
+            !opened_buffer
+                && screen.buffer == buffer
                 && screen.viewport == editor.presentation_viewport()
                 && report_bytes.is_none()
         });
         let first_body = (!continuing
-            && (has_cooked_prefix
-                || previous.is_none() && editor.startup_edit_snapshot().is_some()))
+            && (write_cooked_prompt || previous.is_none() && edit_request.is_some()))
         .then(|| rv_view::prepare_startup_confirmation(editor))
         .flatten();
-        if has_cooked_prefix || erase.is_some() {
+        if write_cooked_prompt || erase.is_some() {
             let mut out = io::stdout().lock();
             let mut background = |bytes: &[u8], text: &str| -> io::Result<()> {
                 out.write_all(bytes)?;
                 paint_cooked_output(&mut frame, text, &mut col, &mut row);
                 Ok(())
             };
-            let report_here = report_bytes.as_ref().filter(|_| previous.is_none());
+            let report_here = report_bytes
+                .as_ref()
+                .filter(|_| previous.is_none() || opened_buffer);
             if let Some(report) = report_here {
                 background(report.bytes(), report.display())?;
             }
@@ -480,7 +488,10 @@ fn poll_with_input(
                     buffered_body = Some(body);
                 }
             }
-            if buffered_body.is_none() && has_cooked_prefix {
+            if buffered_body.is_none() && write_cooked_prompt {
+                if opened_buffer && report_here.is_some() && prior_prints.is_empty() {
+                    out.write_all(b"\x1b[J")?;
+                }
                 out.write_all(prompt.as_bytes())?;
                 paint_cooked_output(&mut frame, &prompt, &mut col, &mut row);
                 if previous.is_some() {
@@ -501,7 +512,7 @@ fn poll_with_input(
                 previous_display = frame.clone();
             }
         }
-        if buffered_body.is_none() && !has_cooked_prefix {
+        if buffered_body.is_none() && !write_cooked_prompt {
             let report = report_bytes
                 .as_ref()
                 .filter(|_| previous.is_none())
@@ -601,6 +612,7 @@ fn poll_with_input(
             body,
             viewport: editor.presentation_viewport(),
             buffer,
+            edit_request,
         });
         if input.is_none() {
             input = Some(RawInput::open()?);
