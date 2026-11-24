@@ -277,6 +277,30 @@ impl Editor {
 }
 
 impl Editor {
+    pub fn set_startup_print_buffering(&mut self, enabled: bool) {
+        self.startup_prints = enabled.then(Vec::new);
+    }
+    pub fn take_startup_prints(&mut self) -> Vec<Vec<u8>> {
+        self.startup_prints
+            .as_mut()
+            .map(std::mem::take)
+            .unwrap_or_default()
+    }
+    fn buffer_startup_print(&mut self, line: &crate::MessageLine) -> bool {
+        let Some(prints) = self
+            .startup_prints
+            .as_mut()
+            .filter(|_| self.startup_source.is_some())
+        else {
+            return false;
+        };
+        prints.push(if line.bytes().is_empty() {
+            vec![b' ']
+        } else {
+            line.bytes().to_vec()
+        });
+        true
+    }
     pub(super) fn formatted_report_line(
         &self,
         row: usize,
@@ -308,7 +332,7 @@ impl Editor {
             return;
         }
         let line = self.formatted_report_line(self.cursor().0, options.numbered, options.list);
-        if !self.record_global_output_line(&line) {
+        if !self.buffer_startup_print(&line) && !self.record_global_output_line(&line) {
             self.substitute_reports = vec![line.clone()];
             self.report_text_cursor_message_lines(vec![line]);
         }
@@ -325,7 +349,7 @@ impl Editor {
         messages: &mut Vec<crate::MessageLine>,
     ) {
         let line = self.formatted_report_line(self.cursor().0, numbered, list);
-        if !self.record_global_output_line(&line) {
+        if !self.buffer_startup_print(&line) && !self.record_global_output_line(&line) {
             messages.push(line);
             self.report_text_cursor_message_lines(messages.clone());
             if messages.len() == 1 {
@@ -393,6 +417,9 @@ impl Editor {
         let initial = output.len();
         for row in range {
             let line = self.formatted_report_line(row, numbered, list);
+            if self.buffer_startup_print(&line) {
+                continue;
+            }
             if self.record_global_output_line(&line) {
                 if self.global_print_follows_read()
                     && line.wrap_print(self.cols, self.ambiwidth()).map_or_else(

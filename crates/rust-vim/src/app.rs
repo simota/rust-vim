@@ -634,11 +634,28 @@ pub fn run(
         _ => crate::config::Startup::new(config, Vec::new(), file),
     };
     let (sender, receiver) = mpsc::channel::<Message>();
+    editor.set_startup_print_buffering(true);
     let startup_output =
         crate::startup_terminal::poll(&mut startup, &mut editor, cols, rows, &sender, &receiver)?;
+    editor.set_startup_print_buffering(false);
     let startup_effects = startup_output.effects;
+    let printed_stdout = startup.take_printed_stdout();
+    let finish = |terminal: Option<Terminal>| {
+        use io::Write;
+        let entered_screen = terminal.is_some();
+        drop(terminal);
+        if printed_stdout.is_empty() {
+            return Ok(());
+        }
+        let mut out = io::stdout().lock();
+        if entered_screen {
+            out.write_all(b"\r\n")?;
+        }
+        out.write_all(&printed_stdout)?;
+        out.flush()
+    };
     if matches!(startup_effects.as_slice(), [Effect::Quit]) {
-        return Ok(());
+        return finish(None);
     }
     if let Some(path) = viminfo {
         editor.set_oldfiles(crate::viminfo::oldfiles(&path).unwrap_or_default());
@@ -907,7 +924,7 @@ pub fn run(
     };
     for effect in startup_effects {
         if submit(effect, &mut editor) {
-            return Ok(());
+            return finish(Some(terminal));
         }
     }
     input.borrow_mut().refresh(&mut editor);
@@ -916,7 +933,7 @@ pub fn run(
     if let Some(event) = first {
         for effect in startup.handle(&mut editor, event) {
             if submit(effect, &mut editor) {
-                return Ok(());
+                return finish(Some(terminal));
             }
         }
     }
@@ -1018,7 +1035,7 @@ pub fn run(
                     }
                 }
                 if submit(effect, &mut editor) {
-                    return Ok(());
+                    return finish(Some(terminal));
                 }
             }
             handled += 1;

@@ -50,6 +50,7 @@ class Case:
     acknowledge: bool = True
     preread_warning: bool = False
     interrupt_preread: bool = False
+    printed: bytes | None = None
 
 
 CASES = [
@@ -91,6 +92,20 @@ CASES = [
     Case('permission-substitute-twice', b's/^/Z/\ns/^/Y/\n', BODY, 'YZ', '', readonly=True),
     Case('permission-substitute-silent', b'silent s/^/Z/\n', BODY, 'Z', '', readonly=True, acknowledge=False),
     Case('permission-substitute-silent-bang', b'silent! s/^/Z/\n', BODY, 'Z', '', readonly=True, acknowledge=False),
+    Case('substitute-printed-p', b's/^/Z/p\n', BODY, 'Z', '', columns=160, printed=b'Z'),
+    Case('substitute-printed-l', b's/^/Z/l\n', BODY, 'Z', '', readonly=True, columns=160, printed=b'Z$'),
+    Case('substitute-printed-number', b's/^/Z/#\n', BODY, 'Z', '', columns=160, printed=b'  1 Z'),
+    Case('substitute-printed-number-list', b's/^/Z/l#\n', BODY, 'Z', '', readonly=True,
+         columns=160, printed=b'  1 Z$'),
+    Case('substitute-printed-separate', b's/^/Z/\nprint\n', BODY, 'Z', '', readonly=True, columns=160, printed=b'Z'),
+    Case('substitute-printed-bar', b's/^/Z/ | print\n', BODY, 'Z', '', readonly=True, columns=160, printed=b'Z'),
+    Case('substitute-printed-range', b's/^/Z/ | 1,3print\n', BODY, 'Z', '', columns=160,
+         cursor_row=2, printed=b'Znextlast'),
+    Case('substitute-printed-silent-prefix', b'silent s/^/Z/ | print\n', BODY, 'Z', '', columns=160, printed=b'Z'),
+    Case('substitute-printed-silent', b'silent s/^/Z/p\n', BODY, 'Z', '', columns=160,
+         printed=b'', acknowledge=False),
+    Case('substitute-printed-quit', b's/^/Z/p | q!\n', BODY, 'Z', '', quit=True, quit_report_row=23,
+         columns=160, printed=b'Z'),
     Case('write-twice', INSERT + b'write\nwrite\n', EDITED, 'Z', WRITE_REPORT),
     Case('write-twice-on-line', INSERT + b'write | write\n', EDITED, 'Z', WRITE_REPORT),
     Case('write-normal-move-write', INSERT + b'write\nnormal! h\nwrite\n', EDITED, 'Z', WRITE_REPORT),
@@ -285,6 +300,14 @@ def observe(case, native, root):
             copied = other.read_bytes() if other.exists() else None
             assert source == case.source and copied == case.other, (case.name, native, source, copied)
             assert process.wait() == 0 and termios.tcgetattr(slave) == attributes
+            if case.printed is not None:
+                pump(.05)
+                output = bytes(raw).rpartition(b'\x1b[?1049l')[2]
+                output = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', output)
+                if case.quit:
+                    assert output.endswith(case.printed), (case.name, native, output[-100:])
+                else:
+                    assert output.lstrip(b'\r\n') == case.printed, (case.name, native, output[-100:])
             return {'initial': initial, 'acknowledged': acknowledged,
                     'source': list(source) if source is not None else None,
                     'other': list(copied) if copied is not None else None}
@@ -307,6 +330,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 82
+assert len(results) == 92
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

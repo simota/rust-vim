@@ -18,6 +18,7 @@ pub struct Startup {
     active_line: Option<usize>,
     messages: Vec<String>,
     reports: Vec<rv_engine::MessageLine>,
+    printed_stdout: Vec<u8>,
     file: Option<PathBuf>,
     opening_file: bool,
     complete: bool,
@@ -54,6 +55,7 @@ impl Startup {
             active_line: None,
             messages: Vec::new(),
             reports: Vec::new(),
+            printed_stdout: Vec::new(),
             file,
             opening_file: false,
             complete: false,
@@ -265,6 +267,15 @@ impl Startup {
             self.messages.push(message.into());
         }
     }
+    pub(crate) fn take_printed_stdout(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.printed_stdout)
+    }
+    fn capture_prints(&mut self, editor: &mut Editor) {
+        for mut line in editor.take_startup_prints() {
+            self.printed_stdout.append(&mut line);
+            self.reports.push(String::new().into());
+        }
+    }
     pub fn poll(&mut self, editor: &mut Editor) -> Vec<Effect> {
         if self.complete {
             return Vec::new();
@@ -323,6 +334,7 @@ impl Startup {
             }
         }
         self.capture_startup_readonly_warning(editor);
+        self.capture_prints(editor);
         self.capture_write_error(editor);
         self.capture_message(editor);
         if editor.command_is_pending() {
@@ -358,6 +370,7 @@ impl Startup {
                     let quit = next.contains(&Effect::Quit);
                     effects.extend(next);
                     self.capture_startup_readonly_warning(editor);
+                    self.capture_prints(editor);
                     self.capture_write_error(editor);
                     self.capture_message(editor);
                     if quit {
@@ -444,6 +457,7 @@ impl Startup {
                     } else if self.missing_read_line.is_some()
                         || self.source_diagnostic_line.is_some()
                         || self.initial_confirmation_interrupted
+                        || !self.printed_stdout.is_empty()
                     {
                         output.append(&mut self.reports);
                         editor.show_startup_message_lines_output(
@@ -581,6 +595,7 @@ impl Startup {
             }
         }
         if quit {
+            self.capture_prints(editor);
             editor.disarm_startup_argument();
             self.complete = true;
             return effects;
