@@ -1806,16 +1806,14 @@ impl Editor {
                 {
                     window.cursor = cursor;
                     window.ex_line_context = None;
-                    if !pending.edit || target != original {
-                        window.context_marks = [
-                            Some(if pending.edit {
-                                Pos::default()
-                            } else {
-                                context
-                            }),
-                            Some(Pos::default()),
-                        ];
-                    }
+                    window.context_marks = [
+                        Some(if pending.edit {
+                            Pos::default()
+                        } else {
+                            context
+                        }),
+                        Some(Pos::default()),
+                    ];
                     window.topline = 0;
                     window.top_screen_row = 0;
                     window.desired_column = None;

@@ -55,6 +55,12 @@ CASES = [
           'set awa readonly\r:edit %', 'edit % | normal! x',
           'silent edit {other} | normal! x',
       ]],
+    *[('  first\n  second\nlast', move + command, 'other')
+      for move in ('G$gg0', 'G$gg0l', 'G$gg^', 'G$gg$', 'G$gg0j0', 'G$gg0j$', 'G$gg0jj0')
+      for command in (':edit\r', ':edit! %\r')],
+    *[('  first\n  second\nlast', 'G$gg0j$' + command, 'other')
+      for command in (':silent edit\r', ':edit +2\r', ":edit | ''print\r", ":edit\r`'")],
+    ('first\nsecond\nlast', 'G$mA:enew\riX\n Y\x1b:write! #\rgg0:edit\r', 'other'),
 ]
 for index, (initial, template, other) in enumerate(CASES):
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-edit-') as temp:

@@ -285,7 +285,7 @@ fn empty_reloads_distinguish_existing_and_nonexistent_files_in_read_marks() {
 }
 
 #[test]
-fn reload_converts_window_context_columns_from_raw_bytes_to_unicode() {
+fn reload_resets_context_and_converts_named_mark_columns_from_raw_bytes() {
     use rv_engine::{Register, RegisterKind, RegisterName};
     let mut editor = editor();
     editor.set_register(
@@ -297,6 +297,7 @@ fn reload_converts_window_context_columns_from_raw_bytes_to_unicode() {
     );
     keys(&mut editor, "\"aP");
     editor.set_mark('\'', Pos { line: 0, byte: 4 });
+    editor.set_mark('a', Pos { line: 0, byte: 4 });
     assert_eq!(
         editor
             .buffer()
@@ -305,11 +306,12 @@ fn reload_converts_window_context_columns_from_raw_bytes_to_unicode() {
     );
     let id = request(&editor.execute_ex("e!"), "one");
     complete(&mut editor, id, "日x");
-    assert_eq!(editor.mark('\''), Some(Pos { line: 0, byte: 3 }));
+    assert_eq!(editor.mark('\''), Some(Pos::default()));
+    assert_eq!(editor.mark('a'), Some(Pos { line: 0, byte: 3 }));
     assert_eq!(
         editor
             .buffer()
-            .native_byte_column(editor.mark('\'').unwrap()),
+            .native_byte_column(editor.mark('a').unwrap()),
         Some(3)
     );
 }
