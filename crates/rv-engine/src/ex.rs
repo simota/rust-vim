@@ -98,6 +98,7 @@ pub(super) struct PendingEx {
     pub(super) read_after_output: bool,
     input: Option<QueuedKey>,
     pub(super) filename: bool,
+    filename_command_scroll: usize,
     option: Option<PendingOption>,
     filename_source: Option<std::path::PathBuf>,
     filename_messages: Vec<crate::MessageLine>,
@@ -624,6 +625,7 @@ impl Editor {
             read_after_output: false,
             input: self.current_input,
             filename: false,
+            filename_command_scroll: 0,
             option: None,
             filename_source: None,
             filename_messages: Vec::new(),
@@ -677,6 +679,7 @@ impl Editor {
             read_after_output: false,
             input: self.current_input,
             filename: false,
+            filename_command_scroll: 0,
             option: None,
             filename_source: None,
             filename_messages: Vec::new(),
@@ -756,6 +759,7 @@ impl Editor {
             read_after_output: false,
             input: self.current_input,
             filename: true,
+            filename_command_scroll: 0,
             option: None,
             filename_source: Some(path.clone()),
             filename_messages: Vec::new(),
@@ -1021,6 +1025,21 @@ impl Editor {
             .is_some_and(|pending| pending.load_command_silence != crate::ExSilence::Inherit)
     }
 
+    pub(super) fn mark_wrapped_file_requests(&mut self, scroll: usize) {
+        if scroll == 0 {
+            return;
+        }
+        if let Some(pending) = self
+            .pending_ex
+            .as_mut()
+            .filter(|pending| pending.filename && pending.option.is_none())
+        {
+            pending.filename_command_scroll = scroll;
+        }
+        self.mark_wrapped_file_read(scroll);
+        self.mark_wrapped_write(scroll);
+    }
+
     pub fn retain_file_transition_messages(
         &mut self,
         request: RequestId,
@@ -1137,7 +1156,10 @@ impl Editor {
             pending.previous_command = previous_command;
         }
         let mut effects = match result {
-            Ok(effects) => effects,
+            Ok(effects) => {
+                self.mark_wrapped_file_requests(pending.filename_command_scroll);
+                effects
+            }
             Err(message) => {
                 self.fail_global();
                 self.report_text_cursor_message(message);

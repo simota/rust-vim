@@ -561,6 +561,7 @@ impl Editor {
         }
     }
     pub(super) fn interrupt_key(&mut self) -> Vec<Effect> {
+        self.retained_file_report_output = None;
         self.command_history.typed();
         self.remember_command_history(true);
         let hint = self.normal_interrupt_hint();
@@ -672,6 +673,7 @@ impl Editor {
         self.consume_key(key)
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        self.retained_file_report_output = None;
         self.insert_escape_preview = false;
         let direct_zero = matches!(key, Key::Native(value) if value.value() == 0)
             && self

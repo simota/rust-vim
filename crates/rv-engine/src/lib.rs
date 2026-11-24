@@ -611,6 +611,7 @@ pub struct Editor {
     preserve_ex_command_register: bool,
     clock: isize,
     history_output: Option<HistoryOutput>,
+    retained_file_report_output: Option<HistoryOutput>,
     ex_scrollback: std::rc::Rc<Vec<String>>,
     ex_scrollback_fragment: Option<String>,
     command_completion_output: Option<HistoryOutput>,
@@ -809,6 +810,7 @@ impl Default for Editor {
             preserve_ex_command_register: false,
             clock: 0,
             history_output: None,
+            retained_file_report_output: None,
             ex_scrollback: Default::default(),
             ex_scrollback_fragment: None,
             command_completion_output: None,
@@ -1158,6 +1160,7 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
+                self.retained_file_report_output = None;
                 if (self.cols, self.rows) != (cols, rows) {
                     if self.option_report_clears_on_redraw() {
                         self.clear_message();

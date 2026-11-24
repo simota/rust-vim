@@ -473,10 +473,16 @@ fn startup_cached_cell(frame: &Frame, col: u16, row: u16) -> Cell {
 }
 
 fn render_history_output(editor: &Editor, frame: &mut Frame) {
-    let Some(output) = editor.history_output() else {
-        return;
-    };
-    render_history_output_value(editor, frame, output, None);
+    if let Some(output) = editor.history_output() {
+        render_history_output_value(editor, frame, output, None);
+    } else if let Some(output) = editor.retained_file_report_output() {
+        let cursor = frame.cursor();
+        render_history_output_value(editor, frame, output, None);
+        if editor.status_line_rows() == 0 {
+            layout::render_ruler(editor, frame, false);
+        }
+        frame.set_cursor(cursor);
+    }
 }
 fn render_history_output_value(
     editor: &Editor,

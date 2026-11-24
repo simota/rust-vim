@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""Compare file reports before and after command-line wrapping with Vim."""
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+
+spec = importlib.util.spec_from_file_location('report', Path(__file__).with_name('pty-global-read-report.py'))
+report = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(report)
+report.OTHER = b'unused\n'
+output = Path(os.environ.get('RV_FILE_REPORT_WIDTH_OBSERVATIONS', 'target/file-report-width-pty.json'))
+output.parent.mkdir(parents=True, exist_ok=True)
+body = b'abcdef\nnext\nlast\n'
+short_name = b'prefix-12345678901234.txt'
+tiny_name = b'a'
+long_name = b'file-report-name-that-approaches-the-right-side.txt'
+wide_name = '報告の幅を広げる全角ファイル名と末尾.txt'.encode()
+cases = [
+    ('plain-edit', 40, b'ru', b'e ', short_name),
+    ('plain-write', 40, b'ru', b'w! ', short_name),
+    ('plain-read', 40, b'ru', b'r ', short_name),
+    ('plain-statusline', 80, b'ru ls=2', b'e ', long_name),
+    ('wrapped-edit', 50, b'ru', b'e ', long_name),
+    ('wrapped-read', 40, b'ru', b'r ', long_name),
+    ('wrapped-edit-without-ruler', 40, b'noru', b'e ', long_name),
+    ('wrapped-read-without-ruler', 40, b'noru', b'r ', long_name),
+    ('wrapped-wide', 30, b'noru', b'e ', wide_name),
+    ('no-footer-space', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-read', 18, b'ru', b'r ', short_name),
+    ('one-footer-cell', 20, b'ru', b'e ', short_name),
+    ('two-footer-cells', 21, b'ru', b'e ', short_name),
+    ('three-footer-cells', 22, b'ru', b'e ', short_name),
+    ('plain-edit-no-footer-space', 18, b'ru', b'e ', tiny_name),
+    ('plain-write-no-footer-space', 18, b'ru', b'w! ', tiny_name),
+    ('wrapped-write', 50, b'ru', b'w! ', long_name),
+    ('wrapped-write-truncated', 40, b'ru', b'w! ', long_name),
+    ('wrapped-write-without-ruler', 40, b'noru', b'w! ', long_name),
+    ('wrapped-write-no-footer-space', 18, b'ru', b'w! ', long_name),
+    ('wrapped-write-short-report', 80, b'noru', b'w! ' + b' ' * 83, tiny_name),
+    ('wrapped-edit-expanded', 40, b'ru', b'e ' + b' ' * 41, short_name),
+    ('wrapped-read-expanded', 40, b'ru', b'r ' + b' ' * 41, short_name),
+    ('wrapped-write-expanded', 40, b'ru', b'w! ' + b' ' * 41, short_name),
+]
+
+observations = []
+with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
+    cwd = Path(directory)
+    for name in {short_name, tiny_name, long_name, wide_name}:
+        (cwd / os.fsdecode(name)).write_bytes(body)
+    for label, columns, options, command, filename in cases:
+        argument = b'prefix-*.txt' if label.endswith('-expanded') else filename
+        case = (label, body, b':set ' + options + b'\r', b':' + command + argument + b'\r', False)
+        ready = None
+        if label.startswith(('wrapped-write', 'no-footer-space')) or label in {
+            'one-footer-cell', 'two-footer-cells',
+            'plain-edit-no-footer-space', 'plain-write-no-footer-space',
+        }:
+            ready = lambda screen: 'PressENTERortypecommandtocontinue' in ''.join(screen['rows']).replace(' ', '')
+        elif command.startswith(b'w'):
+            ready = lambda screen: 'written' in screen['rows'][-1]
+        results = []
+        for side in (True, False):
+            target = cwd / os.fsdecode(filename)
+            if command.startswith(b'w'):
+                target.write_bytes(b'previous content\n')
+            results.append(report.observe(case, b'', side, following=[b'\x0c'], cwd=cwd,
+                                          initial_size=(24, columns), ready=ready))
+            assert target.read_bytes() == body
+        native, rust = results
+        expected = body.replace(b'abcdef\n', b'abcdef\n' + body, 1) if command.startswith(b'r ') else body
+        for side in (native, rust):
+            assert bytes(side['source']) == body
+            assert bytes(side['saved']) == expected
+        fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+        differences = [key for key in fields if native[key] != rust[key]]
+        observations.append({'label': label, 'native': native, 'rust': rust, 'differences': differences})
+        output.write_text(json.dumps(observations, ensure_ascii=False))
+        print(label, differences, flush=True)
+assert len(observations) == len(cases) and not any(row['differences'] for row in observations)

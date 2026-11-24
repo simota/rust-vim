@@ -1406,6 +1406,10 @@ impl super::Editor {
         crate::MessageLine::new(text.to_bytes(), echo.physical_text())
     }
     pub(super) fn report_file_message(&mut self, text: &rv_core::ByteText) {
+        if self.ruler_enabled() && self.message_footer_columns() == 1 && self.cols > 1 {
+            self.show_message_output_lines(vec![self.file_message_line(text)]);
+            return;
+        }
         let echo = self.range_file_report_echo(text).unwrap_or_else(|| {
             crate::CommandLineEcho::message_echo(text, "", self.cols, self.ambiwidth())
         });

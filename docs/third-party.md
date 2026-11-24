@@ -8,7 +8,7 @@
 
 `showmode` の既定値とマクロ記録の表示は、同じ固定ソースの `src/optiondefs.h` と `src/screen.c`（showmode）を参照した。無効時のフッターの保持と読み取り専用警告は固定Vimとの実端末比較で照合する。
 
-`ruler` の既定形式、表示上の幅、出力のEnter確認は同じ固定ソースの `src/drawscreen.c`（win_redr_ruler）、`src/buffer.c`（col_print、get_rel_pos）、`src/screen.c`（comp_col）、`src/message.c`（msg_check）を参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
+`ruler` の既定形式、表示上の幅、出力のEnter確認は同じ固定ソースの `src/drawscreen.c`（win_redr_ruler）、`src/buffer.c`（col_print、get_rel_pos）、`src/screen.c`（comp_col）、`src/message.c`（msg_check）を参照した。元のライセンス文は `licenses/Vim.txt` に保持する。 折り返したEx入力後のファイル報告は、同じ固定ソースの `src/message.c`（msg_may_trunc、trunc_string）と実端末の出力順を参照した。
 
 `crates/rv-engine/src/text_object.rs` は、同じ固定ソースの `src/textobject.c`（current_word/current_quote/current_block）、`src/misc2.c`（inc/incl/dec/decl）、`src/search.c`（findmatchlimit）の既定オプションでの挙動を基準にRustで実装した。字句走査の状態遷移と選択・失敗規則を参照し、元のライセンス文を同じ `licenses/Vim.txt` に保持する。実際の内容・カーソル・レジスタ・マークはpty上のVimとの差分でも検証する。
 

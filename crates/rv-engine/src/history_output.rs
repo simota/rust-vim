@@ -97,6 +97,7 @@ pub struct HistoryOutput {
     starts_on_blank_screen: bool,
     kept_message: Option<String>,
     kept_text_message: Option<rv_core::ByteText>,
+    pub(super) retain_file_report_on_ack: bool,
     pub(super) reuse_read_screen: bool,
     restore_edited_body: bool,
     pub(super) command_line_scroll: usize,
@@ -767,6 +768,7 @@ impl HistoryOutput {
             starts_on_blank_screen: false,
             kept_message: None,
             kept_text_message: None,
+            retain_file_report_on_ack: false,
             reuse_read_screen: false,
             restore_edited_body: false,
             command_line_scroll: 0,
@@ -2134,6 +2136,12 @@ impl Editor {
             self.report_file_message(&message);
         }
         self.command_line_echo = None;
+        if output.retain_file_report_on_ack
+            && matches!(key, Key::Enter | Key::Char('\r' | '\n' | ' '))
+        {
+            self.retained_file_report_output = Some(output);
+            return Vec::new();
+        }
         if matches!(key, Key::Char(':' | '/' | '?'))
             && output.completion_input == Some(CompletionInputOutput::Acknowledgement)
         {

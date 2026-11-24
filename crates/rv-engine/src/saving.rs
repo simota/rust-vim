@@ -689,10 +689,8 @@ impl Editor {
             });
     }
 
-    pub(super) fn mark_wrapped_silent_write(&mut self, scroll: usize) {
-        if let Some(save) = self.pending_save.as_mut()
-            && save.silence != crate::ExSilence::Inherit
-        {
+    pub(super) fn mark_wrapped_write(&mut self, scroll: usize) {
+        if let Some(save) = self.pending_save.as_mut() {
             save.command_line_scroll = scroll;
         }
     }
@@ -729,6 +727,11 @@ impl Editor {
         match result {
             Ok(saved) if saved.version == pending.version => {
                 succeeded = true;
+                let wrapped_report = pending.command_line_scroll > 0
+                    && !pending.quit
+                    && !pending.range_opened
+                    && pending.prior_output.is_none()
+                    && pending.after_auto_write.is_none();
                 if pending.force && pending.associate {
                     self.set_buffer_readonly(pending.buffer, false);
                 }
@@ -768,9 +771,14 @@ impl Editor {
                         "written"
                     };
                     let details = format!("{}{}L, {}B {verb}", flags, pending.written_lines, bytes);
+                    let rows = if wrapped_report {
+                        pending.command_line_scroll + 1
+                    } else {
+                        self.range_completion_message_rows()
+                    };
                     let report = self.file_message_text_for_rows(
                         &self.file_report(&pending.path, &details),
-                        self.range_completion_message_rows(),
+                        rows,
                     );
                     if self.script_ex_active {
                         self.startup_write_report = Some(StartupWriteReport {
@@ -847,7 +855,11 @@ impl Editor {
                     self.unloaded_file_options.remove(&pending.buffer);
                 }
                 if let Some(report) = &report {
-                    self.report_file_message(report);
+                    if wrapped_report {
+                        self.show_message_output_lines(vec![self.file_message_line(report)]);
+                    } else {
+                        self.report_file_message(report);
+                    }
                 } else if pending.recovery {
                     self.message = Some("元ファイルを復元しました".into());
                 } else {
@@ -980,7 +992,11 @@ impl Editor {
             return self.finish_autowrite(request, after, succeeded, current);
         }
         if succeeded && let Some(mut prior) = pending.prior_output {
-            prior.scroll = Some(pending.command_line_scroll);
+            prior.scroll = Some(if pending.silence == crate::ExSilence::Inherit {
+                0
+            } else {
+                pending.command_line_scroll
+            });
             self.report_text_cursor_message_lines(prior.lines.clone());
             return self.finish_ex_io_with_output(request, true, Vec::new(), Some(prior));
         }
