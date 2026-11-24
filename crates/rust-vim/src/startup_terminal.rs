@@ -255,8 +255,9 @@ fn poll_with_input(
                         read_acknowledgement_key(&mut input, editor, buffered)
                     })?);
                     effects.extend(startup.handle(editor, Event::Key(Key::Enter)));
-                } else if confirmation_ack.is_some()
-                    || startup.is_complete() && printed_before_question
+                } else if pending_input.is_none()
+                    && (confirmation_ack.is_some()
+                        || startup.is_complete() && printed_before_question)
                 {
                     let report = confirmation_ack.flatten();
                     pending_input = Some(rv_tui::with_raw_input(|| {
@@ -482,7 +483,14 @@ fn poll_with_input(
                     &frame,
                     crate::app::terminal_output(editor),
                 )?;
-                let clear_from = rv_view::startup_body_output_end(&body, previous_body);
+                let clear_from =
+                    rv_view::startup_body_output_end(&body, previous_body).map(|(col, row)| {
+                        if col == cols {
+                            (0, row + 1)
+                        } else {
+                            (col, row)
+                        }
+                    });
                 rv_tui::finish_startup_redraw(&mut io::stdout(), clear_from, cursor)?;
                 frame.set_cursor(Some(cursor));
             } else {

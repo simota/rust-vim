@@ -14,18 +14,25 @@ plans=[('first-shrink',[(12,40)],[],False),('first-grow',[(30,100)],[],False),('
 results=[]
 cases=[(prefix,label,first,second,interrupt,b'\r') for prefix in ['empty','io'] for label,first,second,interrupt in plans]
 cases += [(prefix,'second-interrupt-'+label,[],[],True,ack) for prefix in ['empty','io'] for label,ack in [('x',b'x'),('command',b':normal! iQ\r')]]
+cases += [('generated',label,first,second,interrupt,b'\r') for label,first,second,interrupt in plans]
+cases += [('generated','second-interrupt-'+label,[],[],True,ack)
+          for label,ack in [('x',b'x'),('command',b':normal! iQ\r')]]
 for prefix,label,first_plan,second_plan,interrupt,ack in cases:
-  label=prefix+'-'+label;config=(b'edit! @SOURCE@\n' if prefix=='io' else b'')+b's/^/Z/c\ns/^/Q/c\nnormal! iT\n'
-  first=b'Zabc' if prefix=='io' else b'Z';expected=(first if interrupt else b'TQ'+first)+b'\nnext\nlast\nend\n'
-  if label.endswith('-x'):expected=first[1:]+b'\nnext\nlast\nend\n'
-  if label.endswith('-command'):expected=b'Q'+first+b'\nnext\nlast\nend\n'
+  label=prefix+'-'+label
+  prelude={'empty':b'','io':b'edit! @SOURCE@\n','generated':b'normal! i'+b'Z'*1025+b'\np\n'}[prefix]
+  config=prelude+b's/^/Z/c\ns/^/Q/c\nnormal! iT\n'
+  first={'empty':b'Z','io':b'Zabc','generated':b'Z'*1026}[prefix]
+  tail=b'\n' if prefix=='generated' else b'\nnext\nlast\nend\n'
+  expected=(first if interrupt else b'TQ'+first)+tail
+  if label.endswith('-x'):expected=first[1:]+tail
+  if label.endswith('-command'):expected=b'Q'+first+tail
   row={'ack':list(ack),'label':label,'config':list(config),'first_plan':first_plan,'second_plan':second_plan,'interrupt':interrupt,'expected':list(expected)}
   for who,binary,native in [('native',VIM,True),('rust',BINARY,False)]:
    with tempfile.TemporaryDirectory(prefix='rv-multi-') as directory:
     root=Path(directory);source=root/'source';source.write_bytes(TEXT);rc=root/'init.vim';rc.write_bytes(config.replace(b'@SOURCE@',str(source).encode()));saved=root/'saved'
     master,slave=pty.openpty();sizes=[[0,24,80]];fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0));before=termios.tcgetattr(slave)
     args=[binary,'-Nu',str(rc),'-N','-n','-i','NONE'] if native else [binary,'-u',str(rc)]
-    process=subprocess.Popen(args+[str(source)],stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'HOME':directory,'TERM':'xterm-256color','LD_PRELOAD':str(CLOCK)})
+    process=subprocess.Popen(args+([str(source)] if prefix!='generated' else []),stdin=slave,stdout=slave,stderr=slave,env={**os.environ,'HOME':directory,'TERM':'xterm-256color','LD_PRELOAD':str(CLOCK)})
     raw=bytearray();events=[];frames=[]
     def pump(seconds):
      end=time.monotonic()+seconds
@@ -64,6 +71,6 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      if process.poll() is None:process.kill();process.wait()
      os.close(master);os.close(slave)
   row['differences']=[k for k in ['frames','acknowledgements','saved','source','exit','restored'] if row['native'][k]!=row['rust'][k]];results.append(row);OUT.write_text(json.dumps({'version':VERSION,'clock_sha256':hashlib.sha256(CLOCK.read_bytes()).hexdigest(),'observations':results}));print(label,row['differences'],flush=True)
-assert len(results)==16
+assert len(results)==24
 assert not any(r['differences'] for r in results)
-print('Startup confirmations: 16 multiple-question Native/Main comparisons passed',flush=True)
+print(f'Startup confirmations: {len(results)} multiple-question Native/Main comparisons passed',flush=True)
