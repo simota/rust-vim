@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Unicode shell変換756条件と通常fileの既定の保護をNativeへ照合する。"""
+import argparse
 from pathlib import Path
 import hashlib
 import json
@@ -7,12 +8,21 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--verify-reference-build', action='store_true',
+                    help='fixture採取時とハッシュが異なるビルドを同じ参照検査で事前検証する。')
+args = parser.parse_args()
 ROOT = Path(__file__).resolve().parents[1]
-VIM = Path(os.environ.get('RV_REFERENCE_VIM') or shutil.which('vim')).resolve()
+executable = os.environ.get('RV_REFERENCE_VIM') or shutil.which('vim')
+if not executable:
+    raise SystemExit('Vim was not found. Select the reference with RV_REFERENCE_VIM or PATH.')
+VIM = Path(executable).resolve(strict=True)
 DRIVER = ROOT / 'target/debug/examples/ex-driver'
 FIXTURE = ROOT / 'crates/rust-vim/tests/fixtures/native_shell_unicode.json'
+REFERENCE_CHECKER = ROOT / 'scripts/check-vim-reference.py'
 OUTPUT = Path(os.environ.get('RV_SHELL_UNICODE_OBSERVATIONS', ROOT / 'target/shell-unicode.json'))
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 VERSION = subprocess.check_output([str(VIM), '--version'], text=True)
@@ -38,8 +48,26 @@ def fingerprint(path):
     return {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(), 'mode': path.stat().st_mode}
 
 
+def verify_reference_build(expected):
+    with tempfile.TemporaryDirectory(prefix='rv-shell-unicode-reference-') as directory:
+        report = Path(directory) / 'reference.json'
+        run = subprocess.run([sys.executable, str(REFERENCE_CHECKER), '--vim', str(VIM)],
+                             env={**os.environ, 'RV_VIM_REFERENCE_OBSERVATIONS': str(report)})
+        if run.returncode:
+            raise SystemExit('Vim build did not pass reference verification.')
+        checked = json.loads(report.read_text())
+        assert checked['executable'] == str(VIM) and checked['version'] == VERSION, checked
+        assert {key: checked[key] for key in expected} == expected, checked
+        return checked
+
+
 fingerprints = {str(path): fingerprint(path) for path in [VIM, DRIVER, FIXTURE, Path(__file__)]}
-assert fingerprints[str(VIM)]['sha256'] == FIXED['vim_sha256']
+reference_check = None
+if fingerprints[str(VIM)]['sha256'] != FIXED['vim_sha256']:
+    if not args.verify_reference_build:
+        raise SystemExit('Vim hash differs from the fixture. Use the exact executable or --verify-reference-build.')
+    fingerprints[str(REFERENCE_CHECKER)] = fingerprint(REFERENCE_CHECKER)
+    reference_check = verify_reference_build(fingerprints[str(VIM)])
 rows = []
 environment = {**os.environ, 'LC_ALL': 'C.UTF-8', 'LANGUAGE': 'C', 'SHELL': '/bin/sh'}
 try:
@@ -100,7 +128,9 @@ try:
             if index % 100 == 0:
                 print('Unicode shell encoding:', index, '/', len(FIXED['rows']), 'matched', flush=True)
 finally:
-    OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'vim_version': VERSION, 'rows': rows}))
+    OUTPUT.write_text(json.dumps({'fingerprints': fingerprints, 'vim_version': VERSION,
+                                  'fixture_vim_sha256': FIXED['vim_sha256'],
+                                  'reference_check': reference_check, 'rows': rows}))
     assert all(fingerprint(Path(path)) == expected for path, expected in fingerprints.items())
 assert len(rows) == 756 and all(row['matched'] for row in rows)
 print('Unicode shell encoding: 756 Native bytes, buffer retention and regular-file protection matched', flush=True)

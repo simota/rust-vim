@@ -12,6 +12,8 @@
 
 参照版の補足: 旧ローカル実行の/usr/bin/vimはUbuntu security patch付きだった。上流3995と件数境界が異なるため、現在はscripts/ci.shの先頭でcheck-vim-reference.pyがpatch範囲1-3995と保存byte対照を要求する。Dockerfileと同じSHAのソースからビルドしたvimをPATHへ選ぶ。Ubuntu版の過去の成功はその版での証拠として残し、上流版の全CI成功へ読み替えない。上流版での全CI再検証はローカルで行う残作業であり、新たな人待ち項目ではない。
 
+Unicodeシェル変換のCI試験は、fixtureの採取時と参照実行ファイルのハッシュが異なる場合、対象の実行ファイルで同じ版・保存バイト検査を行う。実行パス、ハッシュ、属性を検査結果と照合し、756件の固定期待値、保存保護、実行前後のハッシュ検査を適用する。単独実行では採取時のハッシュを要求し、CIと同じ検査を使う場合は `--verify-reference-build` を明示する。
+
 追加回帰の確認点: `scripts/differential-write-errors.py`はroot実行で権限失敗を迂回しないよう、検証子プロセスをUID/GID65534へ落とす。ローカルUID1000では元fixture/別fixtureの各29件を検証したが、UID0分岐自体は未実走。既存のDocker/CI実行時にこの29件と全fixture/file/権限比較の成功も確認する。新しい人待ちカテゴリではなく、上記CI/container確認の一部とする。
 
 2026-11-16のローカル全CI追補: 固定30d7062の元jobはencoding名比較757件のassertで終了1となった。source1144/runtime39/helper5の最終監査差異0で、全CI成功ではない。fenc/空本文は全757一致・Native error0だが、Rootの正常な[New]報告を空と要求していた。NormalのNative PTYで正常報告を採取する候補は元757入力を全成功し、元batchのinput/fenc/error/textとの同一性も要求した。恒久scriptへ反映し、現行版でも元757失敗→757全一致と標準2319Rustを検証した。現行版の全CI再実行は引き続きローカルの残作業で、新しい人待ちへ分類しない。

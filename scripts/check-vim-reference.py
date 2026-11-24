@@ -1,19 +1,25 @@
 #!/usr/bin/env python3
 """CIとローカル差分検証がDockerfileと同じVim 8.2.3995を使うことを確かめる。"""
+import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
 
 
 def main():
-    executable = shutil.which('vim')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--vim', type=Path, help='検証する実行ファイル。既定はPATHのvim。')
+    args = parser.parse_args()
+    executable = args.vim or shutil.which('vim')
     if executable is None:
         raise SystemExit('Vim reference: vim was not found in PATH')
+    executable = Path(executable).resolve(strict=True)
+    sha256 = hashlib.sha256(executable.read_bytes()).hexdigest()
+    mode = executable.stat().st_mode
     version = subprocess.check_output([executable, '--version'], text=True)
     errors = []
     if not version.startswith('VIM - Vi IMproved 8.2 '):
@@ -42,10 +48,12 @@ def main():
                                  'expected': list(wanted), 'matched': matched})
             if not matched:
                 errors.append(f'count {count}: behavior differs from upstream 8.2.3995')
+    if hashlib.sha256(executable.read_bytes()).hexdigest() != sha256 or executable.stat().st_mode != mode:
+        errors.append('reference executable changed during the checks')
     output = Path(os.environ.get('RV_VIM_REFERENCE_OBSERVATIONS', 'target/vim-reference.json'))
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(json.dumps({'executable': str(Path(executable).resolve()),
-                                  'sha256': hashlib.sha256(Path(executable).read_bytes()).hexdigest(),
+    output.write_text(json.dumps({'executable': str(executable),
+                                  'sha256': sha256, 'mode': mode,
                                   'version': version, 'observations': observations,
                                   'errors': errors}, ensure_ascii=False, indent=2))
     if errors:
