@@ -223,8 +223,13 @@ fn render_buffer_at(
         return;
     }
     let left = editor.presentation_number_gutter_width();
-    let cols = cols - left;
     let cursor = editor.presentation_cursor();
+    if left >= cols {
+        render_number_label(frame, left, 0, viewport.0, false);
+        frame.set_cursor(Some((cols - 1, height as u16 - 1)));
+        return;
+    }
+    let cols = cols - left;
     let (topline, top_screen_row) = viewport;
     let startup_highlights = wraps.as_ref().and_then(|_| {
         editor.startup_substitute_highlights(topline..topline.saturating_add(height))
@@ -262,26 +267,12 @@ fn render_buffer_at(
         });
         let hidden_top = line == topline && top_screen_row > 0;
         if left > 0 && (hidden_top || (start.row == 0 && painter.row >= painter.skip)) {
-            let mut label = format!(
-                "{:>width$} ",
-                line + 1,
-                width = usize::from(left.saturating_sub(1))
-            );
-            if hidden_top {
-                let spaces = label.bytes().take_while(|&byte| byte == b' ').count();
-                label.replace_range(..spaces, &"-".repeat(spaces));
-            }
             let row = if hidden_top {
                 0
             } else {
                 (painter.row - painter.skip) as u16
             };
-            let keep = label.len().saturating_sub(usize::from(left));
-            for (col, ch) in label[keep..].chars().enumerate() {
-                painter
-                    .frame
-                    .set_cell(col as u16, row, Cell::new(ch.to_string(), 1));
-            }
+            render_number_label(painter.frame, left, row, line, hidden_top);
         }
         let selection = editor
             .visual_selection()
@@ -373,6 +364,18 @@ fn render_buffer_at(
         }
         painter.row += 1;
         line += 1;
+    }
+}
+
+fn render_number_label(frame: &mut Frame, left: u16, row: u16, line: usize, hidden_top: bool) {
+    let number = (line + 1).to_string();
+    let padding = usize::from(left).saturating_sub(number.len() + 1);
+    let pad = if hidden_top { '-' } else { ' ' };
+    let cells = std::iter::repeat_n(pad, padding)
+        .chain(number.chars())
+        .chain(std::iter::once(' '));
+    for (col, ch) in cells.take(usize::from(frame.dimensions().0)).enumerate() {
+        frame.set_cell(col as u16, row, Cell::new(ch.to_string(), 1));
     }
 }
 
@@ -680,6 +683,15 @@ fn measure_line(
 ) -> (usize, Option<(u16, usize)>) {
     let metrics = metrics.into();
     let cols = metrics.columns;
+    if cols == 0 {
+        // A nonempty line occupies the entire available height when no text fits.
+        let rows = if text.len_bytes() == 0 {
+            1
+        } else {
+            usize::from(u16::MAX)
+        };
+        return (rows, None);
+    }
     let mut frame = Frame::new(0, 0);
     let mut painter = Painter {
         frame: &mut frame,
@@ -784,6 +796,17 @@ fn ensure_with(
     let read_screen = restore.and_then(|restore| restore.pre_read_screen);
     let (columns, rows) = editor.dimensions();
     let dimensions = (columns, rows.saturating_sub(editor.status_line_rows()));
+    let no_text_columns = editor.presentation_text_metrics().columns == 0;
+    let height = usize::from(dimensions.1.saturating_sub(1)).max(1);
+    let mut measure = |editor: &Editor, line: usize, cursor: Option<usize>| {
+        let (used, row) = measure(editor, line, cursor);
+        if no_text_columns && used > 1 {
+            // The first nonempty line consumes the body, even if it draws no text.
+            (height, if cursor.is_some() { height - 1 } else { 0 })
+        } else {
+            (used, row)
+        }
+    };
     let viewport = if ((screen_valid || loaded_startup) && !restoring) || read_screen.is_some() {
         let halfway = read_screen.is_some_and(|(snapshot, metrics)| {
             read_restore_needs_halfway(snapshot, metrics, dimensions.1, viewport, editor.cursor().0)

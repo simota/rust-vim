@@ -324,8 +324,16 @@ impl Editor {
             self.file_options().format == crate::FileFormat::Mac,
         );
         if numbered || self.option("number") == Some(&crate::OptionValue::Bool(true)) {
-            let width = (buffer.line_count().max(1).ilog10() as usize + 1).max(3);
-            message.with_prefix(&format!("{:>width$} ", row + 1))
+            let gutter =
+                Self::gutter_for_lines(buffer.line_count(), Some(self.number_width_option()));
+            // An out-of-range global setting can be inherited by a new buffer.
+            // Vim uses a 30-byte number prefix buffer, including its NUL.
+            const MAX_PREFIX_BYTES: usize = 29;
+            let number = (row + 1).to_string();
+            let width = usize::from(gutter - 1).min(MAX_PREFIX_BYTES + number.len());
+            let mut prefix = format!("{number:>width$} ");
+            prefix.truncate(MAX_PREFIX_BYTES);
+            message.with_prefix(&prefix)
         } else {
             message
         }

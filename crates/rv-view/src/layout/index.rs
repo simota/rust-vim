@@ -162,7 +162,7 @@ impl Index {
     ) -> (usize, usize) {
         let text = buffer.line_content(line).expect("layout line");
         let cursor = cursor.map(|byte| text.floor_boundary(byte));
-        if text.len_bytes() < STRIDE {
+        if self.metrics.columns == 0 || text.len_bytes() < STRIDE {
             return measure(text, self.metrics, cursor, tab_end);
         }
         let index = self.lines.entry(line).or_default();

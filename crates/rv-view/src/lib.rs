@@ -911,7 +911,7 @@ fn position_after_body_redraw(frame: &mut Frame, number_gutter: u16) {
         });
         if let Some(end) = last {
             // Screen clearing paints only occupied cells and the number gutter.
-            let end = end.max(number_gutter);
+            let end = end.max(number_gutter).min(cols);
             if end == cols {
                 frame.set_pending_wrap_cursor(row);
             } else {

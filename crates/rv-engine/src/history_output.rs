@@ -9,7 +9,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 pub struct HistoryBackground {
     pub(super) buffer: Buffer,
-    pub(super) number: bool,
+    pub(super) number_width: Option<u16>,
     cursor: (usize, usize),
     viewport: (usize, usize),
 }
@@ -17,7 +17,7 @@ impl HistoryBackground {
     pub(super) fn copy_snapshot(&self) -> Self {
         Self {
             buffer: Buffer::from_snapshot(self.buffer.snapshot()),
-            number: self.number,
+            number_width: self.number_width,
             cursor: self.cursor,
             viewport: self.viewport,
         }
@@ -25,9 +25,10 @@ impl HistoryBackground {
 
     pub(super) fn text_metrics(&self, editor: &Editor) -> crate::TextMetrics {
         crate::TextMetrics {
-            columns: editor
-                .cols
-                .saturating_sub(editor.gutter_for_lines(self.buffer.line_count(), self.number)),
+            columns: editor.cols.saturating_sub(Editor::gutter_for_lines(
+                self.buffer.line_count(),
+                self.number_width,
+            )),
             ambiwidth: editor.ambiwidth(),
         }
     }
@@ -45,7 +46,7 @@ impl HistoryBackground {
             .expect("active window");
         Self {
             buffer: Buffer::from_snapshot(editor.presentation_buffer().snapshot()),
-            number: editor.option("number") == Some(&crate::OptionValue::Bool(true)),
+            number_width: editor.minimum_number_width(),
             cursor: editor.cursor(),
             viewport: (window.topline(), window.top_screen_row()),
         }
@@ -914,12 +915,12 @@ impl HistoryOutput {
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
-        number: bool,
+        number_width: Option<u16>,
         paging: bool,
     ) -> Self {
         let background = HistoryBackground {
             buffer: Buffer::from_snapshot(preview.buffer.snapshot()),
-            number,
+            number_width,
             cursor: preview.cursor,
             viewport: preview.viewport,
         };
@@ -943,11 +944,18 @@ impl HistoryOutput {
         columns: u16,
         rows: u16,
         ambiwidth: crate::Ambiwidth,
-        number: bool,
+        number_width: Option<u16>,
         paging: bool,
     ) -> Self {
-        let mut output =
-            Self::for_read_messages(preview, messages, columns, rows, ambiwidth, number, paging);
+        let mut output = Self::for_read_messages(
+            preview,
+            messages,
+            columns,
+            rows,
+            ambiwidth,
+            number_width,
+            paging,
+        );
         output.reuse_read_screen = false;
         output.print_newlines = true;
         output.print_cursor = Some(preview.cursor);
@@ -1281,10 +1289,9 @@ impl Editor {
         &mut self,
         background: crate::readonly_warning::ReadonlyPreview,
     ) {
-        let number = self.option("number") == Some(&crate::OptionValue::Bool(true));
         self.use_ex_line_edit_background(HistoryBackground {
             buffer: background.buffer,
-            number,
+            number_width: self.minimum_number_width(),
             cursor: background.cursor,
             viewport: background.viewport,
         });
@@ -1907,7 +1914,7 @@ impl Editor {
             self.cols,
             self.rows,
             self.ambiwidth(),
-            self.option("number") == Some(&crate::OptionValue::Bool(true)),
+            self.minimum_number_width(),
             self.message_paging_enabled(),
         );
         output.streaming = false;
@@ -1934,7 +1941,7 @@ impl Editor {
         lines.extend(messages);
         let background = HistoryBackground {
             buffer: preview.buffer,
-            number: self.option("number") == Some(&crate::OptionValue::Bool(true)),
+            number_width: self.minimum_number_width(),
             cursor: preview.cursor,
             viewport: preview.viewport,
         };

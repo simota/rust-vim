@@ -298,6 +298,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "numberwidth",
+            short: Some("nuw"),
+            scope: OptionScope::Window,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(4),
+        },
+        OptionDef {
             name: "scroll",
             short: Some("scr"),
             scope: OptionScope::Window,
@@ -739,25 +748,32 @@ impl super::Editor {
             ambiwidth: self.ambiwidth(),
         }
     }
-    pub(super) fn gutter_for_lines(&self, lines: usize, number: bool) -> u16 {
-        if !number {
+    pub(super) fn minimum_number_width(&self) -> Option<u16> {
+        (self.option("number") == Some(&OptionValue::Bool(true)))
+            .then(|| self.number_width_option())
+    }
+    pub(super) fn number_width_option(&self) -> u16 {
+        let Some(OptionValue::Int(width)) = self.option("numberwidth") else {
+            unreachable!("numberwidth type");
+        };
+        (*width).clamp(1, i64::from(u16::MAX)) as u16
+    }
+    pub(super) fn gutter_for_lines(lines: usize, width: Option<u16>) -> u16 {
+        let Some(width) = width else {
             return 0;
-        }
+        };
         let digits = lines.max(1).ilog10() as u16 + 1;
-        (digits + 1).max(4).min(self.cols.saturating_sub(1))
+        (digits + 1).max(width)
     }
     pub fn number_gutter_width(&self) -> u16 {
-        self.gutter_for_lines(
-            self.buffer().line_count(),
-            self.option("number") == Some(&OptionValue::Bool(true)),
-        )
+        Self::gutter_for_lines(self.buffer().line_count(), self.minimum_number_width())
     }
     pub fn presentation_number_gutter_width(&self) -> u16 {
-        let number = self.history_output.as_ref().map_or_else(
-            || self.option("number") == Some(&OptionValue::Bool(true)),
-            |output| output.background.number,
+        let width = self.history_output.as_ref().map_or_else(
+            || self.minimum_number_width(),
+            |output| output.background.number_width,
         );
-        self.gutter_for_lines(self.presentation_buffer().line_count(), number)
+        Self::gutter_for_lines(self.presentation_buffer().line_count(), width)
     }
     pub fn presentation_text_metrics(&self) -> crate::TextMetrics {
         crate::TextMetrics {
@@ -984,6 +1000,8 @@ impl super::Editor {
         let changed_file_options = (target != OptionTarget::Global
             && matches!(def.name, "fileencoding" | "fileformat" | "endofline"))
         .then(|| self.file_options());
+        let old_number_gutter = (def.name == "numberwidth" && target != OptionTarget::Global)
+            .then(|| self.number_gutter_width());
         if let (Some(minimum), OptionValue::Int(number)) = (def.minimum, &value)
             && *number < minimum
         {
@@ -1001,6 +1019,18 @@ impl super::Editor {
         if def.name == "history" && matches!(value, OptionValue::Int(n) if n > 10000) {
             self.assign_option(def, OptionValue::Int(10000), target)?;
             return Err("historyは10000以下にしてください".into());
+        }
+        if def.name == "numberwidth"
+            && target != OptionTarget::Global
+            && let OptionValue::Int(width) = value
+            && !(1..=20).contains(&width)
+        {
+            self.assign_option(def, OptionValue::Int(width.clamp(1, 20)), target)?;
+            return Err(if width < 1 {
+                "E487: Argument must be positive".into()
+            } else {
+                "E474: Invalid argument".into()
+            });
         }
         if def.name == "textwidth"
             && target != OptionTarget::Global
@@ -1104,10 +1134,12 @@ impl super::Editor {
         if let Some(value) = manual_modified {
             self.set_buffer_modified(self.windows[self.active_window].buffer, value);
         }
-        if def.name == "number" && target != OptionTarget::Global {
+        let changed_number_gutter =
+            old_number_gutter.is_some_and(|width| width != self.number_gutter_width());
+        if (def.name == "number" && target != OptionTarget::Global) || changed_number_gutter {
             self.windows[self.active_window].top_screen_row = 0;
         }
-        if matches!(def.name, "number" | "ambiwidth") {
+        if matches!(def.name, "number" | "ambiwidth") || changed_number_gutter {
             let window = &mut self.windows[self.active_window];
             if !matches!(window.desired_column, Some(crate::motion::Column::End)) {
                 window.desired_column = None;
