@@ -1,6 +1,6 @@
 use rv_engine::{Editor, Key, Mode};
 use rv_tui::TerminalOutput;
-use rv_view::{Cell, Frame};
+use rv_view::{Cell, Frame, Style};
 use std::{
     borrow::Cow,
     io::{self, Write},
@@ -13,6 +13,7 @@ pub(super) struct ModeMessage {
     opened_line: Option<OpenedLine>,
     pager: Option<ModePager>,
     command_body: Option<CommandBody>,
+    replayed_body: Option<Frame>,
 }
 
 struct CommandBody {
@@ -22,8 +23,17 @@ struct CommandBody {
 
 struct ModePager {
     lines_left: usize,
+    lines_displayed: usize,
     waiting: bool,
     help: bool,
+    scrollback: Option<ModeScrollback>,
+}
+
+struct ModeScrollback {
+    screen: Frame,
+    behind: usize,
+    scrolled: u16,
+    resized: bool,
 }
 
 pub(super) enum PagerResponse {
@@ -62,8 +72,10 @@ impl ModeMessage {
             self.pager = editor.message_paging_enabled().then(|| ModePager {
                 // The initial announcement uses one line of the message page.
                 lines_left: usize::from(rows.saturating_sub(2)),
+                lines_displayed: 1,
                 waiting: false,
                 help: false,
+                scrollback: None,
             });
             rv_tui::announce_scrolling_mode(
                 out,
@@ -116,10 +128,22 @@ impl ModeMessage {
                 None,
                 output,
             )?;
+            if let Some(history) = pager.scrollback.as_mut() {
+                history.resize(cols, rows, pager.help);
+            } else if let Some(old) = previous.as_ref() {
+                let mut history = ModeScrollback::new(old, self.scrolled.is_some());
+                history.resize(cols, rows, pager.help);
+                pager.scrollback = Some(history);
+            }
             pager.help = true;
             *previous = None;
             self.scrolled = None;
             return Ok(());
+        }
+        if let Some(replayed) = self.replayed_body.take()
+            && let Some(old) = previous.as_mut()
+        {
+            *old = replayed;
         }
         if let Some(body) = &mut self.command_body {
             if body.logical.dimensions() == (cols, rows) && previous.is_some() {
@@ -133,9 +157,7 @@ impl ModeMessage {
                     let first =
                         usize::from(rows).saturating_sub(editor.command_line_display_rows());
                     for row in first as u16..rows {
-                        for col in 0..cols {
-                            command.set_cell(col, row, frame.cell(col, row).unwrap().clone());
-                        }
+                        copy_row(&mut command, row, frame, row);
                     }
                     command.set_cursor(frame.cursor());
                     if frame.cursor_pending_wrap()
@@ -220,6 +242,9 @@ impl ModeMessage {
         {
             // The body update and the ensuing command-row redraw both display
             // the mode on Vim's message page.
+            pager.lines_displayed = pager
+                .lines_displayed
+                .saturating_add(pager.lines_left.min(2));
             pager.lines_left = pager.lines_left.saturating_sub(2);
             if pager.lines_left == 0 {
                 pager.waiting = true;
@@ -251,54 +276,79 @@ impl ModeMessage {
     ) -> io::Result<PagerResponse> {
         let pager = self.pager.as_mut().expect("active mode pager");
         let quit = matches!(key, Key::Escape | Key::Char('q' | ':' | '\x03'));
-        let (_, rows) = frame.dimensions();
-        let advance = rv_engine::more_advance(key, rows);
+        let dimensions @ (_, rows) = frame.dimensions();
+        let output = super::terminal_output(editor);
+        let mut advance = rv_engine::more_advance(key, rows);
         if !quit && advance.is_none() {
-            if rv_engine::more_back(key, rows, true).is_some() {
-                if pager.help {
-                    rv_tui::draw_mode_pager_prompt(
-                        out,
-                        frame.dimensions(),
-                        None,
-                        None,
-                        super::terminal_output(editor),
-                    )?;
-                    rv_tui::draw_mode_pager_prompt(
-                        out,
-                        frame.dimensions(),
-                        Some((rv_engine::more_prompt(false), 0)),
-                        None,
-                        super::terminal_output(editor),
-                    )?;
-                    pager.help = false;
+            if let Some(back) = rv_engine::more_back(key, rows, true) {
+                let page = usize::from(rows.saturating_sub(1));
+                let behind = pager
+                    .scrollback
+                    .as_ref()
+                    .map_or(0, |history| history.behind);
+                let movement = if page > 0 {
+                    back.min(pager.lines_displayed.saturating_sub(page + behind))
+                } else {
+                    0
+                };
+                if movement > 0 {
+                    let history = pager
+                        .scrollback
+                        .get_or_insert_with(|| ModeScrollback::new(frame, self.scrolled.is_some()));
+                    history.back(out, frame, movement, back == 1, output)?;
                 }
+                pager.show_prompt(out, dimensions, pager.help || movement > 0, output)?;
             } else if !pager.help {
                 pager.help = true;
                 rv_tui::draw_mode_pager_prompt(
                     out,
-                    frame.dimensions(),
+                    dimensions,
                     Some((rv_engine::more_prompt(true), 0)),
                     None,
-                    super::terminal_output(editor),
+                    output,
                 )?;
             }
             return Ok(PagerResponse::Wait);
         }
-        rv_tui::draw_mode_pager_prompt(
-            out,
-            frame.dimensions(),
-            None,
-            frame.cursor(),
-            super::terminal_output(editor),
-        )?;
+        if let Some(count) = advance.as_mut()
+            && let Some(history) = pager.scrollback.as_mut()
+            && rows > 1
+        {
+            let replay = (*count).min(history.behind);
+            history.forward(out, frame, replay, output)?;
+            *count -= replay;
+            if *count == 0 {
+                pager.show_prompt(out, dimensions, true, output)?;
+                return Ok(PagerResponse::Wait);
+            }
+        }
+        rv_tui::draw_mode_pager_prompt(out, dimensions, None, frame.cursor(), output)?;
         if let Some(advance) = advance {
+            if let Some(history) = pager
+                .scrollback
+                .take()
+                .filter(|history| history.scrolled > 0)
+            {
+                if let Some(text) = scrolling_message(editor) {
+                    self.replayed_body = history.resume_insert(out, frame, &text, output)?;
+                    self.scrolled = Some(text);
+                } else {
+                    rv_tui::draw_with_terminal_output(out, None, frame, output)?;
+                }
+            }
             pager.lines_left = advance;
             pager.waiting = false;
             Ok(PagerResponse::Continue)
         } else {
+            let history = pager.scrollback.take();
             self.pager = None;
             let command_line = key == Key::Char(':');
-            if command_line && self.scrolled.is_some() {
+            if let Some(history) =
+                history.filter(|history| history.scrolled > 0 || history.behind > 0)
+            {
+                self.scrolled = None;
+                self.replayed_body = Some(history.screen);
+            } else if command_line && self.scrolled.is_some() {
                 self.command_body = Some(CommandBody {
                     logical: frame.clone(),
                     first_draw: true,
@@ -306,6 +356,179 @@ impl ModeMessage {
             }
             Ok(PagerResponse::Quit { command_line })
         }
+    }
+}
+
+impl ModePager {
+    fn show_prompt(
+        &mut self,
+        out: &mut impl Write,
+        dimensions: (u16, u16),
+        refresh: bool,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<()> {
+        if refresh {
+            if self.help {
+                rv_tui::draw_mode_pager_prompt(out, dimensions, None, None, output)?;
+            }
+            rv_tui::draw_mode_pager_prompt(
+                out,
+                dimensions,
+                Some((rv_engine::more_prompt(false), 0)),
+                None,
+                output,
+            )?;
+            self.help = false;
+        }
+        Ok(())
+    }
+}
+
+impl ModeScrollback {
+    fn new(frame: &Frame, scrolled: bool) -> Self {
+        let (_, rows) = frame.dimensions();
+        let mut screen = frame.clone();
+        screen.set_cursor(None);
+        if scrolled {
+            screen.scroll_region(0..rows, 1);
+        }
+        Self {
+            screen,
+            behind: 0,
+            scrolled: 0,
+            resized: false,
+        }
+    }
+
+    fn resize(&mut self, cols: u16, rows: u16, help: bool) {
+        self.resized = true;
+        let (old_cols, old_rows) = self.screen.dimensions();
+        if (cols, rows) != (old_cols, old_rows) {
+            let mut clipped = Frame::new(cols, rows);
+            for row in 0..rows.min(old_rows.saturating_sub(1)) {
+                copy_row(&mut clipped, row, &self.screen, row);
+            }
+            if (1..rows).contains(&old_rows) {
+                for (col, byte) in rv_engine::more_prompt(help)
+                    .bytes()
+                    .take(usize::from(cols.min(old_cols)))
+                    .enumerate()
+                {
+                    clipped.set_cell(col as u16, old_rows - 1, Cell::new(char::from(byte), 1));
+                }
+            }
+            self.screen = clipped;
+        }
+    }
+
+    fn back(
+        &mut self,
+        out: &mut impl Write,
+        logical: &Frame,
+        movement: usize,
+        single: bool,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<()> {
+        let (_, rows) = logical.dimensions();
+        let page = rows.saturating_sub(1);
+        let mut screen;
+        let previous = if single {
+            rv_tui::restore_mode_scroll_rows(out, rows, 1, false, output)?;
+            self.screen.scroll_region(0..rows, -1);
+            screen = self.screen.clone();
+            paint_replay_line(&mut screen, logical, 0);
+            Some(&self.screen)
+        } else {
+            self.scrolled = self.scrolled.saturating_add(page);
+            screen = Frame::new(logical.dimensions().0, rows);
+            for row in 0..page {
+                paint_replay_line(&mut screen, logical, row);
+            }
+            None
+        };
+        clear_row(&mut screen, page);
+        rv_tui::draw_with_terminal_output(out, previous, &screen, output)?;
+        self.screen = screen;
+        self.behind += movement;
+        Ok(())
+    }
+
+    fn forward(
+        &mut self,
+        out: &mut impl Write,
+        logical: &Frame,
+        movement: usize,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<()> {
+        if movement == 0 {
+            return Ok(());
+        }
+        let (_, rows) = logical.dimensions();
+        let page = rows.saturating_sub(1);
+        let shift = movement.min(usize::from(page)) as u16;
+        rv_tui::scroll_mode_pager(out, rows, shift, output)?;
+        clear_row(&mut self.screen, page);
+        self.screen.scroll_region(0..rows, i32::from(shift));
+        let mut screen = self.screen.clone();
+        for row in page - shift..page {
+            paint_replay_line(&mut screen, logical, row);
+        }
+        rv_tui::draw_with_terminal_output(out, Some(&self.screen), &screen, output)?;
+        self.screen = screen;
+        self.behind -= movement;
+        self.scrolled = self
+            .scrolled
+            .saturating_add(u16::try_from(movement).unwrap_or(u16::MAX));
+        Ok(())
+    }
+
+    fn resume_insert(
+        mut self,
+        out: &mut impl Write,
+        logical: &Frame,
+        text: &str,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<Option<Frame>> {
+        let (_, rows) = logical.dimensions();
+        let count = self.scrolled.saturating_add(1);
+        if self.resized || count > rows.saturating_sub(5) {
+            rv_tui::draw_with_mode_scroll(out, None, logical, text, output)?;
+            return Ok(None);
+        }
+
+        rv_tui::restore_mode_scroll_rows(out, rows, count, false, output)?;
+        self.screen.scroll_region(0..rows, -i32::from(count));
+        clear_row(&mut self.screen, rows - 1);
+        let mut first_kept = count;
+        while logical.wraps_after(first_kept - 1) {
+            first_kept += 1;
+        }
+        let mut restored = logical.clone();
+        for row in first_kept..rows - 1 {
+            if logical.cell(0, row).unwrap().style != Style::EndOfBuffer {
+                copy_row(&mut restored, row, &self.screen, row);
+            }
+        }
+        rv_tui::draw_with_mode_scroll(out, Some(&self.screen), &restored, text, output)?;
+        Ok(Some(restored))
+    }
+}
+
+fn paint_replay_line(screen: &mut Frame, logical: &Frame, row: u16) {
+    let (cols, rows) = logical.dimensions();
+    let end = (0..cols)
+        .rfind(|&col| logical.cell(col, rows - 1).unwrap().text != " ")
+        .map_or(0, |col| col + 1);
+    for col in 0..end {
+        let mut cell = logical.cell(col, rows - 1).unwrap().clone();
+        cell.style = Style::ModeMessage;
+        screen.set_cell(col, row, cell);
+    }
+}
+
+fn copy_row(target: &mut Frame, row: u16, source: &Frame, source_row: u16) {
+    for col in 0..target.dimensions().0.min(source.dimensions().0) {
+        target.set_cell(col, row, source.cell(col, source_row).unwrap().clone());
     }
 }
 

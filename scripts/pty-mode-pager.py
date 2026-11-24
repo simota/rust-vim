@@ -12,6 +12,8 @@ spec.loader.exec_module(report)
 report.OTHER = b"other\n"
 
 BODY = b"alpha\nabcdefghijklmno\nlast\n"
+SECOND_PAGE_6 = [b"i", b"1", b"\r", b"2"]
+SECOND_PAGE_8 = [b"i", b"1", b"2", b" ", b"3", b"4", b"5", b"6"]
 CASES = [
     ("escape", (6, 12), [b"i", b"1", b"2", b"\x1b:"], b"1"),
     ("quit", (6, 12), [b"i", b"1", b"q", b"2", b"\x1b:"], b"1"),
@@ -28,6 +30,27 @@ CASES = [
     ("narrow terminal", (6, 10), [b"i", b"1", b"\r", b"2", b"\x1b:"], b"12"),
     ("resize taller", (6, 12), [b"i", b"1", (8, 12), b" ", b"2", b"\x1b:"], b"12"),
     ("resize wider", (6, 12), [b"i", b"1", (6, 16), b" ", b"2", b"\x1b:"], b"12"),
+    *[
+        (f"back from second page ({key.decode()}, {rows} rows)", (rows, 12),
+         [*first, key, b" ", b"7", b"\x1b:"], prefix)
+        for key in (b"k", b"g", b"b")
+        for rows, first, prefix in (
+            (6, SECOND_PAGE_6, b"127"),
+            (8, SECOND_PAGE_8, b"1234567" if key == b"k" else b"123456"),
+        )
+    ],
+    ("back and forward one line", (8, 12),
+     [*SECOND_PAGE_8, b"k", b"j", b" ", b"7", b"\x1b:"], b"1234567"),
+    ("back twice", (8, 12),
+     [*SECOND_PAGE_8, b"k", b"k", b" ", b"7", b"\x1b:"], b"1234567"),
+    ("replay a full page in parts", (8, 12),
+     [*SECOND_PAGE_8, b"b", b"j", b"d", b"G", b"7", b"\x1b:"], b"1234567"),
+    ("resize taller while scrolled back", (8, 12),
+     [*SECOND_PAGE_8, b"k", (9, 12), b"j", b" ", b"7", b"\x1b:"], b"1234567"),
+    ("resize wider while scrolled back", (8, 12),
+     [*SECOND_PAGE_8, b"k", (8, 16), b"j", b" ", b"7", b"\x1b:"], b"1234567"),
+    ("scroll back on a narrow terminal", (6, 10),
+     [*SECOND_PAGE_6, b"k", b" ", b"7", b"\x1b:"], b"127"),
 ]
 
 

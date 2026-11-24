@@ -20,6 +20,7 @@ pub enum Style {
     WildMenu,
     StatusLine,
     MessageTitle,
+    ModeMessage,
     SpecialKey,
 }
 

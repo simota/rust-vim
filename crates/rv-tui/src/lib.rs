@@ -486,6 +486,7 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
             attrs.bold = true;
         }
         Style::MessageTitle => attrs.foreground = Some(Color::DarkMagenta),
+        Style::ModeMessage => attrs.bold = true,
         Style::SpecialKey => {
             attrs.foreground = Some(match color_count {
                 // Vim uses its fallback color table for these color counts.
@@ -692,12 +693,27 @@ pub fn restore_mode_scroll(
     clear: bool,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
+    restore_mode_scroll_rows(out, rows, 1, clear, output)
+}
+
+/// Make room for the body after message scrolling.
+pub fn restore_mode_scroll_rows(
+    out: &mut impl Write,
+    rows: u16,
+    count: u16,
+    clear: bool,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
     if clear {
         move_cursor(out, 0, rows - 2, output.cursor_address)?;
         out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
     }
     move_cursor(out, 0, 0, output.cursor_address)?;
-    out.write_all(b"\x1b[L")
+    if count == 1 {
+        out.write_all(b"\x1b[L")
+    } else {
+        write!(out, "\x1b[{count}L")
+    }
 }
 
 /// Paint or clear the pager prompt on the last row of a scrolled mode message.
@@ -725,6 +741,21 @@ pub fn draw_mode_pager_prompt(
         }
     }
     out.flush()
+}
+
+/// Scroll replayed message lines above the prompt row.
+pub fn scroll_mode_pager(
+    out: &mut impl Write,
+    rows: u16,
+    count: u16,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    move_cursor(out, 0, rows - 1, output.cursor_address)?;
+    out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    for _ in 0..count {
+        out.write_all(b"\r\n")?;
+    }
+    Ok(())
 }
 
 /// Insert a row without scrolling the status and command rows.
