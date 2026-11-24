@@ -23,6 +23,25 @@ domains = [('unicode', b'u00ff', b'\xc3\xbf'),
            ('five', b'U00200000', b'\xf8\x88\x80\x80\x80'),
            ('six', b'U7fffffff', b'\xfd\xbf\xbf\xbf\xbf\xbf')]
 rows = []
+
+def verify(name, original, prelude, command, following, expected, cursor=None, **metadata):
+    case = (name, original, prelude, command, False)
+    row = {'name': name, 'original': list(original), 'command': list(command), **metadata}
+    ready = None if cursor is None else lambda screen: screen['cursor'] == cursor
+    for side, native in [('native', True), ('rust', False)]:
+        row[side] = report.observe(case, b'', native, ready=ready, following=following)
+        output.write_text(json.dumps({'fingerprints': fingerprints, 'rows': rows + [row]}))
+    row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source',
+                                         'saved', 'exit', 'restored']
+                          if row['native'][key] != row['rust'][key]]
+    for side in ['native', 'rust']:
+        assert bytes(row[side]['saved']) == expected
+        assert bytes(row[side]['source']) == original
+        assert row[side]['exit'] == 0 and row[side]['restored']
+    rows.append(row)
+    output.write_text(json.dumps({'fingerprints': fingerprints, 'rows': rows}))
+    print(metadata.get('pending'), name, row['differences'], flush=True)
+
 for pending in [False, True]:
     for name, literal, pattern in domains:
         if pending and name in ['unicode', 'surrogate']:
@@ -32,26 +51,24 @@ for pending in [False, True]:
         command = b'/\x16' + literal + (b'' if pending else b'\r')
         cursor = [2 if name == 'above' else 1, 23] if pending else [0, 1]
         following = [b'X', b'\x03'] if pending else [b'iX\x1b\x1b[0;0R', b'\x0c']
-        case = (name, original, prelude, command, False)
-        row = {'name': name, 'pending': pending, 'literal': list(literal),
-               'original': list(original), 'command': list(command)}
-        for side, native in [('native', True), ('rust', False)]:
-            row[side] = report.observe(case, b'', native,
-                                       ready=lambda screen: screen['cursor'] == cursor,
-                                       following=following)
-            output.write_text(json.dumps({'fingerprints': fingerprints, 'rows': rows + [row]}))
-        row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source',
-                                             'saved', 'exit', 'restored']
-                              if row['native'][key] != row['rust'][key]]
         expected = original if pending else b'start\nX' + pattern + b'\nlast\n'
-        for side in ['native', 'rust']:
-            assert bytes(row[side]['saved']) == expected
-            assert bytes(row[side]['source']) == original
-            assert row[side]['exit'] == 0 and row[side]['restored']
-        rows.append(row)
-        output.write_text(json.dumps({'fingerprints': fingerprints, 'rows': rows}))
-        print(pending, name, row['differences'], flush=True)
-assert len(rows) == 8 and not any(row['differences'] for row in rows)
+        verify(name, original, prelude, command, following, expected, cursor,
+               pending=pending, literal=list(literal))
+
+_, literal, pattern = domains[3]
+setup = b':edit! ++enc=utf-8 ++bad=keep\rgg0'
+quoted = b'\x16' + literal
+for name, target, prelude, command, following in [
+    ('staged-repeat', pattern, setup, b'/', [b'\x16', literal, b'\r', b'j', b'N']),
+    ('prefix', b'Prefix' + pattern, setup, b'/Prefix', [quoted, b'\r', b'j']),
+    ('offset', pattern, setup, b'/', [quoted, b'/e', b'\r', b'j']),
+    ('suffix', pattern + b'Q', setup, b'/', [quoted, b'Q', b'\r', b'j']),
+    ('backward', pattern, setup + b'G', b'?' + quoted, [b'\r', b'j']),
+]:
+    original = b'start\n' + target + b'\nlast\n' + target + b'\n'
+    verify(name, original, prelude, command, following, original)
+
+assert len(rows) == 13 and not any(row['differences'] for row in rows)
 assert all(hashlib.sha256(Path(path).read_bytes()).hexdigest() == value['sha256']
            and Path(path).stat().st_mode == value['mode'] for path, value in fingerprints.items())
-print('Native numeric search: 8 Main/Native PTY pairs matched')
+print(f'Native numeric search: {len(rows)} Main/Native PTY pairs matched')

@@ -515,6 +515,15 @@ impl Editor {
             String::new()
         };
         pattern.push_text(&suffix.into());
+        if pattern.has_raw_bytes()
+            && let Some(echo) = self.command_line_echo.as_mut()
+        {
+            let mut message = rv_core::ByteText::from(delimiter);
+            message.push_text(&pattern);
+            echo.repaint_message(&message, self.cols);
+            echo.cursor = None;
+            return;
+        }
         let mut echo = crate::CommandLineEcho::snapshot_text_with_ambiwidth(
             delimiter,
             &pattern,
