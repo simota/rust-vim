@@ -40,7 +40,7 @@ pub struct Startup {
     quit_write_reports: Vec<rv_engine::ByteText>,
     source_diagnostic_line: Option<usize>,
     missing_read_line: Option<usize>,
-    held_input: VecDeque<Event>,
+    held_input: VecDeque<(Event, bool)>,
 }
 impl Startup {
     pub fn new(path: PathBuf, entries: Vec<ConfigEntry>, file: Option<PathBuf>) -> Self {
@@ -568,10 +568,10 @@ impl Startup {
                 .history_output()
                 .is_some_and(|output| output.starts_on_blank_screen())
         {
-            let Some(event) = self.held_input.pop_front() else {
+            let Some((event, lookahead)) = self.held_input.pop_front() else {
                 break;
             };
-            effects.extend(editor.handle(event));
+            effects.extend(editor.handle_with_terminal_lookahead(event, lookahead));
             if effects.contains(&Effect::Quit) {
                 break;
             }
@@ -579,6 +579,15 @@ impl Startup {
         effects
     }
     pub fn handle(&mut self, editor: &mut Editor, event: Event) -> Vec<Effect> {
+        self.handle_with_terminal_lookahead(editor, event, false)
+    }
+
+    pub(crate) fn handle_with_terminal_lookahead(
+        &mut self,
+        editor: &mut Editor,
+        event: Event,
+        lookahead: bool,
+    ) -> Vec<Effect> {
         if self.complete
             && event == Event::Interrupt
             && editor
@@ -602,13 +611,13 @@ impl Startup {
                     }
                 }
                 Event::TerminalKey(_) | Event::Key(_) if !editor.command_needs_response() => {
-                    self.held_input.push_back(event);
+                    self.held_input.push_back((event, lookahead));
                     return Vec::new();
                 }
                 _ => {}
             }
         }
-        let next = editor.handle(event);
+        let next = editor.handle_with_terminal_lookahead(event, lookahead);
         let mut effects = self.resolve_missing_argument(editor, next);
         let quit = effects.contains(&Effect::Quit);
         if !self.complete

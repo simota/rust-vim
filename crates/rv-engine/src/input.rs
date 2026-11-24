@@ -449,6 +449,9 @@ impl Editor {
                 match self.prepare_mapping() {
                     crate::mapping::MappingStep::Expanded => continue,
                     crate::mapping::MappingStep::Waiting(next) => {
+                        if !self.insert_key_has_lookahead {
+                            self.terminal_insert_run = 0;
+                        }
                         effects.extend(next);
                         break;
                     }

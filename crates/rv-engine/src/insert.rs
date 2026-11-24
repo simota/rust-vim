@@ -26,6 +26,7 @@ impl Editor {
         }
         self.begin_insert_change(entry);
         self.generated_insert_run = false;
+        self.terminal_insert_run = 0;
         self.insert_undo_saved = false;
         self.insert_count = 1;
         self.insert_open_line = matches!(entry, 'o' | 'O');
@@ -156,6 +157,9 @@ impl Editor {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
+        if !matches!(key, Key::Char(c) if c.is_ascii() && !c.is_ascii_control()) {
+            self.terminal_insert_run = 0;
+        }
         if let Some(mut literal) = self.insert_literal.take() {
             let code = key.native_code() as i32;
             let protocol = (!literal.no_reduce_keys
@@ -361,7 +365,18 @@ impl Editor {
             .is_some_and(|input| input.source != crate::KeySource::Typed)
             && (matches!(key, Key::Char(c) if c.is_ascii() && !c.is_ascii_control())
                 || matches!(key, Key::Native(value) if value.value() < 128));
-        let mark_change = quoted || !generated_literal || !self.generated_insert_run;
+        let run = std::mem::take(&mut self.terminal_insert_run);
+        let terminal_literal = literal_prefix.is_none()
+            && (matches!(key, Key::Char(c) if c.is_ascii() && !c.is_ascii_control())
+                || quoted && matches!(key, Key::Native(value) if value.value() < 128))
+            && (run != 0 || self.insert_key_has_lookahead);
+        // Vim's insertchar() takes up to 100 pending single-byte characters.
+        let continuing = (1..100).contains(&run);
+        let mark_change = if terminal_literal {
+            quoted || !continuing
+        } else {
+            quoted || !generated_literal || !self.generated_insert_run
+        };
         self.generated_insert_run = generated_literal;
         let pos = self.windows[self.active_window].cursor;
         let native = self.buffer().native_position(pos).expect("cursor position");
@@ -442,6 +457,14 @@ impl Editor {
             .buffer()
             .prepare_native_edit(range, text, after)
             .expect("native insert");
+        let wrap_margin = self.at_insert_wrap_margin(pos);
+        if terminal_literal && (self.insert_key_has_lookahead || self.input.front_key().is_some()) {
+            self.terminal_insert_run = if continuing && !wrap_margin {
+                run + 1
+            } else {
+                1
+            };
+        }
         if self.defer_startup_insert(
             (key, quoted, literal_prefix),
             &prepared,
@@ -460,7 +483,7 @@ impl Editor {
             .is_none()
             .then(|| self.plan_insert_wrap(key, pos))
             .flatten();
-        let mark_change = mark_change || wrap.is_some() || self.at_insert_wrap_margin(pos);
+        let mark_change = mark_change || wrap.is_some() || wrap_margin;
         let mut edits = vec![prepared.edit];
         if let Some(wrap) = wrap {
             after.line += wrap.edits.len();

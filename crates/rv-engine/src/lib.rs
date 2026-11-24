@@ -607,6 +607,8 @@ pub struct Editor {
     insert_literal: Option<command_line_literal::LiteralNumber>,
     insert_arrow_used: bool,
     generated_insert_run: bool,
+    insert_key_has_lookahead: bool,
+    terminal_insert_run: u8,
     last_command: Option<rv_core::ByteText>,
     preserve_ex_command_register: bool,
     clock: isize,
@@ -806,6 +808,8 @@ impl Default for Editor {
             insert_literal: None,
             insert_arrow_used: false,
             generated_insert_run: false,
+            insert_key_has_lookahead: false,
+            terminal_insert_run: 0,
             last_command: None,
             preserve_ex_command_register: false,
             clock: 0,
@@ -948,6 +952,18 @@ impl Editor {
     }
     pub fn command_line_text(&self) -> Option<&rv_core::ByteText> {
         self.command_line.as_ref()
+    }
+
+    /// Handle an event while preserving whether another terminal key is buffered.
+    pub fn handle_with_terminal_lookahead(
+        &mut self,
+        event: Event,
+        has_lookahead: bool,
+    ) -> Vec<Effect> {
+        let previous = std::mem::replace(&mut self.insert_key_has_lookahead, has_lookahead);
+        let effects = self.handle(event);
+        self.insert_key_has_lookahead = previous;
+        effects
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {

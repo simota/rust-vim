@@ -943,7 +943,8 @@ pub fn run(
     let first = input.borrow_mut().key();
     let initial_command_line = matches!(first, Some(Event::Key(Key::Char(':' | '/' | '?'))));
     if let Some(event) = first {
-        for effect in startup.handle(&mut editor, event) {
+        let lookahead = input.borrow().has_terminal_lookahead(&event);
+        for effect in startup.handle_with_terminal_lookahead(&mut editor, event, lookahead) {
             if submit(effect, &mut editor) {
                 return finish(Some(terminal));
             }
@@ -1001,7 +1002,8 @@ pub fn run(
             let diagnostic_scroll = diagnostic.as_ref().map(|(_, scrolled)| *scrolled);
             let previous_hide = editor.output_terminal_override(*b"vi").map(<[u8]>::to_vec);
             let show_was_empty = editor.output_terminal_override(*b"ve") == Some(&[]);
-            let effects = startup.handle(&mut editor, event);
+            let lookahead = input.borrow().has_terminal_lookahead(&event);
+            let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
             if editor.output_terminal_override(*b"vi") == Some(&[])
                 && editor.output_terminal_override(*b"ve") == Some(&[])
             {
@@ -1348,6 +1350,19 @@ impl InputReader {
         } else {
             event
         })
+    }
+    fn has_terminal_lookahead(&self, event: &Event) -> bool {
+        matches!(
+            event,
+            Event::Key(_)
+                | Event::DirectKey(_)
+                | Event::TerminalInput { .. }
+                | Event::TerminalFragment { .. }
+                | Event::ReparseTerminalInput { .. }
+                | Event::ReparseTerminalSpan { .. }
+        ) && (self.state.has_ready()
+            || !self.readonly_typeahead.is_empty()
+            || !self.typeahead.ui.is_empty())
     }
     fn interrupt_packet(&mut self, signal: bool) -> io::Result<()> {
         self.readonly_typeahead.clear();

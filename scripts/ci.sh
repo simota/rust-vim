@@ -117,6 +117,7 @@ python3 scripts/pty-interactive-sigint.py
 python3 scripts/pty-generated-sigint.py
 python3 scripts/pty-normal-interrupt-hint.py
 python3 scripts/pty-showmode.py
+python3 scripts/pty-insert-change-mark.py
 python3 scripts/pty-insert-escape-preview.py
 python3 scripts/pty-insert-escape-arrow.py
 python3 scripts/pty-arrow-keys.py
