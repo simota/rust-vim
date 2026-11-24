@@ -594,7 +594,7 @@ pub struct Editor {
     buffer_full_names: std::collections::HashMap<BufferId, std::path::PathBuf>,
     buffer_aliases: std::collections::HashMap<std::path::PathBuf, BufferId>,
     buffer_numbers: std::collections::HashMap<BufferId, u32>,
-    file_marks: std::collections::HashMap<char, BufferId>,
+    file_marks: std::collections::HashMap<char, marks::FileMark>,
     next_buffer_number: u32,
     last_change: Option<repeat::Change>,
     last_visual: Option<visual::Shape>,
@@ -885,7 +885,7 @@ impl Editor {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_mark(name, pos);
         if name.is_ascii_uppercase() || name.is_ascii_digit() {
-            self.file_marks.insert(name, id);
+            self.file_marks.insert(name, marks::FileMark::InBuffer(id));
         }
     }
     pub fn mode(&self) -> Mode {

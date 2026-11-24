@@ -178,26 +178,24 @@ impl Editor {
             {
                 return false;
             }
-            self.file_marks.retain(|&name, id| {
-                if *id != displaced {
+            let number = self.buffer_numbers[&displaced];
+            let previous = &self.buffers[displaced];
+            self.file_marks.retain(|&name, mark| {
+                if *mark != crate::marks::FileMark::InBuffer(displaced) {
                     return true;
                 }
-                let previous = &self.buffers[displaced];
-                let Some(native) = previous
-                    .mark(name)
-                    .and_then(|pos| previous.native_position(pos))
-                else {
+                let Some(pos) = previous.mark(name) else {
                     return false;
                 };
-                let current = &mut self.buffers[buffer];
-                let pos = current.native_storage_position(native).unwrap_or_else(|| {
-                    current.editing_floor_pos(rv_core::Pos {
-                        line: native.line,
-                        byte: native.column,
-                    })
-                });
-                current.set_mark(name, pos);
-                *id = buffer;
+                *mark = crate::marks::FileMark::RemovedBuffer {
+                    number,
+                    position: rv_core::NativePos {
+                        line: pos.line,
+                        column: previous
+                            .native_byte_column(pos)
+                            .expect("file mark byte column"),
+                    },
+                };
                 true
             });
             self.buffers.remove(displaced);

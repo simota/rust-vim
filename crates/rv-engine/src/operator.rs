@@ -90,16 +90,21 @@ impl Editor {
             return;
         }
         self.last_motion_kind = motion.kind();
-        if let crate::Motion::Mark { name, .. } = motion
-            && self
-                .file_marks
-                .get(&name)
-                .is_some_and(|id| *id != self.windows[self.active_window].buffer)
-        {
-            self.cancel_change();
-            return;
-        }
-        if matches!(motion, crate::Motion::Mark { .. }) {
+        if let crate::Motion::Mark { name, .. } = motion {
+            match self.file_marks.get(&name) {
+                Some(crate::marks::FileMark::RemovedBuffer { .. }) => {
+                    self.report_text_cursor_message("E20: Mark not set".into());
+                    self.cancel_change();
+                    return;
+                }
+                Some(crate::marks::FileMark::InBuffer(id))
+                    if *id != self.windows[self.active_window].buffer =>
+                {
+                    self.cancel_change();
+                    return;
+                }
+                _ => {}
+            }
             self.windows[self.active_window].desired_column = None;
         }
         let pos = self.windows[self.active_window].cursor;

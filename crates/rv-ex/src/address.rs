@@ -8,10 +8,7 @@ fn lookup(
     messages: bool,
 ) -> Result<usize, String> {
     match base {
-        AddressBase::Mark(name) => editor
-            .mark(*name)
-            .map(|pos| pos.line + 1)
-            .ok_or("マークがありません".into()),
+        AddressBase::Mark(name) => editor.ex_mark_line(*name).map_err(str::to_owned),
         AddressBase::Search { pattern, forward } => {
             let pattern = rv_engine::normalize_search_pattern_text_with_magic(
                 &crate::text_part(source, pattern),

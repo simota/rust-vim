@@ -1,5 +1,11 @@
-use crate::{Editor, Mode};
-use rv_core::Pos;
+use crate::{BufferId, Editor, Mode};
+use rv_core::{NativePos, Pos};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileMark {
+    InBuffer(BufferId),
+    RemovedBuffer { number: u32, position: NativePos },
+}
 
 impl Editor {
     /// Exのsemicolonは0/負の現在行を残せるが、CoreのPosは常にbuffer内に保つ。
@@ -39,12 +45,25 @@ impl Editor {
         if matches!(name, '\'' | '`') {
             return self.windows[self.active_window].context_marks[0];
         }
-        let id = self
-            .file_marks
-            .get(&name)
-            .copied()
-            .unwrap_or(self.windows[self.active_window].buffer);
-        self.buffers.get(id)?.mark(name)
+        match self.file_marks.get(&name) {
+            Some(FileMark::RemovedBuffer { position, .. }) => {
+                Some(self.buffer().native_mark_position(*position))
+            }
+            Some(FileMark::InBuffer(id)) => self.buffers.get(*id)?.mark(name),
+            None => self.buffer().mark(name),
+        }
+    }
+
+    pub fn ex_mark_line(&self, name: char) -> Result<usize, &'static str> {
+        if matches!(
+            self.file_marks.get(&name),
+            Some(FileMark::RemovedBuffer { .. })
+        ) {
+            return Err("E20: Mark not set");
+        }
+        self.mark(name)
+            .map(|position| position.line + 1)
+            .ok_or("マークがありません")
     }
 
     pub(super) fn with_context_marks<T>(
@@ -76,7 +95,15 @@ impl Editor {
     pub(super) fn jump_to_mark(&mut self, name: char, linewise: bool) {
         self.windows[self.active_window].desired_column = None;
         let current = self.windows[self.active_window].buffer;
-        let target = self.file_marks.get(&name).copied().unwrap_or(current);
+        let target = match self.file_marks.get(&name).copied() {
+            Some(FileMark::RemovedBuffer { number, .. }) => {
+                self.report_text_cursor_message(format!("E92: Buffer {number} not found"));
+                self.flush_generated_input();
+                return;
+            }
+            Some(FileMark::InBuffer(id)) => id,
+            None => current,
+        };
         let Some(pos) = self.mark(name) else {
             self.message = Some("マークが設定されていません".into());
             self.flush_generated_input();
