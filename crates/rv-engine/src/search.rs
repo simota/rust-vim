@@ -347,6 +347,7 @@ impl Editor {
         let continuing_output = self.continues_completion_acknowledgement();
         let mut diagnostic = None;
         let mut wrapped_diagnostic = None;
+        let mut ordinary_diagnostic = None;
         let result = loop {
             let delimiter = if forward { '/' } else { '?' };
             let end =
@@ -390,6 +391,12 @@ impl Editor {
                         {
                             wrapped = Some(forward);
                         }
+                    } else if !continuing_output
+                        && !self.input_silent
+                        && matches!(error, SearchFailure::NotFound | SearchFailure::Regex(_))
+                    {
+                        ordinary_diagnostic =
+                            self.search_acknowledgement_diagnostics(&error, forward);
                     }
                     break Err(error.to_string());
                 }
@@ -467,6 +474,9 @@ impl Editor {
         if let Some((lines, background)) = wrapped_output {
             self.show_wrapped_search_output(lines, background);
             return true;
+        }
+        if let Some(lines) = ordinary_diagnostic {
+            self.report_search_failure(lines);
         }
         false
     }
@@ -550,6 +560,17 @@ impl Editor {
         {
             self.echo_search_pattern(forward);
         }
+        let diagnostic = result.as_ref().err().and_then(|error| {
+            if self.input_silent {
+                return None;
+            }
+            match error {
+                SearchFailure::Error(_) if self.search_pattern.is_none() => Some(vec![
+                    "E35: No previous regular expression".to_owned().into(),
+                ]),
+                _ => self.search_acknowledgement_diagnostics(error, forward),
+            }
+        });
         self.commit_search_result(
             before,
             result
@@ -558,6 +579,18 @@ impl Editor {
             op,
             register,
         );
+        if let Some(lines) = diagnostic {
+            self.report_search_failure(lines);
+        }
+    }
+    fn report_search_failure(&mut self, lines: Vec<crate::MessageLine>) {
+        if let [line] = lines.as_slice()
+            && self.ambiwidth().width(line.display()) < usize::from(self.message_footer_columns())
+        {
+            self.report_text_cursor_message_lines(lines);
+        } else {
+            self.show_message_output_lines(lines);
+        }
     }
     fn search_display_pattern(&self, forward: bool) -> Option<(&'static str, ByteText)> {
         let mut pattern = self.search_pattern.clone()?;

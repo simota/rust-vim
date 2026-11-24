@@ -124,5 +124,31 @@ for label, prefix, suffix, length, cols, setup, prompt in wrapped_cases:
         assert native['acknowledged']['cursor'] == [0, 0]
     assert bytes(native['saved']) == content and bytes(native['source']) == content
     record(label, native, rust)
-assert len(results) == len(cases) + len(search_count_cases) + len(wrapped_cases)
+
+missing = b'x' * 26
+repeat_error_cases = [
+    ('failure-long-n', b':set shm-=S\r', b'/' + missing + b'\r', [b'n', b'\r'], 24, 'E486'),
+    ('failure-long-N', b':set shm-=S\r', b'/' + missing + b'\r', [b'N', b'\r'], 24, 'E486'),
+    ('failure-hidden-wrap', b':set shm+=s\r', b'?' + missing + b'\r', [b'2n', b'\r'], 24, 'E486'),
+    ('failure-no-wrap-forward', b':set nowrapscan\r', b'/' + missing + b'\r', [b'n', b'\r'], 24, 'E385'),
+    ('failure-no-wrap-backward', b':set nowrapscan\r', b'/' + missing + b'\r', [b'N', b'\r'], 24, 'E384'),
+    ('failure-short-recover', b':set shm+=s\r', b'/absent\r', [b'n', b'/next\r'], 80, 'E486'),
+    ('failure-short-no-wrap', b':set nowrapscan\r', b'/Q\r', [b'n', b'N'], 80, 'E385'),
+    ('failure-ruler', b':set shm+=s ru\r', b'/Q\r', [b'n', b'\r'], 40, 'E486'),
+    ('failure-exact-width', b':set shm+=s\r', b'/absent\r', [b'n', b'\r'], 31, 'E486'),
+    ('failure-no-pattern', b':set shm+=s\r', b'n', [b'N'], 80, 'E35'),
+    ('failure-regex', b':set shm+=s\r', b'/\\(\r', [b'n'], 80, 'E54'),
+    ('failure-width-40', b':set shm+=s\r', b'/' + missing * 2 + b'\r', [b'n', b'\r'], 40, 'E486'),
+]
+for label, setup, keys, following, cols, error in repeat_error_cases:
+    content = b'start\nnext\nlast\n'
+    case = (label, content, setup, keys, False)
+    native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=following,
+                                   initial_size=(24, cols)) for side in (True, False)]
+    rows = native['following'][0]['screen']['rows']
+    assert any(row.startswith(error + ':') for row in rows), (label, rows)
+    assert any('Press ENTER' in row for row in rows) == (b'\r' in following), (label, rows)
+    assert bytes(native['saved']) == content and bytes(native['source']) == content
+    record(label, native, rust)
+assert len(results) == len(cases) + len(search_count_cases) + len(wrapped_cases) + len(repeat_error_cases)
 assert not any(row['differences'] for row in results)
