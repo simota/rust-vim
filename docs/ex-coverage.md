@@ -24,7 +24,7 @@
 
 | MVPコマンド | 既存の入口 | 次に必要な証拠 |
 | --- | --- | --- |
-| `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py / probe-substitute-counts.py / pty-substitute-counts.py | 2026-11-14、固定Big 8.2.3995で元112件数入力の全状態・実PTY全8fieldが一致。飽和long・訪問行なし・colon・診断と成功報告/ACKを検証し、引用465と旧963/126/480/global969の3003状態も再一致。2273Rust/標準8gate、既存14群と関連端末370/open99も成功。件数112をCI接続済み。固定実行物の加算観測を一般Cの定義済み動作とはせず、基準版での全MVP再検証と:s/M3全体は未完了 |
+| `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py / probe-substitute-counts.py / pty-substitute-counts.py | 2026-11-14、固定Big 8.2.3995で元112件数入力の全状態・実PTY全8fieldが一致。飽和long・訪問行なし・colon・診断と成功報告/ACKを検証し、引用465と旧963/126/480/global969の3003状態も再一致。2273Rust/標準8gate、既存14群と関連端末370/open99も成功。件数112をCI接続済み。固定実行物の加算観測を一般Cの定義済み動作とはせず、最新の置換検証は[下記](#置換コマンドの再検証) |
 | `:earlier`, `:later`の時刻指定 | differential-ex-history-time.py | 2026-11-14、実装基点2105bfe・固定Big3995で元410入力の全基本状態/履歴5値/元fileが再一致。数値/保存単位は下記の別490契約 |
 | `:undolist`の実端末表示 | pty-ex-history.py / pty-undolist-screen.py | 2026-11-14、同基点/基準で元54入力の独立保存/全TTYと、42入力208全画面/footer/cursor/全TTYが再一致。下記191状態と区別する |
 | `:set`全体 | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | 下記322値袋と42実Ex状態が成功。未対応のtermcode照会等は残件として確認する |
@@ -32,7 +32,7 @@
 | `:!`全体 | differential-shell-command-argv.py / pty-shell.py | 下記argv17と実TTY17が成功。基本下限を全外部コマンド機能の通過としない |
 | `:b`, `:sp`, `:vs`, `:tabnew` | rv-exのparser tests | M3は解析だけ。実体の差分成功には数えず、M4で検証 |
 
-総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。`:g`/`:v`と`:normal`の下限は下記で確認した。時刻指定とundolist表示の現在証拠は末尾で更新した。set/外部コマンド等の残る監査と、未完了の置換/設定等の実装を継続する。置換の残件も継続し、未検証の全交差を新たに完了条件へ追加することはしない。
+総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。`:g`/`:v`と`:normal`の下限は下記で確認した。時刻指定とundolist表示の現在証拠は末尾で更新した。set/外部コマンド等の残る監査と、設定等の残件と照合を継続する。
 
 ## 証跡
 
@@ -92,7 +92,7 @@ mappingの各5件はfixtureのcommand metadataを分類し、生成コードも�
 
 これでM3実体対象の19コマンド（w/q/wq/e/r/s/g/v/d/m/t/y/normal/earlier/later/undolist/set/map系/!）について各5件以上の基本fixtureを特定・検証した。map系は別途32形それぞれ5件。合計100件以上はex-linesの170組が初期本文/打鍵の組としても全て異なることを確認して証明し、コマンドが重複するfixtureの加算には頼らない。b/sp/vs/tabnewの実体はM4であり、ここへ含めない。
 
-q/wqの保存・終了と前段3338状態については既存証跡を参照し、前段のfinal-source870が今回実行前の全sourceと同SHA、q/wqを実行したCLIも今回と同SHAであることを直接確認した。記録するのは基本コーパス下限の完了であり、全Vim挙動やMVP通過条件の完了ではない。Native UB10、置換/設定/外部コマンド等の残件は引き続き保持する。
+q/wqの保存・終了と前段3338状態については既存証跡を参照し、前段のfinal-source870が今回実行前の全sourceと同SHA、q/wqを実行したCLIも今回と同SHAであることを直接確認した。記録するのは基本コーパス下限の完了であり、全Vim挙動やMVP通過条件の完了ではない。置換の境界保護は既知の差異として保持する。設定・外部コマンド等の残件は別項に記録する。
 
 証跡は`/tmp/rust-vim-ex-remaining-37360a4/`。undolist/scoped/substituteとshellの全観測を保存した。typed option322とfile/line514は従来scriptが全観測JSONを保存しないため、成功ログ・実行source・fixture生成値の契約として扱い、全JSONを保存したとはしない。補助auditの初回はsubstituteのNative欄がnativeではなくvimというschemaの違いで停止し、元結果を変えずschemaに合わせて再監査した。Rust/CI/test sourceは今回変更していない。
 
@@ -126,3 +126,12 @@ Mapping照会: differential-mapping-list.pyは9 mode指定×remap/script×scope�
 全CIを止めた待機testを修正した後の追加監査で、通常確認だけ日本語の質問文が残る4差を発見した。元4入力の全回収後にinitial questionの等値をassertし、Engineのexact文面unitとともに先行redを保存した。literal1箇所の修正後、原Nativeを変えず初期4/回答後/後続queryの全frame/cursor・独立保存/TTYが一致した。
 
 既存480全状態/元fileと、確認保存145/readonly30/報告180も再成功。後者210の画面は従来のstatus行投影を保持し、145は質問到達/独立保存/TTYの契約である。2274Rust/標準8gate・実8runtimeが成功、監査41219/errors=[]。証跡/tmp/rust-vim-confirm-prompt-7f1aa7e。全MVP/全CIの成功とはしない。
+
+
+## 置換コマンドの再検証
+
+`3bda06d` の実行物を固定し、Vim 8.2.3995で通常987、確認付き480、引用区切り465、原バイト区切り237、置換履歴126、件数112の各コーパスが一致した。実端末では確認待ちと保存145件、パターン診断10件、既定フラグ121件、区切り13件、件数112件と件数専用13件がそれぞれ成功した。確認後のカーソルと完了報告の比較も成功した。
+
+大小無視の異常な一致終端は12条件で境界保護を検証した。大小変換の別比較では、本文12条件と保存10条件が一致し、Latin1保存を拒否する2条件も確認した。[既知の差異](known-differences.md)
+
+スクリプト・実行物・基準VimのSHA-256を照合した。件数112の状態、実端末の全8項目、件数専用13件も同じ実行物で再実行した。証跡は `/tmp/rv-substitute-audit-3bda06d.8IVGfK/`。M3の通過条件はチェックリストで追跡する。
