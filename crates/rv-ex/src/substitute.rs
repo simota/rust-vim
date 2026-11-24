@@ -168,6 +168,19 @@ struct Fields {
     use_search_pattern: bool,
 }
 
+pub(super) fn replacement_delimiter(text: &str, delimiter: char) -> Option<usize> {
+    let mut chars = text.char_indices();
+    while let Some((at, c)) = chars.next() {
+        if c == delimiter {
+            return Some(at);
+        }
+        if c == '\\' {
+            chars.next();
+        }
+    }
+    None
+}
+
 fn parse_fields(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
@@ -228,16 +241,7 @@ fn parse_fields(
             rest = input.get(end..).unwrap_or("");
             delimiter
         };
-        let mut chars = rest.char_indices();
-        let mut close = None;
-        while let Some((at, c)) = chars.next() {
-            if c == '\\' {
-                chars.next();
-            } else if c == delimiter {
-                close = Some(at);
-                break;
-            }
-        }
+        let close = replacement_delimiter(rest, delimiter);
         replacement = Some(close.map_or(rest, |end| &rest[..end]));
         rest = close.map_or("", |end| &rest[end + delimiter.len_utf8()..]);
     }

@@ -469,33 +469,24 @@ impl<'a> Cursor<'a> {
     }
 }
 
-fn delimited_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
-    let mut chars = text[start..].char_indices();
-    while let Some((at, c)) = chars.next() {
-        if matches!(c, '\\' | '\u{16}') {
-            chars.next();
-        } else if c == delimiter {
-            return Some(start + at + c.len_utf8());
-        }
-    }
-    None
-}
-
 fn substitute_fields_end(text: &str, magic: bool) -> Option<usize> {
-    if let Some(rest) = text.strip_prefix('\\') {
+    let (replacement_start, delimiter) = if let Some(rest) = text.strip_prefix('\\') {
         let delimiter = rest
             .chars()
             .next()
             .filter(|c| matches!(c, '/' | '?' | '&'))?;
-        return delimited_end(text, 2, delimiter);
-    }
-    let delimiter = text
-        .chars()
-        .next()
-        .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '"' | '|'))?;
-    let pattern_end =
-        rv_engine::search_pattern_end_with_magic(text, delimiter.len_utf8(), delimiter, magic)?;
-    delimited_end(text, pattern_end, delimiter)
+        (2, delimiter)
+    } else {
+        let delimiter = text
+            .chars()
+            .next()
+            .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '"' | '|'))?;
+        let pattern_end =
+            rv_engine::search_pattern_end_with_magic(text, delimiter.len_utf8(), delimiter, magic)?;
+        (pattern_end, delimiter)
+    };
+    substitute::replacement_delimiter(&text[replacement_start..], delimiter)
+        .map(|at| replacement_start + at + delimiter.len_utf8())
 }
 
 fn argument_end(

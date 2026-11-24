@@ -5,6 +5,27 @@ fn editor(text: &str) -> Editor {
 }
 
 #[test]
+fn substitute_treats_a_literal_control_v_before_a_delimiter_as_data() {
+    let mut e = editor("a a\na a");
+    e.execute_ex("s/a/X\u{16}/g | set nu");
+    assert_eq!(e.buffer().text(), "X\u{16} X\u{16}\na a");
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+
+    e.execute_ex("s/a\u{16}/X/ | set nonu");
+    assert_eq!(
+        e.message_bytes(),
+        Some(&b"E486: Pattern not found: a\x16"[..])
+    );
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+}
+
+#[test]
 fn case_folded_substitution_checks_the_capture_before_editing() {
     for (body, pattern) in [("k", "K"), ("s", "ſ"), ("kKX", "K")] {
         for replacement in ["&", r"\0"] {

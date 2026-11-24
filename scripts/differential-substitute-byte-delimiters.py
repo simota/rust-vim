@@ -45,6 +45,19 @@ for setup in [[], [b'/a'], [b's/a/X/'], [b's/a/X/x'], [b's//X/'], [b's//X/e']]:
     ]:
         cases.append(setup + [command])
 assert len(cases) == 151
+for setup in [[], [b's/a/Z/'], [b'set nomagic', b's/a/Z/']]:
+    for command in [
+        b's/a/X\x16/ | set nu', b's/a/X\x16/g | set nu',
+        b's/a/X\x16/ "comment', b's/a/\x16/ | set nu',
+        b's/a/X\\/Y/ | set nu',
+        b's/a\x16/X/ | set nu', b's/a\x16/X/g | set nu', b's/a\x16/X|Y/ | set nu',
+        b's/[a\x16/]/X/ | set nu', b's/\\[a\x16/]/X/ | set nu',
+        b's/a/X\x16/ | s/a/Y/',
+        b's\\/X\x16/ | set nu', b's\\?X\x16? | set nu', b's\\&X\x16& | set nu',
+        b's!a!X\x16! | set nu', b's\x16a\x16X\x16 | set nu',
+    ]:
+        cases.append(setup + [command])
+assert len(cases) == 199
 
 NATIVE = r'''
 call cursor(1, 1)

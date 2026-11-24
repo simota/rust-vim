@@ -5,6 +5,12 @@ from pathlib import Path
 output=Path(os.environ.get('RV_SUBSTITUTE_DELIMITER_MAIN_OBSERVATIONS','target/substitute-delimiters-pty.json'));binary=str(Path('target/debug/rust-vim').resolve());screen=str(Path('target/debug/examples/command-screen').resolve());observations=[]
 assert subprocess.check_output(['vim','--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
 cases=[{'name': 'search slash', 'config': b'', 'keys': b'/b\r:s/a/X/\r:s\\/Y/\r', 'suffix': b'', 'expected': b'X Y a b'}, {'name': 'search question', 'config': b'', 'keys': b'?b\r:s/a/X/\r:s\\?Y?\r', 'suffix': b'', 'expected': b'X Y a b'}, {'name': 'substitute ampersand', 'config': b'', 'keys': b'/b\r:s/a/X/\r:s\\&Y&\r', 'suffix': b'', 'expected': b'X b Y b'}, {'name': 'literal bar', 'config': b'', 'keys': b'/b\r:s/a/X/\r:s\\/A|B/\r', 'suffix': b'', 'expected': b'X A|B a b'}, {'name': 'r override', 'config': b'', 'keys': b'/b\r:s/a/X/\r:s\\/Y/r\r', 'suffix': b'', 'expected': b'X b Y b'}, {'name': 'global print context', 'config': b'', 'keys': b'/b\r:s/a/X/g\r:g/b/p\r:%s\\/Y/\r', 'suffix': b'', 'initial': b'a b a b\n a b a b\nnext\n', 'expected': b'X Y X b\n a Y a b'}, {'name': 'print then substitution redraw', 'config': b'', 'keys': b':g/a/p | s/a/Z/\r', 'suffix': b'\x1b\x0c', 'expected': b'Z b a b'}, {'name': 'print then Normal edit redraw', 'config': b'', 'keys': b':g/a/print | normal! A!\r', 'suffix': b'\x1b\x0c', 'expected': b'a b a b!'}]
+cases.extend([
+    {'name': 'literal Ctrl-V before replacement delimiter', 'config': b'',
+     'keys': b':s/a/X\x16\x16/ | s/b/Y/\r', 'suffix': b'', 'expected': b'X\x16 Y a b'},
+    {'name': 'literal Ctrl-V as delimiter', 'config': b'',
+     'keys': b':s\x16\x16a\x16\x16X\x16\x16 | s/b/Y/\r', 'suffix': b'', 'expected': b'X Y a b'},
+])
 for index,case in enumerate(cases):
  item={key:list(value) if isinstance(value,bytes) else value for key,value in case.items()};observations.append(item)
  expected=case['expected']+b'\nnext\n'

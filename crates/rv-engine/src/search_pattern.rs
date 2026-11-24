@@ -51,24 +51,22 @@ fn scan(
         }
         if c == '[' && magic {
             class_end(&mut chars);
-        } else if c == '\\' {
-            if let Some((_, next)) = chars.next() {
-                if next == '?' && unquote_question {
-                    removed.push(at);
-                }
-                if matches!(next, 'v' | 'V') {
-                    final_magic = next;
-                }
-                if next == '[' && !magic {
-                    class_end(&mut chars);
-                } else if next == 'v' {
-                    magic = true;
-                } else if next == 'V' {
-                    magic = false;
-                }
+        } else if c == '\\'
+            && let Some((_, next)) = chars.next()
+        {
+            if next == '?' && unquote_question {
+                removed.push(at);
             }
-        } else if c == '\u{16}' {
-            chars.next();
+            if matches!(next, 'v' | 'V') {
+                final_magic = next;
+            }
+            if next == '[' && !magic {
+                class_end(&mut chars);
+            } else if next == 'v' {
+                magic = true;
+            } else if next == 'V' {
+                magic = false;
+            }
         }
     }
     (None, removed, final_magic)
