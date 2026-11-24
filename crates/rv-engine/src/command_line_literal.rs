@@ -197,7 +197,9 @@ impl Editor {
     }
 
     pub fn accepts_terminal_insert_quote(&self) -> bool {
-        self.mode == crate::Mode::Insert && self.insert_literal.is_none()
+        self.mode == crate::Mode::Insert
+            && self.insert_literal.is_none()
+            && self.insert_uses_escape_termcodes()
     }
 }
 

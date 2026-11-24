@@ -198,6 +198,7 @@ enum Prefix {
     Mark(bool),
     SetMark,
     Replace,
+    Bracket,
     G,
     Object(bool),
 }
@@ -324,6 +325,7 @@ impl Parser {
             _ => return Parse::Invalid,
         };
         match std::mem::take(&mut self.prefix) {
+            Prefix::Bracket => return Parse::Invalid,
             Prefix::Replace => {
                 return Parse::Done(Command::Replace {
                     replacement: c.into(),
@@ -477,6 +479,10 @@ impl Parser {
         }
         if c == 'g' {
             self.prefix = Prefix::G;
+            return Parse::NeedMore;
+        }
+        if matches!(c, '[' | ']') {
+            self.prefix = Prefix::Bracket;
             return Parse::NeedMore;
         }
         if self.operator.is_some() && matches!(c, 'v' | 'V') {

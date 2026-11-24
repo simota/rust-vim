@@ -435,7 +435,15 @@ impl Editor {
             if !confirming && !paging && self.input.prepare_front() {
                 continue;
             }
-            if (self.command_line_literal || self.insert_literal.is_some())
+            let raw_insert_escape = self.mode == Mode::Insert
+                && !reporting
+                && self.message_acknowledgement.is_none()
+                && !self.insert_uses_escape_termcodes()
+                && self
+                    .input
+                    .front_key()
+                    .is_some_and(|input| input.key == Key::Escape);
+            if (self.command_line_literal || self.insert_literal.is_some() || raw_insert_escape)
                 && !confirming
                 && !paging
             {

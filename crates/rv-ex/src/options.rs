@@ -578,6 +578,7 @@ fn execute_set_words(
                 "ambiwidth"
                     | "binary"
                     | "endofline"
+                    | "esckeys"
                     | "expandtab"
                     | "fileencoding"
                     | "fileencodings"
@@ -665,7 +666,7 @@ fn execute_set_words(
             let default_override = match (def.name, suffix) {
                 ("wildchar", "&vi") => Some(OptionValue::Int(5)),
                 ("history", "&vi") => Some(OptionValue::Int(0)),
-                ("more" | "modeline", "&vi") => Some(OptionValue::Bool(false)),
+                ("more" | "modeline" | "esckeys", "&vi") => Some(OptionValue::Bool(false)),
                 ("fileformats", "&vi") => Some(OptionValue::Str("".into())),
                 ("viminfo", "&vi") => Some(OptionValue::Str("".into())),
                 ("shortmess", "&vi") => Some(OptionValue::Str("S".into())),

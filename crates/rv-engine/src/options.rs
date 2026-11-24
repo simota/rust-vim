@@ -100,6 +100,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(true),
         },
         OptionDef {
+            name: "esckeys",
+            short: Some("ek"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
             name: "fileencoding",
             short: Some("fenc"),
             scope: OptionScope::Buffer,

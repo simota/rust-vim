@@ -2,9 +2,14 @@ use crate::{Editor, Effect, Event, Key, TimerId};
 use std::time::Duration;
 
 impl Editor {
+    pub(super) fn insert_uses_escape_termcodes(&self) -> bool {
+        self.option("esckeys") == Some(&crate::OptionValue::Bool(true))
+    }
+
     /// Native vgetc temporarily hides Insert while a lone Escape remains undecided.
     pub fn insert_escape_preview_allowed(&self) -> bool {
         self.mode() == crate::Mode::Insert
+            && self.insert_uses_escape_termcodes()
             && self.normal_frames.is_empty()
             && !self.macro_active
             && self.terminal_input_timeout().is_some()
@@ -127,6 +132,10 @@ impl Editor {
             effects.extend(self.handle(Event::Key(Key::Escape)));
         }
         if key == Key::Escape {
+            if self.mode() == crate::Mode::Insert && !self.insert_uses_escape_termcodes() {
+                effects.extend(self.handle(Event::Key(key)));
+                return effects;
+            }
             self.next_timer = self.next_timer.checked_add(1).expect("timer ID overflow");
             let id = TimerId(self.next_timer);
             self.pending_escape = Some(id);

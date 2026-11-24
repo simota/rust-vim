@@ -123,6 +123,7 @@ python3 scripts/pty-mode-pager.py
 python3 scripts/pty-insert-change-mark.py
 python3 scripts/pty-insert-escape-preview.py
 python3 scripts/pty-insert-escape-arrow.py
+python3 scripts/pty-esckeys.py
 python3 scripts/pty-arrow-keys.py
 python3 scripts/pty-command-arrow-history.py
 python3 scripts/pty-command-line-wrap.py

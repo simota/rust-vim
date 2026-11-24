@@ -10,12 +10,12 @@ from tempfile import TemporaryDirectory
 
 DRIVER = Path("target/debug/examples/ex-driver").resolve()
 NAMES = (
-    "binary cpoptions expandtab fileformats history laststatus modeline more number "
+    "binary cpoptions esckeys expandtab fileformats history laststatus modeline more number "
     "scroll shell shellcmdflag shellredir shiftwidth shortmess smartcase textwidth "
     "viminfo viminfofile wildchar wrapmargin"
 ).split()
 SETUPS = (
-    ["set nu sw=4 scs ffs=mac history=12 nosmd nomore"],
+    ["set nu sw=4 scs ffs=mac history=12 nosmd nomore noek"],
     ["set ls=2 scr=3", "setglobal scr=7"],
     ["set et tw=12 wm=4 ml paste"],
     ["set et tw=12 wm=4 ml bin"],

@@ -1,4 +1,4 @@
-use rv_engine::{Editor, Effect, Event, Key, Mode};
+use rv_engine::{Editor, Effect, Event, Key, Mode, OptionValue, TerminalCandidate};
 
 fn insert_editor() -> Editor {
     let mut editor = Editor::default();
@@ -20,6 +20,29 @@ fn terminal_escape_waits_for_timer_without_blocking_handle() {
     editor.handle(Event::Timer(id));
     assert_eq!(editor.mode(), Mode::Normal);
 }
+
+#[test]
+fn noesckeys_leaves_insert_without_waiting_for_an_escape_suffix() {
+    for event in [
+        Event::TerminalKey(Key::Escape),
+        Event::TerminalFragment {
+            id: 7,
+            raw: vec![Key::Escape],
+            candidate: TerminalCandidate::Pending,
+        },
+    ] {
+        let mut editor = insert_editor();
+        editor.set_option("ek", OptionValue::Bool(false)).unwrap();
+        let effects = editor.handle(event);
+        assert_eq!(editor.mode(), Mode::Normal);
+        assert!(
+            !effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::SetTimer { .. }))
+        );
+    }
+}
+
 #[test]
 fn following_character_forms_alt_and_cancels_escape_timer() {
     let mut editor = insert_editor();
