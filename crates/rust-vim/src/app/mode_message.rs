@@ -27,6 +27,28 @@ struct CommandBody {
     screen: Frame,
     logical: Option<Frame>,
     first_draw: bool,
+    wraps: usize,
+}
+
+impl CommandBody {
+    fn scroll_command(
+        &mut self,
+        out: &mut impl Write,
+        (cols, rows): (u16, u16),
+        wraps: usize,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<()> {
+        if let Some(physical) = rv_tui::narrow_physical_columns(cols) {
+            let scrolls_per_wrap = usize::from(cols - 1).div_ceil(usize::from(physical.max(1)));
+            let missing = wraps.saturating_sub(self.wraps);
+            let scrolls = (missing * scrolls_per_wrap).min(usize::from(rows)) as u16;
+            if scrolls != 0 {
+                rv_tui::scroll_mode_pager(out, rows, scrolls, output)?;
+            }
+            self.wraps = self.wraps.max(wraps);
+        }
+        Ok(())
+    }
 }
 
 struct StreamedOutput {
@@ -103,6 +125,7 @@ impl ModeMessage {
                 screen,
                 logical: None,
                 first_draw: false,
+                wraps: 0,
             });
             editor.keep_scrolled_screen_for_search();
         }
@@ -270,6 +293,12 @@ impl ModeMessage {
                     }
                     let first =
                         usize::from(rows).saturating_sub(editor.command_line_display_rows());
+                    body.scroll_command(
+                        out,
+                        (cols, rows),
+                        editor.command_line_display_rows().saturating_sub(1),
+                        output,
+                    )?;
                     for row in first as u16..rows {
                         copy_row(&mut command, row, frame, row);
                     }
@@ -291,6 +320,7 @@ impl ModeMessage {
                         && !history.starts_on_blank_screen()
                         && !history.prompt().is_empty()
                     {
+                        body.scroll_command(out, (cols, rows), history.minimum_scroll(), output)?;
                         append_history(out, editor, history, (cols, rows), output)?;
                         self.command_body = None;
                         self.scrolled = None;
@@ -302,7 +332,9 @@ impl ModeMessage {
                         *previous = Some(frame.clone());
                         return Ok(());
                     }
-                } else if let Some(mut logical) = body.logical.take() {
+                } else if body.wraps == 0
+                    && let Some(mut logical) = body.logical.take()
+                {
                     rv_tui::restore_mode_scroll(out, rows, true, output)?;
                     clear_row(&mut logical, 0);
                     clear_row(&mut logical, rows - 1);
@@ -515,6 +547,7 @@ impl ModeMessage {
                         screen,
                         logical: None,
                         first_draw: true,
+                        wraps: 0,
                     });
                 } else {
                     self.pending_restore = Some((history, frame.clone()));
@@ -527,6 +560,7 @@ impl ModeMessage {
                     screen,
                     logical: Some(frame.clone()),
                     first_draw: true,
+                    wraps: 0,
                 });
             }
             Ok(PagerResponse::Quit { command_line })
@@ -564,6 +598,7 @@ impl StreamedOutput {
                     rv_tui::append_scrolled_messages(
                         out,
                         dimensions,
+                        rows - 1,
                         cells.chain(prompt_cells(prompt, cols, ambiwidth)),
                         output,
                     )?;
@@ -710,6 +745,7 @@ fn append_history(
     rv_tui::append_scrolled_messages(
         out,
         dimensions,
+        usize::from(dimensions.1 - 1).saturating_sub(history.minimum_scroll()) as u16,
         lines.chain(prompt_cells(history.prompt(), cols, ambiwidth)),
         output,
     )

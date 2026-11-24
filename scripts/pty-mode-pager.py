@@ -160,6 +160,26 @@ CASES = [
           b" ", *([b"k"] * back), b"j", b"G", b"\r"], b"1")
         for cols, initial, back in ((10, 0, 1), (10, 5, 2), (11, 5, 2))
     ],
+    *[
+        (f"start a mixed query above the footer at {cols} columns with {initial} short results",
+         (6, cols),
+         [b"i", b"1", b":", b"set " + b"nu? " * initial + b"sw? nu? " * 3 + b"sw? nu?\r",
+          b" ", b"k", b"j", b"G", b"\r"], b"1")
+        for cols in (10, 11)
+        for initial in (1, 2)
+    ],
+    *[
+        (f"start a mixed query above the footer on a {cols}x8 terminal", (8, cols),
+         [b"i", b"1", b"2", b":", b"set nu? nu? " + b"sw? nu? " * 4 + b"sw? nu?\r", b"G", b"\r"],
+         b"12")
+        for cols in (9, 10, 11)
+    ],
+    *[
+        (f"keep the body above a short result at {cols} columns after {count} settings",
+         (6, cols),
+         [b"i", b"1", b":", b"set " + b"sw=8 " * count + b"nu?\r", b"\r"], b"1")
+        for cols, count in ((11, 3), (11, 7), (10, 7))
+    ],
 ]
 
 

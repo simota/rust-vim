@@ -816,10 +816,11 @@ pub fn replay_scrolled_messages(
     Ok(())
 }
 
-/// Append logical message rows to the physical terminal, starting at its footer.
+/// Write logical message rows, scrolling the physical terminal at its footer.
 pub fn append_scrolled_messages(
     out: &mut impl Write,
     (cols, rows): (u16, u16),
+    start: u16,
     lines: impl IntoIterator<Item = Vec<Cell>>,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
@@ -829,23 +830,31 @@ pub fn append_scrolled_messages(
         queue!(out, Hide)?;
     }
     let footer = rows - 1;
-    move_cursor(out, 0, footer, output.cursor_address)?;
-    out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    for row in start..rows {
+        move_cursor(out, 0, row, output.cursor_address)?;
+        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    }
+    let mut row = start;
     let mut lines = lines.into_iter().peekable();
     while let Some(cells) = lines.next() {
         let mut before_scroll = cells.as_slice();
         let mut after_scroll = None;
-        if lines.peek().is_some()
+        if row == footer
+            && lines.peek().is_some()
             && cells.iter().map(|cell| cell.width).sum::<u16>() == cols
             && let Some((last, prefix)) = cells.split_last()
         {
             before_scroll = prefix;
             after_scroll = Some(last);
         }
-        move_cursor(out, 0, footer, output.cursor_address)?;
+        move_cursor(out, 0, row, output.cursor_address)?;
         write_message_cells(out, before_scroll, output)?;
         if lines.peek().is_some() {
-            out.write_all(b"\r\n")?;
+            if row == footer {
+                out.write_all(b"\r\n")?;
+            } else {
+                row += 1;
+            }
         }
         if let Some(last) = after_scroll {
             move_cursor(out, cols - last.width, footer - 1, output.cursor_address)?;
