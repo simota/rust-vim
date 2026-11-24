@@ -126,6 +126,14 @@ CASES = [
          other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1, acknowledge=False),
     Case('permission-read-silent-bang', b'silent! read other\n', BODY, 'abc', '', readonly=True, columns=160,
          other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1, acknowledge=False),
+    Case('read-current-percent', b'read %\n', BODY, 'abc', '', columns=160, cursor_row=1),
+    Case('read-current-omitted', b'read\n', BODY, 'abc', '', columns=160, cursor_row=1),
+    Case('read-current-configured', b'read ++enc=utf-8 %\n', BODY, 'abc', '', columns=160, cursor_row=1),
+    Case('read-current-parent', b'read %:h/src\n', BODY, 'abc', '', columns=160, cursor_row=1),
+    Case('permission-read-current-percent', b'read %\n', BODY, 'abc', '', readonly=True, cursor_row=1),
+    Case('permission-read-current-omitted', b'read\n', BODY, 'abc', '', readonly=True, cursor_row=1),
+    Case('read-current-explicit-relative', b'read src\n', BODY, 'abc', '', columns=160, cursor_row=1),
+    Case('read-current-explicit-dot', b'read ./src\n', BODY, 'abc', '', columns=160, cursor_row=1),
     Case('permission-force-40', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT,
          readonly=True, columns=40),
     Case('permission-force-80', INSERT + b'write!\n', EDITED, 'Z', WRITE_REPORT,
@@ -259,6 +267,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 65
+assert len(results) == 73
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

@@ -55,6 +55,7 @@ pub(super) struct PendingLoad {
     startup: bool,
     after: Option<usize>,
     read_edit: bool,
+    read_current_file: bool,
     read_warning: bool,
     silence: ExSilence,
     read_prior_output: Option<crate::ex::FileContinuationOutput>,
@@ -444,6 +445,29 @@ impl Editor {
     pub fn set_startup_file_report_name(&mut self, name: Option<PathBuf>) {
         self.startup_file_report_name = name;
     }
+    pub fn startup_read_argument_name(&self) -> Option<&std::path::Path> {
+        self.startup_file_report_name
+            .as_deref()
+            .filter(|_| self.has_unloaded_startup_argument())
+    }
+    fn has_unloaded_startup_argument(&self) -> bool {
+        self.startup_argument.as_ref().is_some_and(|(buffer, _)| {
+            *buffer == self.windows[self.active_window].buffer
+                && self.buffer().version() == 0
+                && self.buffer().is_empty_buffer()
+        })
+    }
+    pub fn mark_current_file_read(&mut self, request: RequestId) {
+        if let Some(load) = self
+            .pending_load
+            .as_mut()
+            .filter(|load| load.request == request && load.read_undo.is_some())
+        {
+            load.read_current_file = true;
+        } else {
+            self.mark_current_file_read_after_warning(request);
+        }
+    }
     /// editまたは初期openの成功情報が現在のmessageを所有しているか。
     pub fn edit_file_report_visible(&self) -> bool {
         self.edit_file_report
@@ -815,11 +839,7 @@ impl Editor {
         }
         let cursor = self.windows[self.active_window].cursor;
         let read_undo =
-            if self.startup_argument.as_ref().is_some_and(|(buffer, _)| {
-                *buffer == self.windows[self.active_window].buffer
-                    && self.buffer().is_empty_buffer()
-                    && self.buffer().version() == 0
-            }) {
+            if self.has_unloaded_startup_argument() {
                 Some(self.with_context_marks(|buffer| {
                     buffer.prepare_line_undo(after..after, None, cursor)
                 }))
@@ -827,8 +847,13 @@ impl Editor {
                 self.with_context_marks(|buffer| buffer.save_undo_lines(after, 0, cursor));
                 None
             };
+        let read_current_file = path.is_none();
         if let Some(path) = path.as_ref() {
-            let alternate = self.name_buffer(path.clone());
+            let alternate = if self.startup_read_argument_name() == Some(path.as_path()) {
+                self.windows[self.active_window].buffer
+            } else {
+                self.name_buffer(path.clone())
+            };
             self.windows[self.active_window].alternate = Some(alternate);
         }
         let Some(path) = path.or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
@@ -842,6 +867,7 @@ impl Editor {
         let effects = self.start_load(path, true, Some(after));
         let pending = self.pending_load.as_mut().expect("read load");
         pending.read_undo = read_undo;
+        pending.read_current_file = read_current_file;
         pending.silence = silence;
         pending.read_command_background = background;
         if silence != ExSilence::Inherit {
@@ -1021,6 +1047,13 @@ impl Editor {
                 let (file_report, deferred, page_report, read_report) = if pending.silence
                     == ExSilence::Inherit
                 {
+                    let report_path = if startup && pending.read_current_file {
+                        self.startup_file_report_name
+                            .as_deref()
+                            .unwrap_or(&pending.path)
+                    } else {
+                        &pending.path
+                    };
                     let report = {
                         let mut flags = String::new();
                         if self.readonly() {
@@ -1040,7 +1073,7 @@ impl Editor {
                             flags.push(' ');
                         }
                         self.file_report(
-                            &pending.path,
+                            report_path,
                             &format!(
                                 "{}{}L, {}B",
                                 flags,
@@ -1055,7 +1088,7 @@ impl Editor {
                     };
                     self.record_range_read_report(
                         pending.request,
-                        &self.file_report_text(&pending.path),
+                        &self.file_report_text(report_path),
                         &report,
                     );
                     let collected =
@@ -1358,6 +1391,7 @@ impl Editor {
             startup: false,
             after,
             read_edit: false,
+            read_current_file: false,
             read_warning: false,
             silence: ExSilence::Inherit,
             read_prior_output: None,

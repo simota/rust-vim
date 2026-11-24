@@ -1399,6 +1399,7 @@ impl Executor {
                     &crate::text_part(source, command.arguments),
                     &resolved,
                     !candidates.is_empty(),
+                    name == "read",
                 );
                 let path = match path {
                     Err(_) if edit && suppress_file_errors => {
@@ -1524,6 +1525,7 @@ impl Executor {
                 }
                 _ => return Err(format!("未実装のExコマンドです: {name}")),
             };
+            let read_current_file = name == "read" && command.arguments == "%";
             let effects = match editor.execute_file_command_configured_with_silence(
                 operation,
                 file_options,
@@ -1547,6 +1549,9 @@ impl Executor {
                 Effect::WarnReadonly { request } => Some(*request),
                 _ => None,
             }) {
+                if read_current_file {
+                    editor.mark_current_file_read(request);
+                }
                 editor.defer_ex_after_readonly(
                     request,
                     crate::text_part(source, remaining),
@@ -1589,6 +1594,9 @@ impl Executor {
                 _ => None,
             }) {
                 let after = crate::text_part(source, remaining);
+                if read_current_file {
+                    editor.mark_current_file_read(request);
+                }
                 if let Some(command) = plus_command {
                     editor.defer_edit_command_after_load(request, command, after)?;
                 } else if name == "read" && !messages.is_empty() {
@@ -1724,6 +1732,7 @@ fn filename(
     source: &ByteText,
     resolved: &[PathBuf],
     match_alias: bool,
+    read: bool,
 ) -> Result<Filename, String> {
     use std::{
         ffi::OsString,
@@ -1732,6 +1741,11 @@ fn filename(
     let unquoted = crate::dequote_ex_argument(source, true);
     let source = unquoted.as_ref().unwrap_or(source);
     let argument = source.as_str();
+    let startup_read_name = if read && argument != "%" {
+        editor.startup_read_argument_name()
+    } else {
+        None
+    };
     let to_path = |text: &ByteText| PathBuf::from(OsString::from_vec(text.to_bytes()));
     let mut resolved = resolved.iter();
     let mut diagnostic = None;
@@ -1797,7 +1811,15 @@ fn filename(
                     (crate::filename::expand_variable(editor, token)?, false)
                 } else {
                     let (buffer, name) = if number == 0 {
-                        (editor.ex_filename_buffer(c), editor.ex_filename(c))
+                        let name = editor.ex_filename(c);
+                        (
+                            editor.ex_filename_buffer(c),
+                            if c == '%' {
+                                startup_read_name.or(name)
+                            } else {
+                                name
+                            },
+                        )
                     } else {
                         (
                             editor.buffer_id_by_number(number as u32),

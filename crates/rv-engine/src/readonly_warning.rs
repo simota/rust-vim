@@ -33,6 +33,7 @@ pub(super) struct PendingReadonly {
     announced: bool,
     input: Option<QueuedKey>,
     silent: bool,
+    read_current_file: bool,
 }
 
 pub(super) enum ReadonlyIntent {
@@ -311,6 +312,7 @@ impl Editor {
             announced,
             input: self.current_input,
             silent: self.input_silent,
+            read_current_file: false,
         });
     }
 
@@ -396,6 +398,13 @@ impl Editor {
         self.pending_readonly
             .as_ref()
             .is_some_and(|task| matches!(task.intent, ReadonlyIntent::ReadFile { .. }))
+    }
+    pub(super) fn mark_current_file_read_after_warning(&mut self, request: RequestId) {
+        if let Some(task) = self.pending_readonly.as_mut().filter(|task| {
+            task.request == request && matches!(task.intent, ReadonlyIntent::ReadFile { .. })
+        }) {
+            task.read_current_file = true;
+        }
     }
     pub fn readonly_read_report_complete(&self) -> bool {
         self.readonly_read_report
@@ -1023,6 +1032,9 @@ impl Editor {
                 _ => None,
             })
         {
+            if task.read_current_file {
+                self.mark_current_file_read(request);
+            }
             self.mark_read_warning(request);
             self.defer_ex_after_load(request, task.after.clone())
                 .expect("prepared readonly read");
