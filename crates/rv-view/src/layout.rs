@@ -1274,7 +1274,7 @@ impl Renderer {
         {
             super::render_status_before_output(editor, frame);
             super::render_history_output(editor, frame);
-            super::render_completion_output(editor, frame);
+            super::render_completion_output(editor, frame, None);
             return;
         }
         self.startup_command_line = false;
@@ -1306,9 +1306,9 @@ impl Renderer {
         self.rendered_lines = Some((buffer, lines));
         self.command_echo_viewport = Some((buffer, editor.presentation_viewport()));
         self.message_background.paint(editor, frame);
-        self.status_menu.before_command(editor, frame);
+        let listing_heading = self.status_menu.before_command(editor, frame);
         super::render_history_output(editor, frame);
-        super::render_completion_output(editor, frame);
+        super::render_completion_output(editor, frame, listing_heading.as_deref());
         self.status_menu.after_command(editor, frame);
         if let Some(c) = editor
             .insert_literal_preview()

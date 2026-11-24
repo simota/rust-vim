@@ -27,13 +27,18 @@ pub(super) struct StatusMenu {
     screen: Option<Screen>,
     previous: Option<MenuRow>,
     displaced: Option<MenuRow>,
+    listing_heading_is_status: Option<bool>,
 }
 
 impl StatusMenu {
-    pub(super) fn before_command(&mut self, editor: &Editor, frame: &mut Frame) {
+    pub(super) fn before_command(
+        &mut self,
+        editor: &Editor,
+        frame: &mut Frame,
+    ) -> Option<Vec<Cell>> {
         if editor.status_line_rows() == 0 {
             *self = Self::default();
-            return;
+            return None;
         }
         let dimensions = frame.dimensions();
         let screen = Screen {
@@ -53,17 +58,39 @@ impl StatusMenu {
         }
         let rows = dimensions.1;
         let menu_row = wildmenu::row(editor, rows);
-        if let Some(previous) = self.previous.take()
-            && Some(previous.row) != menu_row
-        {
+        let newly_displaced = self
+            .previous
+            .take()
+            .filter(|prior| Some(prior.row) != menu_row);
+        let listing = editor
+            .command_completion_output()
+            .is_some_and(rv_engine::HistoryOutput::is_completion_listing);
+        if listing {
+            self.listing_heading_is_status
+                .get_or_insert(newly_displaced.is_some());
+        } else {
+            self.listing_heading_is_status = None;
+        }
+        if let Some(previous) = newly_displaced {
             self.displaced = Some(previous);
         }
-        if editor.command_line().is_none()
-            && let Some(menu) = self.displaced.as_mut()
-        {
-            menu.row = rows.saturating_sub(2);
-            menu.paint(frame, menu.row);
+        let menu = self.displaced.as_mut()?;
+        let status_row = rows.saturating_sub(2);
+        if editor.command_line().is_none() {
+            menu.row = status_row;
+            menu.paint(frame, status_row);
+        } else if listing {
+            // A listing started by dismissing the menu uses the redrawn status
+            // line for its heading. Later listings start at the command text.
+            let heading = (self.listing_heading_is_status == Some(true)).then(|| {
+                (0..dimensions.0)
+                    .map(|column| frame.cell(column, status_row).expect("status cell").clone())
+                    .collect()
+            });
+            menu.paint(frame, status_row);
+            return heading;
         }
+        None
     }
 
     pub(super) fn after_command(&mut self, editor: &Editor, frame: &mut Frame) {
@@ -73,10 +100,12 @@ impl StatusMenu {
         let (cols, rows) = frame.dimensions();
         let menu_row = wildmenu::row(editor, rows);
         let command_start = usize::from(rows).saturating_sub(editor.command_line_display_rows());
-        if let Some(menu) = &self.displaced {
+        if editor.command_completion_output().is_none()
+            && let Some(menu) = &self.displaced
+        {
             if Some(menu.row) == menu_row || usize::from(menu.row) >= command_start {
                 self.displaced = None;
-            } else if editor.command_completion_output().is_none() {
+            } else {
                 menu.paint(frame, menu.row);
             }
         }

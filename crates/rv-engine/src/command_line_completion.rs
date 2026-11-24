@@ -641,12 +641,17 @@ impl Editor {
             self.scroll_for_initial_completion_match(cycle.start..cycle.end, &cycle.matches[0]);
         }
         if wildmenu && (list_in_menu || full_stage && !stage.longest || navigate) {
-            if !menu_already_visible
-                && self.command_line_rows > 1
-                && self.command_completion_output.is_none()
-            {
-                self.command_line_rows -= 1;
-                self.completion_body_scroll += 1;
+            if !menu_already_visible && self.command_line_rows > 1 {
+                if self.command_completion_output.is_none() {
+                    self.command_line_rows -= 1;
+                    self.completion_body_scroll += 1;
+                } else if self
+                    .command_completion_output()
+                    .is_some_and(crate::HistoryOutput::is_completion_listing)
+                {
+                    // The view already scrolls the listing by one row to make room.
+                    self.command_line_rows -= 1;
+                }
             }
             cycle.menu = true;
             cycle.listed_in_menu |= list_in_menu;
@@ -718,7 +723,7 @@ impl Editor {
     }
 
     pub(super) fn discard_command_completion(&mut self) {
-        if self.command_completion.take().is_some()
+        if let Some(cycle) = self.command_completion.take()
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
         {
             if self.wildmenu_saved_laststatus.is_some() {
@@ -726,6 +731,14 @@ impl Editor {
                 self.reset_command_line_layout();
             } else {
                 self.command_line_rows += std::mem::take(&mut self.completion_body_scroll);
+                if cycle.menu
+                    && self
+                        .command_completion_output()
+                        .is_some_and(crate::HistoryOutput::is_completion_listing)
+                {
+                    // The list remains scrolled when the menu row becomes command space.
+                    self.command_line_rows += 1;
+                }
             }
             self.restore_wildmenu_status_line();
         }

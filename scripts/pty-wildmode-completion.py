@@ -152,6 +152,19 @@ def normalize_status_path(value):
     return value
 
 
+cases.extend([
+    (f'wildmenu-wrapped-list-{status}-{width}', 'full', b':set wild', width,
+     [b'\x1b[Z', b'\t', b'\x04', b'\t', b'\x08'])
+    for status in ('default', 'status-two') for width in (16, 17, 18)
+])
+cases.extend([
+    (f'wildmenu-wrapped-list-status-two-{label}-{width}', 'full', b':set wild', width,
+     [b'\x1b[Z', b'\t', *before_list, b'\x04', b'\t', b'\x08'])
+    for label, before_list in [('delayed', [b'\x08', b'd']), ('repeat', [b'\x04'])]
+    for width in (17, 19)
+])
+
+
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
         tempfile.TemporaryDirectory(prefix='rv-wildmode-backslash-') as backslashes:

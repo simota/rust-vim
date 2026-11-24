@@ -196,7 +196,7 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     layout::render_buffer(editor, frame);
     render_status_before_output(editor, frame);
     render_history_output(editor, frame);
-    render_completion_output(editor, frame);
+    render_completion_output(editor, frame, None);
 }
 fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
     if !editor
@@ -207,10 +207,10 @@ fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
     }
 }
 
-fn render_completion_output(editor: &Editor, frame: &mut Frame) {
+fn render_completion_output(editor: &Editor, frame: &mut Frame, heading: Option<&[Cell]>) {
     let (_, rows) = frame.dimensions();
     if let Some(output) = editor.command_completion_output() {
-        render_history_output_value(editor, frame, output);
+        render_history_output_value(editor, frame, output, heading);
         if output.more() {
             return;
         }
@@ -463,12 +463,13 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     let Some(output) = editor.history_output() else {
         return;
     };
-    render_history_output_value(editor, frame, output);
+    render_history_output_value(editor, frame, output, None);
 }
 fn render_history_output_value(
     editor: &Editor,
     frame: &mut Frame,
     output: &rv_engine::HistoryOutput,
+    heading: Option<&[Cell]>,
 ) {
     let (cols, rows) = frame.dimensions();
     if cols == 0 || rows == 0 {
@@ -537,6 +538,15 @@ fn render_history_output_value(
     let start = output.shown().saturating_sub(capacity);
     let first_row = capacity - (output.shown() - start);
     for (index, line) in output.lines()[start..output.shown()].iter().enumerate() {
+        if start == 0
+            && index == 0
+            && let Some(heading) = heading
+        {
+            for (column, cell) in heading.iter().enumerate() {
+                frame.set_cell(column as u16, first_row as u16, cell.clone());
+            }
+            continue;
+        }
         render_highlighted_history_line(
             frame,
             (first_row + index) as u16,

@@ -129,4 +129,4 @@ Exの既定Tab補完は固定上流Vim8.2.3995のsrc/cmdexpand.c（context/Expan
 
 `crates/rv-ex/src/cursor_text.rs` の単語・式の切り出しは、固定Vim 8.2.3995の `src/normal.c`（find_ident_at_pos、find_is_eval_item）と `src/ex_docmd.c`（eval_vars）を参照し、既存の文字分類、原バイト位置、ファイル名展開へ適応した。`<cfile>` の原バイト走査は同版の `src/findfile.c`（file_name_in_line）と `src/misc1.c`（path_is_url）を参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
 
-横長の候補メニューを閉じたときのステータス行の扱いは、固定Vim 8.2.3995の `src/cmdexpand.c`（wildmenu_cleanup）と `src/screen.c`（win_redr_status_matches）を参照し、Rustの描画セル保持へ適応した。元のライセンス文は `licenses/Vim.txt` に保持する。
+横長の候補メニューを閉じたときのステータス行の扱いは、固定Vim 8.2.3995の `src/cmdexpand.c`（wildmenu_cleanup）と `src/screen.c`（win_redr_status_matches）を参照し、Rustの描画セル保持へ適応した。折り返し後の候補一覧とコマンド行の位置は同じ版の `src/cmdexpand.c`（showmatches）および `src/ex_getln.c`（cmdline_wildchar_complete）も参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
