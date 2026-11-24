@@ -154,6 +154,12 @@ CASES = [
           b" ", key, b" ", b"G", b"\r"], b"1")
         for key, description in ((b"k", "one row"), (b"b", "one page"))
     ],
+    *[
+        (f"replay a right-edge row at {cols} columns after {back} steps back", (6, cols),
+         [b"i", b"1", b":", b"set " + b"nu? " * initial + b"sw? nu? " * 3 + b"sw? nu?\r",
+          b" ", *([b"k"] * back), b"j", b"G", b"\r"], b"1")
+        for cols, initial, back in ((10, 0, 1), (10, 5, 2), (11, 5, 2))
+    ],
 ]
 
 

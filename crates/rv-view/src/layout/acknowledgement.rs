@@ -178,6 +178,7 @@ impl Screen {
                             lines,
                             highlights,
                             prompt: text,
+                            ..
                         } => {
                             clear_last(frame);
                             for (index, line) in lines.iter().enumerate() {

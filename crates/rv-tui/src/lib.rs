@@ -799,6 +799,23 @@ pub fn scroll_mode_pager(
     Ok(())
 }
 
+pub fn replay_scrolled_messages(
+    out: &mut impl Write,
+    rows: u16,
+    lines: impl IntoIterator<Item = Vec<Cell>>,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let footer = rows - 1;
+    for cells in lines {
+        move_cursor(out, 0, footer, output.cursor_address)?;
+        out.write_all(b"\r\n")?;
+        move_cursor(out, 0, footer - 1, output.cursor_address)?;
+        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        write_message_cells(out, &cells, output)?;
+    }
+    Ok(())
+}
+
 /// Append logical message rows to the physical terminal, starting at its footer.
 pub fn append_scrolled_messages(
     out: &mut impl Write,

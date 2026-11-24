@@ -551,9 +551,16 @@ impl StreamedOutput {
                 HistoryScreenChange::Forward {
                     lines,
                     highlights,
+                    replayed,
                     prompt,
                 } => {
-                    let cells = message_cells(lines, highlights, cols, ambiwidth);
+                    let mut cells = message_cells(lines, highlights, cols, ambiwidth);
+                    rv_tui::replay_scrolled_messages(
+                        out,
+                        rows,
+                        cells.by_ref().take(*replayed),
+                        output,
+                    )?;
                     rv_tui::append_scrolled_messages(
                         out,
                         dimensions,

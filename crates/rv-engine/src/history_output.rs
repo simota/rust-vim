@@ -101,6 +101,7 @@ pub enum HistoryScreenChange {
     Forward {
         lines: Vec<String>,
         highlights: HistoryHighlights,
+        replayed: usize,
         prompt: &'static str,
     },
     Replace {
@@ -529,6 +530,7 @@ impl HistoryOutput {
         self.record_screen_change(HistoryScreenChange::Forward {
             lines: tail,
             highlights: HistoryHighlights::default(),
+            replayed: 0,
             prompt: "",
         });
     }
@@ -693,11 +695,13 @@ impl HistoryOutput {
         let first = self.shown;
         self.page_end = self.shown.saturating_add(count);
         self.shown = self.lines.len().min(self.page_end);
+        let replayed = self.printed.min(self.shown).saturating_sub(first);
         self.printed = self.printed.max(self.shown);
         if !self.is_completion_listing() || !self.screen_changes.is_empty() {
             self.record_screen_change(HistoryScreenChange::Forward {
                 lines: self.lines[first..self.shown].to_vec(),
                 highlights: self.screen_highlights(first..self.shown),
+                replayed,
                 prompt: self.prompt(),
             });
         }
@@ -961,6 +965,7 @@ impl HistoryOutput {
             self.screen_changes.push(HistoryScreenChange::Forward {
                 lines: self.lines[before..self.shown].to_vec(),
                 highlights: self.screen_highlights(before..self.shown),
+                replayed: 0,
                 prompt: self.prompt(),
             });
         } else {
@@ -1911,6 +1916,7 @@ impl Editor {
             output.record_screen_change(HistoryScreenChange::Forward {
                 lines: output.lines[begin..output.shown].to_vec(),
                 highlights: HistoryHighlights::default(),
+                replayed: 0,
                 prompt: output.prompt(),
             });
         }
