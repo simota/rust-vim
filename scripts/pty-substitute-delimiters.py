@@ -10,6 +10,12 @@ cases.extend([
      'keys': b':s/a/X\x16\x16/ | s/b/Y/\r', 'suffix': b'', 'expected': b'X\x16 Y a b'},
     {'name': 'literal Ctrl-V as delimiter', 'config': b'',
      'keys': b':s\x16\x16a\x16\x16X\x16\x16 | s/b/Y/\r', 'suffix': b'', 'expected': b'X Y a b'},
+    {'name': 'literal LF in replacement', 'config': b'',
+     'keys': b':s/a/X\x16\nY/ | s/b/Z/\r', 'suffix': b'', 'expected': b'X\x00Y Z a b'},
+    {'name': 'literal LF between substitutions', 'config': b'',
+     'keys': b':s/a/X/\x16\ns/b/Y/\r', 'suffix': b'', 'expected': b'X Y a b'},
+    {'name': 'literal LF as delimiter', 'config': b'',
+     'keys': b':s\x16\na\x16\nX\x16\n | s/b/Y/\r', 'suffix': b'', 'expected': b'X Y a b'},
 ])
 for index,case in enumerate(cases):
  item={key:list(value) if isinstance(value,bytes) else value for key,value in case.items()};observations.append(item)

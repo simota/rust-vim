@@ -477,10 +477,7 @@ fn substitute_fields_end(text: &str, magic: bool) -> Option<usize> {
             .filter(|c| matches!(c, '/' | '?' | '&'))?;
         (2, delimiter)
     } else {
-        let delimiter = text
-            .chars()
-            .next()
-            .filter(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '"' | '|'))?;
+        let delimiter = text.chars().next()?;
         let pattern_end =
             rv_engine::search_pattern_end_with_magic(text, delimiter.len_utf8(), delimiter, magic)?;
         (pattern_end, delimiter)
@@ -536,7 +533,7 @@ fn argument_end(
         && text
             .chars()
             .next()
-            .is_some_and(|c| !c.is_alphanumeric() && !c.is_whitespace() && !matches!(c, '"' | '|'))
+            .is_some_and(|c| !c.is_ascii_alphanumeric() && !matches!(c, ' ' | '\t' | '"' | '|'))
     {
         let Some(end) = substitute_fields_end(text, magic) else {
             return (text.len(), None);
@@ -544,6 +541,8 @@ fn argument_end(
         start = end;
     }
     let set = matches!(definition.name, "set" | "setlocal" | "setglobal");
+    let newline_separator =
+        set || definition.is_print() || matches!(definition.name, "substitute" | "&" | "~");
     let mut chars = text[start..].char_indices();
     while let Some((at, c)) = chars.next() {
         if c == '\u{16}' || (c == '\\' && !set) {
@@ -556,7 +555,7 @@ fn argument_end(
                 == Some(&b'\\')
         {
             continue;
-        } else if c == '|' || ((set || definition.is_print()) && c == '\n') {
+        } else if c == '|' || (newline_separator && c == '\n') {
             return (start + at, Some(start + at + 1));
         } else if c == '"' && definition.trailing_comment {
             return (start + at, None);

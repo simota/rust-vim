@@ -5,6 +5,39 @@ fn editor(text: &str) -> Editor {
 }
 
 #[test]
+fn substitution_accepts_a_command_after_a_literal_newline() {
+    let mut e = editor("a b\nnext");
+    e.execute_ex("s/a/X/\ns/b/Y/");
+    assert_eq!(e.buffer().text(), "X Y\nnext");
+    assert_eq!(e.message(), None);
+}
+
+#[test]
+fn literal_newline_at_the_start_of_a_substitute_argument_is_a_delimiter() {
+    let mut e = editor("a b\nnext");
+    e.execute_ex("s\na\nX\n | set number");
+    assert_eq!(e.buffer().text(), "X b\nnext");
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+}
+
+#[test]
+fn a_literal_newline_inside_a_replacement_inserts_a_nul_in_the_line() {
+    for replacement in ["X\nY", "X\\\nY"] {
+        let mut e = editor("a b\nnext");
+        e.execute_ex(&format!("s/a/{replacement}/ | set number"));
+        assert_eq!(e.buffer().text(), "X\0Y b\nnext");
+        assert_eq!(e.cursor(), (0, 0));
+        assert_eq!(
+            e.previous_substitute_replacement().unwrap().as_str(),
+            replacement
+        );
+    }
+}
+
+#[test]
 fn substitute_treats_a_literal_control_v_before_a_delimiter_as_data() {
     let mut e = editor("a a\na a");
     e.execute_ex("s/a/X\u{16}/g | set nu");

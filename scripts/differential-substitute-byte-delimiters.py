@@ -58,21 +58,36 @@ for setup in [[], [b's/a/Z/'], [b'set nomagic', b's/a/Z/']]:
     ]:
         cases.append(setup + [command])
 assert len(cases) == 199
+for setup in [[], [b's/a/Z/'], [b'set nomagic', b's/a/Z/']]:
+    for command in [
+        b's/a/X/\nset nu', b's/a/X/g\nset nu', b's/a/X/\n s/a/Y/',
+        b's/a/X\nY/ | set nu', b's/a/X\\\nY/ | set nu', b's/a/X\x16\nY/ | set nu',
+        b's/a/X/\x16\nset nu', b's/a/X/ "comment\nset nu', b's/a/X\nset nu',
+    ]:
+        cases.append(setup + [command])
+cases.extend([b's/a/Z/', command + b'\nset nu'] for command in (b's', b'&', b'~'))
+for delimiter in (b'\n', b'\r', b'\x0b', b'\x0c'):
+    cases.append([delimiter.join((b's', b'a', b'X', b' | set nu'))])
+for pattern in (b'X\nY', b'X\\\nY', b'[\n]', br'X\nY'):
+    cases.append([b's/a/X\nY/', b's/' + pattern + b'/Z/ | set nu'])
+assert len(cases) == 237
 
 NATIVE = r'''
+function! Bytes(text)
+  return map(range(strlen(a:text)), 'char2nr(strpart(a:text, v:val, 1), 1)')
+endfunction
 call cursor(1, 1)
 let diagnostics = []
 for index in range(str2nr(readfile('count')[0]))
   let err = ''
   try
-    execute readfile('command-' . index, 'b')[0]
+    execute join(readfile('command-' . index, 'b'), "\n")
   catch
     let err = v:exception
   endtry
   call add(diagnostics, err)
 endfor
-call writefile(diagnostics, 'diagnostics', 'b')
-call writefile([@/], 'pattern', 'b')
+call writefile([json_encode([map(diagnostics, {_, text -> Bytes(text)}), Bytes(@/)])], 'text-state')
 call writefile([json_encode([[line('.'), col('.')], {'global': &g:number, 'local': &l:number}])], 'state')
 silent write!
 qa!
@@ -89,13 +104,14 @@ def compare(commands, root):
     subprocess.run([VIM, '-Nu', 'NONE', '-n', '-i', 'NONE', '-es', 'buffer', '-S', 'observe.vim'],
                    cwd=root, check=True, timeout=10, capture_output=True)
     cursor, number = json.loads((root / 'state').read_text())
-    diagnostics = (root / 'diagnostics').read_bytes().split(b'\n')
+    diagnostic_bytes, pattern = json.loads((root / 'text-state').read_text())
+    diagnostics = list(map(bytes, diagnostic_bytes))
     assert len(commands) == len(diagnostics)
     # Vimscript catch prefixes a diagnostic with the Ex command that raised it.
     diagnostics = [row.partition(b'):')[2] if row.startswith(b'Vim(') else row
                    for row in diagnostics]
     native = {'saved': list(source.read_bytes()), 'cursor': cursor, 'number': number,
-              'pattern': list((root / 'pattern').read_bytes()),
+              'pattern': pattern,
               'diagnostics': list(map(list, diagnostics))}
 
     source.write_bytes(INITIAL)

@@ -174,6 +174,10 @@ impl Replacement {
                         literal.push(if string_mode { b'\n' } else { 0 });
                         None
                     }
+                    '\n' if !string_mode => {
+                        literal.push(0);
+                        None
+                    }
                     't' => {
                         literal.push(b'\t');
                         None
@@ -216,10 +220,10 @@ impl Replacement {
                 }
                 continue;
             } else {
-                if c == '\r' && !string_mode {
-                    literal.push(b'\n');
-                } else {
-                    literal.extend_from_slice(&input.bytes[at..end]);
+                match c {
+                    '\r' if !string_mode => literal.push(b'\n'),
+                    '\n' if !string_mode => literal.push(0),
+                    _ => literal.extend_from_slice(&input.bytes[at..end]),
                 }
                 None
             };

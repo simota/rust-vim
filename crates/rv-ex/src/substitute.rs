@@ -210,7 +210,7 @@ fn parse_fields(
         && let Some(delimiter) = input
             .chars()
             .next()
-            .filter(|c| !"0123456789cegriIp|\"".contains(*c))
+            .filter(|c| !" \t0123456789cegriIp|\"".contains(*c))
     {
         let delimiter = if delimiter == '\\' {
             let delimiter = input[1..]
@@ -224,14 +224,10 @@ fn parse_fields(
             rest = &input[2..];
             delimiter
         } else {
-            if delimiter.is_alphanumeric() || delimiter.is_whitespace() {
+            if delimiter.is_ascii_alphabetic() {
                 return Err(report_error(
                     editor,
-                    if delimiter.is_ascii_alphabetic() {
-                        "E146: Regular expressions can't be delimited by letters".into()
-                    } else {
-                        "置換の区切り文字が不正です".into()
-                    },
+                    "E146: Regular expressions can't be delimited by letters".into(),
                 ));
             }
             let start = delimiter.len_utf8();
