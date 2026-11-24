@@ -131,13 +131,40 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
     render_buffer_with(editor, frame, None);
 }
 pub(super) fn render_startup_body(editor: &Editor, frame: &mut Frame, wraps: &mut [bool]) {
-    render_buffer_at(
-        editor,
-        frame,
-        None,
-        editor.presentation_viewport(),
-        Some(wraps),
+    render_startup_body_at(editor, frame, wraps, editor.presentation_viewport());
+}
+pub(super) fn render_startup_body_at(
+    editor: &Editor,
+    frame: &mut Frame,
+    wraps: &mut [bool],
+    viewport: (usize, usize),
+) {
+    render_buffer_at(editor, frame, None, viewport, Some(wraps));
+}
+
+pub(super) fn startup_edit_fits_viewport(editor: &Editor, viewport: (usize, usize)) -> bool {
+    let Some(snapshot) = editor.startup_edit_snapshot() else {
+        return false;
+    };
+    let loaded = rv_core::Buffer::from_snapshot(snapshot.clone());
+    let height = usize::from(
+        editor
+            .dimensions()
+            .1
+            .saturating_sub(1 + editor.status_line_rows()),
     );
+    let mut remaining = height.saturating_add(viewport.1);
+    for line in viewport.0..loaded.line_count() {
+        let text = loaded.line_content(line).expect("loaded line");
+        let occupied = measure_line(text, editor.presentation_text_metrics(), None, false)
+            .0
+            .max(1);
+        let Some(rest) = remaining.checked_sub(occupied) else {
+            return false;
+        };
+        remaining = rest;
+    }
+    true
 }
 pub(super) fn startup_rows_revealed(editor: &Editor) -> u16 {
     let (top, skip) = editor.presentation_viewport();

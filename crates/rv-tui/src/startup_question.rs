@@ -13,6 +13,7 @@ enum Paint<'a> {
     CarriageReturn,
     LineFeed,
     Erase,
+    EraseLineEnd,
     InsertRows(u16),
     Cell(&'a Cell),
 }
@@ -109,6 +110,11 @@ impl Screen<'_> {
                     }
                 }
             }
+            Paint::EraseLineEnd => {
+                for col in self.column..cols {
+                    self.frame.set_cell(col, self.row, Cell::default());
+                }
+            }
             Paint::InsertRows(count) => {
                 let bottom = rows - 1;
                 for row in (count..bottom).rev() {
@@ -141,10 +147,109 @@ impl Screen<'_> {
     }
 }
 
+fn draw_body<'a>(
+    drawing: &mut Drawing<'a>,
+    body: &'a Frame,
+    wraps: &[bool],
+    prior: Option<&Frame>,
+    blank: &'a Cell,
+) -> io::Result<()> {
+    let (cols, rows) = body.dimensions();
+    let mut cursor = None;
+    let mut style = Style::Normal;
+    for row in 0..rows - 1 {
+        let first = body.cell(0, row).unwrap();
+        let end_of_buffer = first.style == Style::EndOfBuffer;
+        for col in 0..cols {
+            let cell = body.cell(col, row).unwrap();
+            if cell.width == 0 || (!end_of_buffer && cell == blank) {
+                continue;
+            }
+            let next_style = if end_of_buffer {
+                Style::EndOfBuffer
+            } else {
+                cell.style
+            };
+            if style != next_style && style != Style::Normal {
+                drawing.push(b"\x1b[m", true, Paint::None);
+            }
+            drawing.reach(cursor, col, row, cols, blank)?;
+            if style != next_style {
+                let attrs = cell_attributes(next_style, None);
+                if let Some(index) = attrs.foreground.and_then(color_index) {
+                    let sgr = if index < 8 {
+                        30 + index
+                    } else {
+                        90 + index - 8
+                    };
+                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
+                }
+                if let Some(index) = attrs.background.and_then(color_index) {
+                    let sgr = if index < 8 {
+                        40 + index
+                    } else {
+                        100 + index - 8
+                    };
+                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
+                }
+                if attrs.bold {
+                    drawing.push(b"\x1b[1m", true, Paint::None);
+                }
+                if attrs.reversed {
+                    drawing.push(b"\x1b[7m", true, Paint::None);
+                }
+                style = next_style;
+            }
+            let bytes = cell.terminal_bytes();
+            drawing.push(&bytes, bytes.len() > 1, Paint::Cell(cell));
+            let end = if cell.terminal_cursor_is_uncertain() {
+                u16::MAX
+            } else {
+                col + cell.width
+            };
+            cursor = Some((end, row));
+        }
+
+        let row_end = cursor
+            .filter(|&(_, drawn)| drawn == row)
+            .map_or(0, |(col, _)| col);
+        if !end_of_buffer
+            && let Some(prior) = prior
+            && let Some(col) = (row_end..cols).find(|&col| prior.cell(col, row) != Some(blank))
+        {
+            drawing.position(col, row)?;
+            drawing.push(b"\x1b[K", true, Paint::EraseLineEnd);
+            cursor = None;
+        }
+        if wraps[usize::from(row)]
+            && row + 1 < rows - 1
+            && cursor.is_some_and(|(_, drawn)| drawn == row)
+        {
+            let last = body.cell(cols - 1, row).unwrap();
+            if last.width == 1 && body.cell(0, row + 1).unwrap().width != 2 {
+                if cursor != Some((cols, row)) {
+                    drawing.reach(cursor, cols - 1, row, cols, blank)?;
+                    let bytes = last.terminal_bytes();
+                    drawing.push(&bytes, bytes.len() > 1, Paint::Cell(last));
+                }
+                let repeated = if last.terminal_bytes().len() == 1 {
+                    last
+                } else {
+                    blank
+                };
+                drawing.push(&repeated.terminal_bytes(), false, Paint::Cell(repeated));
+                cursor = None;
+            }
+        }
+    }
+    Ok(())
+}
+
 pub struct CookedQuestion<'a> {
     pub origin: (u16, u16),
     pub cells: &'a [Cell],
     pub after_read_report: bool,
+    pub first_body: Option<(&'a Frame, &'a [bool])>,
 }
 
 /// Draw the first cooked xterm question if the body fills the terminal output buffer.
@@ -183,85 +288,16 @@ pub fn draw_buffered_startup_question(
         drawing.push(format!("\x1b[1;{rows}r").as_bytes(), true, Paint::None);
     }
 
-    let mut cursor = None;
-    let mut style = Style::Normal;
     let blank = Cell::default();
-    for row in 0..rows - 1 {
-        let first = body.cell(0, row).unwrap();
-        let end_of_buffer = first.style == Style::EndOfBuffer;
-        for col in 0..cols {
-            let cell = body.cell(col, row).unwrap();
-            if cell.width == 0 || (!end_of_buffer && *cell == blank) {
-                continue;
-            }
-            let next_style = if end_of_buffer {
-                Style::EndOfBuffer
-            } else {
-                cell.style
-            };
-            if style != next_style && style != Style::Normal {
-                drawing.push(b"\x1b[m", true, Paint::None);
-            }
-            drawing.reach(cursor, col, row, cols, &blank)?;
-            if style != next_style {
-                let attrs = cell_attributes(next_style, None);
-                if let Some(index) = attrs.foreground.and_then(color_index) {
-                    let sgr = if index < 8 {
-                        30 + index
-                    } else {
-                        90 + index - 8
-                    };
-                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
-                }
-                if let Some(index) = attrs.background.and_then(color_index) {
-                    let sgr = if index < 8 {
-                        40 + index
-                    } else {
-                        100 + index - 8
-                    };
-                    drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
-                }
-                if attrs.bold {
-                    drawing.push(b"\x1b[1m", true, Paint::None);
-                }
-                if attrs.reversed {
-                    drawing.push(b"\x1b[7m", true, Paint::None);
-                }
-                style = next_style;
-            }
-            let bytes = cell.terminal_bytes();
-            drawing.push(&bytes, bytes.len() > 1, Paint::Cell(cell));
-            let end = if cell.terminal_cursor_is_uncertain() {
-                u16::MAX
-            } else {
-                col + cell.width
-            };
-            cursor = Some((end, row));
-        }
-
-        if wraps[usize::from(row)]
-            && row + 1 < rows - 1
-            && cursor.is_some_and(|(_, drawn)| drawn == row)
-        {
-            let last = body.cell(cols - 1, row).unwrap();
-            if last.width == 1 && body.cell(0, row + 1).unwrap().width != 2 {
-                if cursor != Some((cols, row)) {
-                    drawing.reach(cursor, cols - 1, row, cols, &blank)?;
-                    let bytes = last.terminal_bytes();
-                    drawing.push(&bytes, bytes.len() > 1, Paint::Cell(last));
-                }
-                let repeated = if last.terminal_bytes().len() == 1 {
-                    last
-                } else {
-                    &blank
-                };
-                drawing.push(&repeated.terminal_bytes(), false, Paint::Cell(repeated));
-                cursor = None;
-            }
-        }
-    }
+    let prior = if let Some((first, wraps)) = question.first_body {
+        draw_body(&mut drawing, first, wraps, None, &blank)?;
+        Some(first)
+    } else {
+        None
+    };
+    draw_body(&mut drawing, body, wraps, prior, &blank)?;
     drawing.push(b"\x1b[J", true, Paint::Erase);
-    if drawing.flushed == 0 {
+    if drawing.flushed == 0 && question.first_body.is_none() {
         return Ok(false);
     }
 

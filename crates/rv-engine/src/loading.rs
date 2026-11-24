@@ -90,6 +90,11 @@ struct StartupInsert {
     mark_change: bool,
 }
 impl Editor {
+    pub fn startup_edit_snapshot(&self) -> Option<&rv_core::Snapshot> {
+        let (buffer, snapshot) = self.startup_edit_snapshot.as_ref()?;
+        (*buffer == self.windows[self.active_window].buffer).then_some(snapshot)
+    }
+
     /// 設定内の最初の行操作に起動argumentの読込を接続する。
     pub fn arm_startup_argument(&mut self, path: PathBuf) {
         let buffer = self.windows[self.active_window].buffer;
@@ -1688,6 +1693,11 @@ impl Editor {
                 };
                 if !self.apply_file_modelines(modelines) {
                     succeeded = self.keep_load_command_after_modeline_error(request);
+                }
+                if self.startup_prints.is_some() {
+                    self.startup_edit_snapshot = pending
+                        .edit
+                        .then(|| (target, self.buffers[target].snapshot()));
                 }
                 if self.message.is_none()
                     && let Some(report) = edit_report

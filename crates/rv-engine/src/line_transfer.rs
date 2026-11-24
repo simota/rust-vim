@@ -279,6 +279,7 @@ impl Editor {
 impl Editor {
     pub fn set_startup_print_buffering(&mut self, enabled: bool) {
         self.startup_prints = enabled.then(Vec::new);
+        self.startup_edit_snapshot = None;
     }
     pub fn take_startup_prints(&mut self) -> Vec<Vec<u8>> {
         self.startup_prints

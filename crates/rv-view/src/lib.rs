@@ -237,6 +237,22 @@ pub fn startup_body(editor: &Editor) -> (Frame, Vec<bool>, u16) {
     let restore = layout::startup_rows_revealed(editor);
     (body, wraps, restore)
 }
+
+/// Vim can draw once from the old topline before discovering that an edited line
+/// now fills the window and the confirmation cursor needs a second redraw.
+pub fn prepare_startup_confirmation(editor: &mut Editor) -> Option<(Frame, Vec<bool>)> {
+    let old = editor.presentation_viewport();
+    ensure_cursor_visible(editor);
+    if old.0 >= editor.presentation_viewport().0 || !layout::startup_edit_fits_viewport(editor, old)
+    {
+        return None;
+    }
+    let (cols, rows) = editor.dimensions();
+    let mut body = Frame::new(cols, rows);
+    let mut wraps = vec![false; usize::from(rows)];
+    layout::render_startup_body_at(editor, &mut body, &mut wraps, old);
+    Some((body, wraps))
+}
 pub struct StartupRedraw {
     pub body: Frame,
     pub clear_from: Option<(u16, u16)>,

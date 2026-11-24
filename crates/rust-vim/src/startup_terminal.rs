@@ -388,7 +388,7 @@ fn poll_with_input(
         );
         let mut buffered_body = None;
         if !prior_prints.is_empty() {
-            rv_view::ensure_cursor_visible(editor);
+            let first_body = rv_view::prepare_startup_confirmation(editor);
             let mut out = io::stdout().lock();
             let mut background = |bytes: &[u8], text: &str| -> io::Result<()> {
                 out.write_all(bytes)?;
@@ -428,6 +428,9 @@ fn poll_with_input(
                         origin: (col, row),
                         cells: &question,
                         after_read_report: report_here.is_some(),
+                        first_body: first_body
+                            .as_ref()
+                            .map(|(frame, wraps)| (frame, wraps.as_slice())),
                     },
                 )? {
                     buffered_body = Some(body);
