@@ -1526,6 +1526,8 @@ MVPのfile commandではeditだけが+commandを持つ。先頭++optionを除い
 
 ### shell commandとshell引数の補完要求
 
+補完では `:read!` の引数先頭の `!` と、空白を挟まない `:!!` の2つ目の `!` を候補の置換範囲から外す。実行時のシェル履歴展開は実行側の規則に従う。単独の `:!` の引数にある `++` から始まる語や、`:write !` の直後にある `>` から始まる語はシェルの入力として扱う。
+
 Exは通常FilesとShellFilesを分け、shellの先頭語か引数かを元ByteTextの語頭で判定する。shell文脈のbar/quoteはgeneric Ex separatorより先にfile語の走査で扱い、semicolonは語の途中へ残す。EngineはFilenameCompletionKind（Files/ShellCommand/ShellArgument）を既存の要求contextへ所有し、ID・元command・cursor・置換範囲・取消/遅着/typeaheadのpending処理を共有する。search_pathの所有値がある場合はその値を使い、未指定の場合だけRootが環境PATHを取得する。ExとEngineにfilesystem/environment I/Oは追加しない。
 
 RootのShellCommand producerは、PATH各directoryで実行可能fileを選び、directoryは明示.か現在directory補完時だけ含める。current directoryの裸fileを再びPATH検索せず、空要素と明示.の違いを保持する。各directory内でNative順のsort/ignore/suffix処理を行い、付加したprefixを除き、最初のbasenameだけを保持する。ShellArgumentは通常file候補を使い、両shell文脈でshell用引用を適用する。候補と診断を同時に所有する対話結果と、最初の診断でErrを返すquery wrapperの区別も保持する。追加PATH長制限・permission race・未知environment/raw/control/quote/全入力交差は検証を要し、補完親やM3全体は閉じない。

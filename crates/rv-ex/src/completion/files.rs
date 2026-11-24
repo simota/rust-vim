@@ -29,19 +29,21 @@ pub(super) fn complete(
     editor: &Editor,
     command: &str,
     force: bool,
-    mut text: ByteText,
+    original: &ByteText,
     mut start: usize,
 ) -> Context {
-    let used = text.len() - skip_initial_option(text.as_str()).len();
-    if used != 0 {
-        text = text.slice(used..text.len());
-        start += used;
+    let arguments = &original.as_str()[start..];
+    let shell = is_shell_context(command, force, arguments);
+    if matches!(command, "edit" | "read" | "write" | "wq") {
+        start += arguments.len() - skip_initial_option(arguments).len();
     }
-    let shell = is_shell_context(command, force, text.as_str());
-    if shell && command != "!" && !(command == "read" && force) {
+    let mut text = original.slice(start..original.len());
+    // Vim consumes a second bang here for completion. Execution may use it for shell history.
+    let skip_bang = command != "!" || original.as_str()[..start].ends_with('!');
+    if shell && skip_bang && text.as_str().starts_with('!') {
         skip_prefix(&mut text, &mut start, 1);
     }
-    if command == "write" && text.as_str().starts_with('>') {
+    if !shell && command == "write" && text.as_str().starts_with('>') {
         let end = if text.as_str().starts_with(">>") {
             2
         } else {

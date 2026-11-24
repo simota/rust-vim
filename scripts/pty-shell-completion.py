@@ -23,6 +23,18 @@ output.with_suffix('.reference.json').write_text(json.dumps({'path':str(referenc
 root = Path(__file__).resolve().parents[1]
 cases = json.loads((root / 'crates/rust-vim/tests/fixtures/shell_completion_screens.json').read_text())
 assert len(cases) == 24
+for command in [
+    b':r! !rv-',
+    b':r!!rv-',
+    b':r! ++ff= ! rv-',
+    b':r! !rv-alpha rv-',
+    b':r! !rv-alpha|rv-',
+    b':w! ! rv-',
+    b':w !>rv-',
+    b':!!rv-',
+    b':!++ignored rv-',
+]:
+    cases.append(dict(cases[0], name=command.decode(), command=list(command)))
 with tempfile.TemporaryDirectory(prefix='rv-shell-completion-fixture-') as directory:
     fixture = Path(directory)
     entries = json.loads((root / 'crates/rust-vim/tests/fixtures/shell_completion_files.json').read_text())
@@ -62,4 +74,4 @@ with tempfile.TemporaryDirectory(prefix='rv-shell-completion-fixture-') as direc
         for side in ['native','rust']:
             assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
             assert row[side]['exit'] == 0 and row[side]['restored']
-    assert len(rows) == 24 and not any(row['differences'] for row in rows)
+    assert len(rows) == 33 and not any(row['differences'] for row in rows)

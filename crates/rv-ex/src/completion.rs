@@ -444,7 +444,7 @@ fn complete_impl(
                 editor,
                 parsed.command.name,
                 parsed.force,
-                original.slice(offset + at..original.len()),
+                original,
                 offset + at,
             ) {
                 files::Context::Completion(value) => return value,

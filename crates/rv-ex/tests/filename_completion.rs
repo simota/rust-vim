@@ -80,6 +80,32 @@ fn shell_flags_comments_and_command_options_keep_the_native_completion_context()
     }
 }
 #[test]
+fn shell_completion_keeps_ex_prefixes_outside_the_command_word() {
+    let editor = Editor::with_text("original\n".into());
+    for (command, pattern, executables) in [
+        ("r! !al", "al", true),
+        ("r!!al", "al", true),
+        ("r! ++ff= ! al", "al", true),
+        ("r! !al next", "next", false),
+        ("w! ! al", "al", true),
+        ("w !>al", ">al", true),
+        ("!!al", "al", true),
+        ("! !al", "!al", true),
+        ("!++option", "++option", true),
+        ("!++option al", "al", false),
+    ] {
+        assert_eq!(
+            rv_ex::Executor.complete_command_line(&editor, command),
+            CommandLineCompletion::ShellFiles {
+                start: command.len() - pattern.len(),
+                pattern: pattern.into(),
+                executables,
+            },
+            "{command:?}"
+        );
+    }
+}
+#[test]
 fn byte_completion_preserves_raw_filename_patterns_and_literal_utf8_separately() {
     let editor = Editor::with_text("original\n".into());
     for (command, pattern) in [
