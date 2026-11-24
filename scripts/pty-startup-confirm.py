@@ -26,6 +26,8 @@ OUTPUT = Path(os.environ.get('RV_STARTUP_CONFIRM_OBSERVATIONS', ROOT / 'target/s
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 CLOCK = OUTPUT.with_name(OUTPUT.stem + '-clock.so')
 subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', str(ROOT / 'scripts/support/startup-wall-clock.c'), '-ldl', '-o', str(CLOCK)], check=True)
+READ_GATE = OUTPUT.with_name(OUTPUT.stem + '-read-gate.so')
+subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-shared', '-fPIC', str(ROOT / 'scripts/support/pause-startup-read.c'), '-ldl', '-o', str(READ_GATE)], check=True)
 subprocess.run(['python3', '-c', 'import time; assert time.time() == 1000; before = time.monotonic(); time.sleep(.02); assert time.monotonic() - before >= .02'], env={**os.environ, 'LD_PRELOAD': str(CLOCK)}, check=True)
 TEXT = b'abc\nnext\nlast\nend\n'
 CASES = [(key, b's/^/Z/c\n', key.encode(), TEXT if key in ['n', 'q'] else b'Z\nnext\nlast\nend\n') for key in ['y', 'n', 'q', 'a', 'l']]
@@ -284,6 +286,7 @@ for lines, target, rows, cols, highlights, wrapped_lines in [
         config += f'{target}s/ZZ/YY/c\n'.encode()
         CASES.append((label, config, b'y', expected))
 observations = []
+PAUSED_READS = {'io-first', 'file-print-1025-160-edited', 'viewport-confirm-45-35-12-40', 'viewport-confirm-45-35-12-40-silent'}
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
     for who, binary, native in [('native', VIM, True), ('rust', BINARY, False)]:
@@ -304,7 +307,13 @@ for label, config, answer, expected in CASES:
             if label not in GENERATED_PRINTS and label not in GENERATED_CONFIRM_WIDTHS:
                 args.append(str(source))
             term = 'xterm' if label in XTERM_CONFIRMATIONS else 'xterm-256color'
-            process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': term, 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
+            env = {**os.environ, 'HOME': directory, 'TERM': term, 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}
+            if label in PAUSED_READS:
+                gate = {'PATH': source, 'ARMED': root / 'armed', 'WAITING': root / 'waiting', 'RELEASE': root / 'release'}
+                gate['ARMED'].touch()
+                env.update({f'RV_PAUSE_READ_{name}': str(path) for name, path in gate.items()})
+                env['LD_PRELOAD'] += f':{READ_GATE}'
+            process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env=env, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
             raw, events = bytearray(), []
             def pump(seconds):
                 end = time.monotonic() + seconds
@@ -325,12 +334,33 @@ for label, config, answer, expected in CASES:
                     return b'\x1b[?25h' in raw
                 return any('^E/^Y)?' in line for line in frame['rows'])
             try:
+                if label in PAUSED_READS:
+                    deadline = time.monotonic() + 10
+                    while not gate['WAITING'].exists():
+                        assert process.poll() is None and time.monotonic() < deadline, (label, who, screen())
+                        pump(.02)
+                    filename = b'"~/source" '
+                    silent = label.endswith('-silent')
+                    while not silent and filename not in raw and time.monotonic() < deadline:
+                        pump(.02)
+                    pump(.04)
+                    blocked_read = list(raw)
+                    assert (filename in raw) != silent and b'replace with ' not in raw, (label, who, bytes(raw))
+                    gate['RELEASE'].touch()
                 deadline = time.monotonic() + 10
                 while not question(screen()):
                     assert time.monotonic() < deadline, (label, who, screen())
                     pump(.02)
                 pump(.15)
                 initial = screen()
+                if label in PAUSED_READS:
+                    if silent:
+                        assert filename not in raw, (label, who, bytes(raw))
+                    else:
+                        before_question, question_bytes, _ = bytes(raw).partition(b'replace with ')
+                        assert question_bytes, (label, who, bytes(raw))
+                        report = re.search(re.escape(filename) + rb'\d+L, \d+B', before_question)
+                        assert report and filename in before_question[:report.start()], (label, who, before_question)
                 flags = termios.tcgetattr(slave)[3]
                 canonical, echo = bool(flags & termios.ICANON), bool(flags & termios.ECHO)
                 events.append({'input': list(answer), 'raw_size': len(raw), 'lflag': flags})
@@ -406,6 +436,8 @@ for label, config, answer, expected in CASES:
                     output = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', output)
                     assert output.lstrip(b'\r\n') == remaining, (label, who, output)
                 row[who] = {'initial': initial, 'before_enter': before_enter, 'canonical': canonical, 'echo': echo, 'question_before_enter': question(before_enter), 'ready': ready, 'before_acknowledgement': before_acknowledgement, 'acknowledgements': acknowledgements, 'saved': list(saved.read_bytes()), 'source': list(source.read_bytes()), 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'events': events, 'raw': list(raw), 'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
+                if label in PAUSED_READS:
+                    row[who]['blocked_read'] = blocked_read
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['exit'] == 0 and row[who]['restored']
                 assert bytes(row[who]['source']) == original

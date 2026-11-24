@@ -210,6 +210,24 @@ pub fn startup_edit_read_prefix(out: &mut impl Write, prefix: &[u8], rows: u16) 
     queue!(out, Clear(ClearType::FromCursorDown))?;
     out.flush()
 }
+
+pub fn startup_initial_edit_read_prefix(
+    out: &mut impl Write,
+    prefix: &[u8],
+    hide: Option<&[u8]>,
+    erase: &[u8],
+) -> io::Result<()> {
+    out.write_all(prefix)?;
+    out.write_all(hide.unwrap_or(b"\x1b[?25l"))?;
+    out.write_all(erase)?;
+    out.flush()
+}
+
+pub fn clear_initial_edit_read_prefix(out: &mut impl Write, erase: &[u8]) -> io::Result<()> {
+    out.write_all(b"\r")?;
+    out.write_all(erase)?;
+    out.flush()
+}
 pub fn startup_read_report(out: &mut impl Write, report: &str, clear: bool) -> io::Result<()> {
     startup_read_report_bytes(out, report.as_bytes(), clear)
 }
@@ -359,9 +377,23 @@ pub fn startup_read_interrupt_bytes(
     source: &std::path::Path,
     line: usize,
 ) -> io::Result<()> {
+    startup_read_interrupt_at_stage(out, name, source, line, false)
+}
+
+pub fn startup_read_interrupt_at_stage(
+    out: &mut impl Write,
+    name: &[u8],
+    source: &std::path::Path,
+    line: usize,
+    reading: bool,
+) -> io::Result<()> {
     out.write_all(b"\"")?;
     out.write_all(name)?;
-    out.write_all(b"\" [Permission Denied]")?;
+    out.write_all(if reading {
+        b"\" Interrupted"
+    } else {
+        b"\" [Permission Denied]"
+    })?;
     queue!(
         out,
         Hide,

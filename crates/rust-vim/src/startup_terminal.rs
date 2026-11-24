@@ -61,6 +61,7 @@ fn poll_with_input(
     let mut response = std::collections::VecDeque::new();
     let mut response_newline = false;
     let mut printed_before_question = false;
+    let mut initial_edit_prefix_visible = false;
     let mut previous_question: Option<StartupQuestionScreen> = None;
     loop {
         if !editor.substitution_is_waiting() && signals.take() {
@@ -78,6 +79,7 @@ fn poll_with_input(
             {
                 let request = *request;
                 effects.remove(0);
+                rewind_initial_edit_read_prefix(editor, &mut initial_edit_prefix_visible)?;
                 {
                     let mut out = io::stdout().lock();
                     for (index, line) in startup.preread_warning().iter().enumerate() {
@@ -197,6 +199,7 @@ fn poll_with_input(
                 _ => None,
             });
             let Some((request, path, options)) = load else {
+                rewind_initial_edit_read_prefix(editor, &mut initial_edit_prefix_visible)?;
                 if matches!(effects.as_slice(), [Effect::Quit]) {
                     if previous_question.is_some() {
                         rv_tui::finish_startup_confirmation(&mut io::stdout())?;
@@ -286,7 +289,7 @@ fn poll_with_input(
             };
             effects.remove(0);
             let startup_argument = editor.is_startup_argument_load(request);
-            let mut edit_prefix = if previous_question.is_some() && io::stdout().is_terminal() {
+            let mut edit_prefix = if io::stdout().is_terminal() {
                 editor.startup_edit_read_prefix(request)
             } else {
                 None
@@ -320,26 +323,44 @@ fn poll_with_input(
                     crate::fileio::load_file_configured_event(request, &path, options)
                 })
             });
+            let read_has_started = || {
+                read_started
+                    .as_ref()
+                    .is_some_and(|notice| notice.try_recv().is_ok())
+            };
+            let mut reading = false;
             loop {
                 if signals.take() {
+                    let reading = reading || read_has_started();
+                    rewind_initial_edit_read_prefix(editor, &mut initial_edit_prefix_visible)?;
                     effects.extend(interrupt_read(
-                        startup, editor, request, &signals, &mut input,
+                        startup, editor, request, reading, &signals, &mut input,
                     )?);
                     break;
                 }
                 let event = receiver.recv_timeout(std::time::Duration::from_millis(10));
-                if read_started
-                    .as_ref()
-                    .is_some_and(|notice| notice.try_recv().is_ok())
+                if read_has_started()
                     && let Some(mut prefix) = edit_prefix.take()
                 {
+                    reading = true;
                     if sync_dimensions(editor, &mut cols, &mut rows)
                         && let Some(resized_prefix) = editor.startup_edit_read_prefix(request)
                     {
                         prefix = resized_prefix;
                     }
                     let prefix = rv_engine::format_native_message(&prefix.to_bytes(), false);
-                    rv_tui::startup_edit_read_prefix(&mut io::stdout(), prefix.bytes(), rows)?;
+                    if previous_question.is_some() {
+                        rv_tui::startup_edit_read_prefix(&mut io::stdout(), prefix.bytes(), rows)?;
+                    } else {
+                        rewind_initial_edit_read_prefix(editor, &mut initial_edit_prefix_visible)?;
+                        rv_tui::startup_initial_edit_read_prefix(
+                            &mut io::stdout(),
+                            prefix.bytes(),
+                            editor.output_terminal_override(*b"vi"),
+                            startup_message_erase(editor),
+                        )?;
+                        initial_edit_prefix_visible = true;
+                    }
                 }
                 match event {
                     Ok(event) => {
@@ -354,8 +375,12 @@ fn poll_with_input(
                         );
                         let interrupted = signals.take();
                         if interrupted {
+                            rewind_initial_edit_read_prefix(
+                                editor,
+                                &mut initial_edit_prefix_visible,
+                            )?;
                             effects.extend(interrupt_read(
-                                startup, editor, request, &signals, &mut input,
+                                startup, editor, request, reading, &signals, &mut input,
                             )?);
                         }
                         effects.extend(startup.handle(editor, event));
@@ -375,6 +400,7 @@ fn poll_with_input(
             continue;
         };
         sync_dimensions(editor, &mut cols, &mut rows);
+        rewind_initial_edit_read_prefix(editor, &mut initial_edit_prefix_visible)?;
         if previous_question.is_some() {
             rv_tui::position_startup_prompt(&mut io::stdout(), rows)?;
         }
@@ -750,6 +776,22 @@ fn confirmation_report_line(
     rv_engine::format_native_message(&text.to_bytes(), false)
 }
 
+fn startup_message_erase(editor: &Editor) -> &[u8] {
+    let display = editor.output_terminal_override(*b"cd").unwrap_or(b"\x1b[J");
+    if display.is_empty() {
+        editor.output_terminal_override(*b"ce").unwrap_or(b"\x1b[K")
+    } else {
+        display
+    }
+}
+
+fn rewind_initial_edit_read_prefix(editor: &Editor, visible: &mut bool) -> io::Result<()> {
+    if std::mem::take(visible) {
+        rv_tui::clear_initial_edit_read_prefix(&mut io::stdout(), startup_message_erase(editor))?;
+    }
+    Ok(())
+}
+
 fn sync_dimensions(editor: &mut Editor, cols: &mut u16, rows: &mut u16) -> bool {
     let Ok((new_cols, new_rows)) = rv_tui::size() else {
         return false;
@@ -914,6 +956,7 @@ fn interrupt_read(
     startup: &mut Startup,
     editor: &mut Editor,
     request: rv_engine::RequestId,
+    reading: bool,
     signals: &crate::message_signals::MessageSignals,
     input: &mut Option<RawInput>,
 ) -> io::Result<Vec<Effect>> {
@@ -923,11 +966,12 @@ fn interrupt_read(
     let name = editor.startup_edit_read_name_text(request);
     editor.cancel_startup_file_read(request);
     if let (Some((source, line)), Some(name)) = (location, name) {
-        rv_tui::startup_read_interrupt_bytes(
+        rv_tui::startup_read_interrupt_at_stage(
             &mut io::stdout(),
             rv_engine::format_native_message(&name.to_bytes(), false).bytes(),
             &source,
             line,
+            reading,
         )?;
         let acknowledgement = read_acknowledgement(input)?;
         signals.take();
