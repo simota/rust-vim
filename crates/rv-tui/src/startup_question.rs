@@ -111,7 +111,7 @@ impl Screen<'_> {
                 }
             }
             Paint::EraseLineEnd => {
-                for col in self.column..cols {
+                for col in self.column.min(cols - 1)..cols {
                     self.frame.set_cell(col, self.row, Cell::default());
                 }
             }
@@ -147,6 +147,64 @@ impl Screen<'_> {
     }
 }
 
+#[derive(Clone, Copy)]
+pub struct CookedQuestionErase {
+    display: &'static [u8],
+    line: &'static [u8],
+    configured: bool,
+}
+
+impl CookedQuestionErase {
+    pub fn new(display: Option<&[u8]>, line: Option<&[u8]>) -> Option<Self> {
+        let configured = display.is_some() || line.is_some();
+        let display: &[u8] = match display {
+            None | Some(b"\x1b[J") => b"\x1b[J",
+            Some(b"\x1b[0J") => b"\x1b[0J",
+            Some(b"") => b"",
+            Some(_) => return None,
+        };
+        let line: &[u8] = match line {
+            None | Some(b"\x1b[K") => b"\x1b[K",
+            Some(b"\x1b[0K") => b"\x1b[0K",
+            Some(b"") => b"",
+            Some(_) => return None,
+        };
+        Some(Self {
+            display,
+            line,
+            configured,
+        })
+    }
+
+    fn message(self) -> (&'static [u8], Paint<'static>) {
+        if !self.display.is_empty() {
+            (self.display, Paint::Erase)
+        } else if !self.line.is_empty() {
+            (self.line, Paint::EraseLineEnd)
+        } else {
+            (b"", Paint::None)
+        }
+    }
+}
+
+fn erase_body_line<'a>(
+    drawing: &mut Drawing<'a>,
+    origin: (u16, u16),
+    cols: u16,
+    blank: &'a Cell,
+    line: &[u8],
+) -> io::Result<()> {
+    drawing.position(origin.0, origin.1)?;
+    if line.is_empty() {
+        for _ in origin.0..cols {
+            drawing.push(b" ", false, Paint::Cell(blank));
+        }
+    } else {
+        drawing.push(line, true, Paint::EraseLineEnd);
+    }
+    Ok(())
+}
+
 fn draw_body<'a>(
     drawing: &mut Drawing<'a>,
     body: &'a Frame,
@@ -160,7 +218,7 @@ fn draw_body<'a>(
     let mut style = Style::Normal;
     let mut numbering = false;
     let colors = question.color_count;
-    let color_end_of_buffer = !matches!(colors, Some(..=1));
+    let fill_end_of_buffer = !matches!(colors, Some(..=1)) || question.erase.line.is_empty();
     let number_highlight: &[u8] = match colors {
         Some(..=1) => b"\x1b[4m",
         Some(8 | 16) => b"\x1b[33m",
@@ -171,7 +229,7 @@ fn draw_body<'a>(
     for row in 0..rows - 1 {
         let first = body.cell(0, row).unwrap();
         let end_of_buffer = first.style == Style::EndOfBuffer;
-        let fill_end_of_buffer = end_of_buffer && color_end_of_buffer;
+        let fill_end_of_buffer = end_of_buffer && fill_end_of_buffer;
         if end_of_buffer
             && !fill_end_of_buffer
             && prior.is_some_and(|old| (1..cols).any(|col| old.cell(col, row) != Some(blank)))
@@ -181,9 +239,8 @@ fn draw_body<'a>(
                 style = Style::Normal;
                 numbering = false;
             }
-            drawing.position(1, row)?;
-            drawing.push(b"\x1b[K", true, Paint::EraseLineEnd);
-            cursor = Some((1, row));
+            erase_body_line(drawing, (1, row), cols, blank, question.erase.line)?;
+            cursor = None;
         }
         for col in 0..cols {
             let cell = body.cell(col, row).unwrap();
@@ -248,8 +305,7 @@ fn draw_body<'a>(
             && let Some(prior) = prior
             && let Some(col) = (row_end..cols).find(|&col| prior.cell(col, row) != Some(blank))
         {
-            drawing.position(col, row)?;
-            drawing.push(b"\x1b[K", true, Paint::EraseLineEnd);
+            erase_body_line(drawing, (col, row), cols, blank, question.erase.line)?;
             cursor = None;
         }
         if wraps[usize::from(row)]
@@ -283,6 +339,7 @@ pub struct CookedQuestion<'a> {
     pub first_body: Option<(&'a Frame, &'a [bool])>,
     pub number_width: u16,
     pub color_count: Option<i64>,
+    pub erase: CookedQuestionErase,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -313,14 +370,17 @@ pub fn draw_buffered_startup_question(
         question.prefix,
         CookedQuestionPrefix::ReadReport | CookedQuestionPrefix::ReadReportAndPrint
     );
+    let (message_erase, erase_event) = question.erase.message();
     if !has_report {
         drawing.push(&hide, true, Paint::None);
     }
-    if matches!(
-        question.prefix,
-        CookedQuestionPrefix::Print | CookedQuestionPrefix::ReadReportAndPrint
-    ) {
-        drawing.push(b"\x1b[J", true, Paint::Erase);
+    if !message_erase.is_empty()
+        && matches!(
+            question.prefix,
+            CookedQuestionPrefix::Print | CookedQuestionPrefix::ReadReportAndPrint
+        )
+    {
+        drawing.push(message_erase, true, erase_event);
     }
     if restored_rows != 0 {
         drawing.push(
@@ -345,11 +405,14 @@ pub fn draw_buffered_startup_question(
         None
     };
     draw_body(&mut drawing, body, wraps, prior, &blank, &question)?;
-    drawing.push(b"\x1b[J", true, Paint::Erase);
+    if !message_erase.is_empty() {
+        drawing.push(message_erase, true, erase_event);
+    }
     if drawing.flushed == 0
         && question.first_body.is_none()
         && question.prefix != CookedQuestionPrefix::ReadReport
         && question.color_count.is_none()
+        && !question.erase.configured
     {
         return Ok(false);
     }
@@ -360,7 +423,7 @@ pub fn draw_buffered_startup_question(
         out.write_all(&hide)?;
     }
     if question.prefix == CookedQuestionPrefix::ReadReport {
-        out.write_all(b"\x1b[J")?;
+        out.write_all(message_erase)?;
     }
     out.write_all(before)?;
     out.flush()?;
@@ -369,7 +432,7 @@ pub fn draw_buffered_startup_question(
     }
     out.write_all(after)?;
     if !has_report {
-        out.write_all(b"\x1b[J")?;
+        out.write_all(message_erase)?;
     }
     let question_len: usize = question.cells.iter().map(|cell| cell.text.len()).sum();
     let column = question_len.min(usize::from(cols - 1)) as u16;
@@ -383,7 +446,7 @@ pub fn draw_buffered_startup_question(
         row: question.origin.1,
     };
     if question.prefix == CookedQuestionPrefix::ReadReport {
-        screen.apply(Paint::Erase);
+        screen.apply(erase_event);
     }
     let mut events = drawing.events.into_iter().peekable();
     while events
@@ -399,7 +462,7 @@ pub fn draw_buffered_startup_question(
         screen.apply(event);
     }
     if !has_report {
-        screen.apply(Paint::Erase);
+        screen.apply(erase_event);
     }
     display.clear_terminal_scrolls();
     display.set_cursor(Some((column, rows - 1)));

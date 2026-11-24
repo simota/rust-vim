@@ -388,16 +388,22 @@ fn poll_with_input(
         );
         let mut buffered_body = None;
         let term = std::env::var("TERM");
+        let erase = rv_tui::CookedQuestionErase::new(
+            editor.output_terminal_override(*b"cd"),
+            editor.output_terminal_override(*b"ce"),
+        );
         let can_buffer = previous.is_none()
             && io::stdout().is_terminal()
             && term.as_deref().is_ok_and(|term| term.starts_with("xterm"))
             && [
-                *b"cm", *b"cd", *b"vi", *b"ve", *b"me", *b"md", *b"mr", *b"AF", *b"AB",
+                *b"cm", *b"vi", *b"ve", *b"me", *b"md", *b"mr", *b"AF", *b"AB",
             ]
             .iter()
             .all(|&code| editor.output_terminal_override(code).is_none());
-        let has_cooked_prefix = !prior_prints.is_empty() || can_buffer && report_bytes.is_some();
-        if has_cooked_prefix || can_buffer {
+        let erase = erase.filter(|_| can_buffer);
+        let has_cooked_prefix =
+            !prior_prints.is_empty() || erase.is_some() && report_bytes.is_some();
+        if has_cooked_prefix || erase.is_some() {
             let first_body = has_cooked_prefix
                 .then(|| rv_view::prepare_startup_confirmation(editor))
                 .flatten();
@@ -417,7 +423,7 @@ fn poll_with_input(
                 }
                 background(line.bytes(), line.display())?;
             }
-            if can_buffer {
+            if let Some(erase) = erase {
                 let prefix = match (report_here.is_some(), !prior_prints.is_empty()) {
                     (false, false) => rv_tui::CookedQuestionPrefix::None,
                     (false, true) => rv_tui::CookedQuestionPrefix::Print,
@@ -446,6 +452,7 @@ fn poll_with_input(
                         color_count: editor
                             .configured_color_count()
                             .or_else(|| (term.as_deref() == Ok("xterm")).then_some(8)),
+                        erase,
                     },
                 )? {
                     buffered_body = Some(body);

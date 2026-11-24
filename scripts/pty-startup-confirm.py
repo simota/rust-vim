@@ -175,6 +175,28 @@ for colors, length, cols, edited in [(1, 1025, 40, True), (1, 1025, 160, False),
         config += b'normal! i' + body + b'\ns/^/Y/c\n'
         expected = b'Y' + body + b'\n'
     CASES.append((label, config, b'y', expected))
+for name, options, length, cols, edited in [
+    ('default-display', b't_cd=\x1b[J', 1025, 160, False),
+    ('explicit-display', b't_cd=\x1b[0J', 1025, 160, False),
+    ('empty-display', b't_cd=', 3, 160, False),
+    ('empty-line', b't_ce=', 1025, 40, True),
+    ('empty-both', b't_cd= t_ce=', 1025, 160, False),
+    ('read-empty-display', b't_cd=', 1025, 40, True),
+    ('monochrome-empty-both', b't_Co=1 t_cd= t_ce=', 1025, 40, True),
+]:
+    label = f'erase-confirm-{name}'
+    config = b'set ' + options + b'\n'
+    body = b'Z' * length
+    if edited:
+        FILE_CONFIRM_WIDTHS[label] = cols
+        config += b'edit! @SOURCE@\ns/.*/' + body + b'/\n2s/^/Y/c\n'
+        expected = body + b'\nYnext\nlast\nend\n'
+    else:
+        GENERATED_CONFIRM_WIDTHS[label] = cols
+        COOKED_BYTE_CONFIRMATIONS.add(label)
+        config += b'normal! i' + body + b'\ns/^/Y/c\n'
+        expected = b'Y' + body + b'\n'
+    CASES.append((label, config, b'y', expected))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -305,6 +327,11 @@ for label, config, answer, expected in CASES:
         native, rust = row['native'], row['rust']
         if native['raw'][:native['events'][0]['raw_size']] != rust['raw'][:rust['events'][0]['raw_size']]:
             row['differences'].append('buffered_startup_bytes')
+    if label == 'erase-confirm-empty-line':
+        for who in ('native', 'rust'):
+            data = row[who]
+            if b'\x1b[K' in bytes(data['raw'][:data['events'][0]['raw_size']]):
+                row['differences'].append(f'{who}_disabled_line_erase')
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
