@@ -242,9 +242,17 @@ pub fn startup_body(editor: &Editor) -> (Frame, Vec<bool>, u16) {
 /// now fills the window and the confirmation cursor needs a second redraw.
 pub fn prepare_startup_confirmation(editor: &mut Editor) -> Option<(Frame, Vec<bool>)> {
     let old = editor.presentation_viewport();
+    if old.0 == editor.presentation_cursor().0 {
+        ensure_cursor_visible(editor);
+        return None;
+    }
+    let loaded_fits = layout::startup_edit_fits_viewport(editor, old);
+    if !loaded_fits && editor.startup_edit_snapshot().is_some() {
+        layout::ensure_loaded_startup_cursor(editor);
+        return None;
+    }
     ensure_cursor_visible(editor);
-    if old.0 >= editor.presentation_viewport().0 || !layout::startup_edit_fits_viewport(editor, old)
-    {
+    if old.0 >= editor.presentation_viewport().0 || !loaded_fits {
         return None;
     }
     let (cols, rows) = editor.dimensions();

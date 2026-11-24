@@ -259,6 +259,30 @@ for name, options, length, cols in [
     body = b'Z' * length
     config = b'set hlsearch' + options + b'\nnormal! i' + body + b'\ns/ZZ/YY/c\n'
     CASES.append((label, config, b'y', b'YY' + body[2:] + b'\n'))
+VIEWPORT_CASES = {}
+for lines, target, rows, cols, highlights, wrapped_lines in [
+    (45, 24, 24, 80, False, False),
+    (45, 35, 24, 80, True, False),
+    (45, 35, 12, 40, False, False),
+    (70, 70, 24, 160, False, False),
+    (45, 35, 24, 40, False, True),
+]:
+    source = b''.join(
+        f'line {line:02} '.encode()
+        + (b'x' * 60 if wrapped_lines and line % 3 == 0 else b'')
+        + b'ZZ\n'
+        for line in range(1, lines + 1)
+    )
+    saved_lines = source.splitlines(keepends=True)
+    saved_lines[target - 1] = saved_lines[target - 1].replace(b'ZZ', b'YY')
+    expected = b''.join(saved_lines)
+    for suffix, modifier in [('', b''), ('-silent', b'silent ')]:
+        label = f'viewport-confirm-{lines}-{target}-{rows}-{cols}{suffix}'
+        VIEWPORT_CASES[label] = source, rows
+        FILE_CONFIRM_WIDTHS[label] = cols
+        config = (b'set hlsearch\n' if highlights else b'') + modifier + b'edit! @SOURCE@\n'
+        config += f'{target}s/ZZ/YY/c\n'.encode()
+        CASES.append((label, config, b'y', expected))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -266,11 +290,15 @@ for label, config, answer, expected in CASES:
         with tempfile.TemporaryDirectory(prefix='rv-startup-confirm-pty-') as directory:
             root = Path(directory)
             source, rc, saved = root / (os.fsdecode(b'input'+RAW_FILE_NAMES[label]) if label in RAW_FILE_NAMES else 'source'), root / 'init.vim', root / 'saved'
-            source.write_bytes(TEXT)
+            original, rows = VIEWPORT_CASES.get(label, (TEXT, 24))
+            source.write_bytes(original)
             rc.write_bytes(config.replace(b'@SOURCE@', os.fsencode(source)))
             master, slave = pty.openpty()
-            cols = PRINT_BEFORE_CONFIRMATION[label][2] if label in PRINT_BEFORE_CONFIRMATION else FILE_CONFIRM_WIDTHS.get(label, GENERATED_CONFIRM_WIDTHS.get(label, 80))
-            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
+            cols = (
+                PRINT_BEFORE_CONFIRMATION[label][2] if label in PRINT_BEFORE_CONFIRMATION
+                else FILE_CONFIRM_WIDTHS.get(label, GENERATED_CONFIRM_WIDTHS.get(label, 80))
+            )
+            fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
             before = termios.tcgetattr(slave)
             args = [binary, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', str(rc)]
             if label not in GENERATED_PRINTS and label not in GENERATED_CONFIRM_WIDTHS:
@@ -284,7 +312,7 @@ for label, config, answer, expected in CASES:
                     if select.select([master], [], [], min(.01, max(0, end-time.monotonic())))[0]:
                         raw.extend(os.read(master, 65536))
             def screen():
-                data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, 24, cols]]]).encode(), timeout=10))
+                data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, rows, cols]]]).encode(), timeout=10))
                 return {'cursor': data['cursor'], 'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
             def question(frame):
                 if label in PRINT_CONFIRMATIONS:
@@ -380,7 +408,7 @@ for label, config, answer, expected in CASES:
                 row[who] = {'initial': initial, 'before_enter': before_enter, 'canonical': canonical, 'echo': echo, 'question_before_enter': question(before_enter), 'ready': ready, 'before_acknowledgement': before_acknowledgement, 'acknowledgements': acknowledgements, 'saved': list(saved.read_bytes()), 'source': list(source.read_bytes()), 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'events': events, 'raw': list(raw), 'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['exit'] == 0 and row[who]['restored']
-                assert bytes(row[who]['source']) == TEXT
+                assert bytes(row[who]['source']) == original
                 assert bytes(row[who]['saved']) == expected
                 if native:
                     assert canonical and echo and question(before_enter)

@@ -400,10 +400,11 @@ fn poll_with_input(
         let erase = erase.filter(|_| can_buffer);
         let has_cooked_prefix =
             !prior_prints.is_empty() || erase.is_some() && report_bytes.is_some();
+        let first_body = (has_cooked_prefix
+            || previous.is_none() && editor.startup_edit_snapshot().is_some())
+        .then(|| rv_view::prepare_startup_confirmation(editor))
+        .flatten();
         if has_cooked_prefix || erase.is_some() {
-            let first_body = has_cooked_prefix
-                .then(|| rv_view::prepare_startup_confirmation(editor))
-                .flatten();
             let mut out = io::stdout().lock();
             let mut background = |bytes: &[u8], text: &str| -> io::Result<()> {
                 out.write_all(bytes)?;

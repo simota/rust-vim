@@ -154,6 +154,9 @@ pub(super) fn startup_edit_fits_viewport(editor: &Editor, viewport: (usize, usiz
             .saturating_sub(1 + editor.status_line_rows()),
     );
     let mut remaining = height.saturating_add(viewport.1);
+    if loaded.line_count().saturating_sub(viewport.0) > remaining {
+        return false;
+    }
     for line in viewport.0..loaded.line_count() {
         let text = loaded.line_content(line).expect("loaded line");
         let occupied = measure_line(text, editor.presentation_text_metrics(), None, false)
@@ -692,22 +695,29 @@ fn measure_line(
 }
 
 pub fn ensure_cursor_visible(editor: &mut Editor) {
-    ensure_with(editor, false, |editor, line, cursor| {
-        measure(
-            editor
-                .presentation_buffer()
-                .line_content(line)
-                .or_else(|| editor.buffer().line_content(line))
-                .expect("layout line"),
-            editor.presentation_text_metrics(),
-            cursor,
-            tab_end(editor),
-        )
-    });
+    ensure_with(editor, false, false, measure_editor_line);
+}
+
+pub(super) fn ensure_loaded_startup_cursor(editor: &mut Editor) {
+    ensure_with(editor, false, true, measure_editor_line);
+}
+
+fn measure_editor_line(editor: &Editor, line: usize, cursor: Option<usize>) -> (usize, usize) {
+    measure(
+        editor
+            .presentation_buffer()
+            .line_content(line)
+            .or_else(|| editor.buffer().line_content(line))
+            .expect("layout line"),
+        editor.presentation_text_metrics(),
+        cursor,
+        tab_end(editor),
+    )
 }
 fn ensure_with(
     editor: &mut Editor,
     screen_valid: bool,
+    loaded_startup: bool,
     mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
 ) {
     let deferred = screen_valid
@@ -738,7 +748,7 @@ fn ensure_with(
     let read_screen = restore.and_then(|restore| restore.pre_read_screen);
     let (columns, rows) = editor.dimensions();
     let dimensions = (columns, rows.saturating_sub(editor.status_line_rows()));
-    let viewport = if (screen_valid && !restoring) || read_screen.is_some() {
+    let viewport = if ((screen_valid || loaded_startup) && !restoring) || read_screen.is_some() {
         let halfway = read_screen.is_some_and(|(snapshot, metrics)| {
             read_restore_needs_halfway(snapshot, metrics, dimensions.1, viewport, editor.cursor().0)
         });
@@ -1180,7 +1190,7 @@ impl Renderer {
             editor.presentation_text_metrics(),
         );
         if !retain_viewport {
-            ensure_with(editor, screen_valid, |editor, line, cursor| {
+            ensure_with(editor, screen_valid, false, |editor, line, cursor| {
                 if editor.presentation_buffer().line_content(line).is_some() {
                     self.index
                         .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
