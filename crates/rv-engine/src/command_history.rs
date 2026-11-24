@@ -134,6 +134,7 @@ impl History {
 impl Editor {
     pub(super) fn begin_command_history(&mut self) {
         self.command_line_rows = 1;
+        self.completion_body_scroll = 0;
         self.wrapped_file_read_scroll = 0;
         let capacity = match self.option("history") {
             Some(OptionValue::Int(n)) => *n as usize,

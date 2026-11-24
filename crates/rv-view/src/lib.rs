@@ -201,7 +201,7 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
 fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
     if !editor
         .command_completion_output()
-        .is_some_and(rv_engine::HistoryOutput::has_completion_input)
+        .is_some_and(|output| output.has_completion_input() || output.is_completion_listing())
     {
         render_status(editor, frame);
     }
@@ -761,18 +761,23 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         echo
     });
     if let Some(echo) = editor.command_line_echo().or(command_echo.as_ref()) {
-        render_command_line_echo(echo, frame, editor.command_line_display_rows());
+        render_command_line_echo(
+            echo,
+            frame,
+            editor.command_line_display_rows(),
+            editor.completion_body_scroll(),
+        );
         if echo.cursor_after_body_redraw() {
             position_after_body_redraw(frame, editor.presentation_number_gutter_width());
         }
         return;
     }
     if let Some(echo) = editor.substitution_prompt_echo() {
-        render_command_line_echo(echo, frame, echo.rows(cols));
+        render_command_line_echo(echo, frame, echo.rows(cols), 0);
         return;
     }
     if let Some(echo) = editor.file_message_echo() {
-        render_command_line_echo(echo, frame, echo.rows(cols));
+        render_command_line_echo(echo, frame, echo.rows(cols), 0);
         return;
     }
     let insert_label = if editor.paste_enabled() {
@@ -866,7 +871,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             frame.set_cursor(Some((col.min(cols - 1), row)));
         }
     } else if let Some(echo) = editor.completed_command_line_echo() {
-        render_command_line_echo(echo, frame, 1);
+        render_command_line_echo(echo, frame, 1, 0);
     }
     if (editor.filter_preparation_is_pending() || editor.substitution_prompt_is_silent())
         && cols > 0
@@ -906,13 +911,18 @@ fn position_after_body_redraw(frame: &mut Frame, number_gutter: u16) {
     frame.set_cursor(Some((0, 0)));
 }
 
-fn render_command_line_echo(echo: &CommandLineEcho, frame: &mut Frame, reserved: usize) {
+fn render_command_line_echo(
+    echo: &CommandLineEcho,
+    frame: &mut Frame,
+    reserved: usize,
+    extra_scroll: usize,
+) {
     let (cols, rows) = frame.dimensions();
     if cols == 0 || rows == 0 {
         return;
     }
     let reserved = reserved.min(usize::from(rows)).max(1);
-    let shift = reserved - 1;
+    let shift = (reserved - 1 + extra_scroll).min(usize::from(rows));
     if shift > 0 {
         for row in 0..usize::from(rows) {
             for col in 0..cols {

@@ -106,6 +106,25 @@ cases = [
     ('wildmenu-list-combined-in-second', 'list,list:longest:full', b':se', 80,
      [b'\t', b'\t', b'\x1b[C', b'\x0e', b'\x10']),
 ]
+narrow_cases = [
+    (f'{menu}-wrapped-{cols}', 'longest,full', b':set wild', cols, tabs[:3])
+    for menu in ('wildmenu', 'nowildmenu')
+    for cols in (12, 14, 16, 17, 18)
+] + [
+    (f'{menu}-wrapped-full-{cols}', 'full', b':set wild', cols, tabs[:3])
+    for menu in ('wildmenu', 'nowildmenu')
+    for cols in (12, 16, 17, 18)
+] + [
+    ('wildmenu-wrapped-longest-control', 'longest,full', b':set wild', 16, [b'\x0c', b'\x0e', b'\x0e']),
+    ('wildmenu-wrapped-longest-list', 'longest,list', b':set wild', 12, tabs[:2]),
+    ('wildmenu-wrapped-longest-resize', 'longest,full', b':set wild', 16, [b'\t', b'\t', (24, 25), b'\x1b[C']),
+    ('wildmenu-wrapped-no-matches', 'full', b':set nomatch', 15, tabs[:1]),
+    ('wildmenu-wrapped-combined', 'longest:full', b':set wild', 12, tabs[:3]),
+    ('wildmenu-wrapped-list-first', 'list:full', b':set wild', 12, tabs[:3]),
+    ('wildmenu-wrapped-reverse', 'full', b':set wild', 16, [b'\x1b[Z', b'\x1b[Z', b'\t']),
+    ('wildmenu-wrapped-move-and-edit', 'full', b':set wild', 16, [b'\t', b'\t', b'\x08', b'\t']),
+]
+cases.extend(narrow_cases)
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
         tempfile.TemporaryDirectory(prefix='rv-wildmode-backslash-') as backslashes:
@@ -118,12 +137,17 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
         row = {'name': name, 'mode': mode}
         menu = ' wildmenu' if name.startswith('wildmenu-') else ''
         config = f':set wildmode={mode}{menu}\r'.encode()
+        startup_config = None
+        if '-wrapped-' in name:
+            startup_config = fixture / 'settings.vim'
+            startup_config.write_bytes(config.rstrip(b'\r') + b'\n')
+            config = b''
         cwd = Path(backslashes) if name == 'wildmenu-file-backslash' else fixture
         for side, native in [('native', True), ('rust', False)]:
             row[side] = report.observe(
                 (name, original, config, command, False), b'', native,
                 following=keys + [b'\x1b\x0c'], settle_command_escape=False,
-                initial_size=(24, cols), cwd=cwd,
+                initial_size=(24, cols), cwd=cwd, startup_config=startup_config,
             )
             assert row[side]['saved'] == row[side]['source'] == list(original)
         row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',

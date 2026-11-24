@@ -566,6 +566,7 @@ impl Editor {
             return;
         }
         if matches.is_empty() {
+            self.scroll_for_completion_placeholder();
             return;
         }
         let cycle = Cycle {
@@ -610,24 +611,42 @@ impl Editor {
         }
         let menu_already_visible = cycle.menu;
         let wildmenu = self.option("wildmenu") == Some(&crate::OptionValue::Bool(true));
-        let first_longest_only = first
+        let first_longest = first
             && key == CompletionKey::Wild
             && cycle.matches.len() > 1
+            && cycle.stages[0].longest;
+        let longest_changed = first_longest && self.apply_longest_completion(&mut cycle);
+        let skipped_longest = first_longest
+            && !longest_changed
             && cycle.stages[0]
                 == (WildStage {
                     longest: true,
                     ..WildStage::default()
                 });
-        let skipped_longest = first_longest_only && !self.apply_longest_completion(&mut cycle);
         if skipped_longest {
             // Vim consumes an unchanged plain longest stage during the first Tab.
             cycle.stage = 1;
         }
         let stage = cycle.stages[cycle.stage];
         let full_stage = key == CompletionKey::Wild && stage.full;
-        let list_in_menu = first && full_stage && !stage.list;
+        let list_in_menu = first && full_stage && !stage.list && cycle.matches.len() > 1;
         let navigate = matches!(key, CompletionKey::Next | CompletionKey::Previous);
+        if first
+            && cycle.matches.len() > 1
+            && (key == CompletionKey::Previous
+                || key == CompletionKey::Wild
+                    && !cycle.stages[0].longest
+                    && (stage.list || wildmenu && stage.full))
+        {
+            self.scroll_for_initial_completion_match(cycle.start..cycle.end, &cycle.matches[0]);
+        }
         if wildmenu && (list_in_menu || full_stage && !stage.longest || navigate) {
+            let first_menu = list_in_menu || first && key == CompletionKey::Previous;
+            if first_menu && self.command_line_rows > 1 && self.command_completion_output.is_none()
+            {
+                self.command_line_rows -= 1;
+                self.completion_body_scroll += 1;
+            }
             cycle.menu = true;
             cycle.listed_in_menu |= list_in_menu;
             self.retained_completion_menu = None;
@@ -641,9 +660,6 @@ impl Editor {
             selected = true;
         } else {
             cycle.stage = (cycle.stage + 1).min(cycle.stages.len() - 1);
-            if stage.longest && (!first_longest_only || skipped_longest) {
-                self.apply_longest_completion(&mut cycle);
-            }
             if stage.list && !cycle.listed && !menu_already_visible {
                 if cycle.kind.is_some_and(file_menu_kind)
                     && completion_uses_path_tail(&cycle.original)
@@ -654,6 +670,9 @@ impl Editor {
                     self.show_completion_candidates(&cycle.matches);
                 }
                 cycle.listed = true;
+            }
+            if stage.longest && (!first_longest || stage.list || wildmenu && stage.full) {
+                self.apply_longest_completion(&mut cycle);
             }
             let select_match = if skipped_longest {
                 stage.full && (stage.list || wildmenu)
@@ -682,6 +701,7 @@ impl Editor {
         use crate::OptionValue::Int;
         if self.input_silent
             || self.wildmenu_saved_laststatus.is_some()
+            || self.completion_body_scroll != 0
             || usize::from(self.rows) <= self.command_line_display_rows()
             || self.command_completion_output().is_some()
         {
@@ -700,6 +720,7 @@ impl Editor {
         if self.command_completion.take().is_some()
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
         {
+            self.command_line_rows += std::mem::take(&mut self.completion_body_scroll);
             self.restore_wildmenu_status_line();
         }
     }
@@ -731,10 +752,12 @@ impl Editor {
             self.replace_completion(cycle, &replacement);
             return replacement_len != pattern.len();
         }
+        self.scroll_for_completion_placeholder();
         false
     }
 
     fn replace_completion(&mut self, cycle: &mut Cycle, replacement: &ByteText) {
+        self.scroll_for_completion_placeholder();
         if self.replace_completion_span(cycle.start..cycle.end, replacement) {
             cycle.end = cycle.start + replacement.len();
         }

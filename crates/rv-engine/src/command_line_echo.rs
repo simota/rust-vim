@@ -709,6 +709,11 @@ impl Editor {
             |echo| echo.rows(self.cols),
         )
     }
+    pub(super) fn place_command_line_after_completion_listing(&mut self) {
+        self.command_line_rows = self.current_command_line_rows();
+        self.completion_body_scroll = 0;
+    }
+
     pub fn command_line_display_rows(&self) -> usize {
         if self.command_line.is_none() {
             return 1;
@@ -716,6 +721,45 @@ impl Editor {
         self.command_line_rows
             .max(self.current_command_line_rows())
             .min(usize::from(self.rows).max(1))
+    }
+
+    pub fn completion_body_scroll(&self) -> usize {
+        self.command_line
+            .as_ref()
+            .map_or(0, |_| self.completion_body_scroll)
+    }
+
+    pub(super) fn scroll_for_completion_placeholder(&mut self) {
+        if !self.input_silent {
+            self.reserve_command_line_through(self.command_line_cursor_column() + 3);
+        }
+    }
+
+    pub(super) fn scroll_for_initial_completion_match(
+        &mut self,
+        span: std::ops::Range<usize>,
+        replacement: &ByteText,
+    ) {
+        if self.input_silent {
+            return;
+        }
+        self.scroll_for_completion_placeholder();
+        let mut displayed = self.command_line.as_ref().expect("command line").clone();
+        let end = span.start + replacement.len();
+        displayed.replace_range(span, replacement);
+        let ambiwidth = self.ambiwidth();
+        let prompt = display_width(self.command_line_prompt(), ambiwidth);
+        let cursor = text_display_position(&displayed.slice(0..end), prompt, self.cols, ambiwidth);
+        let end = text_display_position(&displayed, prompt, self.cols, ambiwidth);
+        self.reserve_command_line_through(end.max(cursor + 3));
+    }
+
+    fn reserve_command_line_through(&mut self, column: usize) {
+        let columns = usize::from(self.cols).max(1);
+        self.command_line_rows = self
+            .command_line_rows
+            .max(column / columns + 1)
+            .min(usize::from(self.rows).max(1));
     }
     fn update_command_line_rows(&mut self) {
         if self.command_line.is_some() {
@@ -1062,6 +1106,7 @@ impl Editor {
     }
     pub(super) fn resize_command_line_echo(&mut self) {
         self.command_line_rows = 1;
+        self.completion_body_scroll = 0;
         if self.input_silent {
             if let Some(echo) = self.command_line_echo.as_mut() {
                 echo.cells.clear();
