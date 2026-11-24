@@ -57,12 +57,13 @@ def run(case, native):
         def wait(predicate):
             deadline = time.monotonic() + 10
             while not predicate():
+                if process.poll() is not None:
+                    assert predicate(), (name, native, process.returncode, bytes(raw[-3000:]))
+                    return
                 if time.monotonic() > deadline:
                     raise AssertionError((name, native, 'timeout', bytes(raw[-3000:])))
                 if select.select([master], [], [], .02)[0]:
                     raw.extend(os.read(master, 65536))
-                if process.poll() is not None and not predicate():
-                    raise AssertionError((name, native, process.returncode, bytes(raw[-3000:])))
 
         try:
             wait(lambda: b'alpha' in visible())

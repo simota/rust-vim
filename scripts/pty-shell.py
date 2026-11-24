@@ -34,9 +34,11 @@ def run(case,native):
         def wait(predicate):
             end=time.monotonic()+10
             while not predicate():
+                if proc.poll() is not None:
+                    assert predicate(),(case,native,proc.returncode,bytes(raw[-3000:]))
+                    return
                 if time.monotonic()>end:raise AssertionError((case,native,'timeout',bytes(raw[-3000:])))
                 if select.select([master],[],[],.02)[0]:raw.extend(os.read(master,65536))
-                if proc.poll() is not None and not predicate():raise AssertionError((case,native,proc.returncode,bytes(raw[-3000:])))
         def send(data):os.write(master,data)
         def shell_history():
             shell = base / 'shell'

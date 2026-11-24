@@ -92,6 +92,9 @@ def observe(case, native):
         def wait(predicate):
             deadline = time.monotonic() + 10
             while not predicate():
+                if process.poll() is not None:
+                    assert predicate(), (name, native, process.returncode, bytes(raw[-1400:]))
+                    return
                 assert time.monotonic() < deadline, (name, native, bytes(raw[-1400:]))
                 pump(.02)
 

@@ -58,6 +58,9 @@ def observe(name, config, native):
         def wait(predicate):
             deadline = time.monotonic() + 10
             while not predicate():
+                if process.poll() is not None:
+                    assert predicate(), (name, native, process.returncode, bytes(raw[-1000:]))
+                    return
                 assert time.monotonic() < deadline, (name, native, bytes(raw[-1000:]))
                 if select.select([master], [], [], .02)[0]:
                     raw.extend(os.read(master, 65536))
