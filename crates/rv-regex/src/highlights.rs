@@ -7,30 +7,37 @@ use std::ops::{Range, RangeInclusive};
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HighlightMap {
     words: Vec<u64>,
-    len_bytes: usize,
+    bytes: Range<usize>,
 }
 
 impl HighlightMap {
-    fn new(len_bytes: usize) -> Self {
+    fn new(bytes: Range<usize>) -> Self {
         Self {
-            words: vec![0; len_bytes / 64 + 1],
-            len_bytes,
+            words: vec![0; bytes.len().div_ceil(64)],
+            bytes,
         }
     }
 
     pub fn contains(&self, byte: usize) -> bool {
-        byte <= self.len_bytes && self.words[byte / 64] & (1 << (byte % 64)) != 0
+        if !self.bytes.contains(&byte) {
+            return false;
+        }
+        let byte = byte - self.bytes.start;
+        self.words[byte / 64] & (1 << (byte % 64)) != 0
     }
 
     /// graphemeの一部が一致していれば、その表示セル全体を塗るための照会。
     pub fn intersects(&self, bytes: Range<usize>) -> bool {
-        let end = bytes.end.min(self.len_bytes.saturating_add(1));
-        if bytes.start >= end {
+        let start = bytes.start.max(self.bytes.start);
+        let end = bytes.end.min(self.bytes.end);
+        if start >= end {
             return false;
         }
-        let first = bytes.start / 64;
+        let start = start - self.bytes.start;
+        let end = end - self.bytes.start;
+        let first = start / 64;
         let last = (end - 1) / 64;
-        let head = u64::MAX << (bytes.start % 64);
+        let head = u64::MAX << (start % 64);
         let tail = u64::MAX >> (63 - (end - 1) % 64);
         if first == last {
             self.words[first] & head & tail != 0
@@ -47,11 +54,17 @@ impl HighlightMap {
     }
 
     fn paint(&mut self, bytes: Range<usize>) {
-        debug_assert!(bytes.start < bytes.end && bytes.end <= self.len_bytes + 1);
-        let first = bytes.start / 64;
-        let last = (bytes.end - 1) / 64;
-        let head = u64::MAX << (bytes.start % 64);
-        let tail = u64::MAX >> (63 - (bytes.end - 1) % 64);
+        let start = bytes.start.max(self.bytes.start);
+        let end = bytes.end.min(self.bytes.end);
+        if start >= end {
+            return;
+        }
+        let start = start - self.bytes.start;
+        let end = end - self.bytes.start;
+        let first = start / 64;
+        let last = (end - 1) / 64;
+        let head = u64::MAX << (start % 64);
+        let tail = u64::MAX >> (63 - (end - 1) % 64);
         if first == last {
             self.words[first] |= head & tail;
         } else {
@@ -82,13 +95,41 @@ impl Regex {
         snapshot: &Snapshot,
         visual: Option<RangeInclusive<usize>>,
         allow_overlap: bool,
+        cancelled: impl FnMut() -> bool,
+    ) -> Result<Option<HighlightMap>, Error> {
+        self.highlights_in_lines(
+            snapshot,
+            0..snapshot.len_bytes() + 1,
+            visual,
+            allow_overlap,
+            cancelled,
+        )
+    }
+
+    /// Draw complete visible lines. The range starts at a line boundary and
+    /// includes the virtual final newline when the last line is visible.
+    pub fn highlights_in_lines(
+        &self,
+        snapshot: &Snapshot,
+        bytes: Range<usize>,
+        visual: Option<RangeInclusive<usize>>,
+        allow_overlap: bool,
         mut cancelled: impl FnMut() -> bool,
     ) -> Result<Option<HighlightMap>, Error> {
         if cancelled() {
             return Ok(None);
         }
-        let mut result = HighlightMap::new(snapshot.len_bytes());
-        let mut start = 0;
+        let end = bytes.end.min(snapshot.len_bytes() + 1);
+        let bytes = bytes.start.min(end)..end;
+        let mut start = if self.may_match_newline() {
+            0
+        } else {
+            bytes.start
+        };
+        let mut result = HighlightMap::new(bytes);
+        if result.bytes.is_empty() {
+            return Ok(Some(result));
+        }
         loop {
             if cancelled() {
                 return Ok(None);
@@ -101,7 +142,7 @@ impl Regex {
                 return Ok(Some(result));
             };
             // 仮想LFの後に実在する行はない。
-            if found.range.start > snapshot.len_bytes() {
+            if found.range.start >= result.bytes.end {
                 return Ok(Some(result));
             }
             if found.range.is_empty() {

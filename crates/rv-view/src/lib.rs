@@ -296,7 +296,8 @@ pub fn render_startup_buffer_update(
             writes,
         };
     }
-    layout::render_buffer(editor, &mut body);
+    let mut wraps = vec![false; usize::from(rows)];
+    layout::render_startup_body(editor, &mut body, &mut wraps);
     let gutter = editor.presentation_number_gutter_width();
     let mut output_cursor = None;
     for row in 0..rows.saturating_sub(1) {

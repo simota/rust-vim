@@ -221,6 +221,9 @@ fn render_buffer_at(
     let cols = cols - left;
     let cursor = editor.presentation_cursor();
     let (topline, top_screen_row) = viewport;
+    let startup_highlights = wraps.as_ref().and_then(|_| {
+        editor.startup_substitute_highlights(topline..topline.saturating_add(height))
+    });
     let mut painter = Painter {
         frame,
         cols,
@@ -237,7 +240,9 @@ fn render_buffer_at(
         wraps,
     };
     let mut line = topline;
-    let highlights = editor.search_highlights();
+    let highlights = startup_highlights
+        .as_ref()
+        .or_else(|| editor.search_highlights());
     let preview = editor.search_preview();
     while painter.row < painter.skip + height {
         let Some(text) = editor.presentation_buffer().line_content(line) else {

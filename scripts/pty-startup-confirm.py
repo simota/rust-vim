@@ -247,6 +247,18 @@ for name, options, length, cols in [
     body = b'Z' * length
     config = b'set ' + options + b'\nnormal! i' + body + b'\ns/^/Y/c\n'
     CASES.append((label, config, b'y', b'Y' + body + b'\n'))
+for name, options, length, cols in [
+    ('default', b'', 1025, 160),
+    ('background', b' t_AB=\x1b[48;5;%p1%03dm', 1025, 160),
+    ('empty-background', b' t_AB=', 1025, 160),
+    ('short', b'', 3, 80),
+]:
+    label = f'highlight-confirm-{name}'
+    GENERATED_CONFIRM_WIDTHS[label] = cols
+    COOKED_BYTE_CONFIRMATIONS.add(label)
+    body = b'Z' * length
+    config = b'set hlsearch' + options + b'\nnormal! i' + body + b'\ns/ZZ/YY/c\n'
+    CASES.append((label, config, b'y', b'YY' + body[2:] + b'\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}

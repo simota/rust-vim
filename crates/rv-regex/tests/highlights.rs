@@ -151,3 +151,33 @@ fn highlight_storage_is_bounded_by_snapshot_bytes_not_match_count() {
     assert!(map.contains(99_999));
     assert!(!map.contains(100_000));
 }
+
+#[test]
+fn visible_highlights_use_absolute_offsets_and_clip_matches_at_both_bounds() {
+    let prefix = "x".repeat(67);
+    let snapshot = Buffer::new(format!("{prefix}a\nb\nc")).snapshot();
+    let map = Regex::compile(r"a\nb\nc", CompileOptions::default())
+        .unwrap()
+        .highlights_in_lines(&snapshot, 69..71, None, false, || false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(map.storage_bytes(), 8);
+    assert!(!map.intersects(0..69));
+    assert!(map.contains(69));
+    assert!(map.intersects(68..71));
+    assert!(!map.intersects(71..usize::MAX));
+}
+
+#[test]
+fn visible_highlights_keep_the_virtual_final_newline() {
+    let snapshot = Buffer::new("a\n日".into()).snapshot();
+    let map = Regex::compile("$", CompileOptions::default())
+        .unwrap()
+        .highlights_in_lines(&snapshot, 2..snapshot.len_bytes() + 1, None, false, || {
+            false
+        })
+        .unwrap()
+        .unwrap();
+    assert!(!map.contains(1));
+    assert!(map.contains(snapshot.len_bytes()));
+}

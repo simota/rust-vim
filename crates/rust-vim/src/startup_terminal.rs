@@ -455,6 +455,8 @@ fn poll_with_input(
                         erase,
                         output,
                         leading_resets: &leading_resets,
+                        highlight_search: editor.option("hlsearch")
+                            == Some(&rv_engine::OptionValue::Bool(true)),
                     },
                 )? {
                     buffered_body = Some(body);

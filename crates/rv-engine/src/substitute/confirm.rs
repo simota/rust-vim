@@ -91,6 +91,39 @@ impl Editor {
         let cursor = self.pending_substitute.as_ref()?.cursor;
         Some((cursor.line, cursor.byte))
     }
+    pub fn startup_substitute_highlights(
+        &self,
+        lines: Range<usize>,
+    ) -> Option<crate::HighlightMap> {
+        if self.startup_prints.is_none()
+            || self.option("hlsearch") != Some(&crate::OptionValue::Bool(true))
+        {
+            return None;
+        }
+        let task = self.pending_substitute.as_ref()?;
+        let buffer = self.presentation_buffer();
+        let snapshot = buffer.snapshot();
+        let start = buffer.pos_to_byte(Pos {
+            line: lines.start,
+            byte: 0,
+        })?;
+        let end = buffer
+            .pos_to_byte(Pos {
+                line: lines.end,
+                byte: 0,
+            })
+            .unwrap_or(snapshot.len_bytes() + 1);
+        task.regex
+            .highlights_in_lines(
+                &snapshot,
+                start..end,
+                self.search_visual_range(),
+                !self.cpoptions_contains(b'c'),
+                || false,
+            )
+            .ok()
+            .flatten()
+    }
     pub(crate) fn substitute_question(&self) -> Option<&crate::MessageLine> {
         self.pending_substitute
             .as_ref()?

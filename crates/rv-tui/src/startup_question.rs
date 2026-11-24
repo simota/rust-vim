@@ -238,7 +238,7 @@ fn draw_body<'a>(
     let mut cursor = None;
     let mut style = Style::Normal;
     let mut numbering = false;
-    let colors = question.output.color_count;
+    let colors = question.output.color_count.or(Some(256));
     let reset = question.output.reset_attributes.unwrap_or(b"\x1b[m");
     let bold = question.output.bold_attributes.unwrap_or(b"\x1b[1m");
     let reverse = question.output.reverse_attributes.unwrap_or(b"\x1b[7m");
@@ -359,6 +359,7 @@ pub struct CookedQuestion<'a> {
     pub erase: CookedQuestionErase,
     pub output: TerminalOutput<'a>,
     pub leading_resets: &'a [Vec<u8>],
+    pub highlight_search: bool,
 }
 
 impl TerminalOutput<'_> {
@@ -518,6 +519,7 @@ pub fn draw_buffered_startup_question(
         && output.foreground_color.is_none()
         && output.background_color.is_none()
         && question.leading_resets.is_empty()
+        && !question.highlight_search
     {
         return Ok(false);
     }
