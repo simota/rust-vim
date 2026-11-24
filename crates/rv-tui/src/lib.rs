@@ -521,6 +521,28 @@ pub fn draw_with_terminal_output(
     frame: &Frame,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
+    draw_terminal_output(out, previous, frame, output, |_, _| false)
+}
+
+pub fn draw_startup_update(
+    out: &mut impl Write,
+    previous: &Frame,
+    frame: &Frame,
+    output: TerminalOutput<'_>,
+    update: &rv_view::StartupRedraw,
+) -> io::Result<()> {
+    draw_terminal_output(out, Some(previous), frame, output, |col, row| {
+        update.writes_cell(col, row)
+    })
+}
+
+fn draw_terminal_output(
+    out: &mut impl Write,
+    previous: Option<&Frame>,
+    frame: &Frame,
+    output: TerminalOutput<'_>,
+    force: impl Fn(u16, u16) -> bool,
+) -> io::Result<()> {
     let TerminalOutput {
         clear_screen,
         cursor_address,
@@ -623,9 +645,10 @@ pub fn draw_with_terminal_output(
             let cell = frame.cell(col, row).expect("frame dimensions");
             let style = display_style(frame, col, row);
             if cell.width == 0
-                || previous.is_some_and(|old| {
-                    old.cell(col, row) == Some(cell) && display_style(old, col, row) == style
-                })
+                || !force(col, row)
+                    && previous.is_some_and(|old| {
+                        old.cell(col, row) == Some(cell) && display_style(old, col, row) == style
+                    })
             {
                 continue;
             }
@@ -679,7 +702,8 @@ pub fn draw_with_terminal_output(
             && end < cols
             && previous.is_none_or(|old| {
                 (end..cols).any(|col| {
-                    old.cell(col, row) != frame.cell(col, row)
+                    force(col, row)
+                        || old.cell(col, row) != frame.cell(col, row)
                         || display_style(old, col, row) != Style::Normal
                 })
             })

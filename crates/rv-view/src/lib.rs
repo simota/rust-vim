@@ -237,18 +237,34 @@ pub fn startup_body(editor: &Editor) -> (Frame, Vec<bool>, u16) {
     let restore = layout::startup_rows_revealed(editor);
     (body, wraps, restore)
 }
+pub struct StartupRedraw {
+    pub body: Frame,
+    pub clear_from: Option<(u16, u16)>,
+    writes: Vec<bool>,
+}
+
+impl StartupRedraw {
+    pub fn writes_cell(&self, col: u16, row: u16) -> bool {
+        let index = usize::from(row) * usize::from(self.body.dimensions().0) + usize::from(col);
+        self.writes.get(index).copied().unwrap_or_default()
+    }
+}
+
 /// Keep Native's logical screen cache separate from the cooked terminal contents.
 pub fn render_startup_buffer_update(
     editor: &Editor,
     frame: &mut Frame,
     previous_body: Option<&Frame>,
-) -> Frame {
+) -> StartupRedraw {
     let (cols, rows) = frame.dimensions();
     let mut body = Frame::new(cols, rows);
-    layout::render_buffer(editor, &mut body);
     if let Some(previous) = previous_body {
-        let end = startup_body_changes(&body, previous, |col, row, cell| {
+        let mut wraps = vec![false; usize::from(rows)];
+        layout::render_startup_body(editor, &mut body, &mut wraps);
+        let mut writes = vec![false; usize::from(rows) * usize::from(cols)];
+        let end = startup_body_changes(&body, previous, &wraps, |col, row, cell| {
             frame.set_cell(col, row, cell);
+            writes[usize::from(row) * usize::from(cols) + usize::from(col)] = true;
         });
         // Before termcap, msg_clr_eos clears at the last physical output cursor.
         if let Some((column, first)) = end {
@@ -258,8 +274,13 @@ pub fn render_startup_buffer_update(
                 }
             }
         }
-        return body;
+        return StartupRedraw {
+            body,
+            clear_from: end,
+            writes,
+        };
     }
+    layout::render_buffer(editor, &mut body);
     let gutter = editor.presentation_number_gutter_width();
     let mut output_cursor = None;
     for row in 0..rows.saturating_sub(1) {
@@ -298,23 +319,32 @@ pub fn render_startup_buffer_update(
         }
     }
     frame.set_cursor(body.cursor());
-    body
+    StartupRedraw {
+        body,
+        clear_from: None,
+        writes: Vec::new(),
+    }
 }
 
-/// Physical end of the last body write, before cooked message erasure.
-pub fn startup_body_output_end(body: &Frame, previous: &Frame) -> Option<(u16, u16)> {
-    startup_body_changes(body, previous, |_, _, _| {})
-}
 fn startup_body_changes(
     body: &Frame,
     previous: &Frame,
+    wraps: &[bool],
     mut changed: impl FnMut(u16, u16, Cell),
 ) -> Option<(u16, u16)> {
     let (cols, rows) = body.dimensions();
     let mut end = None;
     let old_rows = previous.dimensions().1;
+    let mut wrapped_from_previous = false;
+    let blank = Cell::default();
     for row in 0..rows.saturating_sub(1) {
         let old_row = i32::from(row) + i32::from(old_rows) - i32::from(rows);
+        let last_text = (0..cols)
+            .rfind(|&col| startup_cached_cell(body, col, row) != blank)
+            .map_or(0, |col| col + 1);
+        let mut row_changed = false;
+        let mut written_until = None;
+        let mut erased_tail = false;
         for col in 0..cols {
             let cell = startup_cached_cell(body, col, row);
             let old = if old_row >= 0 {
@@ -322,12 +352,50 @@ fn startup_body_changes(
             } else {
                 Cell::default()
             };
-            if old != cell {
+            let forced = col == 0 && wrapped_from_previous;
+            if old != cell || forced {
                 if cell.width > 0 {
-                    end = Some((col + cell.width, row));
+                    row_changed = true;
+                    if col >= last_text && !forced {
+                        // Clearing the tail moves to the first dirty blank and uses EL.
+                        if !erased_tail {
+                            end = Some((col, row));
+                            erased_tail = true;
+                        }
+                    } else {
+                        if let Some(start) = written_until
+                            && col.saturating_sub(start) < 7
+                            && (start..col).all(|x| {
+                                let gap = startup_cached_cell(body, x, row);
+                                gap.width == 1
+                                    && gap.style == cell.style
+                                    && gap.native_codepoint.is_none()
+                                    && gap.text.is_ascii()
+                            })
+                        {
+                            // A short cursor move writes through the cached cells.
+                            for x in start..col {
+                                changed(x, row, startup_cached_cell(body, x, row));
+                            }
+                        }
+                        let stop = col + cell.width;
+                        written_until = Some(stop);
+                        end = Some((stop, row));
+                    }
                 }
                 changed(col, row, cell);
             }
+        }
+        wrapped_from_previous = row_changed
+            && wraps[usize::from(row)]
+            && row + 1 < rows - 1
+            && body.cell(cols - 1, row).is_some_and(|last| last.width == 1)
+            && body.cell(0, row + 1).is_some_and(|next| next.width != 2);
+        if wrapped_from_previous {
+            // Writing the right edge twice establishes a terminal wrap. Vim then
+            // invalidates the next row's first cell in the logical cache.
+            changed(cols - 1, row, startup_cached_cell(body, cols - 1, row));
+            end = Some((cols, row));
         }
     }
     end

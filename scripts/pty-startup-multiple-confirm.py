@@ -15,6 +15,8 @@ results=[]
 cases=[(prefix,label,first,second,interrupt,b'\r') for prefix in ['empty','io'] for label,first,second,interrupt in plans]
 cases += [(prefix,'second-interrupt-'+label,[],[],True,ack) for prefix in ['empty','io'] for label,ack in [('x',b'x'),('command',b':normal! iQ\r')]]
 cases += [('generated',label,first,second,interrupt,b'\r') for label,first,second,interrupt in plans]
+cases.append(('generated','first-narrower-taller',[(25,44)],[],False,b'\r'))
+cases.append(('generated-spaces','first-narrower-taller',[(30,50)],[],False,b'\r'))
 cases += [('generated','second-interrupt-'+label,[],[],True,ack)
           for label,ack in [('x',b'x'),('command',b':normal! iQ\r')]]
 intervening_lengths={'print-short':3,'print-boundary':1022,'print-overflow':1025,'print-multiple-blocks':2049}
@@ -24,11 +26,12 @@ cases.append(('print-overflow','interrupt-command',[],[],True,b':normal! iQ\r'))
 for prefix,label,first_plan,second_plan,interrupt,ack in cases:
   label=prefix+'-'+label
   intervening=prefix in intervening_lengths
-  generated=prefix=='generated' or intervening
+  generated=prefix in ('generated','generated-spaces') or intervening
   length=intervening_lengths.get(prefix,1025)
   if generated:
-   prelude=b'normal! i'+b'Z'*length+b'\np\n'
-   first=b'Z'*(length+1)
+   body=b'ab cd  ef '*120 if prefix=='generated-spaces' else b'Z'*length
+   prelude=b'normal! i'+body+b'\np\n'
+   first=b'Z'+body
    tail=b'\n'
   else:
    prelude=b'edit! @SOURCE@\n' if prefix=='io' else b''
@@ -94,6 +97,6 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      if process.poll() is None:process.kill();process.wait()
      os.close(master);os.close(slave)
   row['differences']=[k for k in ['frames','acknowledgements','saved','source','exit','restored'] if row['native'][k]!=row['rust'][k]];results.append(row);OUT.write_text(json.dumps({'version':VERSION,'clock_sha256':hashlib.sha256(CLOCK.read_bytes()).hexdigest(),'observations':results}));print(label,row['differences'],flush=True)
-assert len(results)==33
+assert len(results)==35
 assert not any(r['differences'] for r in results)
 print(f'Startup confirmations: {len(results)} multiple-question Native/Main comparisons passed',flush=True)

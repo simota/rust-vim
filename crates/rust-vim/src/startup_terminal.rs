@@ -476,7 +476,7 @@ fn poll_with_input(
         let body = if let Some(body) = buffered_body {
             body
         } else {
-            let body = rv_view::render_startup_buffer_update(
+            let update = rv_view::render_startup_buffer_update(
                 editor,
                 &mut frame,
                 previous.as_ref().map(|(_, body)| body),
@@ -491,21 +491,21 @@ fn poll_with_input(
                 prompt.len().min(usize::from(cols.saturating_sub(1))) as u16,
                 rows.saturating_sub(1),
             );
-            if let Some((_, previous_body)) = previous.as_ref() {
-                rv_tui::draw_with_terminal_output(
+            if previous.is_some() {
+                rv_tui::draw_startup_update(
                     &mut io::stdout(),
-                    Some(&previous_display),
+                    &previous_display,
                     &frame,
                     crate::app::terminal_output(editor),
+                    &update,
                 )?;
-                let clear_from =
-                    rv_view::startup_body_output_end(&body, previous_body).map(|(col, row)| {
-                        if col == cols {
-                            (0, row + 1)
-                        } else {
-                            (col, row)
-                        }
-                    });
+                let clear_from = update.clear_from.map(|(col, row)| {
+                    if col == cols {
+                        (0, row + 1)
+                    } else {
+                        (col, row)
+                    }
+                });
                 if clear_from.is_none()
                     && !prior_prints.is_empty()
                     && editor
@@ -527,7 +527,7 @@ fn poll_with_input(
                     crate::app::terminal_output(editor),
                 )?;
             }
-            body
+            update.body
         };
         previous_question = Some((frame, body));
         if input.is_none() {

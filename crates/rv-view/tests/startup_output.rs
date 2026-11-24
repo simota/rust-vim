@@ -80,7 +80,7 @@ fn later_startup_questions_keep_the_logical_cache_after_cooked_erase() {
     let mut editor = Editor::with_text("abc\nnext".into());
     editor.handle(Event::Resize { cols: 80, rows: 24 });
     let mut frame = Frame::new(80, 24);
-    let previous = rv_view::render_startup_buffer_update(&editor, &mut frame, None);
+    let previous = rv_view::render_startup_buffer_update(&editor, &mut frame, None).body;
     for c in "iZ\x1b".chars() {
         editor.handle(Event::Key(if c == '\x1b' {
             Key::Escape
@@ -88,7 +88,7 @@ fn later_startup_questions_keep_the_logical_cache_after_cooked_erase() {
             Key::Char(c)
         }));
     }
-    let cached = rv_view::render_startup_buffer_update(&editor, &mut frame, Some(&previous));
+    let cached = rv_view::render_startup_buffer_update(&editor, &mut frame, Some(&previous)).body;
     assert_eq!(row(&frame, 0), "Zabc");
     assert_eq!(row(&frame, 1), "");
     assert_eq!(row(&cached, 1), "next");
@@ -98,11 +98,11 @@ fn later_startup_questions_keep_the_logical_cache_after_cooked_erase() {
 
 #[test]
 fn startup_resize_keeps_the_cache_at_the_bottom_and_the_terminal_at_the_top() {
-    for (cols, rows, end) in [(40, 12, (40, 3)), (100, 30, (100, 28))] {
+    for (cols, rows, end) in [(40, 12, (3, 3)), (100, 30, (100, 28))] {
         let mut editor = Editor::with_text("abc\nnext\nlast\nend".into());
         editor.handle(Event::Resize { cols: 80, rows: 24 });
         let mut old = Frame::new(80, 24);
-        let cache = rv_view::render_startup_buffer_update(&editor, &mut old, None);
+        let cache = rv_view::render_startup_buffer_update(&editor, &mut old, None).body;
         for c in "iZ\x1b".chars() {
             editor.handle(Event::Key(if c == '\x1b' {
                 Key::Escape
@@ -117,10 +117,10 @@ fn startup_resize_keeps_the_cache_at_the_bottom_and_the_terminal_at_the_top() {
                 actual.set_cell(x, y, old.cell(x, y).unwrap().clone());
             }
         }
-        let body = rv_view::render_startup_buffer_update(&editor, &mut actual, Some(&cache));
+        let update = rv_view::render_startup_buffer_update(&editor, &mut actual, Some(&cache));
         assert_eq!(row(&actual, 0), "Zabc");
         assert_eq!(row(&actual, 1), "next");
-        assert_eq!(rv_view::startup_body_output_end(&body, &cache), Some(end));
+        assert_eq!(update.clear_from, Some(end));
         assert_eq!(row(&actual, rows - 2), "");
         if rows == 30 {
             assert_eq!(row(&actual, 4), "~");
