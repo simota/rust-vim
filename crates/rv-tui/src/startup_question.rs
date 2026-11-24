@@ -153,18 +153,24 @@ fn draw_body<'a>(
     wraps: &[bool],
     prior: Option<&Frame>,
     blank: &'a Cell,
-    number_width: u16,
+    question: &CookedQuestion<'_>,
 ) -> io::Result<()> {
     let (cols, rows) = body.dimensions();
     let mut cursor = None;
     let mut style = Style::Normal;
     let mut numbering = false;
+    let colors = question.eight_color_xterm.then_some(8);
+    let number_color: &[u8] = if question.eight_color_xterm {
+        b"\x1b[33m"
+    } else {
+        b"\x1b[38;5;130m"
+    };
     for row in 0..rows - 1 {
         let first = body.cell(0, row).unwrap();
         let end_of_buffer = first.style == Style::EndOfBuffer;
         for col in 0..cols {
             let cell = body.cell(col, row).unwrap();
-            let number = col < number_width && !end_of_buffer;
+            let number = col < question.number_width && !end_of_buffer;
             if cell.width == 0 || (!end_of_buffer && !number && cell == blank) {
                 continue;
             }
@@ -179,7 +185,10 @@ fn draw_body<'a>(
             }
             drawing.reach(cursor, col, row, cols, blank)?;
             if style_changed {
-                let attrs = cell_attributes(next_style, None);
+                let attrs = cell_attributes(next_style, colors);
+                if attrs.bold {
+                    drawing.push(b"\x1b[1m", true, Paint::None);
+                }
                 if let Some(index) = attrs.foreground.and_then(color_index) {
                     let sgr = if index < 8 {
                         30 + index
@@ -196,14 +205,11 @@ fn draw_body<'a>(
                     };
                     drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
                 }
-                if attrs.bold {
-                    drawing.push(b"\x1b[1m", true, Paint::None);
-                }
                 if attrs.reversed {
                     drawing.push(b"\x1b[7m", true, Paint::None);
                 }
                 if number {
-                    drawing.push(b"\x1b[38;5;130m", true, Paint::None);
+                    drawing.push(number_color, true, Paint::None);
                 }
                 style = next_style;
                 numbering = number;
@@ -259,6 +265,7 @@ pub struct CookedQuestion<'a> {
     pub prefix: CookedQuestionPrefix,
     pub first_body: Option<(&'a Frame, &'a [bool])>,
     pub number_width: u16,
+    pub eight_color_xterm: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -316,26 +323,12 @@ pub fn draw_buffered_startup_question(
 
     let blank = Cell::default();
     let prior = if let Some((first, wraps)) = question.first_body {
-        draw_body(
-            &mut drawing,
-            first,
-            wraps,
-            None,
-            &blank,
-            question.number_width,
-        )?;
+        draw_body(&mut drawing, first, wraps, None, &blank, &question)?;
         Some(first)
     } else {
         None
     };
-    draw_body(
-        &mut drawing,
-        body,
-        wraps,
-        prior,
-        &blank,
-        question.number_width,
-    )?;
+    draw_body(&mut drawing, body, wraps, prior, &blank, &question)?;
     drawing.push(b"\x1b[J", true, Paint::Erase);
     if drawing.flushed == 0
         && question.first_body.is_none()

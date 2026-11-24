@@ -387,9 +387,10 @@ fn poll_with_input(
             },
         );
         let mut buffered_body = None;
+        let term = std::env::var("TERM");
         let can_buffer = previous.is_none()
             && io::stdout().is_terminal()
-            && std::env::var("TERM").is_ok_and(|term| term.starts_with("xterm"))
+            && term.as_deref().is_ok_and(|term| term.starts_with("xterm"))
             && editor.configured_color_count().is_none()
             && [*b"cm", *b"cd", *b"vi", *b"ve", *b"me", *b"md", *b"mr"]
                 .iter()
@@ -441,6 +442,7 @@ fn poll_with_input(
                             .as_ref()
                             .map(|(frame, wraps)| (frame, wraps.as_slice())),
                         number_width: editor.presentation_number_gutter_width(),
+                        eight_color_xterm: term.as_deref() == Ok("xterm"),
                     },
                 )? {
                     buffered_body = Some(body);

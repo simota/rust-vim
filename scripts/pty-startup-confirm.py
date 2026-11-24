@@ -147,6 +147,18 @@ for length, cols in [(3, 160), (1025, 80), (1025, 160), (2049, 80)]:
     body = b'Z' * length
     GENERATED_CONFIRM_WIDTHS[label] = cols
     CASES.append((label, b'normal! i' + body + b'\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
+XTERM_CONFIRMATIONS = set()
+XTERM_BUFFERED_CONFIRMATIONS = set()
+for length, cols, number in [(3, 80, False), (760, 80, False), (1023, 160, False),
+                             (1025, 160, False), (1025, 160, True)]:
+    label = f'xterm-confirm-{length}-{cols}' + ('-number' if number else '')
+    body = b'Z' * length
+    config = b'set number\n' if number else b''
+    XTERM_CONFIRMATIONS.add(label)
+    if length > 3:
+        XTERM_BUFFERED_CONFIRMATIONS.add(label)
+    GENERATED_CONFIRM_WIDTHS[label] = cols
+    CASES.append((label, config + b'normal! i' + body + b'\ns/^/Y/c\n', b'y', b'Y' + body + b'\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -163,7 +175,8 @@ for label, config, answer, expected in CASES:
             args = [binary, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', str(rc)]
             if label not in GENERATED_PRINTS and label not in GENERATED_CONFIRM_WIDTHS:
                 args.append(str(source))
-            process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': 'xterm-256color', 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
+            term = 'xterm' if label in XTERM_CONFIRMATIONS else 'xterm-256color'
+            process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env={**os.environ, 'HOME': directory, 'TERM': term, 'LD_PRELOAD': str(CLOCK), 'RAW_REPORT_SOURCE': str(source)}, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
             raw, events = bytearray(), []
             def pump(seconds):
                 end = time.monotonic() + seconds
@@ -272,6 +285,10 @@ for label, config, answer, expected in CASES:
                 os.close(master)
                 os.close(slave)
     row['differences'] = [key for key in ['initial', 'before_enter', 'canonical', 'echo', 'question_before_enter', 'ready', 'before_acknowledgement', 'acknowledgements', 'saved', 'source', 'exit', 'restored'] if row['native'][key] != row['rust'][key]]
+    if label in XTERM_BUFFERED_CONFIRMATIONS:
+        native, rust = row['native'], row['rust']
+        if native['raw'][:native['events'][0]['raw_size']] != rust['raw'][:rust['events'][0]['raw_size']]:
+            row['differences'].append('buffered_startup_bytes')
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
