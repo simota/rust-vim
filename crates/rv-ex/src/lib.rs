@@ -528,14 +528,26 @@ fn dequote_mapping_separators(text: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-fn dequote_filename_separators(text: &rv_engine::ByteText) -> Option<rv_engine::ByteText> {
+fn dequote_ex_argument(
+    text: &rv_engine::ByteText,
+    retain_ctrl_v: bool,
+) -> Option<rv_engine::ByteText> {
     let input = text.as_str();
     let mut unquoted = rv_engine::ByteText::default();
     let mut start = 0;
-    for (at, _) in argument_separators(input, true) {
-        if backslash_before(input, at) {
-            unquoted.push_text(&text.slice(start..at - 1));
-            start = at;
+    let mut chars = input.char_indices();
+    while let Some((at, c)) = chars.next() {
+        let remove = if c == '\x16' {
+            chars.next();
+            (!retain_ctrl_v).then_some(at)
+        } else if matches!(c, '|' | '\n' | '"') && backslash_before(input, at) {
+            Some(at - 1)
+        } else {
+            None
+        };
+        if let Some(remove) = remove {
+            unquoted.push_text(&text.slice(start..remove));
+            start = remove + 1;
         }
     }
     if start == 0 {

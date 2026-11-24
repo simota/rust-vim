@@ -49,6 +49,8 @@ PTYは終了・保存byte・拒否時の継続停止・全TTY属性を比較し�
 
 追加検証のsource/runtime/SHA・原126と最終157のログ・終了値・Native sourceと探索結果は`/tmp/rust-vim-ex-exit-79cedcc/`へ保存した。実行中runtimeと文書以外のsourceは不変。元observerは成功時の全raw/各fixtureの状態を永続保存しないため、157条件の全rawを保存したとは扱わない。
 
+`differential-quit.py` は50形式を通常・`silent`・`silent!` と保存済み・未保存の組み合わせで実行し、300状態の終了、診断バイト、後続設定、カーソル、変更フラグ、元ファイルを固定Vim 8.2.3995と照合する。逆順範囲の対話確認と抑止、引数・件数・範囲診断、終了および端末属性は `pty-silent-enew-quit.py` の追加8対で比較する。
+
 
 ## global/Normal/マッピング/履歴（基点3604e40）
 

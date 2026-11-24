@@ -4,6 +4,8 @@ use std::{collections::VecDeque, env, fs, io, rc::Rc, time::Duration};
 
 #[derive(Default)]
 struct Driver {
+    observe_quit: bool,
+    quit: bool,
     interrupt_readonly: bool,
     readonly_warnings: usize,
     readonly_warning_time: Option<isize>,
@@ -330,6 +332,10 @@ impl Driver {
                 }
                 Effect::CancelSearchHighlights => continue,
                 Effect::ContinueInput => Event::ContinueInput,
+                Effect::Quit if self.observe_quit => {
+                    self.quit = true;
+                    return;
+                }
                 effect => panic!("unexpected Ex fixture effect: {effect:?}"),
             };
             let effects = editor.handle(event);
@@ -417,6 +423,7 @@ fn main() -> io::Result<()> {
     let keys = if args.get(3).map(|arg| arg.as_os_str()) == Some(std::ffi::OsStr::new("--commands"))
     {
         let program = program.as_ref().expect("command program");
+        driver.observe_quit = program["observe_quit"].as_bool().unwrap_or(false);
         driver.interrupt_readonly = program["interrupt_readonly_warning"]
             .as_bool()
             .unwrap_or(false);
@@ -499,6 +506,9 @@ fn main() -> io::Result<()> {
             }
         }
         for command in program["commands"].as_array().unwrap() {
+            if driver.quit {
+                break;
+            }
             let command = command.as_str().unwrap();
             let effects = if program["setup_as_keys"].as_bool().unwrap_or(false) {
                 editor
@@ -519,6 +529,9 @@ fn main() -> io::Result<()> {
         if let Some(commands) = program["byte_commands"].as_array() {
             let mut outputs = Vec::new();
             for (index, command) in commands.iter().enumerate() {
+                if driver.quit {
+                    break;
+                }
                 if let Some(time) = program["byte_times"]
                     .get(index)
                     .and_then(serde_json::Value::as_i64)
@@ -580,6 +593,9 @@ fn main() -> io::Result<()> {
         .transpose()?
         .unwrap_or_default();
     for (index, c) in keys.chars().enumerate() {
+        if driver.quit {
+            break;
+        }
         driver.advance(&mut editor, key_delay);
         if let Some(steps) = &time_steps {
             if let Some(&time) = steps.get(&index) {
@@ -749,6 +765,9 @@ fn main() -> io::Result<()> {
     }
     if observe_modified {
         state["modified"] = serde_json::json!(editor.is_modified());
+    }
+    if driver.observe_quit {
+        state["quit"] = serde_json::json!(driver.quit);
     }
     if observe_output {
         if observe_range_confirmation && let Some(bytes) = editor.range_confirmation_bytes() {

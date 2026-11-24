@@ -107,6 +107,45 @@ fn an_unknown_later_command_does_not_undo_the_completed_write() {
 }
 
 #[test]
+fn quit_reports_invalid_counts_and_trailing_characters_before_discarding() {
+    for (command, diagnostic) in [
+        ("q! 1extra", "E488: Trailing characters: extra"),
+        ("q! -1", "E488: Trailing characters: -1"),
+        ("q! 0extra", "E939: Positive count required"),
+        ("q! e\\\\|x", "E488: Trailing characters: e\\|x"),
+        ("2q! 0", "E16: Invalid range"),
+    ] {
+        let mut e = editor();
+        assert!(keys(&mut e, &format!(":{command} | set nu\r")).is_empty());
+        assert_eq!(e.message(), Some(diagnostic), "{command}");
+        assert!(e.is_modified());
+        assert_eq!(e.option("nu"), Some(&rv_engine::OptionValue::Bool(false)));
+    }
+    let mut e = editor();
+    assert_eq!(e.execute_ex("quit! \x16|x | set nu"), [Effect::Quit]);
+}
+
+#[test]
+fn quit_reverse_ranges_use_window_addresses_and_distinguish_input_sources() {
+    let mut e = editor();
+    assert!(e.execute_script_ex("1,0quit! | set nu").is_empty());
+    assert_eq!(
+        e.message(),
+        Some("E493: Backwards range given: 1,0quit! | set nu")
+    );
+    assert_eq!(e.execute_ex("silent 1,0quit!"), [Effect::Quit]);
+
+    let mut e = editor();
+    assert!(keys(&mut e, ":1,0quit! | set nu\r").is_empty());
+    assert!(e.range_confirmation_lines().is_some());
+    assert!(keys(&mut e, "n").is_empty());
+    assert!(e.is_modified());
+    assert_eq!(e.option("nu"), Some(&rv_engine::OptionValue::Bool(false)));
+    assert!(keys(&mut e, ":1,0quit! | set nu\r").is_empty());
+    assert_eq!(keys(&mut e, "y"), [Effect::Quit]);
+}
+
+#[test]
 fn repeated_writes_keep_the_original_name_and_resume_the_final_quit() {
     let mut editor = editor();
     let effects = keys(&mut editor, ":write one | write two | quit\r");

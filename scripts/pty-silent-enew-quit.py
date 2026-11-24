@@ -28,6 +28,7 @@ bad_encoding = b':set awa fenc=does-not-exist\r' + change
 refusal = 'E37: No write since last change (add ! to override)'
 trailing = 'E488: Trailing characters: extra'
 prompt = 'Press ENTER or type command to continue'
+range_prompt = 'Backwards range given, OK to swap (y/n)?'
 cases = [
     ('enew', b'', b':silent enew', b''),
     ('enew-bang', b'', b':silent! enew', b''),
@@ -44,6 +45,10 @@ cases = [
     ('quit-invalid-range-bang', b'', b':silent! %quit|set number', body),
     ('quit-zero-count', b'', b':silent quit 0|set number', body),
     ('quit-zero-count-bang', b'', b':silent! quit 0|set number', body),
+    ('quit-plain-extra', change, b':q! 1extra|set number', modified),
+    ('quit-plain-zero', change, b':q! 0extra|set number', modified),
+    ('quit-plain-window-range', change, b':2q! 0|set number', modified),
+    ('quit-plain-quoted-bar', b'', b':q e\\\\|tail|set number', body),
 ]
 for command in (b'enew', b'quit'):
     name = command.decode()
@@ -65,6 +70,10 @@ exit_cases = [
     ('quit-bang', b'', b':silent! quit', body),
     ('quit-forced', change, b':silent quit!', body),
     ('quit-autowrite', autowrite, b':silent quit', modified),
+    ('quit-window-zero', b'', b':0q', body),
+    ('quit-large-count', b'', b':q 9223372036854775808999', body),
+    ('quit-reverse-confirmed', change, b':1,0q! | set number\ry', body),
+    ('quit-reverse-silent', change, b':silent 1,0q!', body),
 ]
 confirm = {
     'enew-then-print': ('first', 'E749: empty buffer'),
@@ -78,6 +87,10 @@ footer_errors = {
     'enew-refused': refusal, 'quit-refused': refusal,
     'enew-invalid': trailing, 'quit-invalid': trailing,
     'quit-zero-count': 'E939: Positive count required',
+    'quit-plain-extra': 'E488: Trailing characters: extra',
+    'quit-plain-zero': 'E939: Positive count required',
+    'quit-plain-window-range': 'E16: Invalid range',
+    'quit-plain-quoted-bar': r'E488: Trailing characters: e\|tail',
 }
 stops_before_tail = {'enew-invalid-range-bang', 'quit-invalid-range-bang'}
 
@@ -120,6 +133,11 @@ def observe_exit(name, setup, command, native):
                     if error.errno != errno.EIO:
                         raise
 
+        def range_question_visible():
+            screen = json.loads(subprocess.check_output(
+                [observer.SCREEN, '--full'], input=bytes(raw), timeout=5))
+            return any(''.join(row).rstrip() == range_prompt for row in screen['grid'])
+
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
             before = termios.tcgetattr(slave)
@@ -131,8 +149,20 @@ def observe_exit(name, setup, command, native):
             while termios.tcgetattr(slave)[3] & termios.ISIG or not raw.endswith(b'\x1b[?25h'):
                 assert time.monotonic() < deadline and process.poll() is None, (name, raw)
                 pump()
-            os.write(master, setup + command + b'\r')
             command_offset = len(raw)
+            command, separator, response = command.partition(b'\r')
+            os.write(master, setup + command + b'\r')
+            range_question = False
+            if separator:
+                deadline = time.monotonic() + 5
+                observed = command_offset
+                while not range_question:
+                    assert time.monotonic() < deadline and process.poll() is None, (name, native)
+                    pump()
+                    if len(raw) != observed:
+                        observed = len(raw)
+                        range_question = range_question_visible()
+                os.write(master, response)
             deadline = time.monotonic() + 5
             while process.poll() is None and time.monotonic() < deadline:
                 pump()
@@ -142,6 +172,7 @@ def observe_exit(name, setup, command, native):
                 'exit': process.poll(), 'saved': list(source.read_bytes()),
                 'restored': termios.tcgetattr(slave) == before,
                 'reported_write': b'written' in raw[command_offset:],
+                'range_question': range_question or range_question_visible(),
                 'raw': list(raw),
             }
         finally:
@@ -152,7 +183,7 @@ def observe_exit(name, setup, command, native):
             os.close(slave)
 
 
-output = observer.ROOT / 'target/silent-enew-quit-pty.json'
+output = Path(os.environ.get('RV_ENEW_QUIT_PTY_OBSERVATIONS', observer.ROOT / 'target/silent-enew-quit-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
 results = []
 
@@ -187,10 +218,11 @@ for name, setup, command, saved in cases:
 
 for name, setup, command, saved in exit_cases:
     native, rust = [observe_exit(name, setup, command, is_native) for is_native in (True, False)]
-    record(name, native, rust, ('exit', 'saved', 'restored', 'reported_write'))
+    record(name, native, rust, ('exit', 'saved', 'restored', 'reported_write', 'range_question'))
     for result in (native, rust):
         assert result['exit'] == 0 and result['restored'], (name, result)
         assert bytes(result['saved']) == saved and not result['reported_write'], (name, result)
+        assert result['range_question'] == (name == 'quit-reverse-confirmed'), name
 
 assert not any(row['differences'] for row in results)
 print(f'Silent enew/quit: {len(results)} Native/Main PTY pairs matched', flush=True)

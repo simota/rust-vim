@@ -391,6 +391,7 @@ impl Executor {
                     || matches!(
                         name,
                         "set"
+                            | "quit"
                             | "normal"
                             | "setlocal"
                             | "setglobal"
@@ -471,12 +472,34 @@ impl Executor {
                 ));
             }
             if command.range != RangeSpec::Default
-                && (command.command.uses_line_addresses() || name == "undo")
+                && (command.command.uses_line_addresses() || matches!(name, "undo" | "quit"))
                 && !(command.implicit
                     && command.arguments.is_empty()
                     && command.terminator != Some('|'))
             {
-                let evaluated = match crate::address::evaluate(editor, &command.range, source) {
+                let window_range = name == "quit";
+                if window_range && command.range == RangeSpec::Whole {
+                    if suppress_file_errors {
+                        return Ok(Vec::new());
+                    }
+                    return Err(report_source_command_error(
+                        editor,
+                        &mut messages,
+                        "E16: Invalid range".into(),
+                        &crate::text_part(source, input),
+                    ));
+                }
+                let evaluated = if window_range {
+                    if let RangeSpec::Addresses { separators, .. } = &mut command.range {
+                        separators.fill(crate::Separator::Comma);
+                    }
+                    crate::range::evaluate_range_addresses(&command.range, &mut 1, 1, |_, _| {
+                        Err("E16: Invalid range".into())
+                    })
+                } else {
+                    crate::address::evaluate(editor, &command.range, source)
+                };
+                let evaluated = match evaluated {
                     Err(_)
                         if suppress_file_errors
                             || suppress_shell_errors
@@ -490,7 +513,9 @@ impl Executor {
                 let (first, last) = (evaluated.first, evaluated.last);
                 if first > last {
                     if editor.global_is_active() {
-                        if (global || history) && silence == ExSilence::MessagesAndErrors {
+                        if (global || history || window_range)
+                            && silence == ExSilence::MessagesAndErrors
+                        {
                             return Ok(Vec::new());
                         }
                         return Err(report_command_error(
@@ -500,11 +525,11 @@ impl Executor {
                         ));
                     }
                     if !(editor.ex_range_is_silent()
-                        || (name == "read" || write || shell || global || history)
+                        || (name == "read" || write || shell || global || history || window_range)
                             && silence != ExSilence::Inherit)
                     {
                         if !editor.ex_range_confirmation_is_interactive() {
-                            if name == "undo" {
+                            if matches!(name, "undo" | "quit") {
                                 return Err(report_source_command_error(
                                     editor,
                                     &mut messages,
@@ -538,7 +563,9 @@ impl Executor {
                 } else if name != "undo" {
                     command.range = numeric_range(first, last);
                 }
-                if name == "undo" && (first < 0 || last < 0) {
+                if (name == "undo" && (first < 0 || last < 0))
+                    || (window_range && (!(0..=1).contains(&first) || !(0..=1).contains(&last)))
+                {
                     if silence == ExSilence::MessagesAndErrors {
                         return Ok(Vec::new());
                     }
@@ -637,27 +664,6 @@ impl Executor {
                 && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
-            }
-            if name == "quit" {
-                // Quit addresses select windows, independently of the buffer cursor.
-                // M3 has a single window; M4 will supply the window domain here.
-                let range = if command.range == RangeSpec::Whole {
-                    Err("E16: Invalid range".into())
-                } else {
-                    crate::resolve_range(&command.range, 1, 1, |_, _| {
-                        Err("E16: Invalid range".into())
-                    })
-                };
-                if let Err(error) = range {
-                    if suppress_file_errors {
-                        return Ok(Vec::new());
-                    }
-                    return Err(if silence == ExSilence::Messages {
-                        report_command_error(editor, &mut messages, error)
-                    } else {
-                        error
-                    });
-                }
             }
             if name == "enew" {
                 if !command.arguments.is_empty() {
@@ -1472,33 +1478,37 @@ impl Executor {
                     }
                 }
                 "quit" => {
-                    let arguments = command.arguments;
+                    let original = crate::text_part(source, command.arguments);
+                    let unquoted = crate::dequote_ex_argument(&original, false);
+                    let argument_text = unquoted.as_ref().unwrap_or(&original);
+                    let arguments = argument_text.as_str();
                     let digits = arguments.bytes().take_while(u8::is_ascii_digit).count();
-                    if digits > 0 && arguments[..digits].bytes().all(|byte| byte == b'0') {
-                        if suppress_file_errors {
-                            input = remaining;
-                            resolved.clear();
-                            continue;
-                        }
-                        let error = "E939: Positive count required".into();
-                        return Err(if silence == ExSilence::Messages {
-                            report_command_error(editor, &mut messages, error)
-                        } else {
-                            error
-                        });
-                    }
                     let trailing = arguments[digits..].trim_matches([' ', '\t']);
-                    if !trailing.is_empty() {
+                    let error =
+                        if digits > 0 && arguments[..digits].bytes().all(|byte| byte == b'0') {
+                            Some(ByteText::from("E939: Positive count required"))
+                        } else if !trailing.is_empty() && !trailing.starts_with(['|', '"']) {
+                            let mut error = ByteText::from("E488: Trailing characters: ");
+                            error.push_text(&crate::text_part(argument_text, trailing));
+                            Some(error)
+                        } else {
+                            None
+                        };
+                    if let Some(error) = error {
                         if suppress_file_errors {
                             input = remaining;
                             resolved.clear();
                             continue;
                         }
-                        if silence == ExSilence::Messages {
-                            let error = format!("E488: Trailing characters: {trailing}");
-                            return Err(report_command_error(editor, &mut messages, error));
-                        }
-                        return Err("quitに余分な引数があります".into());
+                        let start = command.arguments.as_ptr() as usize - input.as_ptr() as usize;
+                        let mut line = crate::text_part(source, &input[..start]);
+                        line.push_text(argument_text);
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            error,
+                            &line,
+                        ));
                     }
                     // A positive count selects the last window when it exceeds
                     // the window count. Every positive count selects our one window.
@@ -1719,7 +1729,7 @@ fn filename(
         ffi::OsString,
         os::unix::ffi::{OsStrExt, OsStringExt},
     };
-    let unquoted = crate::dequote_filename_separators(source);
+    let unquoted = crate::dequote_ex_argument(source, true);
     let source = unquoted.as_ref().unwrap_or(source);
     let argument = source.as_str();
     let to_path = |text: &ByteText| PathBuf::from(OsString::from_vec(text.to_bytes()));
