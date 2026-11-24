@@ -799,6 +799,39 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
     }
 }
 
+fn insert_mode_label(editor: &Editor) -> &'static str {
+    if editor.paste_enabled() {
+        "-- INSERT (paste) --"
+    } else {
+        "-- INSERT --"
+    }
+}
+
+/// Text of the mode announcement, including macro recording if active.
+pub fn mode_message(editor: &Editor) -> Option<std::borrow::Cow<'static, str>> {
+    if !editor.show_mode() {
+        return None;
+    }
+    let (label, separator) = match editor.mode() {
+        rv_engine::Mode::Insert if !editor.insert_escape_preview() => {
+            (insert_mode_label(editor), "")
+        }
+        rv_engine::Mode::Visual { kind, .. } => {
+            let label = if kind == rv_engine::VisualKind::Line {
+                "-- VISUAL LINE --"
+            } else {
+                "-- VISUAL --"
+            };
+            (label, " ")
+        }
+        _ => return None,
+    };
+    Some(match editor.recording_message() {
+        Some(recording) => format!("{label}{separator}{recording}").into(),
+        None => label.into(),
+    })
+}
+
 fn render_status(editor: &Editor, frame: &mut Frame) {
     if editor.readonly_messages_active() {
         render_readonly_messages(editor, frame);
@@ -852,11 +885,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         render_command_line_echo(echo, frame, echo.rows(cols), 0);
         return;
     }
-    let insert_label = if editor.paste_enabled() {
-        "-- INSERT (paste) --"
-    } else {
-        "-- INSERT --"
-    };
+    let insert_label = insert_mode_label(editor);
     let show_mode = editor.show_mode();
     let prefix_insert_warning = show_mode && editor.readonly_insert_warning_visible();
     let status = editor.presentation_message().map(|message| {
@@ -885,24 +914,12 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         }
         text
     });
-    let recording = editor.recording_message();
-    let insert =
-        (show_mode && editor.mode() == rv_engine::Mode::Insert && !editor.insert_escape_preview())
-            .then(|| format!("{insert_label}{}", recording.as_deref().unwrap_or("")));
-    let visual = editor
-        .visual_selection()
-        .filter(|_| show_mode)
-        .map(|(_, _, kind)| {
-            let mode = if kind == rv_engine::VisualKind::Line {
-                "-- VISUAL LINE --"
-            } else {
-                "-- VISUAL --"
-            };
-            recording.as_ref().map_or_else(
-                || mode.to_owned(),
-                |recording| format!("{mode} {recording}"),
-            )
-        });
+    let mode = mode_message(editor);
+    let recording = if mode.is_none() {
+        editor.recording_message()
+    } else {
+        None
+    };
     let content = editor
         .command_line()
         .map(|text| (editor.command_line_prompt(), text, true))
@@ -911,8 +928,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
                 .as_deref()
                 .map(|text| ("", text, !editor.message_keeps_text_cursor()))
         })
-        .or_else(|| insert.as_deref().map(|text| ("", text, false)))
-        .or_else(|| visual.as_deref().map(|text| ("", text, false)))
+        .or_else(|| mode.as_deref().map(|text| ("", text, false)))
         .or_else(|| recording.as_deref().map(|text| ("", text, false)));
     if let Some((prompt, command, cursor_at_status)) = content.filter(|_| cols > 0 && rows > 0) {
         let row = rows - 1;

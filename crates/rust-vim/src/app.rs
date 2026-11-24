@@ -1,5 +1,7 @@
 use std::{io, sync::mpsc, thread};
 
+mod mode_message;
+
 use crate::input::{InputState, RawInput, RawRead};
 use rv_engine::{Editor, Effect, Event, Key};
 use rv_tui::{DecodedInput, KeyCode, KeyModifiers, Terminal};
@@ -958,13 +960,15 @@ pub fn run(
     let mut frame = Frame::new(cols, rows);
     let mut out = io::stdout();
     let mut narrow_columns = rv_tui::narrow_physical_columns(cols);
+    let mut mode_message = mode_message::ModeMessage::default();
     prepared.retain_pending(&editor);
     renderer.prepare_interactive(&mut editor);
     renderer.render(&editor, &mut frame);
-    rv_tui::draw_with_terminal_output(
+    mode_message.draw(
         &mut out,
-        previous.as_ref(),
-        &frame,
+        &editor,
+        &mut previous,
+        &mut frame,
         terminal_output(&editor),
     )?;
     previous = Some(frame.clone());
@@ -1011,7 +1015,12 @@ pub fn run(
             let previous_hide = editor.output_terminal_override(*b"vi").map(<[u8]>::to_vec);
             let show_was_empty = editor.output_terminal_override(*b"ve") == Some(&[]);
             let lookahead = input.borrow().has_terminal_lookahead(&event);
+            let previous_mode = editor.mode();
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
+            if previous_mode != rv_engine::Mode::Insert && editor.mode() == rv_engine::Mode::Insert
+            {
+                mode_message.enter(&mut out, &editor, previous.as_mut())?;
+            }
             if editor.output_terminal_override(*b"vi") == Some(&[])
                 && editor.output_terminal_override(*b"ve") == Some(&[])
             {
@@ -1182,7 +1191,7 @@ pub fn run(
         if let Some(hide) = &transition_hide {
             output.hide_cursor = hide.as_deref();
         }
-        rv_tui::draw_with_terminal_output(&mut out, previous.as_ref(), &frame, output)?;
+        mode_message.draw(&mut out, &editor, &mut previous, &mut frame, output)?;
         previous = Some(frame.clone());
     }
 }

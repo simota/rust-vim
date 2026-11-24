@@ -22,6 +22,29 @@ CASES = [
     ("モード名なしで編集", WRAPPED, b"j", [b"iX", b"\x1b:", b"\x1b\x0c"],
      b"alpha\nXabcdefghijklmno\nlast\n"),
 ]
+MODE_CASES = [
+    ("InsertからExへ", b"j", [b"iX", b"\x1b:", b"\x1b\x0c"], b"X"),
+    ("一括入力からExへ", b"jiX\x1b:", [b"\x1b", b"\x0c"], b"X"),
+    ("Insert中の単独Esc", b"j", [b"i", b"X", b"Y", b"\x1b", b":", b"\x1b\x0c"], b"XY"),
+]
+
+
+def mode_differences(width, label, prelude, keys, following, inserted):
+    case = (label, WRAPPED, prelude, keys, False)
+    native, rust = [
+        report.observe(case, b"", side, following=following, initial_size=(24, width),
+                       disable_viminfo=True)
+        for side in (True, False)
+    ]
+    saved = b"alpha\n" + inserted + b"abcdefghijklmno\nlast\n"
+    assert bytes(native["saved"]) == bytes(rust["saved"]) == saved, (width, label)
+    return [
+        i for i, (expected, actual) in enumerate(zip(
+            [native["post"]] + [phase["screen"] for phase in native["following"]],
+            [rust["post"]] + [phase["screen"] for phase in rust["following"]],
+        ))
+        if expected != actual
+    ]
 
 
 def main():
@@ -51,6 +74,34 @@ def main():
             print(width, label, differences, flush=True)
             if differences:
                 failures.append((width, label, differences))
+    for width in (8, 10, 12, 13):
+        for label, keys, following, inserted in MODE_CASES:
+            differences = mode_differences(width, label, b"", keys, following, inserted)
+            print(width, label, differences, flush=True)
+            if differences:
+                failures.append((width, label, differences))
+    for width in (8, 12, 19, 20, 21):
+        label = "paste付きInsert"
+        differences = mode_differences(width, label, b":set paste\r", b"j",
+                                       [b"iX", b"\x1b:", b"\x1b\x0c"], b"X")
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, mode in [(8, b"v"), (10, b"v"), (12, b"v"), (13, b"v"),
+                        (12, b"V"), (17, b"V"), (18, b"V")]:
+        label = f"Visual {mode.decode()}"
+        differences = mode_differences(width, label, b"", b"j",
+                                       [mode, b"l", b"\x1b", b":", b"\x1b\x0c"], b"")
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width in (8, 12, 13):
+        label = "Insert表示中のリサイズ"
+        differences = mode_differences(width, label, b"", b"j",
+                                       [b"iX", (24, 13), (24, 12), b"\x1b:", b"\x1b\x0c"], b"X")
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
     assert not failures, failures
 
 

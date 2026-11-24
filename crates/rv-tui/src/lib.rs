@@ -623,13 +623,101 @@ pub fn draw(out: &mut impl Write, previous: Option<&Frame>, frame: &Frame) -> io
     draw_with_terminal_output(out, previous, frame, TerminalOutput::default())
 }
 
+/// Announce Insert mode before the first body update.
+pub fn announce_scrolling_mode(
+    out: &mut impl Write,
+    text: &str,
+    dimensions: (u16, u16),
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if let Some(hide) = output.hide_cursor {
+        out.write_all(hide)?;
+    } else {
+        queue!(out, Hide)?;
+    }
+    draw_scrolling_mode(out, text, dimensions, false, output)?;
+    restore_mode_scroll(out, dimensions.1, false, output)
+}
+
+fn draw_scrolling_mode<W: Write>(
+    out: &mut W,
+    text: &str,
+    (cols, rows): (u16, u16),
+    first_row_drawn: bool,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let (line, tail) = text.as_bytes().split_at(usize::from(cols));
+    let (last, prefix) = line.split_last().expect("nonempty command row");
+    let bold = |out: &mut W| match output.bold_attributes {
+        Some(bold) => out.write_all(bold),
+        None => queue!(out, SetAttribute(Attribute::Bold)),
+    };
+    let reset = |out: &mut W| {
+        finish_style(
+            out,
+            &CellAttributes {
+                bold: true,
+                ..CellAttributes::default()
+            },
+            output.reset_attributes,
+        )
+    };
+    move_cursor(out, 0, rows - 1, output.cursor_address)?;
+    if !first_row_drawn {
+        bold(out)?;
+        out.write_all(prefix)?;
+        reset(out)?;
+    }
+    out.write_all(b"\r\n")?;
+    if !first_row_drawn {
+        // Vim scrolls before filling the last logical column of a message.
+        move_cursor(out, cols - 1, rows - 2, output.cursor_address)?;
+        bold(out)?;
+        out.write_all(&[*last])?;
+        reset(out)?;
+    }
+    if !tail.is_empty() {
+        move_cursor(out, 0, rows - 1, output.cursor_address)?;
+        bold(out)?;
+        out.write_all(tail)?;
+        reset(out)?;
+    }
+    Ok(())
+}
+
+/// Return a scrolled mode announcement to the footer before updating the body.
+pub fn restore_mode_scroll(
+    out: &mut impl Write,
+    rows: u16,
+    clear: bool,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if clear {
+        move_cursor(out, 0, rows - 2, output.cursor_address)?;
+        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    }
+    move_cursor(out, 0, 0, output.cursor_address)?;
+    out.write_all(b"\x1b[L")
+}
+
 pub fn draw_with_terminal_output(
     out: &mut impl Write,
     previous: Option<&Frame>,
     frame: &Frame,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
-    draw_terminal_output(out, previous, frame, output, |_, _| false)
+    draw_terminal_output(out, previous, frame, output, None, |_, _| false)
+}
+
+/// Draw the visible body and scroll a mode announcement off the last row.
+pub fn draw_with_mode_scroll(
+    out: &mut impl Write,
+    previous: Option<&Frame>,
+    frame: &Frame,
+    text: &str,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    draw_terminal_output(out, previous, frame, output, Some(text), |_, _| false)
 }
 
 pub fn draw_startup_update(
@@ -639,7 +727,7 @@ pub fn draw_startup_update(
     output: TerminalOutput<'_>,
     update: &rv_view::StartupRedraw,
 ) -> io::Result<()> {
-    draw_terminal_output(out, Some(previous), frame, output, |col, row| {
+    draw_terminal_output(out, Some(previous), frame, output, None, |col, row| {
         update.writes_cell(col, row)
     })
 }
@@ -649,6 +737,7 @@ fn draw_terminal_output(
     previous: Option<&Frame>,
     frame: &Frame,
     output: TerminalOutput<'_>,
+    scrolling_mode: Option<&str>,
     force: impl Fn(u16, u16) -> bool,
 ) -> io::Result<()> {
     let TerminalOutput {
@@ -733,7 +822,8 @@ fn draw_terminal_output(
     let footer_row = rows.saturating_sub(1);
     // On a narrow terminal the startup report can scroll before Vim paints
     // the body. Preserve that order when painting the first frame.
-    let opening_report = narrow.is_some()
+    let opening_report = scrolling_mode.is_none()
+        && narrow.is_some()
         && previous.is_none()
         && frame.cursor().is_some_and(|(_, row)| row < footer_row)
         && (0..cols).any(|col| {
@@ -749,6 +839,9 @@ fn draw_terminal_output(
     let mut previous_wrapped = false;
     for row in order.chain(0..if opening_report { footer_row } else { rows }) {
         let footer = row == rows.saturating_sub(1);
+        if footer && scrolling_mode.is_some() {
+            continue;
+        }
         let skip_cleared_body = (custom_clear || narrow.is_some() && previous.is_none()) && !footer;
         let erase = clear_to_end_of_line
             .or_else(|| narrow.map(|_| &b"\x1b[K"[..]))
@@ -781,16 +874,30 @@ fn draw_terminal_output(
                 Some(":" | "/" | "?")
             )
             && previous.is_some_and(|old| old.cell(0, row) != frame.cell(0, row));
-        let mut row_written = false;
+        let mut row_changed = false;
         for col in 0..end {
             let cell = frame.cell(col, row).expect("frame dimensions");
             let style = display_style(frame, col, row);
+            let unchanged = previous.is_some_and(|old| {
+                let old_cell = old.cell(col, row).expect("previous frame dimensions");
+                let same = old_cell == cell;
+                if narrow.is_some() && !same {
+                    row_changed = true;
+                }
+                // A Visual change under the hardware cursor can invalidate a
+                // wrapped row without changing the style painted at that cell.
+                (same
+                    || narrow.is_some()
+                        && old_cell.text == cell.text
+                        && old_cell.width == cell.width
+                        && old_cell.native_codepoint == cell.native_codepoint)
+                    && display_style(old, col, row) == style
+            });
             if cell.width == 0
                 || !force(col, row)
                     && !entering_command_line
-                    && previous.is_some_and(|old| {
-                        old.cell(col, row) == Some(cell) && display_style(old, col, row) == style
-                    })
+                    && (col != 0 || !previous_wrapped)
+                    && unchanged
             {
                 continue;
             }
@@ -832,7 +939,7 @@ fn draw_terminal_output(
                 }
                 active = attrs;
             }
-            row_written = true;
+            row_changed = true;
             if cell.native_codepoint.is_some() {
                 out.write_all(&cell.terminal_bytes())?;
             } else {
@@ -842,7 +949,7 @@ fn draw_terminal_output(
                 .then_some((col.saturating_add(cell.width), row));
         }
         let was_wrapped = previous_wrapped;
-        previous_wrapped = narrow.is_some() && row_written && frame.wraps_after(row);
+        previous_wrapped = narrow.is_some() && row_changed && frame.wraps_after(row);
         if previous_wrapped
             && row < rows.saturating_sub(2)
             && frame.cell(0, row + 1).unwrap().width != 2
@@ -880,6 +987,13 @@ fn draw_terminal_output(
         }
     }
     finish_style(out, &active, reset_attributes)?;
+    if let Some(text) = scrolling_mode {
+        let first_row_drawn = previous.is_some_and(|old| {
+            (0..cols).all(|col| old.cell(col, footer_row) == frame.cell(col, footer_row))
+        });
+        draw_scrolling_mode(out, text, (cols, rows), first_row_drawn, output)?;
+        output_cursor = None;
+    }
     if let Some((col, row)) = frame.cursor() {
         if frame.cursor_pending_wrap() {
             if output_cursor != Some((cols, row)) {
