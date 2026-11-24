@@ -42,6 +42,9 @@ impl Editor {
         let starts_terminal_palette =
             is_palette_channel(name) && self.configured_color_count().is_none();
         if name == *b"me" {
+            if self.startup_prints.is_some() && !bytes.is_empty() {
+                self.startup_terminal_resets.push(bytes.clone());
+            }
             self.request_terminal_redraw();
         } else if starts_terminal_palette
             || (name == *b"Co" && self.output_terminal_codes.get(&name) != Some(&bytes))
@@ -69,6 +72,12 @@ impl Editor {
     pub fn reset_output_terminal_code(&mut self, name: [u8; 2]) {
         let removed = self.output_terminal_codes.remove(&name);
         if name == *b"me" {
+            if self.startup_prints.is_some()
+                && let Some(bytes) = self.default_output_terminal_code(name)
+                && !bytes.is_empty()
+            {
+                self.startup_terminal_resets.push(bytes.to_vec());
+            }
             self.request_terminal_redraw();
         } else if removed.is_some()
             && (name == *b"Co"
@@ -81,6 +90,10 @@ impl Editor {
     pub fn request_terminal_redraw(&mut self) {
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         self.clear_completed_command_line_echo();
+    }
+
+    pub fn take_startup_terminal_resets(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.startup_terminal_resets)
     }
 }
 

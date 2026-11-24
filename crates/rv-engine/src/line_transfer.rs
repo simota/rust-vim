@@ -278,6 +278,9 @@ impl Editor {
 
 impl Editor {
     pub fn set_startup_print_buffering(&mut self, enabled: bool) {
+        if !enabled {
+            self.startup_terminal_resets.clear();
+        }
         self.startup_prints = enabled.then(Vec::new);
         self.startup_edit_snapshot = None;
     }

@@ -1,4 +1,4 @@
-use super::{cell_attributes, color_index, move_cursor};
+use super::{TerminalOutput, cell_attributes, color_index, move_cursor};
 use rv_view::{Cell, Frame, Style};
 use std::io::{self, Write};
 
@@ -22,6 +22,7 @@ struct Drawing<'a> {
     bytes: Vec<u8>,
     events: Vec<(usize, Paint<'a>)>,
     flushed: usize,
+    cursor_address: Option<&'a [u8]>,
 }
 
 impl<'a> Drawing<'a> {
@@ -36,9 +37,15 @@ impl<'a> Drawing<'a> {
 
     fn position(&mut self, col: u16, row: u16) -> io::Result<()> {
         let mut bytes = Vec::new();
-        move_cursor(&mut bytes, col, row, None)?;
+        move_cursor(&mut bytes, col, row, self.cursor_address)?;
         self.push(&bytes, true, Paint::Move(col, row));
         Ok(())
+    }
+
+    fn style(&mut self, bytes: &[u8]) {
+        if !bytes.is_empty() {
+            self.push(bytes, true, Paint::None);
+        }
     }
 
     fn reach(
@@ -216,7 +223,10 @@ fn draw_body<'a>(
     let mut cursor = None;
     let mut style = Style::Normal;
     let mut numbering = false;
-    let colors = question.color_count;
+    let colors = question.output.color_count;
+    let reset = question.output.reset_attributes.unwrap_or(b"\x1b[m");
+    let bold = question.output.bold_attributes.unwrap_or(b"\x1b[1m");
+    let reverse = question.output.reverse_attributes.unwrap_or(b"\x1b[7m");
     let fill_end_of_buffer = !matches!(colors, Some(..=1)) || question.erase.line.is_empty();
     let number_highlight: &[u8] = match colors {
         Some(..=1) => b"\x1b[4m",
@@ -234,7 +244,7 @@ fn draw_body<'a>(
             && prior.is_some_and(|old| (1..cols).any(|col| old.cell(col, row) != Some(blank)))
         {
             if style != Style::Normal || numbering {
-                drawing.push(b"\x1b[m", true, Paint::None);
+                drawing.style(reset);
                 style = Style::Normal;
                 numbering = false;
             }
@@ -254,13 +264,16 @@ fn draw_body<'a>(
             };
             let style_changed = style != next_style || number != numbering;
             if style_changed && (style != Style::Normal || numbering) {
-                drawing.push(b"\x1b[m", true, Paint::None);
+                drawing.style(reset);
             }
             drawing.reach(cursor, col, row, cols, blank)?;
             if style_changed {
                 let attrs = cell_attributes(next_style, colors);
                 if attrs.bold {
-                    drawing.push(b"\x1b[1m", true, Paint::None);
+                    drawing.style(bold);
+                }
+                if attrs.reversed {
+                    drawing.style(reverse);
                 }
                 if let Some(index) = attrs.foreground.and_then(color_index) {
                     let sgr = if index < 8 {
@@ -277,9 +290,6 @@ fn draw_body<'a>(
                         100 + index - 8
                     };
                     drawing.push(format!("\x1b[{sgr}m").as_bytes(), true, Paint::None);
-                }
-                if attrs.reversed {
-                    drawing.push(b"\x1b[7m", true, Paint::None);
                 }
                 if number {
                     drawing.push(number_highlight, true, Paint::None);
@@ -337,10 +347,67 @@ pub struct CookedQuestion<'a> {
     pub prefix: CookedQuestionPrefix,
     pub first_body: Option<(&'a Frame, &'a [bool])>,
     pub number_width: u16,
-    pub color_count: Option<i64>,
     pub erase: CookedQuestionErase,
-    pub hide_cursor: Option<&'a [u8]>,
-    pub show_cursor: Option<&'a [u8]>,
+    pub output: TerminalOutput<'a>,
+    pub leading_resets: &'a [Vec<u8>],
+}
+
+impl TerminalOutput<'_> {
+    pub fn supports_cooked_confirmation(self, leading_resets: &[Vec<u8>]) -> bool {
+        self.cursor_address.is_none_or(|address| {
+            let template = address
+                .strip_prefix(b"\x1b[?12l")
+                .or_else(|| address.strip_prefix(b"\x1b[?12h"))
+                .unwrap_or(address);
+            matches!(
+                template,
+                b"\x1b[%i%p1%d;%p2%dH" | b"\x1b[%i%p1%02d;%p2%03dH"
+            )
+        }) && [
+            self.reset_attributes,
+            self.bold_attributes,
+            self.reverse_attributes,
+        ]
+        .into_iter()
+        .flatten()
+        .all(is_sgr_sequence)
+            && [self.hide_cursor, self.show_cursor]
+                .into_iter()
+                .flatten()
+                .all(is_cursor_visibility_sequence)
+            && self.foreground_color.is_none()
+            && self.background_color.is_none()
+            && leading_resets.iter().all(|reset| is_sgr_sequence(reset))
+    }
+}
+
+fn is_sgr_sequence(mut bytes: &[u8]) -> bool {
+    while !bytes.is_empty() {
+        let Some(parameters) = bytes.strip_prefix(b"\x1b[") else {
+            return false;
+        };
+        let Some(end) = parameters.iter().position(|&byte| byte == b'm') else {
+            return false;
+        };
+        if !parameters[..end]
+            .iter()
+            .all(|byte| byte.is_ascii_digit() || *byte == b';')
+        {
+            return false;
+        }
+        bytes = &parameters[end + 1..];
+    }
+    true
+}
+
+fn is_cursor_visibility_sequence(bytes: &[u8]) -> bool {
+    bytes.len().is_multiple_of(6)
+        && bytes.chunks_exact(6).all(|code| {
+            matches!(
+                code,
+                b"\x1b[?25h" | b"\x1b[?25l" | b"\x1b[?12h" | b"\x1b[?12l"
+            )
+        })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -364,14 +431,23 @@ pub fn draw_buffered_startup_question(
     if cols == 0 || rows < 2 {
         return Ok(false);
     }
-    let mut drawing = Drawing::default();
-    let hide = question.hide_cursor.unwrap_or(b"\x1b[?25l");
-    let show = question.show_cursor.unwrap_or(b"\x1b[?25h");
+    let output = question.output;
+    let mut drawing = Drawing {
+        cursor_address: output.cursor_address,
+        ..Default::default()
+    };
+    let hide = output.hide_cursor.unwrap_or(b"\x1b[?25l");
+    let show = output.show_cursor.unwrap_or(b"\x1b[?25h");
     let has_report = matches!(
         question.prefix,
         CookedQuestionPrefix::ReadReport | CookedQuestionPrefix::ReadReportAndPrint
     );
     let (message_erase, erase_event) = question.erase.message();
+    if !has_report {
+        for reset in question.leading_resets {
+            drawing.style(reset);
+        }
+    }
     if !has_report && !hide.is_empty() {
         drawing.push(hide, true, Paint::None);
     }
@@ -412,16 +488,24 @@ pub fn draw_buffered_startup_question(
     if drawing.flushed == 0
         && question.first_body.is_none()
         && question.prefix != CookedQuestionPrefix::ReadReport
-        && question.color_count.is_none()
+        && output.color_count.is_none()
         && !question.erase.configured
-        && question.hide_cursor.is_none()
-        && question.show_cursor.is_none()
+        && output.hide_cursor.is_none()
+        && output.show_cursor.is_none()
+        && output.cursor_address.is_none()
+        && output.reset_attributes.is_none()
+        && output.bold_attributes.is_none()
+        && output.reverse_attributes.is_none()
+        && question.leading_resets.is_empty()
     {
         return Ok(false);
     }
 
     let (before, after) = drawing.bytes.split_at(drawing.flushed);
     if has_report {
+        for reset in question.leading_resets {
+            out.write_all(reset)?;
+        }
         // The read report consumes the initial hide sequence before the body is buffered.
         out.write_all(hide)?;
     }
@@ -439,7 +523,7 @@ pub fn draw_buffered_startup_question(
     }
     let question_len: usize = question.cells.iter().map(|cell| cell.text.len()).sum();
     let column = question_len.min(usize::from(cols - 1)) as u16;
-    move_cursor(out, column, rows - 1, None)?;
+    move_cursor(out, column, rows - 1, output.cursor_address)?;
     out.write_all(show)?;
     out.flush()?;
 

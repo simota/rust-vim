@@ -387,6 +387,7 @@ fn poll_with_input(
             },
         );
         let mut buffered_body = None;
+        let leading_resets = editor.take_startup_terminal_resets();
         let term = std::env::var("TERM");
         let erase = rv_tui::CookedQuestionErase::new(
             editor.output_terminal_override(*b"cd"),
@@ -395,14 +396,7 @@ fn poll_with_input(
         let can_buffer = previous.is_none()
             && io::stdout().is_terminal()
             && term.as_deref().is_ok_and(|term| term.starts_with("xterm"))
-            && [*b"cm", *b"me", *b"md", *b"mr", *b"AF", *b"AB"]
-                .iter()
-                .all(|&code| editor.output_terminal_override(code).is_none())
-            && [*b"vi", *b"ve"].iter().all(|&code| {
-                editor
-                    .output_terminal_override(code)
-                    .is_none_or(is_cursor_visibility_sequence)
-            });
+            && crate::app::terminal_output(editor).supports_cooked_confirmation(&leading_resets);
         let erase = erase.filter(|_| can_buffer);
         let has_cooked_prefix =
             !prior_prints.is_empty() || erase.is_some() && report_bytes.is_some();
@@ -434,6 +428,10 @@ fn poll_with_input(
                     (true, true) => rv_tui::CookedQuestionPrefix::ReadReportAndPrint,
                 };
                 let (body, wraps, restored_rows) = rv_view::startup_body(editor);
+                let mut output = crate::app::terminal_output(editor);
+                output.color_count = output
+                    .color_count
+                    .or_else(|| (term.as_deref() == Ok("xterm")).then_some(8));
                 let question: Vec<_> = prompt
                     .graphemes(true)
                     .map(|text| Cell::new(text, UnicodeWidthStr::width(text) as u16))
@@ -452,12 +450,9 @@ fn poll_with_input(
                             .as_ref()
                             .map(|(frame, wraps)| (frame, wraps.as_slice())),
                         number_width: editor.presentation_number_gutter_width(),
-                        color_count: editor
-                            .configured_color_count()
-                            .or_else(|| (term.as_deref() == Ok("xterm")).then_some(8)),
                         erase,
-                        hide_cursor: editor.output_terminal_override(*b"vi"),
-                        show_cursor: editor.output_terminal_override(*b"ve"),
+                        output,
+                        leading_resets: &leading_resets,
                     },
                 )? {
                     buffered_body = Some(body);
@@ -649,16 +644,6 @@ fn paint_cooked_output(frame: &mut Frame, text: &str, col: &mut u16, row: &mut u
             *col += width;
         }
     }
-}
-
-fn is_cursor_visibility_sequence(bytes: &[u8]) -> bool {
-    bytes.len().is_multiple_of(6)
-        && bytes.chunks_exact(6).all(|code| {
-            matches!(
-                code,
-                b"\x1b[?25h" | b"\x1b[?25l" | b"\x1b[?12h" | b"\x1b[?12l"
-            )
-        })
 }
 
 fn write_startup_lines(out: &mut impl Write, lines: &[rv_engine::MessageLine]) -> io::Result<()> {

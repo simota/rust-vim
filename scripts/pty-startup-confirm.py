@@ -214,6 +214,24 @@ for name, options, length, cols in [
     body = b'Z' * length
     config = b'set ' + options + b'\nnormal! i' + body + b'\ns/^/Y/c\n'
     CASES.append((label, config, b'y', b'Y' + body + b'\n'))
+for name, options, length, cols in [
+    ('default-position', b't_cm=\x1b[%i%p1%d;%p2%dH', 1025, 160),
+    ('padded-position', b't_cm=\x1b[?12l\x1b[%i%p1%02d;%p2%03dH', 1025, 160),
+    ('default-reset', b't_me=\x1b[m number', 1025, 160),
+    ('custom-reset', b't_me=\x1b[0;0m number', 1025, 160),
+    ('restore-reset', b't_me=\x1b[0;0m t_me& number', 1025, 160),
+    ('replace-by-empty-reset', b't_me=\x1b[0;0m t_me= number', 1025, 160),
+    ('empty-reset', b't_me= number', 1025, 160),
+    ('custom-bold', b't_Co=8 t_md=\x1b[1;1m', 1025, 160),
+    ('empty-bold', b't_Co=8 t_md=', 1025, 160),
+    ('default-reverse', b't_mr=\x1b[7m', 3, 160),
+]:
+    label = f'attribute-confirm-{name}'
+    GENERATED_CONFIRM_WIDTHS[label] = cols
+    COOKED_BYTE_CONFIRMATIONS.add(label)
+    body = b'Z' * length
+    config = b'set ' + options + b'\nnormal! i' + body + b'\ns/^/Y/c\n'
+    CASES.append((label, config, b'y', b'Y' + body + b'\n'))
 observations = []
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
