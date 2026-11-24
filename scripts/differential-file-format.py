@@ -3,11 +3,19 @@
 import itertools,json,os,subprocess,tempfile
 from pathlib import Path
 from mapping_reference import native_state
-os.environ['SHELL']='/bin/sh';rows=[];failures=[];output=Path('/tmp/rust-vim-file-format.json')
+os.environ['SHELL'] = '/bin/sh'
+rows, failures = [], []
+output = Path(os.environ.get('RV_FILE_FORMAT_OBSERVATIONS', '/tmp/rust-vim-file-format.json'))
 scenarios=[]
 for ff,data,verb in itertools.product(['unix','dos','mac'],[b'A\nB\n',b'A\r\nB\r\n',b'A\rB\r',b'A\r\nB\n'],['read','edit','write']):
  for tail in (['','u\x12'] if verb!='write' else ['']):scenarios.append((ff,data,verb,tail,True))
 for temporary,ff,verb,tail in itertools.product([True,False],['unix','dos','mac'],['shell-read','shell-write'],['','u\x12']):scenarios.append((ff,b'A\r\nB\n',verb,tail,temporary))
+for ff, verb in itertools.product(['', 'mac ++fileformat=', ' ++fileformat=dos'],
+                                  ['read', 'edit', 'write']):
+    scenarios.append((ff, b'A\r\nB\r\n', verb, '', True))
+for temporary, ff, verb in itertools.product([True, False], ['', 'mac ++ff='],
+                                             ['shell-read', 'shell-write']):
+    scenarios.append((ff, b'A\r\nB\r\n', verb, '', temporary))
 for index,(ff,data,verb,tail,temporary) in enumerate(scenarios):
  with tempfile.TemporaryDirectory(prefix='rust-vim-file-format-') as d:
   root=Path(d);other=root/'other';other.write_bytes(data);child=root/'child.py';got=root/'got';saved=root/'saved';initial='  aaa\nbbb\nccc';setup='set shell=/bin/sh '+('stmp' if temporary else 'nostmp')

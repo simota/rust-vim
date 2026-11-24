@@ -1048,7 +1048,7 @@ pipeのRead/Replaceは最後のアドレス行をundo headerへ保存します�
 
 ### 一時fileformat指定
 
-read/edit/write/wqの先頭にある`++ff=unix|dos|mac`と`++fileformat=`を、ファイル名とshell判定より先に解釈します。複数指定は最後の値を使い、無効値ではI/Oを発行しません。FileIoOptionsはコマンドごとの所有値で、filename解決やbar後続をまたいで漏れません。既定APIとLoadFile通知を維持し、指定付きの読込はLoadFileConfiguredでRootへ渡します。read/writeのbuffer formatは変えず、editはLoadedの指定formatを反映します。Writeの要求だけに一時formatを適用し、PendingSaveには元のbuffer formatを残します。
+read/edit/write/wqの先頭にある`++ff=unix|dos|mac`と`++fileformat=`を、ファイル名とshell判定より先に解釈します。複数指定は最後の値を使います。空の `++ff=` または `++fileformat=` は先行する一時指定を解除し、読込時は通常の形式判定、保存時はバッファの形式を使います。無効値ではI/Oを発行しません。FileIoOptionsはコマンドごとの所有値で、filename解決やbar後続をまたいで漏れません。既定APIとLoadFile通知を維持し、指定付きの読込はLoadFileConfiguredでRootへ渡します。read/writeのbuffer formatは変えず、editはLoadedの指定formatを反映します。Writeの要求だけに一時formatを適用し、PendingSaveには元のbuffer formatを残します。
 
 明示UnixはCRを本文に残し、DosはLF直前のCRを除き、Macは構造上のCRとLFを交換して行を表します。Mac保存も逆の交換を行い、原byteの由来を保ちます。末尾改行の有無は従来の設計どおり保持し、Native byte比較では既存codec比較と同じnofixeolを指定します。Vim既定の改行補完との差は別テストで双方を固定します。
 

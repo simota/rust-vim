@@ -23,12 +23,13 @@ pub(super) fn parse(
             .strip_prefix("ff=")
             .or_else(|| word.strip_prefix("fileformat="))
         {
-            options.format = Some(match value {
-                "unix" => rv_engine::FileFormat::Unix,
-                "dos" => rv_engine::FileFormat::Dos,
-                "mac" => rv_engine::FileFormat::Mac,
+            options.format = match value {
+                "" => None,
+                "unix" => Some(rv_engine::FileFormat::Unix),
+                "dos" => Some(rv_engine::FileFormat::Dos),
+                "mac" => Some(rv_engine::FileFormat::Mac),
                 _ => return Err(ParseError::InvalidArgument),
-            });
+            };
         } else if let Some(value) = word
             .strip_prefix("enc=")
             .or_else(|| word.strip_prefix("encoding="))

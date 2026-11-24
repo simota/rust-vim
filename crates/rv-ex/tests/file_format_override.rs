@@ -27,6 +27,58 @@ fn write_changes_the_request_format_without_changing_the_buffer_format() {
     );
     assert!(e.file_state().is_none());
 }
+
+#[test]
+fn empty_file_format_overrides_restore_the_default_selection() {
+    for command in [
+        "edit ++ff= other",
+        "edit ++ff=mac ++fileformat= other",
+        "read ++fileformat= other",
+        "read ++ff=mac ++ff= other",
+    ] {
+        let mut e = editor();
+        let effects = e.execute_ex(command);
+        assert!(
+            matches!(effects.as_slice(), [Effect::LoadFile { .. }]),
+            "{command}: {effects:?} {:?}",
+            e.message()
+        );
+    }
+    for command in [
+        "write ++fileformat= output",
+        "write ++fileformat=mac ++ff= output",
+        "wq ++ff=dos ++fileformat= output",
+    ] {
+        let mut e = editor();
+        let effects = e.execute_ex(command);
+        assert!(
+            matches!(&effects[..], [Effect::SaveFile { options, .. }] if options.format.format == FileFormat::Unix),
+            "{command}: {effects:?} {:?}",
+            e.message()
+        );
+    }
+    for verb in ["read", "write"] {
+        let mut e = editor();
+        let effects = e.execute_ex(&format!("{verb} ++ff=mac ++ff= !cat"));
+        let effects = filter_protocol::complete(&mut e, effects);
+        assert!(
+            matches!(&effects[..], [Effect::RunFilter { shell_io, .. }] if shell_io.file_options.format.is_none()),
+            "{verb}: {effects:?} {:?}",
+            e.message()
+        );
+    }
+}
+
+#[test]
+fn file_format_override_can_follow_an_empty_value() {
+    let mut e = editor();
+    let effects = e.execute_ex("edit ++ff= ++fileformat=dos other");
+    assert!(
+        matches!(&effects[..], [Effect::LoadFileConfigured { options, .. }] if options.format == Some(FileFormat::Dos)),
+        "{effects:?} {:?}",
+        e.message()
+    );
+}
 #[test]
 fn shell_requests_own_format_and_filter_script_keeps_its_prefix() {
     for command in [

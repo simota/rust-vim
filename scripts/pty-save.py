@@ -11,11 +11,12 @@ import tempfile
 import termios
 import time
 
-fixtures = [("日本\r\n".encode(), "X日本\r\n".encode()),
-            ("日本".encode(), "X日本".encode()),
-            ("日本\n".encode('cp932'), "X日本\n".encode('cp932'))]
-fixtures += [("日本".encode(), "X日本".encode())]
-for index, (original, expected) in enumerate(fixtures):
+fixtures = [("日本\r\n".encode(), "X日本\r\n".encode(), b':wq\r'),
+            ("日本".encode(), "X日本".encode(), b':wq\r'),
+            ("日本\n".encode('cp932'), "X日本\n".encode('cp932'), b':wq\r'),
+            ("日本".encode(), "X日本".encode(), b':wq!\r'),
+            ("日本\r\n".encode(), "X日本\r\n".encode(), b':wq ++ff=mac ++fileformat=\r')]
+for index, (original, expected, command) in enumerate(fixtures):
     with tempfile.TemporaryDirectory(prefix='rust-vim-save-') as directory:
         path = Path(directory) / 'input.txt'
         path.write_bytes(original)
@@ -49,9 +50,7 @@ for index, (original, expected) in enumerate(fixtures):
                 receive('外'.encode())
                 assert path.read_bytes() == b'external change'
                 assert process.poll() is None
-                os.write(master, b':wq!\r')
-            else:
-                os.write(master, b':wq\r')
+            os.write(master, command)
             assert process.wait(timeout=10) == 0
             assert path.read_bytes() == expected, (original, path.read_bytes())
             assert termios.tcgetattr(slave) == before
@@ -61,4 +60,4 @@ for index, (original, expected) in enumerate(fixtures):
                 process.wait()
             os.close(master)
             os.close(slave)
-print('pty save: edit/:wq passed for CRLF, missing final newline, CP932, and forced external-change overwrite')
+print('pty save: 5 edit/:wq byte and terminal restoration checks passed, including empty ++fileformat')
