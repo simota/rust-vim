@@ -64,6 +64,53 @@ fn poll_with_input(
                 effects.extend(startup.handle(editor, Event::ContinueInput));
                 continue;
             }
+            if let Some(Effect::WarnReadonly { request }) = effects.first()
+                && !startup.preread_warning().is_empty()
+                && io::stdin().is_terminal()
+            {
+                let request = *request;
+                effects.remove(0);
+                {
+                    let mut out = io::stdout().lock();
+                    for (index, line) in startup.preread_warning().iter().enumerate() {
+                        if index != 0 {
+                            out.write_all(b"\r\n")?;
+                        }
+                        let line = rv_engine::format_native_message(&line.to_bytes(), false);
+                        out.write_all(line.bytes())?;
+                    }
+                    out.flush()?;
+                }
+                let interrupted = crate::readonly_warning::wait(
+                    io::stdin(),
+                    std::time::Duration::from_millis(1002),
+                )?;
+                let event = Event::ReadonlyWarningDone {
+                    request,
+                    interrupted,
+                };
+                if interrupted {
+                    {
+                        let mut out = io::stdout().lock();
+                        out.write_all(
+                            b"\r\nInterrupted\r\nInterrupt: Press ENTER or type command to continue",
+                        )?;
+                        out.flush()?;
+                    }
+                    let acknowledgement = read_acknowledgement(&mut input)?;
+                    signals.take();
+                    startup.acknowledge_preread_interrupt();
+                    effects.extend(editor.handle(event));
+                    effects.extend(resume_after_acknowledgement(
+                        startup,
+                        editor,
+                        acknowledgement,
+                    ));
+                } else {
+                    effects.extend(startup.handle(editor, event));
+                }
+                continue;
+            }
             if let Some(request) = effects
                 .first()
                 .and_then(crate::app::filename_effect_request)

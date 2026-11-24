@@ -8,8 +8,10 @@ import json
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import shutil
+import signal
 import struct
 import subprocess
 import tempfile
@@ -46,6 +48,8 @@ class Case:
     cursor_row: int = 0
     quit_report_row: int = 0
     acknowledge: bool = True
+    preread_warning: bool = False
+    interrupt_preread: bool = False
 
 
 CASES = [
@@ -126,6 +130,29 @@ CASES = [
          other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1, acknowledge=False),
     Case('permission-read-silent-bang', b'silent! read other\n', BODY, 'abc', '', readonly=True, columns=160,
          other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1, acknowledge=False),
+    Case('set-readonly-before-read-40', b'set readonly\nread other\n', BODY, 'abc', '',
+         readonly=True, columns=40, other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1,
+         preread_warning=True),
+    Case('set-readonly-before-read-80', b'set readonly\nread other\n', BODY, 'abc', '',
+         columns=80, other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1, preread_warning=True),
+    Case('set-readonly-before-read-percent', b'set readonly\nread %\n', BODY, 'abc', '',
+         readonly=True, columns=160, cursor_row=1, preread_warning=True),
+    Case('set-readonly-before-read-omitted', b'set readonly\nread\n', BODY, 'abc', '',
+         columns=160, cursor_row=1, preread_warning=True),
+    Case('set-readonly-before-read-write', b'set readonly\nread other | write\n', BODY, 'abc', '',
+         readonly=True, columns=160, other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1,
+         preread_warning=True),
+    Case('set-readonly-before-read-empty', b'set readonly\nread other\n', BODY, 'abc',
+         '"~/src" [readonly] 4L, 18B', readonly=True, columns=160,
+         other=b'', existing_other=b'', preread_warning=True),
+    Case('set-readonly-before-read-missing', b'set readonly\nread missing\n', BODY, 'abc',
+         '"~/src" [readonly] 4L, 18B', readonly=True, columns=160, preread_warning=True),
+    Case('set-readonly-before-read-interrupt', b'set readonly\nread other\nset number\n', BODY, 'abc',
+         '"~/src" [readonly] 4L, 18B', readonly=True, columns=160,
+         other=b'P\nQ\n', existing_other=b'P\nQ\n', preread_warning=True, interrupt_preread=True),
+    Case('set-readonly-before-silent-read', b'set readonly\nsilent read other\n', BODY, 'abc', '',
+         readonly=True, columns=160, other=b'P\nQ\n', existing_other=b'P\nQ\n', cursor_row=1,
+         acknowledge=False),
     Case('read-current-percent', b'read %\n', BODY, 'abc', '', columns=160, cursor_row=1),
     Case('read-current-omitted', b'read\n', BODY, 'abc', '', columns=160, cursor_row=1),
     Case('read-current-configured', b'read ++enc=utf-8 %\n', BODY, 'abc', '', columns=160, cursor_row=1),
@@ -229,7 +256,20 @@ def observe(case, native, root):
                         and (case.cursor_column is None or frame['cursor'][0] == case.cursor_column)
                     )
                 if case.acknowledge:
-                    initial = await_screen(lambda frame: ACK in frame['rows'])
+                    if case.interrupt_preread:
+                        deadline = time.monotonic() + 10
+                        while b'W10: Warning: Changing a readonly file' not in raw:
+                            assert process.poll() is None and time.monotonic() < deadline, (case.name, native)
+                            pump(.02)
+                        os.kill(process.pid, signal.SIGINT)
+                    acknowledgement = f'Interrupt: {ACK}' if case.interrupt_preread else ACK
+                    initial = await_screen(lambda frame: acknowledgement in frame['rows'])
+                    if case.preread_warning:
+                        header = b'Error detected while processing ' + os.fsencode(config) + b':'
+                        warning = b'line    2:W10: Warning: Changing a readonly file'
+                        output = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
+                        start = output.find(header)
+                        assert start >= 0 and output.find(warning, start + len(header)) >= 0, (case.name, native)
                     os.write(master, b'\r')
                     acknowledged = await_screen(ready_body)
                 else:
@@ -267,6 +307,6 @@ for case in CASES:
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
     print(case.name, differences, flush=True)
-assert len(results) == 73
+assert len(results) == 82
 assert not any(row['differences'] for row in results)
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)

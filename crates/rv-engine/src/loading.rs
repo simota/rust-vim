@@ -22,6 +22,7 @@ pub enum StartupReadonlyWarning {
     Insert,
     Substitute,
     Read(ByteText),
+    BeforeRead,
 }
 
 pub(super) struct SavedFileOptions {
@@ -826,6 +827,9 @@ impl Editor {
         }
         let silence = silence.with_parent(self.ex_silence());
         if let Some(request) = self.readonly_warning_with_silence(silence) {
+            if self.script_ex_active && self.has_unloaded_startup_argument() {
+                self.startup_readonly_warning = Some(StartupReadonlyWarning::BeforeRead);
+            }
             self.suspend_readonly(
                 request,
                 crate::readonly_warning::ReadonlyIntent::ReadFile {

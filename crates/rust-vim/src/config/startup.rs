@@ -28,6 +28,7 @@ pub struct Startup {
     initial_command_line_generation: Option<u64>,
     read_report: Option<rv_engine::ByteText>,
     read_report_prefix: Vec<rv_engine::MessageLine>,
+    preread_warning: Vec<rv_engine::ByteText>,
     kept_message: Option<rv_engine::ByteText>,
     file_report_kind: FileReportKind,
     late_file_report: Option<rv_engine::ByteText>,
@@ -63,6 +64,7 @@ impl Startup {
             initial_command_line_generation: None,
             read_report: None,
             read_report_prefix: Vec::new(),
+            preread_warning: Vec::new(),
             kept_message: None,
             file_report_kind: FileReportKind::Read,
             late_file_report: None,
@@ -138,6 +140,24 @@ impl Startup {
         header.push(b':');
         header
     }
+    pub(crate) fn preread_warning(&self) -> &[rv_engine::ByteText] {
+        &self.preread_warning
+    }
+    pub(crate) fn acknowledge_preread_interrupt(&mut self) {
+        self.preread_warning.clear();
+    }
+    fn finish_preread_warning(&mut self, editor: &Editor, overwritten: bool) {
+        let mut rows: Vec<_> = self
+            .preread_warning
+            .drain(..)
+            .flat_map(|line| editor.startup_message_rows(&line))
+            .collect();
+        if overwritten {
+            rows.pop();
+        }
+        self.read_report_prefix
+            .extend(rows.into_iter().map(Into::into));
+    }
     fn capture_startup_readonly_warning(&mut self, editor: &mut Editor) {
         let Some(kind) = editor.take_startup_readonly_warning() else {
             return;
@@ -146,6 +166,15 @@ impl Startup {
             return;
         };
         let line = format!("line {source_line:4}:{}", rv_engine::READONLY_WARNING);
+        if matches!(kind, rv_engine::StartupReadonlyWarning::BeforeRead) {
+            if self.source_diagnostic_line.is_none() {
+                self.preread_warning
+                    .push(rv_engine::ByteText::from_bytes(&self.source_error_header()));
+            }
+            self.preread_warning.push(line.into());
+            self.source_diagnostic_line = Some(source_line);
+            return;
+        }
         if matches!(kind, rv_engine::StartupReadonlyWarning::Substitute) {
             if self.source_diagnostic_line.is_none() {
                 self.reports.push(rv_engine::format_native_message(
@@ -247,14 +276,18 @@ impl Startup {
             }
         }
         if let Some(path) = editor.take_startup_read_missing() {
-            if self.missing_read_line.is_none() {
+            if self.missing_read_line.is_none() && self.source_diagnostic_line.is_none() {
                 self.reports.push(
                     format!("Error detected while processing {}:", self.path.display()).into(),
                 );
             }
             self.missing_read_line = self.active_line;
-            self.reports
-                .push(format!("line {:4}:", self.active_line.unwrap_or(0)).into());
+            if self.source_diagnostic_line.is_none()
+                || self.source_diagnostic_line != self.active_line
+            {
+                self.reports
+                    .push(format!("line {:4}:", self.active_line.unwrap_or(0)).into());
+            }
             self.reports
                 .push(format!("E484: Can't open file {}", path.display()).into());
         }
@@ -264,6 +297,7 @@ impl Startup {
             self.initial_confirmation_eof_report = Some(report);
         }
         if let Some(report) = editor.take_file_read_report_text() {
+            self.finish_preread_warning(editor, !self.opening_file);
             editor.take_script_normal_finished();
             if !self.opening_file {
                 if self.initial_confirmation_needs_ack {
@@ -323,6 +357,7 @@ impl Startup {
                     let next = editor.execute_script_ex_from(&text, &self.source_path, line);
                     let quit = next.contains(&Effect::Quit);
                     effects.extend(next);
+                    self.capture_startup_readonly_warning(editor);
                     self.capture_write_error(editor);
                     self.capture_message(editor);
                     if quit {
@@ -388,6 +423,7 @@ impl Startup {
                         self.opening_file = false;
                     }
                     self.complete = true;
+                    self.finish_preread_warning(editor, false);
                     let mut output = std::mem::take(&mut self.read_report_prefix);
                     if let Some(mut report) = self.read_report.take() {
                         if let Some(kept) = self.kept_message.as_ref() {

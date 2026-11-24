@@ -111,6 +111,7 @@ impl Editor {
         let modelines = self.file_modelines(&loaded.text);
         let warning_report = (self.script_ex_active
             && read.pending.silence == ExSilence::Inherit
+            && !read.pending.read_warning
             && loaded.readonly)
             .then(|| {
                 let path = self
@@ -184,7 +185,9 @@ impl Editor {
             argument.binary_override.is_some(),
         );
         self.set_buffer_readonly(target, loaded.readonly);
-        if let Some(report) = warning_report {
+        if read.pending.read_warning {
+            self.readonly_warned.insert(target);
+        } else if let Some(report) = warning_report {
             self.record_startup_readonly_warning(target, StartupReadonlyWarning::Read(report));
         }
         self.buffer_names.insert(target, argument.path.clone());
