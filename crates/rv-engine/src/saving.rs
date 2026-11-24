@@ -850,7 +850,7 @@ impl Editor {
                     self.unloaded_file_options.remove(&pending.buffer);
                 }
                 if let Some(report) = &report {
-                    if wrapped_report {
+                    if wrapped_report || self.file_message_needs_confirmation(report) {
                         self.show_message_output_lines(vec![self.file_message_line(report)]);
                     } else {
                         self.report_file_message(report);

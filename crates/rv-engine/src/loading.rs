@@ -408,7 +408,9 @@ impl Editor {
         }
         let report = self.file_message_text_for_rows(&report, 1);
         self.file_read_report = Some(report.clone());
-        if let Some(mut echo) = echo {
+        if self.file_message_needs_confirmation(&report) {
+            self.show_message_output_lines(vec![self.file_message_line(&report)]);
+        } else if let Some(mut echo) = echo {
             echo.repaint_message(&report, self.cols);
             self.report_file_message_echo(&report, echo);
         } else {
@@ -418,27 +420,35 @@ impl Editor {
     }
     fn show_wrapped_file_report(&mut self, report: &ByteText, command_scroll: usize) -> ByteText {
         let width = self.message_footer_columns();
-        let shortened = self.file_message_text_for_rows(report, command_scroll + 1);
-        let display = match width {
-            2 | 3 => ByteText::from("..."),
-            _ => crate::native_message::truncate_native_message(
-                &shortened.to_bytes(),
-                usize::from(width.saturating_sub(1)),
-                self.ambiwidth(),
-            ),
-        };
+        let truncate_start = self.short_message(b't');
+        let truncate_middle = truncate_start && self.short_message(b'T');
+        let mut display = self.file_message_text_for_rows(report, command_scroll + 1);
+        if truncate_middle {
+            display = match width {
+                2 | 3 => ByteText::from("..."),
+                _ => crate::native_message::truncate_native_message(
+                    &display.to_bytes(),
+                    usize::from(width.saturating_sub(1)),
+                    self.ambiwidth(),
+                ),
+            };
+        }
         if crate::native_message::native_file_message_width(&display.to_bytes(), self.ambiwidth())
             >= usize::from(width)
         {
-            let displayed = crate::native_message::truncate_native_file_message(
-                &display.to_bytes(),
-                usize::from(self.cols),
-                self.ambiwidth(),
-            );
+            let displayed = if truncate_middle {
+                crate::native_message::truncate_native_file_message(
+                    &display.to_bytes(),
+                    usize::from(self.cols),
+                    self.ambiwidth(),
+                )
+            } else {
+                display.clone()
+            };
             self.show_message_output_lines(vec![self.file_message_line(&displayed)]);
             if let Some(output) = self.history_output.as_mut() {
                 // A scrolled file report restores the ruler before redrawing the body.
-                output.retain_file_report_on_ack = true;
+                output.retain_file_report_on_ack = truncate_start;
             }
         } else {
             self.report_file_message(&display);
@@ -555,6 +565,9 @@ impl Editor {
             .is_some_and(|report| self.message.as_ref() == Some(report))
     }
     pub(super) fn file_message_text_for_rows(&self, message: &ByteText, rows: usize) -> ByteText {
+        if !self.short_message(b't') {
+            return message.clone();
+        }
         crate::native_message::truncate_native_file_message(
             &message.to_bytes(),
             usize::from(self.cols)
@@ -565,6 +578,13 @@ impl Editor {
                 .saturating_sub(1),
             self.ambiwidth(),
         )
+    }
+    pub(super) fn file_message_needs_confirmation(&self, report: &ByteText) -> bool {
+        !self.short_message(b't')
+            && crate::native_message::native_file_message_width(
+                &report.to_bytes(),
+                self.ambiwidth(),
+            ) >= usize::from(self.message_footer_columns())
     }
     pub fn message(&self) -> Option<&str> {
         self.message.as_deref()
@@ -1234,6 +1254,13 @@ impl Editor {
                 } else {
                     (None, None, None, None)
                 };
+                let mut report_background = file_report
+                    .as_ref()
+                    .or(read_report
+                        .as_ref()
+                        .filter(|_| wrapped && !pending.read_warning))
+                    .filter(|report| self.file_message_needs_confirmation(report))
+                    .map(|_| crate::history_output::HistoryBackground::capture(self));
                 self.prepare_global_file_read();
                 let before = self.windows[pending.window].cursor;
                 self.record_read_eol(
@@ -1328,6 +1355,11 @@ impl Editor {
                 {
                     let echo = self.read_command_echo(&pending);
                     self.show_file_read_report_with_echo(report, echo, command_scroll);
+                    if let Some(output) = self.history_output.as_mut()
+                        && let Some(background) = report_background.take()
+                    {
+                        output.use_background(background);
+                    }
                 }
                 if let Some(message) = deferred {
                     let window = &self.windows[pending.window];
@@ -1364,6 +1396,11 @@ impl Editor {
                             output.command_line_scroll = self.wrapped_file_read_scroll;
                         } else {
                             self.show_wrapped_file_report(&report, command_scroll);
+                            if let Some(output) = self.history_output.as_mut()
+                                && let Some(background) = report_background.take()
+                            {
+                                output.use_background(background);
+                            }
                         }
                     } else {
                         self.record_global_file_read_message(

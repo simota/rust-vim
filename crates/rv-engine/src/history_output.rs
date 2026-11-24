@@ -2005,9 +2005,27 @@ impl Editor {
         } else {
             let rows = (output.wrapped_prompt(self.cols).len() + 1).min(usize::from(self.rows));
             let room = (rows * usize::from(self.cols)).saturating_sub(1);
-            let display = middle_truncate(hint, room, self.ambiwidth());
-            let message = crate::MessageLine::new(hint.as_bytes().to_vec(), display);
-            output.replace_message_lines(vec![message], self.cols, true);
+            let display = if self.short_message(b'T') {
+                middle_truncate(hint, room, self.ambiwidth())
+            } else {
+                hint.to_owned()
+            };
+            let prefix = &output.lines[..output.shown.saturating_sub(1)];
+            if prefix.is_empty() {
+                let message = crate::MessageLine::new(hint.as_bytes().to_vec(), display);
+                output.replace_message_lines(vec![message], self.cols, true);
+            } else {
+                let (hint_rows, _) =
+                    HistoryOutput::wrap_from(&[display], (0, 0), self.cols, self.ambiwidth(), true);
+                let lines = prefix
+                    .iter()
+                    .cloned()
+                    .chain(hint_rows)
+                    .map(Into::into)
+                    .collect();
+                output.print_newlines = false;
+                output.replace_message_lines(lines, self.cols, true);
+            }
         }
         self.history_output = Some(output);
         self.mark_history_interrupted();

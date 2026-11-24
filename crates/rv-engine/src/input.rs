@@ -281,16 +281,20 @@ impl Editor {
             self.report_message(hint.into());
             return;
         }
-        let display = match room {
-            0 => hint.to_owned(),
-            1 | 2 => "...".into(),
-            _ => crate::native_message::truncate_native_message(
-                hint.as_bytes(),
-                usize::from(room),
-                self.ambiwidth(),
-            )
-            .as_str()
-            .to_owned(),
+        let display = if self.short_message(b'T') {
+            match room {
+                0 => hint.to_owned(),
+                1 | 2 => "...".into(),
+                _ => crate::native_message::truncate_native_message(
+                    hint.as_bytes(),
+                    usize::from(room),
+                    self.ambiwidth(),
+                )
+                .as_str()
+                .to_owned(),
+            }
+        } else {
+            hint.to_owned()
         };
         let wait = display.len() >= usize::from(width);
         let line = crate::MessageLine::new(hint.as_bytes().to_vec(), display);

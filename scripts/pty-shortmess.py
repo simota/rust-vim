@@ -13,6 +13,7 @@ report.OTHER = b'unused\n'
 output = Path(os.environ.get('RV_SHORTMESS_OBSERVATIONS', 'target/shortmess-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
 original = b'alpha\n'
+long_name = b'prefix-12345678901234.txt'
 # Each case has an independent expected report or option value.
 cases = [
     ('default', b'', b':set shm?', 'shortmess=filnxtToOS', original),
@@ -33,8 +34,46 @@ cases = [
     ('write-omit', b':set shm=aW\r', b':w created', '"created" [New] 1L, 6B', original),
     ('append-short', b':set shm=aw\r', b':w >> sink', '"sink" 1L, 6B [a]', original),
 ]
+width_cases = {
+    'width-edit-middle-40': (40, b'T', b'e', '"prefix-12345678901234.txt" 1L, 6B'),
+    'width-read-middle-40': (40, b'T', b'r', '"prefix-12345678901234.txt" 1L, 6B'),
+    'width-write-middle-40': (40, b'T', b'w!', '"prefix-12345678901234.txt" 1L, 6B written'),
+    'width-edit-start-24': (24, b't', b'e', '<x-12345678901234.txt" 1L, 6B'),
+    'width-read-start-24': (24, b't', b'r', '<x-12345678901234.txt" 1L, 6B'),
+    'width-write-start-24': (24, b't', b'w!', '<78901234.txt" 1L, 6B written'),
+    'width-read-start-interrupt-20': (20, b't', b'r', '<78901234.txt" 1L, 6B'),
+    'width-read-start-interrupt-24': (24, b't', b'r', '<x-12345678901234.txt" 1L, 6B'),
+    'width-edit-none-24': (24, b'', b'e', '"prefix-12345678901234.txt" 1L, 6B'),
+    'width-read-none-24': (24, b'', b'r', '"prefix-12345678901234.txt" 1L, 6B'),
+    'width-write-none-24': (24, b'', b'w!', '"prefix-12345678901234.txt" 1L, 6B written'),
+    'width-edit-none-40': (40, b'', b'e', '"prefix-12345678901234.txt" 1L, 6B'),
+}
+prompt = 'Press ENTER or type command to continue'
+for label, (columns, flags, command, _) in width_cases.items():
+    cases.append((label, b':set ruler shm=filnx' + flags + b'oOS\r', b':' + command + b' ' + long_name,
+                  prompt[(len(prompt) - 1) // columns * columns:],
+                  original * 2 if command == b'r' else original))
+
+
+def file_report_ready(screen):
+    rows = screen['rows']
+    return 'PressENTERortypecommandtocontinue' in ''.join(rows).replace(' ', '') or rows[-1].startswith(('<', '...'))
+
+
+def saved_report_ready(screen):
+    footer = screen['rows'][-1]
+    return 'L,' in footer or ' line,' in footer
+
+
 results = []
 for label, prelude, command, footer, expected in cases:
+    width_case = width_cases.get(label)
+    following = [b'\x03', b'\r', b'\x0c'] if '-interrupt-' in label else [b'\x0c']
+    ready = None
+    if width_case:
+        ready = file_report_ready
+    elif label.startswith(('write-', 'append-')):
+        ready = saved_report_ready
     sides = []
     for native in (True, False):
         with tempfile.TemporaryDirectory(prefix='rv-shortmess-') as directory:
@@ -45,20 +84,32 @@ for label, prelude, command, footer, expected in cases:
             (root / 'dos').write_bytes(b'a\r\nb\r\n')
             (root / 'one').write_bytes(b'z\n')
             (root / 'sink').write_bytes(b'prefix')
+            if width_case:
+                (root / os.fsdecode(long_name)).write_bytes(original)
             config = None
             if label.startswith('startup-'):
                 config = root / 'vimrc'
                 config.write_bytes(b'set shm=\n')
             observation = report.observe((label, original, prelude, command + b'\r' if command else b'', False),
-                                         b'', native, following=[b'\x0c'], cwd=root,
-                                         initial_size=(24, 160), disable_viminfo=True,
+                                         b'', native, following=following, cwd=root,
+                                         initial_size=(24, width_case[0] if width_case else 160), disable_viminfo=True,
+                                         ready=ready,
                                          startup_config=config,
                                          cleanup=b':set binary\r' if command.endswith(b'incomplete') else b'')
             observation['created'] = list((root / 'created').read_bytes()) if (root / 'created').exists() else None
             observation['sink'] = list((root / 'sink').read_bytes())
+            if width_case:
+                assert (root / os.fsdecode(long_name)).read_bytes() == original
             sides.append(observation)
     native, rust = sides
     assert native['post']['rows'][-1].strip() == footer, (label, native['post'])
+    if width_case:
+        rows = native['post']['rows']
+        prompt_rows = (len(prompt) + width_case[0] - 1) // width_case[0]
+        expected_report = width_case[3]
+        message_rows = (len(expected_report) + width_case[0] - 1) // width_case[0]
+        expected_rows = [expected_report[i:i + width_case[0]].rstrip() for i in range(0, len(expected_report), width_case[0])]
+        assert rows[-prompt_rows - message_rows:-prompt_rows] == expected_rows, (label, rows)
     assert bytes(native['saved']) == expected, (label, native['saved'])
     assert bytes(native['source']) == original and native['exit'] == 0 and native['restored']
     if label.startswith('write-'):

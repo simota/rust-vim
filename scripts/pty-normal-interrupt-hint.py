@@ -58,6 +58,8 @@ for cols, options, footer in [
     cases.append((case, [b'j', b'\x0c'], narrow_body, footer, cols))
 case = ('resize-width-30', narrow_body, b':set ru\r', b'\x03', False)
 cases.append((case, [(24, 40), b'j', b'\x0c'], narrow_body, 'Type... Vim    1,1        All', 30))
+case = ('shortmess-no-middle', narrow_body, b':set ruler shm-=T\r', b'\x03', False)
+cases.append((case, [b'\r', b'\x0c'], narrow_body, ' command to continue', 30))
 for case, keys, expected, footer, cols in cases:
     startup_ready = (lambda screen: screen['rows'][0] == case[1].splitlines()[0].decode()) if case[0].startswith('lifetime-') else None
     native = REPORT.observe(case, b'', True, following=keys, startup_ready=startup_ready, initial_size=(24, cols))
@@ -80,7 +82,7 @@ for case, keys, expected, footer, cols in cases:
     (REPORT.ROOT / 'target/normal-interrupt-hint-pty.json').write_text(json.dumps({
         'vim_version': REPORT.VERSION, 'observations': observations}))
     print(case[0], differences, flush=True)
-assert len(observations) == 47
+assert len(observations) == 48
 assert not any(row['differences'] for row in observations), [
     (row['label'], row['differences']) for row in observations if row['differences']]
 print(f'Normal interrupt hints: {len(observations)} Main/Native PTY pairs matched', flush=True)
