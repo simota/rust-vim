@@ -6,6 +6,8 @@
 
 `numberwidth` の設定範囲、本文とEx印字の番号幅、本文幅がなくなったときの描画は、同じ固定ソースの `src/option.c`（set_num_option）、`src/screen.c`（number_width）、`src/move.c`（curs_columns）、`src/misc1.c`（plines_win_nofold）、`src/ex_cmds.c`（print_line_no_prefix）を参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
 
+`showmode` の既定値とマクロ記録の表示は、同じ固定ソースの `src/optiondefs.h` と `src/screen.c`（showmode）を参照した。無効時のフッターの保持と読み取り専用警告は固定Vimとの実端末比較で照合する。
+
 `crates/rv-engine/src/text_object.rs` は、同じ固定ソースの `src/textobject.c`（current_word/current_quote/current_block）、`src/misc2.c`（inc/incl/dec/decl）、`src/search.c`（findmatchlimit）の既定オプションでの挙動を基準にRustで実装した。字句走査の状態遷移と選択・失敗規則を参照し、元のライセンス文を同じ `licenses/Vim.txt` に保持する。実際の内容・カーソル・レジスタ・マークはpty上のVimとの差分でも検証する。
 
 `crates/rv-engine/src/block_put.rs` と `register.rs` の矩形貼り付け・大文字追記は、同じ固定ソースの `src/register.c`（do_put/op_yank/str_to_reg）、`src/charset.c`（win_nolbr_chartabsize/getvcol）、`src/mbyte.c`（utf_char2cells/utf_ptr2cells）の規則を参照してRustで実装した。UTF-8バイト単位の補完、折り返し端の追加セル、オペレータと事前設定の追記規則の違いも含む。元のライセンス文は `licenses/Vim.txt` に保持し、pty差分で全状態を照合する。

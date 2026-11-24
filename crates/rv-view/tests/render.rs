@@ -256,6 +256,29 @@ fn macro_recording_status_keeps_the_buffer_cursor_and_yields_to_commands() {
 }
 
 #[test]
+fn disabling_showmode_hides_mode_labels_but_keeps_recording_and_the_cursor() {
+    use rv_engine::{Key, OptionValue};
+
+    let mut editor = Editor::with_text("abc\nnext".into());
+    editor.handle(Event::Resize { cols: 40, rows: 4 });
+    assert_eq!(editor.option("showmode"), Some(&OptionValue::Bool(true)));
+    editor.set_option("smd", OptionValue::Bool(false)).unwrap();
+    let mut frame = Frame::new(40, 4);
+    for (keys, status) in [("i", ""), ("v", ""), ("V", ""), ("qai", "recording @a")] {
+        for key in keys.chars() {
+            editor.handle(Event::Key(Key::Char(key)));
+        }
+        render(&editor, &mut frame);
+        let footer = (0..40)
+            .map(|col| frame.cell(col, 3).unwrap().text.as_str())
+            .collect::<String>();
+        assert_eq!(footer.trim_end(), status);
+        assert_eq!(frame.cursor(), Some((0, 0)));
+        editor.handle(Event::Key(Key::Escape));
+    }
+}
+
+#[test]
 fn search_prompts_show_the_direction_and_disappear_on_cancel() {
     use rv_engine::Key;
     for prompt in ['/', '?'] {

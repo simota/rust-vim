@@ -974,7 +974,9 @@ impl Editor {
         if let Some(effect) = self.take_history_report_effect("") {
             effects.push(effect);
         }
-        if self.command_line.is_none() && (self.mode != mode || self.message.is_some()) {
+        if self.command_line.is_none()
+            && ((self.mode != mode && self.show_mode()) || self.message.is_some())
+        {
             self.command_line_echo = None;
         }
         if self.command_line.is_none() {

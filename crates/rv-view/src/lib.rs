@@ -797,6 +797,8 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     } else {
         "-- INSERT --"
     };
+    let show_mode = editor.show_mode();
+    let prefix_insert_warning = show_mode && editor.readonly_insert_warning_visible();
     let status = editor.presentation_message().map(|message| {
         let mut text = String::new();
         for c in message.chars() {
@@ -807,7 +809,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
                 _ => {}
             }
         }
-        if editor.readonly_insert_warning_visible() {
+        if prefix_insert_warning {
             text.insert(0, ' ');
             text.insert_str(0, insert_label);
         }
@@ -826,19 +828,23 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
     let recording = editor
         .recording_register()
         .map(|name| format!("recording @{name}"));
-    let insert = (editor.mode() == rv_engine::Mode::Insert && !editor.insert_escape_preview())
-        .then(|| format!("{insert_label}{}", recording.as_deref().unwrap_or("")));
-    let visual = editor.visual_selection().map(|(_, _, kind)| {
-        let mode = if kind == rv_engine::VisualKind::Line {
-            "-- VISUAL LINE --"
-        } else {
-            "-- VISUAL --"
-        };
-        recording.as_ref().map_or_else(
-            || mode.to_owned(),
-            |recording| format!("{mode} {recording}"),
-        )
-    });
+    let insert =
+        (show_mode && editor.mode() == rv_engine::Mode::Insert && !editor.insert_escape_preview())
+            .then(|| format!("{insert_label}{}", recording.as_deref().unwrap_or("")));
+    let visual = editor
+        .visual_selection()
+        .filter(|_| show_mode)
+        .map(|(_, _, kind)| {
+            let mode = if kind == rv_engine::VisualKind::Line {
+                "-- VISUAL LINE --"
+            } else {
+                "-- VISUAL --"
+            };
+            recording.as_ref().map_or_else(
+                || mode.to_owned(),
+                |recording| format!("{mode} {recording}"),
+            )
+        });
     let content = editor
         .command_line()
         .map(|text| (editor.command_line_prompt(), text, true))
@@ -872,7 +878,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             && let Some(message) = editor.message()
             && let Some(echo) = editor.text_cursor_message_echo()
         {
-            let prefix = if editor.readonly_insert_warning_visible() {
+            let prefix = if prefix_insert_warning {
                 insert_label.len() + 1
             } else {
                 0

@@ -325,6 +325,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(8),
         },
         OptionDef {
+            name: "showmode",
+            short: Some("smd"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(true),
+        },
+        OptionDef {
             name: "ambiwidth",
             short: Some("ambw"),
             scope: OptionScope::Global,
@@ -692,6 +701,9 @@ impl Options {
 impl super::Editor {
     pub fn paste_enabled(&self) -> bool {
         self.options.values["paste"] == OptionValue::Bool(true)
+    }
+    pub fn show_mode(&self) -> bool {
+        self.options.values["showmode"] == OptionValue::Bool(true)
     }
 
     pub fn ensure_modifiable(&self) -> Result<(), String> {

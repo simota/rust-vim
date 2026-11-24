@@ -715,7 +715,19 @@ impl Editor {
             && self.filter_message_is_ephemeral()
             && !matches!(key, Key::Char(':' | '\x0c'));
         self.retain_silent_filter_echo = retain_silent_filter_echo;
+        let starts_prompt = self.mode != Mode::Insert && matches!(key, Key::Char(':' | '/' | '?'));
+        let retain_text_footer = !self.show_mode()
+            && self.command_line.is_none()
+            && !self.record_register_pending
+            && self.recording.is_none()
+            && !starts_prompt
+            && !matches!(key, Key::Char('\x03' | '\x0c'))
+            && self.text_cursor_message_visible();
+        if retain_text_footer && let Some(message) = self.text_cursor_message.as_mut() {
+            message.keep_cursor = true;
+        }
         if !(retain_silent_filter_echo
+            || retain_text_footer
             || self.retain_history_message()
             || self.edit_file_report_visible() && self.input.has_ex_continuation())
         {
@@ -763,11 +775,17 @@ impl Editor {
             return Vec::new();
         }
         if self.mode == Mode::Insert {
+            let lines = retain_text_footer.then(|| self.buffer().line_count());
             self.insert_key(if key == Key::Char('\n') {
                 Key::Enter
             } else {
                 key
             });
+            if lines.is_some_and(|before| before != self.buffer().line_count())
+                && self.text_cursor_message_visible()
+            {
+                self.clear_retained_text_footer();
+            }
             return Vec::new();
         }
         if self.mode == Mode::Normal && self.command_line.is_none() && key == Key::Char('\x0c') {
@@ -1296,8 +1314,16 @@ impl Editor {
         self.listed_filename_start = None;
     }
 
+    fn clear_retained_text_footer(&mut self) {
+        self.clear_message();
+        self.command_line_redraw_generation = self.command_line_redraw_generation.wrapping_add(1);
+    }
+
     pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
         let old_line_count = self.buffer().line_count();
+        let footer = (!self.show_mode() && self.text_cursor_message_visible())
+            .then(|| self.message.clone())
+            .flatten();
         if matches!(
             command,
             Command::EnterInsert { .. }
@@ -1466,6 +1492,9 @@ impl Editor {
             && old_line_count != line_count
         {
             self.command_line_echo = None;
+            if footer.is_some() && self.message == footer {
+                self.clear_retained_text_footer();
+            }
         }
         if let Some(effect) = self.take_readonly_warning_effect("") {
             return vec![effect];

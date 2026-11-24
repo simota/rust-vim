@@ -17,7 +17,9 @@ impl Editor {
         }
         self.insert_arrow_used = false;
         self.command_line_redraw_generation = self.command_line_redraw_generation.wrapping_add(1);
-        self.command_line_echo = None;
+        if self.show_mode() {
+            self.command_line_echo = None;
+        }
         if self.history_message_keeps_text_cursor() {
             self.clear_history_report();
             self.message = None;
