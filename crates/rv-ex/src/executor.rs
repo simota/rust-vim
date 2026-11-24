@@ -1279,15 +1279,25 @@ impl Executor {
                     };
                 let result = if line_operator {
                     let old_count = editor.buffer().line_count();
-                    crate::line_operation::execute(editor, &command, range, silence).map(|redraw| {
-                        redraw_after_delete |= redraw;
-                        let removed = old_count.saturating_sub(editor.buffer().line_count());
-                        if let Some(report) = editor.ex_delete_line_report(removed, silence) {
-                            delete_report = Some(report.clone());
-                            messages.push(report);
-                            editor.report_text_cursor_message_lines(messages.clone());
-                        }
-                    })
+                    crate::line_operation::execute(editor, &command, range, silence).map(
+                        |(redraw, yank_report)| {
+                            redraw_after_delete |= redraw;
+                            let removed = old_count.saturating_sub(editor.buffer().line_count());
+                            if let Some(report) = editor.ex_delete_line_report(removed, silence) {
+                                delete_report = Some(report.clone());
+                                messages.push(report);
+                                editor.report_text_cursor_message_lines(messages.clone());
+                            }
+                            if let Some(report) = yank_report {
+                                messages.push(report);
+                                if let [report] = messages.as_slice() {
+                                    editor.show_yank_report(report.clone());
+                                } else {
+                                    editor.report_text_cursor_message_lines(messages.clone());
+                                }
+                            }
+                        },
+                    )
                 } else if put {
                     let argument = command.arguments;
                     let register = argument

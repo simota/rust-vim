@@ -4,6 +4,12 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+Exの `:yank` は、範囲と末尾件数を適用した行数から通常モードと同じ件数文を作る。成功報告はExのメッセージ列へ追加し、`:set`・`:print` との連結でも出力順を保つ。Exでは `T` が有効でもヤンク件数を全文表示し、収まらない場合はEnter確認を出す。EOFで切り詰めた件数、名前付きレジスターへの保存と貼り付け、`:silent`、ブラックホール、カーソル保持を固定Vimと比較した。
+
+最初の実装は単独ヤンクと出力順が一致したが、幅20列とルーラー併用時に通常モードと同じ省略をしていた。件数の組み立てと表示を分け、Exでは全文を渡すようにした。ファイルの保存・読み込み、削除、通常コマンドへ続く補助6対も一致した。`keepmarks` の補助1対ではRustが未対応の修飾子として拒否した。証跡は `/tmp/rv-ex-yank.MjL5xR/` の `first.json`、`mixed.json`、`mixed-final.json`、`edge.json`、`continuation.json`。基点の再現は `/tmp/rv-yank-report.osMXup/ex-yank-red.json`。
+
+検索・編集の恒久端末比較110対とEx行操作の状態比較170件が固定Vimに一致した。整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件も成功した。証跡は `/tmp/rv-ex-yank.MjL5xR/` の `final.json`、`focused.json`、`differential-lines.log`、`workspace.log`、`status.txt`。先行コミット `a29a703` の全CIは置換・履歴の端末比較を進め、名前付き文字コードを比較している。
+
 通常モード・Visualモードでヤンクした行数が `report` を超えると、件数と明示されたレジスターを表示する。1行の文字単位ヤンク、ブラックホールレジスター、`:silent normal!` は件数を抑え、`<silent>` マッピングは件数を表示する。件数が出る折り返し検索では入力の確認を閉じ、件数表示が収まらないときは `T` の設定に応じて省略またはEnter確認を行う。
 
 固定Vim 8.2.3995との初回24対では20対に差があった。最初の修正後に通常・Visual・検索・狭い画面の24対が一致した。補助試験で `<silent>` マッピングにだけ件数が出ない差を再現したため、Exの `:silent` と区別した。`:yank` と後続のEx出力の組み合わせは未解決で、範囲・件数・`silent` を比較できる入力を記録した。証跡は `/tmp/rv-yank-report.osMXup/` の `red.json`、`width-red.json`、`first.json`、`width-first.json`、`mapping.json`、`ex-yank-red.json`。

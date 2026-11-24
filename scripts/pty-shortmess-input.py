@@ -239,6 +239,46 @@ for label, cols, setup, keys, footer in yank_cases:
     assert bytes(native['saved']) == (b'start\n' + yank_body if pastes else yank_body)
     assert bytes(native['source']) == yank_body
     record(label, native, rust)
-assert len(results) == sum(map(len, (cases, search_count_cases, wrapped_cases,
-                                    repeat_error_cases, change_cases, delete_cases, yank_cases)))
+
+yank_a = '2 lines yanked into "a'
+enter_prompt = 'Press ENTER or type command to continue'
+enter_24 = ('Press ENTER or type comm', 'and to continue')
+enter_20 = ('Press ENTER or type', 'command to continue')
+yank_a_20 = ('2 lines yanked into', '"a')
+ex_yank_cases = [
+    ('ex-yank-range', 80, b'', b':1,2y a', (yank_a,)),
+    ('ex-yank-threshold', 80, b':set report=2\r', b':1,2y a', (':1,2y a',)),
+    ('ex-yank-before-set', 80, b'', b':1,2y a|set report?', (yank_a, '  report=0', enter_prompt)),
+    ('ex-yank-after-set', 80, b'', b':set report?|1,2y a', ('  report=0', yank_a, enter_prompt)),
+    ('ex-yank-before-print', 80, b'', b':1,2y a|3p', (yank_a, 'next', enter_prompt)),
+    ('ex-yank-after-print', 80, b'', b':3p|1,2y a', ('next', yank_a, enter_prompt)),
+    ('ex-yank-narrow', 20, b'', b':1,2y a', ('2 lines yanked into', '"a', *enter_20)),
+    ('ex-yank-ruler', 24, b':set ru\r', b':1,2y a', (yank_a, *enter_24)),
+    ('ex-yank-silent', 80, b'', b':silent 1,2y a', (':silent 1,2y a',)),
+    ('ex-yank-count-at-eof', 80, b'', b':4y A 99', ('2 lines yanked into "A',)),
+    ('ex-yank-black-hole', 80, b'', b':1,2y _', (':1,2y _',)),
+    ('ex-yank-silent-chain', 80, b'', b':silent 1,2y a|set report?', ('  report=0',)),
+    ('ex-yank-two', 80, b'', b':1,2y a|3,5y b', (yank_a, '3 lines yanked into "b', enter_prompt)),
+    ('ex-yank-narrow-before-set', 24, b'', b':1,2y a|set report?', (yank_a, '  report=0', *enter_24)),
+    ('ex-yank-narrow-after-set', 24, b'', b':set report?|1,2y a', ('  report=0', yank_a, *enter_24)),
+    ('ex-yank-wrapped-before-set', 20, b'', b':1,2y a|set report?', (*yank_a_20, '  report=0', *enter_20)),
+    ('ex-yank-wrapped-after-set', 20, b'', b':set report?|1,2y a', ('  report=0', *yank_a_20, *enter_20)),
+    ('ex-yank-wrapped-before-print', 20, b'', b':1,2y a|3p', (*yank_a_20, 'next', *enter_20)),
+    ('ex-yank-wrapped-after-print', 20, b'', b':3p|1,2y a', ('next', *yank_a_20, *enter_20)),
+    ('ex-yank-exact', 22, b':set shm-=T\r', b':1,2y a',
+     (yank_a, '', 'Press ENTER or type co', 'mmand to continue')),
+    ('ex-yank-silent-second', 80, b'', b':1,2y a|silent 4,5y b', (yank_a,)),
+    ('ex-yank-keep-cursor', 80, b'G', b':1,2y a', (yank_a,)),
+]
+for label, cols, setup, keys, footer_rows in ex_yank_cases:
+    case = (label, yank_body, b':set report=0\r' + setup, keys + b'\r', False)
+    pastes = label == 'ex-yank-range'
+    native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=[b'"ap'] if pastes else [],
+                                   initial_size=(24, cols)) for side in (True, False)]
+    assert native['post']['rows'][-len(footer_rows):] == list(footer_rows), (label, native['post'])
+    expected = b'start\nstart\n' + yank_pattern + b'\n' + yank_body[len(b'start\n'):] if pastes else yank_body
+    assert bytes(native['saved']) == expected and bytes(native['source']) == yank_body
+    record(label, native, rust)
+assert len(results) == sum(map(len, (cases, search_count_cases, wrapped_cases, repeat_error_cases,
+                                    change_cases, delete_cases, yank_cases, ex_yank_cases)))
 assert not any(row['differences'] for row in results)

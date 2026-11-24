@@ -1,11 +1,11 @@
-use rv_engine::{Editor, ExSilence, Operator, RegisterName};
+use rv_engine::{Editor, ExSilence, MessageLine, Operator, RegisterName};
 
 pub(super) fn execute(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
     range: crate::ResolvedRange,
     silence: ExSilence,
-) -> Result<bool, String> {
+) -> Result<(bool, Option<MessageLine>), String> {
     if command.force {
         return Err("この行操作は!を受け付けません".into());
     }
@@ -56,5 +56,13 @@ pub(super) fn execute(
         Operator::Yank
     };
     editor.execute_line_operator_with_silence(operator, first - 1..last, register, silence)?;
-    Ok(delete && last < old_line_count && editor.buffer().line_count() < old_line_count)
+    let redraw = delete && last < old_line_count && editor.buffer().line_count() < old_line_count;
+    let report = if !delete && silence == ExSilence::Inherit {
+        editor
+            .yank_line_report(last - first + 1, register)
+            .map(Into::into)
+    } else {
+        None
+    };
+    Ok((redraw, report))
 }

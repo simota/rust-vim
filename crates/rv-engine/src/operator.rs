@@ -800,23 +800,18 @@ impl Editor {
         register: Option<RegisterName>,
         context: OperatorContext,
     ) {
-        if count <= self.report_threshold()
-            || !matches!(context, OperatorContext::Normal | OperatorContext::Visual)
+        if !matches!(context, OperatorContext::Normal | OperatorContext::Visual)
             || self.normal_ex_silence() != crate::ExSilence::Inherit
-            || register.is_some_and(|name| name.as_char() == '_')
         {
             return;
         }
-        let unit = if count == 1 { "line" } else { "lines" };
-        let mut message = format!("{count} {unit} yanked");
-        if let Some(name) = register {
-            message.push_str(&format!(" into \"{}", name.as_char()));
-        }
-        let width = usize::from(self.message_footer_columns());
+        let Some(message) = self.yank_line_report(count, register) else {
+            return;
+        };
         let display = if self.short_message(b'T') {
             crate::truncate_native_message(
                 message.as_bytes(),
-                width.saturating_sub(1),
+                usize::from(self.message_footer_columns().saturating_sub(1)),
                 self.ambiwidth(),
             )
             .as_str()
@@ -824,12 +819,26 @@ impl Editor {
         } else {
             message.clone()
         };
-        let waits = self.ambiwidth().width(&display) >= width;
-        let line = crate::MessageLine::new(message.into_bytes(), display);
-        if waits {
-            self.show_message_output_lines(vec![line]);
+        self.show_yank_report(crate::MessageLine::new(message.into_bytes(), display));
+    }
+
+    pub fn yank_line_report(&self, count: usize, register: Option<RegisterName>) -> Option<String> {
+        if count <= self.report_threshold() || register.is_some_and(|name| name.as_char() == '_') {
+            return None;
+        }
+        let unit = if count == 1 { "line" } else { "lines" };
+        let mut message = format!("{count} {unit} yanked");
+        if let Some(name) = register {
+            message.push_str(&format!(" into \"{}", name.as_char()));
+        }
+        Some(message)
+    }
+
+    pub fn show_yank_report(&mut self, report: crate::MessageLine) {
+        if report.fits_footer(self.message_footer_columns(), self.ambiwidth()) {
+            self.report_text_cursor_message_lines(vec![report]);
         } else {
-            self.report_text_cursor_message_lines(vec![line]);
+            self.show_message_output_lines(vec![report]);
         }
     }
 }
