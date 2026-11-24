@@ -25,6 +25,11 @@ pub enum CommandLineCompletion {
         start: usize,
         matches: Vec<ByteText>,
     },
+    WithTerminalCode {
+        name: [u8; 2],
+        bytes: Vec<u8>,
+        completion: Box<CommandLineCompletion>,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -419,11 +424,17 @@ impl Editor {
             return Some(Vec::new());
         };
         let prefix = command.slice(0..cursor);
-        let completion = if key == CompletionKey::List {
-            handler.list_command_line_text(self, &prefix)
-        } else {
-            handler.complete_command_line_text(self, &prefix)
-        };
+        let mut completion =
+            handler.complete_interactive_command_line(self, &prefix, key == CompletionKey::List);
+        while let CommandLineCompletion::WithTerminalCode {
+            name,
+            bytes,
+            completion: next,
+        } = completion
+        {
+            self.set_terminal_code(name, bytes);
+            completion = *next;
+        }
         match completion {
             completion @ (CommandLineCompletion::Files { .. }
             | CommandLineCompletion::ShellFiles { .. }
@@ -450,6 +461,7 @@ impl Editor {
                     }
                     _ => unreachable!("filename completion branch"),
                 };
+                let command = self.command_line.as_ref()?;
                 if start > cursor || !command.as_str().is_char_boundary(start) {
                     return Some(Vec::new());
                 }
@@ -529,6 +541,7 @@ impl Editor {
                 self.apply_completion_candidates(start, cursor, matches, key, stages, None);
                 Some(Vec::new())
             }
+            CommandLineCompletion::WithTerminalCode { .. } => unreachable!("installed above"),
         }
     }
     fn apply_completion_candidates(

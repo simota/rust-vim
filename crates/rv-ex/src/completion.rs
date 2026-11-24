@@ -338,6 +338,13 @@ fn settings(
 mod files;
 mod mapping;
 
+pub(super) fn query(editor: &Editor, input: &ByteText, list: bool) -> CommandLineCompletion {
+    match complete_text(editor, input, list) {
+        CommandLineCompletion::WithTerminalCode { completion, .. } => *completion,
+        completion => completion,
+    }
+}
+
 pub(super) fn complete_text(
     editor: &Editor,
     input: &rv_engine::ByteText,

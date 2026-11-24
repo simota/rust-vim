@@ -323,6 +323,7 @@ pub(crate) fn complete_value(
 ) -> Option<rv_engine::CommandLineCompletion> {
     use rv_engine::CommandLineCompletion;
     let mut bracket_value = None;
+    let mut loaded_code = None;
     let native_suffix;
     let text = word.as_str();
     let (name, suffix) = if text.starts_with("t_") {
@@ -341,27 +342,28 @@ pub(crate) fn complete_value(
                 return Some(CommandLineCompletion::Literal);
             };
             let name = [*first, *second];
-            bracket_value = editor
-                .terminal_code(name)
-                .filter(|value| !value.is_empty())
-                .or_else(|| {
-                    editor
-                        .default_terminal_code(name)
-                        .filter(|value| !value.is_empty())
-                })
-                .or_else(|| {
-                    if name == *b"Co" {
-                        // The bracket form asks termcap for a string.
-                        return None;
-                    }
-                    editor.default_output_terminal_code(name)
-                })
-                .filter(|value| !value.is_empty());
-            if bracket_value.is_none() {
-                let report = missing_termcap_entry(editor, name);
-                return Some(CommandLineCompletion::InputDiagnostic(
-                    report.display().to_owned(),
-                ));
+            let current = editor.terminal_code(name).filter(|value| !value.is_empty());
+            bracket_value = current;
+            if current.is_none() {
+                let default = editor
+                    .default_terminal_code(name)
+                    .filter(|value| !value.is_empty())
+                    .or_else(|| {
+                        if name == *b"Co" {
+                            // The bracket form asks termcap for a string.
+                            return None;
+                        }
+                        editor.default_output_terminal_code(name)
+                    })
+                    .filter(|value| !value.is_empty());
+                let Some(default) = default else {
+                    let report = missing_termcap_entry(editor, name);
+                    return Some(CommandLineCompletion::InputDiagnostic(
+                        report.display().to_owned(),
+                    ));
+                };
+                bracket_value = Some(default);
+                loaded_code = Some((name, default));
             }
             name
         } else {
@@ -375,28 +377,32 @@ pub(crate) fn complete_value(
     } else {
         return None;
     };
-    let Some(value) = assignment_value(suffix) else {
-        return Some(CommandLineCompletion::Unavailable);
-    };
-    if boolean {
-        return Some(CommandLineCompletion::Unavailable);
-    }
-    if !value.is_empty() {
-        return Some(CommandLineCompletion::Literal);
-    }
-    // #TODO(agent): UNVERIFIED all terminal-code input/display paths.
-    let bytes = bracket_value
-        .or_else(|| {
-            if OUTPUT_CODES.contains(&name) {
-                editor.output_terminal_code(name)
-            } else {
-                editor.terminal_code(name)
+    let completion = match assignment_value(suffix) {
+        Some("") if !boolean => {
+            let bytes = bracket_value
+                .or_else(|| {
+                    if OUTPUT_CODES.contains(&name) {
+                        editor.output_terminal_code(name)
+                    } else {
+                        editor.terminal_code(name)
+                    }
+                })
+                .unwrap_or_default();
+            CommandLineCompletion::Matches {
+                start: start + word.len(),
+                matches: vec![crate::completion::escape_option_value(bytes)],
             }
-        })
-        .unwrap_or_default();
-    Some(CommandLineCompletion::Matches {
-        start: start + word.len(),
-        matches: vec![crate::completion::escape_option_value(bytes)],
+        }
+        Some(_) if !boolean => CommandLineCompletion::Literal,
+        _ => CommandLineCompletion::Unavailable,
+    };
+    Some(match loaded_code {
+        Some((name, bytes)) => CommandLineCompletion::WithTerminalCode {
+            name,
+            bytes: bytes.to_vec(),
+            completion: Box::new(completion),
+        },
+        None => completion,
     })
 }
 pub(super) fn accepts_quoted_tab(raw: &str) -> bool {

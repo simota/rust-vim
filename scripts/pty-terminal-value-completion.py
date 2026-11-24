@@ -46,12 +46,30 @@ cases += [('ordinary-escape-' + str(count) + '-' + str(delimiter[0]),
            b':set srr=A' + b'\\' * count + delimiter + b'B\r', b':set srr=')
           for count in range(1, 6) for delimiter in [b'|', b'"']]
 
+for key in (b'ku', b'k1', b'F1', b'K1'):
+    terminal_option = b't_' + key
+    for option in (terminal_option, b'<' + terminal_option + b'>'):
+        cases.append((
+            'cleared-' + option.decode(), b':set ' + terminal_option + b'=\r',
+            b':set ' + option + b'=',
+            [b'\t', b'\x1b', b':set ' + terminal_option + b'?\r', b'\r', b'\x1b\x0c'],
+        ))
+cases += [
+    ('cleared-named-up', b':set t_ku=\r', b':set <Up>=',
+     [b'\t', b'\x1b', b':set t_ku?\r', b'\r', b'\x1b\x0c']),
+    ('cleared-list-up', b':set t_ku=\r', b':setlocal <t_ku>=',
+     [b'\x04', b'\x1b', b':set t_ku?\r', b'\r', b'\x1b\x0c']),
+    ('cleared-nonempty-up', b':set t_ku=\r', b':setglobal <t_ku>=X',
+     [b'\t', b'\x1b', b':set t_ku?\r', b'\r', b'\x1b\x0c']),
+]
+
 rows = []
-for name, prelude, command in cases:
+for name, prelude, command, *steps in cases:
     row = {'name': name, 'prelude': list(prelude), 'command': list(command)}
     for side, native in [('native', True), ('rust', False)]:
         row[side] = report.observe((name, b'alpha\nnext\nlast\n', prelude, command, False), b'', native,
-                                  following=[b'\t', b'\t', b'\x1b\x0c'], settle_command_escape=False)
+                                  following=steps[0] if steps else [b'\t', b'\t', b'\x1b\x0c'],
+                                  settle_command_escape=False)
         output.write_text(json.dumps(rows + [row]))
     row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored']
                           if row['native'][key] != row['rust'][key]]
@@ -61,4 +79,4 @@ for name, prelude, command in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 36 and not any(row['differences'] for row in rows)
+assert len(rows) == 47 and not any(row['differences'] for row in rows)

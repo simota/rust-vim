@@ -228,6 +228,7 @@ mod tests {
                 | CommandLineCompletion::ShellFiles { .. }
                 | CommandLineCompletion::EnvironmentNames { .. }
                 | CommandLineCompletion::Unavailable
+                | CommandLineCompletion::WithTerminalCode { .. }
                 | CommandLineCompletion::Diagnostic(_)
                 | CommandLineCompletion::InputDiagnostic(_)
                 | CommandLineCompletion::LiteralWithDiagnostic(_) => {

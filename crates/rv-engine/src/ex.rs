@@ -168,6 +168,18 @@ pub trait ExHandler {
     ) -> crate::CommandLineCompletion {
         self.complete_command_line_text(editor, command)
     }
+    fn complete_interactive_command_line(
+        &self,
+        editor: &Editor,
+        command: &rv_core::ByteText,
+        list: bool,
+    ) -> crate::CommandLineCompletion {
+        if list {
+            self.list_command_line_text(editor, command)
+        } else {
+            self.complete_command_line_text(editor, command)
+        }
+    }
     fn execute(&self, editor: &mut Editor, command: &str) -> Result<Vec<Effect>, String>;
     fn execute_text(
         &self,
