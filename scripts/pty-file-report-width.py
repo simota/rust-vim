@@ -29,6 +29,14 @@ cases = [
     ('wrapped-wide', 30, b'noru', b'e ', wide_name),
     ('no-footer-space', 18, b'ru', b'e ', short_name),
     ('no-footer-space-read', 18, b'ru', b'r ', short_name),
+    ('no-footer-space-command-line', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-read-command-line', 18, b'ru', b'r ', short_name),
+    ('no-footer-space-wrapped-command-line', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-submit-command-line', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-interrupt', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-read-interrupt', 18, b'ru', b'r ', short_name),
+    ('no-footer-space-short-interrupt', 20, b'ru', b'e ', short_name),
+    ('no-footer-space-short-read-interrupt', 21, b'ru', b'r ', short_name),
     ('one-footer-cell', 20, b'ru', b'e ', short_name),
     ('two-footer-cells', 21, b'ru', b'e ', short_name),
     ('three-footer-cells', 22, b'ru', b'e ', short_name),
@@ -51,7 +59,10 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
         (cwd / os.fsdecode(name)).write_bytes(body)
     for label, columns, options, command, filename in cases:
         argument = b'prefix-*.txt' if label.endswith('-expanded') else filename
-        case = (label, body, b':set ' + options + b'\r', b':' + command + argument + b'\r', False)
+        prelude = b':set ' + options + b'\r'
+        if label.endswith('-command-line'):
+            prelude = b':set ttimeout ttimeoutlen=20\r' + prelude
+        case = (label, body, prelude, b':' + command + argument + b'\r', False)
         ready = None
         if label.startswith(('wrapped-write', 'no-footer-space')) or label in {
             'one-footer-cell', 'two-footer-cells',
@@ -60,12 +71,21 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
             ready = lambda screen: 'PressENTERortypecommandtocontinue' in ''.join(screen['rows']).replace(' ', '')
         elif command.startswith(b'w'):
             ready = lambda screen: 'written' in screen['rows'][-1]
+        following = [b'\x0c']
+        if label.endswith('-command-line'):
+            if '-submit-' in label:
+                following = [b':', b'normal j', b'\r']
+            else:
+                text = b'"' + b'x' * 20 if '-wrapped-' in label else b'se'
+                following = [b':', text, b'\x1b', b'\x0c']
+        elif label.endswith('-interrupt'):
+            following = [b'\x03', b'\r']
         results = []
         for side in (True, False):
             target = cwd / os.fsdecode(filename)
             if command.startswith(b'w'):
                 target.write_bytes(b'previous content\n')
-            results.append(report.observe(case, b'', side, following=[b'\x0c'], cwd=cwd,
+            results.append(report.observe(case, b'', side, following=following, cwd=cwd,
                                           initial_size=(24, columns), ready=ready))
             assert target.read_bytes() == body
         native, rust = results

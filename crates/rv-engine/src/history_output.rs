@@ -1900,6 +1900,21 @@ impl Editor {
             self.mark_global_history_interrupted();
         }
     }
+    pub(super) fn interrupt_retained_file_report(&mut self, mut output: HistoryOutput, hint: &str) {
+        output.retain_file_report_on_ack = false;
+        if output.lines.last().is_some_and(String::is_empty) {
+            output.print_newlines = false;
+            output.append(vec![hint.into()], self.cols);
+        } else {
+            let rows = (output.wrapped_prompt(self.cols).len() + 1).min(usize::from(self.rows));
+            let room = (rows * usize::from(self.cols)).saturating_sub(1);
+            let display = middle_truncate(hint, room, self.ambiwidth());
+            let message = crate::MessageLine::new(hint.as_bytes().to_vec(), display);
+            output.replace_message_lines(vec![message], self.cols, true);
+        }
+        self.history_output = Some(output);
+        self.mark_history_interrupted();
+    }
     pub(super) fn show_global_prints(
         &mut self,
         preview: crate::readonly_warning::ReadonlyPreview,

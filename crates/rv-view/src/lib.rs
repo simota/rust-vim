@@ -206,6 +206,9 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     render_completion_input(editor, frame);
 }
 fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
+    if editor.retained_file_report_output().is_some() && editor.command_line().is_some() {
+        return;
+    }
     if !editor
         .command_completion_output()
         .is_some_and(|output| output.has_completion_input() || output.is_completion_listing())
@@ -478,10 +481,20 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     } else if let Some(output) = editor.retained_file_report_output() {
         let cursor = frame.cursor();
         render_history_output_value(editor, frame, output, None);
-        if editor.status_line_rows() == 0 {
-            layout::render_ruler(editor, frame, false);
+        if editor.command_line().is_some() {
+            let (cols, rows) = frame.dimensions();
+            if let Some(row) = rows.checked_sub(1) {
+                for col in 0..cols {
+                    frame.set_cell(col, row, Cell::default());
+                }
+            }
+            render_status(editor, frame);
+        } else {
+            if editor.status_line_rows() == 0 {
+                layout::render_ruler(editor, frame, false);
+            }
+            frame.set_cursor(cursor);
         }
-        frame.set_cursor(cursor);
     }
 }
 fn render_history_output_value(

@@ -561,7 +561,7 @@ impl Editor {
         }
     }
     pub(super) fn interrupt_key(&mut self) -> Vec<Effect> {
-        self.retained_file_report_output = None;
+        let file_report = self.retained_file_report_output.take();
         self.command_history.typed();
         self.remember_command_history(true);
         let hint = self.normal_interrupt_hint();
@@ -572,7 +572,11 @@ impl Editor {
         };
         let effects = self.interrupt_input();
         if let Some(hint) = hint {
-            self.message = Some(hint.into());
+            if let Some(output) = file_report {
+                self.interrupt_retained_file_report(output, hint);
+            } else {
+                self.message = Some(hint.into());
+            }
         } else if let Some(echo) = echo
             && self.message.is_none()
         {
@@ -581,6 +585,7 @@ impl Editor {
         effects
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
+        self.retained_file_report_output = None;
         self.pending_range_confirmation = None;
         if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
             return self.finish_readonly_warning(request, true);
@@ -673,7 +678,9 @@ impl Editor {
         self.consume_key(key)
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
-        self.retained_file_report_output = None;
+        if self.command_line.is_none() && !matches!(key, Key::Char(':' | '\x03')) {
+            self.retained_file_report_output = None;
+        }
         self.insert_escape_preview = false;
         let direct_zero = matches!(key, Key::Native(value) if value.value() == 0)
             && self
@@ -746,6 +753,7 @@ impl Editor {
             {
                 return self.interrupt_key();
             } else {
+                self.retained_file_report_output = None;
                 let hint = self.normal_interrupt_hint();
                 let keep_echo = self.interrupt_keeps_command_echo();
                 if self.mode == Mode::Insert {
@@ -1094,6 +1102,7 @@ impl Editor {
                     cursor_changed = true;
                 }
                 Key::Escape => {
+                    self.retained_file_report_output = None;
                     self.cancel_completion_input();
                     self.restore_search_origin();
                     self.command_line = None;
@@ -1103,6 +1112,7 @@ impl Editor {
                     }
                 }
                 Key::Enter | Key::Char('\n') => {
+                    let after_file_report = self.retained_file_report_output.take().is_some();
                     let scroll = self.command_line_display_rows().saturating_sub(1);
                     self.restore_search_origin();
                     let wrapped_echo = if scroll != 0 && self.search_input.is_none() {
@@ -1129,6 +1139,14 @@ impl Editor {
                     } else if let Some(echo) = wrapped_echo {
                         self.keep_wrapped_normal_echo(normal_depth, echo, scroll);
                     }
+                    if after_file_report
+                        && self.message.is_none()
+                        && effects
+                            .iter()
+                            .all(|effect| matches!(effect, Effect::ContinueInput))
+                    {
+                        self.clear_completed_command_line_echo();
+                    }
                     if !command.is_empty()
                         && self.command_line_typed
                         && !self.preserve_ex_command_register
@@ -1144,6 +1162,7 @@ impl Editor {
                     if !register_key || key != Key::Char('\x7f') =>
                 {
                     if command.is_empty() {
+                        self.retained_file_report_output = None;
                         self.restore_search_origin();
                         self.command_line = None;
                         self.command_line_echo = None;
