@@ -167,7 +167,7 @@ impl Editor {
         id
     }
 
-    pub(super) fn adopt_written_name(&mut self, buffer: BufferId, path: PathBuf) -> bool {
+    pub(super) fn adopt_file_name(&mut self, buffer: BufferId, path: PathBuf) -> bool {
         if let Some(displaced) = self.find_named_buffer(&path)
             && displaced != buffer
         {

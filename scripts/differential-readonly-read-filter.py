@@ -26,6 +26,9 @@ assert len(CASES) == 102
 CASES.extend({'kind': kind, 'interrupted': interrupted, 'no_alternate_read': True}
              for kind in ['read', 'read-self'] for interrupted in [False, True])
 assert len(CASES) == 106
+CASES.extend({'kind': kind, 'interrupted': interrupted, 'adopt_read_name': True}
+             for kind in ('read', 'read-missing', 'read-shell') for interrupted in (False, True))
+assert len(CASES) == 112
 rows, failures = [], []
 output = ROOT / 'target/readonly-read-filter-differential.json'
 for index, case in enumerate(CASES):
@@ -53,6 +56,8 @@ for index, case in enumerate(CASES):
         prelude = ':set nostmp\r' if kind.startswith('pipe-') else (':enew\r:set ro\r' if kind == 'anonymous' else '')
         if case.get('no_alternate_read'):
             prelude += ':set cpo-=a\r'
+        if case.get('adopt_read_name'):
+            prelude += ':enew\r:set ro cpo+=f\r'
         native, error, screen, raw = native_warning_state(
             initial, prelude, command, '', '', case['interrupted'], root, normal=False, warning_expected=(kind != 'read-global' or any(line.startswith('a') for line in initial.split('\n'))),
             after_interrupt=case.get('after_interrupt', ''))

@@ -164,7 +164,7 @@ impl Editor {
                 && pending.silence == crate::ExSilence::Inherit)
                 .then(|| self.file_report_text(&pending.path));
             if let Some(path) = adopt_path {
-                associate = self.adopt_written_name(buffer, path);
+                associate = self.adopt_file_name(buffer, path);
             }
             if let Some((start, end)) = marks {
                 self.set_write_operation_marks(buffer, start, end);
@@ -562,6 +562,7 @@ impl Editor {
             return Err("未完了の保存を先に :recover で復元してください".into());
         }
         let unnamed = self.ex_filename('%').is_none();
+        let defer_marks = unnamed || (same_name && file.is_none());
         let adopt_name = unnamed
             && whole
             && self.cpoptions_contains(b'F')
@@ -599,7 +600,7 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         let id = self.windows[self.active_window].buffer;
-        if !unnamed {
+        if !defer_marks {
             self.set_write_operation_marks(id, lines.start, lines.end);
         }
         options.format.endofline = self.write_endofline(lines.end, options.binary);
@@ -634,7 +635,7 @@ impl Editor {
             quit,
             associate: same_name,
             adopt_name,
-            deferred_mark_start: unnamed.then_some(lines.start),
+            deferred_mark_start: defer_marks.then_some(lines.start),
             whole: whole && !append,
             force,
             silence,

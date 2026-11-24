@@ -424,6 +424,7 @@ python3 scripts/differential-ex-read.py
 python3 scripts/differential-ex-write-range.py
 python3 scripts/differential-file-alternate.py
 python3 scripts/differential-unnamed-write.py
+python3 scripts/differential-unnamed-read.py
 python3 scripts/differential-ex-absolute.py
 python3 scripts/differential-ex-relative.py
 python3 scripts/differential-ex-number.py

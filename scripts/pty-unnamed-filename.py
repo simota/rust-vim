@@ -31,6 +31,9 @@ cases = [
     ('write-number', changed, b':write #2:p:h/out\r', written, edited, edited),
     ('write-current-space', changed, b':write %:p:h/out\r', written, edited, edited),
     ('read-current', changed, b':read %:p:h/part\r', loaded, edited + part, None),
+    ('read-adopts', changed + b':set cpo+=f\r', b':read %:p:h/part\r', loaded, edited + part, None),
+    ('read-adopts-no-a', changed + b':set cpo-=a cpo+=f\r',
+     b':read %:p:h/part\r', loaded, edited + part, None),
     ('edit-current', unnamed, b':edit %:p:h/part\r', loaded, part, None),
     ('invalid-current', changed, b':write %:p/out\r', empty_name, edited, None),
     ('missing-number', changed, b':write #99\r', missing_alternate, edited, None),
@@ -44,6 +47,7 @@ rows = []
 for name, prelude, command, footer, expected, expected_output in cases:
     row = {'name': name}
     warning = name == 'read-unnamed-readonly'
+    write_back = name.startswith('read-adopts')
     for side, native in [('native', True), ('rust', False)]:
         with tempfile.TemporaryDirectory(prefix='rv-unnamed-name-') as directory:
             cwd = Path(directory)
@@ -55,12 +59,13 @@ for name, prelude, command, footer, expected, expected_output in cases:
             value = report.observe(
                 (name, initial, prelude, command, warning), b'', native, cwd=cwd,
                 ready=lambda screen: screen['rows'][-1] == expected_footer,
+                following=[b':write!\r'] if write_back else (),
             )
             if warning:
                 assert value['post']['rows'][-3:] == [report.WARNING, no_filename, acknowledgement]
             target = cwd / 'out'
             contents = target.read_bytes() if target.is_file() else None
-            assert (cwd / 'part').read_bytes() == part, (name, side)
+            assert (cwd / 'part').read_bytes() == (expected if write_back else part), (name, side)
             assert bytes(value['saved']) == expected, (name, side)
             assert contents == expected_output, (name, side, contents)
             assert bytes(value['source']) == initial, (name, side)

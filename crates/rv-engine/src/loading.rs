@@ -978,6 +978,7 @@ impl Editor {
                 None
             };
         let read_current_file = path.is_none();
+        let unnamed = self.ex_filename('%').is_none();
         if self.cpoptions_contains(b'a')
             && let Some(path) = path.as_ref()
         {
@@ -993,6 +994,10 @@ impl Editor {
             self.report_text_cursor_message(READ_WITHOUT_FILENAME.into());
             return Err(READ_WITHOUT_FILENAME.into());
         };
+        if unnamed && self.cpoptions_contains(b'f') {
+            let buffer = self.windows[self.active_window].buffer;
+            self.adopt_file_name(buffer, path.clone());
+        }
         let background = self
             .completed_command_line_echo()
             .map(|echo| echo.physical_text());
