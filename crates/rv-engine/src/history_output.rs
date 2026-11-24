@@ -71,6 +71,7 @@ pub enum HistoryScreenChange {
     Backward {
         lines: Vec<String>,
         highlights: HistoryHighlights,
+        chunks: BTreeMap<usize, Vec<(usize, String)>>,
         insert: bool,
         moved: bool,
     },
@@ -408,9 +409,9 @@ impl HistoryOutput {
         if self.screen_changes.is_empty() {
             return;
         }
-        let (row, offset) = self.positions[self.shown - 1];
+        let (row, offset) = self.positions[self.printed - 1];
         let mut tail = Vec::new();
-        if self.shown == self.printed && offset != 0 {
+        if offset != 0 {
             let line = &self.raw_lines[row];
             let end = self
                 .completion_candidates
@@ -449,6 +450,38 @@ impl HistoryOutput {
             highlights: HistoryHighlights::default(),
             prompt: "",
         });
+    }
+    fn completion_scrollback_chunks(&self, physical: usize) -> Option<Vec<(usize, String)>> {
+        let candidates = self.completion_candidates.as_ref()?;
+        let (row, start) = physical
+            .checked_sub(1)
+            .map_or((0, 0), |prev| self.positions[prev]);
+        let spans = candidates.get(&row)?;
+        let (next_row, next_offset) = self.positions[physical];
+        let line = &self.raw_lines[row];
+        let end = if next_row == row {
+            next_offset
+        } else {
+            line.len()
+        };
+        let mut chunks = Vec::new();
+        let mut offset = start;
+        let mut col = 0;
+        for span in spans {
+            while offset < span.start.min(end) {
+                chunks.push((col, " ".to_owned()));
+                col += 1;
+                offset += 1;
+            }
+            let limit = span.end.min(end);
+            if offset < limit {
+                let text = &line[offset..limit];
+                chunks.push((col, text.to_owned()));
+                col += self.ambiwidth.width(text);
+                offset = limit;
+            }
+        }
+        Some(chunks)
     }
     fn prepare_listing_scrollback(&mut self, page: usize) -> bool {
         if !self
@@ -538,6 +571,12 @@ impl HistoryOutput {
                 self.record_screen_change(HistoryScreenChange::Backward {
                     lines: self.lines[first..self.shown].to_vec(),
                     highlights: self.screen_highlights(first..self.shown),
+                    chunks: (first..if count == 1 { first + 1 } else { self.shown })
+                        .filter_map(|physical| {
+                            self.completion_scrollback_chunks(physical)
+                                .map(|chunks| (physical - first, chunks))
+                        })
+                        .collect(),
                     insert: count == 1,
                     moved,
                 });

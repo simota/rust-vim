@@ -132,3 +132,5 @@ Exの既定Tab補完は固定上流Vim8.2.3995のsrc/cmdexpand.c（context/Expan
 横長の候補メニューを閉じたときのステータス行の扱いは、固定Vim 8.2.3995の `src/cmdexpand.c`（wildmenu_cleanup）と `src/screen.c`（win_redr_status_matches）を参照し、Rustの描画セル保持へ適応した。折り返し後の候補一覧とコマンド行の位置は同じ版の `src/cmdexpand.c`（showmatches）および `src/ex_getln.c`（cmdline_wildchar_complete）も参照した。元のライセンス文は `licenses/Vim.txt` に保持する。
 
 候補一覧のリサイズとページャーの案内表示は、固定Vim 8.2.3995の `src/term.c`（set_shellsize）と `src/message.c`（repeat_message、msg_moremsg）を参照した。
+
+リサイズ後の候補一覧のスクロール履歴は、固定Vim 8.2.3995の `src/message.c`（store_sb_text、disp_sb_line、msg_puts_display）を参照し、候補名と区切りを初回出力時の列から再描画する形へ適応した。

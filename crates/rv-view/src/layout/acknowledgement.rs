@@ -67,16 +67,23 @@ fn prompt(frame: &mut Frame, text: &str, previous: &str) {
 fn replay_line(
     frame: &mut Frame,
     mut row: u16,
+    column: usize,
     line: &str,
     ambiwidth: Ambiwidth,
     highlights: &[MessageHighlight],
 ) {
     let (cols, rows) = frame.dimensions();
     let bottom = rows.saturating_sub(1);
-    let mut col = 0;
+    let mut col = (column % usize::from(cols).max(1)) as u16;
+    let mut glyphs = line.grapheme_indices(true);
+    if column >= usize::from(cols) {
+        glyphs.next();
+        row = row.saturating_add(1);
+        col = 0;
+    }
     // The next saved line overwrites only the cells it paints, including
     // when this line wraps into its row at the current width.
-    for (byte, glyph) in line.grapheme_indices(true) {
+    for (byte, glyph) in glyphs {
         let cells = ambiwidth.width(glyph) as u16;
         if row >= bottom || cols == 0 {
             break;
@@ -103,6 +110,23 @@ fn replay_line(
             history_cell(glyph, cells, byte, highlights),
         );
         col += cells;
+    }
+}
+
+fn replay_row(
+    frame: &mut Frame,
+    row: u16,
+    line: &str,
+    chunks: Option<&[(usize, String)]>,
+    ambiwidth: Ambiwidth,
+    highlights: &[MessageHighlight],
+) {
+    if let Some(chunks) = chunks {
+        for (col, text) in chunks {
+            replay_line(frame, row, *col, text, ambiwidth, &[]);
+        }
+    } else {
+        replay_line(frame, row, 0, line, ambiwidth, highlights);
     }
 }
 
@@ -174,16 +198,18 @@ impl Screen {
                         HistoryScreenChange::Backward {
                             lines,
                             highlights,
+                            chunks,
                             insert,
                             moved,
                         } => {
                             if *moved {
                                 if *insert {
                                     frame.scroll_rows(-1);
-                                    replay_line(
+                                    replay_row(
                                         frame,
                                         0,
                                         &lines[0],
+                                        chunks.get(&0).map(Vec::as_slice),
                                         ambiwidth,
                                         highlights.get(&0).map_or(&[], Vec::as_slice),
                                     );
@@ -191,10 +217,11 @@ impl Screen {
                                     *frame = Frame::new(frame.dimensions().0, frame.dimensions().1);
                                     frame.set_preserve_on_resize(true);
                                     for (y, line) in lines.iter().enumerate() {
-                                        replay_line(
+                                        replay_row(
                                             frame,
                                             y as u16,
                                             line,
+                                            chunks.get(&y).map(Vec::as_slice),
                                             ambiwidth,
                                             highlights.get(&y).map_or(&[], Vec::as_slice),
                                         );

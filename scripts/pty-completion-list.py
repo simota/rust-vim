@@ -95,6 +95,12 @@ cases.extend([
      [b'\x04', (8, width), b'j', b'\x03'])
     for width in (16, 20, 21)
 ])
+cases.extend([
+    (f'resize-scrollback-{width}-{label}-page', 'full', b':edit entry-', 30,
+     [b'\x04', (8, width), b' ', b'k', *forward, b'q'])
+    for width in (16, 20, 21)
+    for label, forward in (('back', []), ('back-forward', [b'j']))
+])
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-completion-list-') as directory:
     fixture = Path(directory)
