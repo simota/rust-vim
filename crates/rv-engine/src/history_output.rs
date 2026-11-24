@@ -1330,6 +1330,40 @@ impl Editor {
         self.overlay_completion_input_diagnostic(&message);
         self.message = Some(message);
     }
+    pub(super) fn show_error_after_completion_input(&mut self, message: &str) -> bool {
+        if self.command_line.is_some()
+            || self.history_output.is_some()
+            || !self.completion_input_overlay()
+        {
+            return false;
+        }
+        let previous = self
+            .command_completion_output
+            .take()
+            .expect("completion input overlay");
+        let mut lines: Vec<_> = previous
+            .raw_lines
+            .into_iter()
+            .map(crate::MessageLine::from)
+            .collect();
+        if let Some(report) = self
+            .text_cursor_message
+            .as_mut()
+            .filter(|report| report.text == message)
+            && let Some(diagnostics) = report.lines.take()
+        {
+            lines.extend(diagnostics);
+        } else {
+            lines.push(message.to_owned().into());
+        }
+        self.show_message_output_lines(lines);
+        let output = self
+            .history_output
+            .as_mut()
+            .expect("completion error output");
+        output.use_background(previous.background);
+        true
+    }
     pub(super) fn show_completion_diagnostics(&mut self, messages: Vec<String>) {
         let Some(message) = messages.last().cloned() else {
             return;

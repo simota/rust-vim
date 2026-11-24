@@ -353,10 +353,10 @@ pub(crate) fn complete_value(
                 })
                 .filter(|value| !value.is_empty());
             if bracket_value.is_none() {
-                return Some(CommandLineCompletion::InputDiagnostic(format!(
-                    "E436: No \"{}\" entry in termcap",
-                    String::from_utf8_lossy(&name)
-                )));
+                let report = missing_termcap_entry(editor, name);
+                return Some(CommandLineCompletion::InputDiagnostic(
+                    report.display().to_owned(),
+                ));
             }
             name
         } else {
@@ -460,16 +460,7 @@ pub(super) fn execute(
         editor.request_terminal_redraw();
         if result.is_err() && editor.ex_is_interactive() && silence != ExSilence::MessagesAndErrors
         {
-            let bytes = [
-                b"E436: No \"".as_slice(),
-                name.as_slice(),
-                b"\" entry in termcap",
-            ]
-            .concat();
-            messages.push(rv_engine::format_native_message(
-                &bytes,
-                editor.file_options().format == rv_engine::FileFormat::Mac,
-            ));
+            messages.push(missing_termcap_entry(editor, name));
         }
         return result.map(|()| true);
     }
@@ -515,6 +506,19 @@ pub(super) fn execute(
     );
     editor.request_terminal_redraw();
     Ok(true)
+}
+
+fn missing_termcap_entry(editor: &Editor, name: [u8; 2]) -> rv_engine::MessageLine {
+    let bytes = [
+        b"E436: No \"".as_slice(),
+        name.as_slice(),
+        b"\" entry in termcap",
+    ]
+    .concat();
+    rv_engine::format_native_message(
+        &bytes,
+        editor.file_options().format == rv_engine::FileFormat::Mac,
+    )
 }
 
 fn key_code_report(name: [u8; 2], code: &[u8]) -> rv_engine::MessageLine {

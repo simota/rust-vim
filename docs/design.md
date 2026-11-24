@@ -1494,6 +1494,8 @@ set/setlocal/setglobalのオプション名では、magicが有効なときに`*
 
 既存型付き定義のraw現在値も、原byteへASCII escapeを適用したByteText候補として入力/編集/履歴/実行へ接続する。NUL打切りと4095byte上限を維持する。option値補完全体、wildchar/pastetoggle等の特殊キー値とoutput termcap、既存型付き定義にないoptionとfile option、ファイル名候補・一般wildmode・全入力由来は未完了として残す。
 
+端末コードの補完でE436を表示し、そのまま実行したExが失敗した場合は、補完時にスクロールした行を直前の出力として保持する。診断が重なっていた最下行を実行時のエラーで置き換え、Enter待ちへ進む。E436に含まれる不正UTF-8の名前バイトは、他のバイト診断と同じ形式で表示する。
+
 ### input termcodeの現在値補完とsetの構文引用
 
 set/setlocal/setglobalのinput termcodeも、空の=/:/+=/^=/-=直後へ現在値を補完する。裸のt_xy、<t_xy>、Up等の名前を解決し、端末値へ共通のASCII escapeを適用したByteText候補を返す。非空の値の後はliteral Tabを受け入れる。未定義の裸t_xyは空候補、未解決のbracket名は補完しない。scope指定によって端末キー表を分けず、候補取得は既存表の参照だけで行う。input termcodeの実行には元ByteTextの値範囲を渡す。output termcapの値、wildchar/pastetoggle等の値変換と全入力由来は残件である。

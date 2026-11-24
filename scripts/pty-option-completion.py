@@ -125,6 +125,15 @@ cases = [
     ('termcap-reset-missing-after-query', b':set t_zz=ABC\r', b':set t_zz? t_zz&',
      [b'\r', b'\r']),
     ('termcap-reset-missing-before-bar', b'', b':set t_zz&|set nu', [b'\r', b'\r']),
+    ('completion-error-then-query', b'', b':set <t_zz>', [b'\t', b'\r', b'\r']),
+    ('completion-error-list-then-query', b'', b':set <t_zz>', [b'\x04', b'\r', b'\r']),
+    ('completion-error-repeated-then-query', b'', b':set <t_zz>', [b'\t', b'\t', b'\r', b'\r']),
+    ('completion-error-raw-first', b'', b':set <t_\xffx>=', [b'\t', b'\r', b'\r']),
+    ('completion-error-raw-angle', b'', b':set <t_\xff>>=', [b'\t', b'\r', b'\r']),
+    ('completion-error-raw-second', b'', b':set <t_x\xff>=', [b'\t', b'\r', b'\r']),
+    ('completion-error-edit-then-execute', b'', b':set <t_zz>=', [b'\t', b'x', b'\r', b'\r']),
+    ('completion-error-after-option', b'', b':set nu <t_zz>', [b'\t', b'\r', b'\r']),
+    ('completion-error-narrow-screen', b'', b':set <t_zz>', [b'\t', b'\r', b'\r'], (24, 40)),
 ]
 transient_reports = {
     'input-code-assign-and-query': b't_zzABC',
@@ -170,4 +179,4 @@ for name, prelude, command, *options in cases:
         if name in transient_reports:
             raw = report.plain(bytes(row[side]['raw'])).replace(b' ', b'')
             assert transient_reports[name] in raw, (name, side)
-assert len(rows) == 94 and not any(row['differences'] for row in rows)
+assert len(rows) == 103 and not any(row['differences'] for row in rows)
