@@ -709,7 +709,7 @@ impl Editor {
             |echo| echo.rows(self.cols),
         )
     }
-    pub(super) fn place_command_line_after_completion_listing(&mut self) {
+    pub(super) fn reset_command_line_layout(&mut self) {
         self.command_line_rows = self.current_command_line_rows();
         self.completion_body_scroll = 0;
     }

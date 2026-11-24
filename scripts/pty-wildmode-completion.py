@@ -123,6 +123,10 @@ narrow_cases = [
     ('wildmenu-wrapped-list-first', 'list:full', b':set wild', 12, tabs[:3]),
     ('wildmenu-wrapped-reverse', 'full', b':set wild', 16, [b'\x1b[Z', b'\x1b[Z', b'\t']),
     ('wildmenu-wrapped-move-and-edit', 'full', b':set wild', 16, [b'\t', b'\t', b'\x08', b'\t']),
+    ('wildmenu-wrapped-longest-then-menu', 'full', b':set wild', 12, [b'\x0c', b'\t', b'\x10']),
+    ('wildmenu-wrapped-longest-then-menu-wide', 'full', b':set wild', 13, [b'\x0c', b'\t', b'\x10']),
+    ('wildmenu-wrapped-reverse-then-edit', 'full', b':set wild', 17, [b'\x1b[Z', b'\t', b'\x08', b'\t']),
+    ('wildmenu-wrapped-reverse-then-edit-wide', 'full', b':set wild', 20, [b'\x1b[Z', b'\t', b'\x08', b'\t']),
 ]
 cases.extend(narrow_cases)
 records = []

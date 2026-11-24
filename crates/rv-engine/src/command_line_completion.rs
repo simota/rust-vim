@@ -641,8 +641,9 @@ impl Editor {
             self.scroll_for_initial_completion_match(cycle.start..cycle.end, &cycle.matches[0]);
         }
         if wildmenu && (list_in_menu || full_stage && !stage.longest || navigate) {
-            let first_menu = list_in_menu || first && key == CompletionKey::Previous;
-            if first_menu && self.command_line_rows > 1 && self.command_completion_output.is_none()
+            if !menu_already_visible
+                && self.command_line_rows > 1
+                && self.command_completion_output.is_none()
             {
                 self.command_line_rows -= 1;
                 self.completion_body_scroll += 1;
@@ -720,7 +721,12 @@ impl Editor {
         if self.command_completion.take().is_some()
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
         {
-            self.command_line_rows += std::mem::take(&mut self.completion_body_scroll);
+            if self.wildmenu_saved_laststatus.is_some() {
+                // Restoring a temporarily added status line redraws the editor body.
+                self.reset_command_line_layout();
+            } else {
+                self.command_line_rows += std::mem::take(&mut self.completion_body_scroll);
+            }
             self.restore_wildmenu_status_line();
         }
     }

@@ -1487,7 +1487,7 @@ impl Editor {
         self.command_line_echo = None;
     }
     pub(super) fn show_completion_candidates(&mut self, matches: &[rv_core::ByteText]) {
-        self.place_command_line_after_completion_listing();
+        self.reset_command_line_layout();
         let ambiwidth = self.ambiwidth();
         let candidates: Vec<_> = matches
             .iter()
