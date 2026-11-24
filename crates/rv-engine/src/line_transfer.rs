@@ -454,7 +454,9 @@ impl Editor {
             }
         }
         if output.len() != initial {
-            if output.len() == 1 && output[0].fits_footer(self.cols, self.ambiwidth()) {
+            if output.len() == 1
+                && output[0].fits_footer(self.message_footer_columns(), self.ambiwidth())
+            {
                 self.report_text_cursor_message_lines(output.clone());
             } else {
                 self.show_print_output(output.clone(), print_cursor, initial != 0);

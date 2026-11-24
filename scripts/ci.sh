@@ -47,6 +47,7 @@ python3 scripts/pty-ambiwidth.py
 python3 scripts/differential-scoped-options.py
 python3 scripts/pty-number-screen.py
 python3 scripts/pty-number.py
+python3 scripts/pty-ruler.py
 python3 scripts/differential-shell-command-argv.py
 python3 scripts/differential-filter-command.py
 python3 scripts/differential-input.py

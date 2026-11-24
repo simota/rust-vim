@@ -94,6 +94,8 @@ pub struct Frame {
     terminal_scrolls: Vec<i32>,
     startup_viewport: Option<(usize, usize)>,
     overflow_rows: std::ops::Range<u16>,
+    ruler_viewport: Option<std::ops::Range<usize>>,
+    ruler_virtual_column: Option<usize>,
 }
 
 impl Frame {
@@ -109,6 +111,8 @@ impl Frame {
             terminal_scrolls: Vec::new(),
             startup_viewport: None,
             overflow_rows: 0..0,
+            ruler_viewport: None,
+            ruler_virtual_column: None,
         }
     }
 
@@ -207,6 +211,13 @@ fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
         .is_some_and(|output| output.has_completion_input() || output.is_completion_listing())
     {
         render_status(editor, frame);
+        if editor.status_line_rows() == 0
+            && editor.command_line().is_none()
+            && !editor.substitution_is_waiting()
+            && !editor.readonly_messages_active()
+        {
+            layout::render_ruler(editor, frame, false);
+        }
     }
 }
 

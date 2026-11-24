@@ -1127,6 +1127,9 @@ impl Editor {
         {
             return;
         }
+        let footer_columns = self.message_footer_columns();
+        let limit_option_report =
+            footer_columns != self.cols && self.option_report_clears_on_redraw();
         let Some(lines) = self
             .text_cursor_message
             .as_mut()
@@ -1140,6 +1143,7 @@ impl Editor {
             .map(|line| line.display().to_owned())
             .collect::<Vec<_>>();
         if lines.len() == 1
+            && (!limit_option_report || lines[0].fits_footer(footer_columns, self.ambiwidth()))
             && lines[0]
                 .wrap_print(self.cols, self.ambiwidth())
                 .map_or_else(
@@ -1901,7 +1905,7 @@ impl Editor {
     ) {
         if preview.command.is_none()
             && messages.len() == 1
-            && messages[0].fits_footer(self.cols, self.ambiwidth())
+            && messages[0].fits_footer(self.message_footer_columns(), self.ambiwidth())
         {
             self.report_text_cursor_message_lines(vec![messages.pop().unwrap()]);
             return;

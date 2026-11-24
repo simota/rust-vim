@@ -2,10 +2,12 @@ mod acknowledgement;
 mod index;
 mod message;
 mod range_question;
+mod ruler;
 mod screen_cache;
 mod status_menu;
 use crate::{Cell, Frame, Style};
 use index::{Index, Point};
+pub(super) use ruler::render_ruler;
 use rv_core::Line;
 use rv_engine::{Editor, HighlightMap, SearchPreviewMatch};
 use std::borrow::Cow;
@@ -20,6 +22,7 @@ struct Painter<'a> {
     height: usize,
     skip: usize,
     logical_cursor: Option<(u16, usize)>,
+    virtual_cursor_column: Option<usize>,
     native_row: usize,
     tab_end: bool,
     row: usize,
@@ -116,9 +119,10 @@ impl Painter<'_> {
 }
 
 fn tab_end(editor: &Editor) -> bool {
-    if editor.command_line().is_some() {
-        return false;
-    }
+    editor.command_line().is_none() && mode_tab_end(editor)
+}
+
+fn mode_tab_end(editor: &Editor) -> bool {
     match editor.mode() {
         rv_engine::Mode::Normal => true,
         rv_engine::Mode::Insert => false,
@@ -224,9 +228,14 @@ fn render_buffer_at(
     }
     let left = editor.presentation_number_gutter_width();
     let cursor = editor.presentation_cursor();
+    let has_ruler = editor.ruler_enabled();
     if left >= cols {
         render_number_label(frame, left, 0, viewport.0, false);
         frame.set_cursor(Some((cols - 1, height as u16 - 1)));
+        frame.ruler_viewport = has_ruler.then_some(viewport.0..viewport.0 + 1);
+        if status_rows != 0 {
+            render_ruler(editor, frame, true);
+        }
         return;
     }
     let cols = cols - left;
@@ -242,6 +251,7 @@ fn render_buffer_at(
         height,
         skip: top_screen_row,
         logical_cursor: None,
+        virtual_cursor_column: None,
         native_row: 0,
         tab_end: tab_end(editor),
         row: 0,
@@ -250,6 +260,7 @@ fn render_buffer_at(
         wraps,
     };
     let mut line = topline;
+    let mut visible_end = topline;
     let highlights = startup_highlights
         .as_ref()
         .or_else(|| editor.search_highlights());
@@ -335,6 +346,8 @@ fn render_buffer_at(
                 }
                 painter.frame.set_cell(0, row as u16, Cell::new("@", 1));
             }
+        } else {
+            visible_end = line + 1;
         }
         painter.style = Style::Normal;
         painter.row += 1;
@@ -364,6 +377,13 @@ fn render_buffer_at(
         }
         painter.row += 1;
         line += 1;
+    }
+    if has_ruler {
+        painter.frame.ruler_viewport = Some(topline..visible_end);
+        painter.frame.ruler_virtual_column = painter.virtual_cursor_column;
+    }
+    if status_rows != 0 {
+        render_ruler(editor, frame, true);
     }
 }
 
@@ -395,11 +415,16 @@ fn render_status_line(editor: &Editor, frame: &mut Frame, row: u16) {
     let message = rv_engine::format_native_message(&name, false);
     let mut text = message.display();
     let columns = frame.dimensions().0;
+    let name_columns = if editor.ruler_enabled() {
+        editor.ruler_column().min(columns)
+    } else {
+        columns
+    };
     let ambiwidth = editor.ambiwidth();
     let mut width = ambiwidth.width(text);
     let mut column = 0;
     for glyph in text.graphemes(true) {
-        if width < usize::from(columns.saturating_sub(1)) {
+        if width < usize::from(name_columns.saturating_sub(1)) {
             break;
         }
         width = width.saturating_sub(ambiwidth.width(glyph));
@@ -423,7 +448,7 @@ fn render_status_line(editor: &Editor, frame: &mut Frame, row: u16) {
     }
     for glyph in text.graphemes(true) {
         let width = ambiwidth.width(glyph) as u16;
-        if column + width > columns || column >= columns {
+        if column + width > name_columns || column >= name_columns {
             break;
         }
         let mut cell = Cell::new(glyph, width);
@@ -504,6 +529,7 @@ fn draw_line_from(
             } else {
                 native_col + offset
             };
+            painter.virtual_cursor_column = Some(target);
             painter.cursor(
                 (target % usize::from(painter.cols)) as u16,
                 native_origin + target / usize::from(painter.cols),
@@ -567,6 +593,7 @@ fn draw_line_from(
     painter.native_row =
         native_origin + native_col.saturating_sub(1) / usize::from(painter.cols) + 1;
     if cursor_byte == Some(text.len_bytes()) {
+        painter.virtual_cursor_column = Some(native_col);
         painter.cursor(
             (native_col % usize::from(painter.cols)) as u16,
             native_origin + native_col / usize::from(painter.cols),
@@ -704,6 +731,7 @@ fn measure_line(
         col: 0,
         style: Style::Normal,
         logical_cursor: None,
+        virtual_cursor_column: None,
         native_row: 0,
         tab_end,
         wraps: None,

@@ -43,6 +43,34 @@ pub(super) fn cursor_column(text: Line<'_>, byte: usize, metrics: crate::TextMet
                 }
         })
 }
+
+impl Editor {
+    pub fn ruler_cursor_columns(
+        &self,
+        drawn_column: Option<usize>,
+        tab_end: bool,
+    ) -> Option<(usize, usize)> {
+        let (line, byte) = self.presentation_cursor();
+        let buffer = self.presentation_buffer();
+        let text = buffer.line_content(line)?;
+        let pos = Pos { line, byte };
+        let column = if text.len_bytes() == 0 && self.mode() != crate::Mode::Insert {
+            0
+        } else {
+            buffer.native_byte_column(pos)? + 1
+        };
+        let display = drawn_column.unwrap_or_else(|| {
+            let metrics = self.presentation_text_metrics();
+            if tab_end {
+                cursor_column(text, byte, metrics)
+            } else {
+                column_of(text, byte, metrics)
+            }
+        });
+        Some((column, display + 1))
+    }
+}
+
 /// 希望桁は上下移動で初めて必要になる。水平移動では行の先頭から走査しない。
 pub(super) fn destination(
     buffer: &Buffer,

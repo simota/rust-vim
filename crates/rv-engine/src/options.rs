@@ -307,6 +307,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(4),
         },
         OptionDef {
+            name: "ruler",
+            short: Some("ru"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "scroll",
             short: Some("scr"),
             scope: OptionScope::Window,
@@ -704,6 +713,23 @@ impl super::Editor {
     }
     pub fn show_mode(&self) -> bool {
         self.options.values["showmode"] == OptionValue::Bool(true)
+    }
+    pub fn ruler_enabled(&self) -> bool {
+        self.options.values["ruler"] == OptionValue::Bool(true)
+    }
+    pub fn ruler_column(&self) -> u16 {
+        self.ruler_reserved_column().max(self.cols.div_ceil(2))
+    }
+    fn ruler_reserved_column(&self) -> u16 {
+        // Vim reserves 17 columns for the ruler and one for terminal wrap.
+        self.cols.saturating_sub(18).max(1)
+    }
+    pub(super) fn message_footer_columns(&self) -> u16 {
+        if self.ruler_enabled() && self.status_line_rows() == 0 {
+            self.ruler_reserved_column()
+        } else {
+            self.cols
+        }
     }
 
     pub fn ensure_modifiable(&self) -> Result<(), String> {

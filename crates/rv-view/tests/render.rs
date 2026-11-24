@@ -2,6 +2,22 @@ use rv_engine::{Editor, Event};
 use rv_view::{Frame, render};
 
 #[test]
+fn ruler_reports_native_byte_and_display_columns_at_the_right_edge() {
+    use rv_engine::{Key, OptionValue};
+
+    let mut editor = Editor::with_text("界abc\nnext".into());
+    editor.set_option("ru", OptionValue::Bool(true)).unwrap();
+    editor.handle(Event::Key(Key::Char('l')));
+    let mut frame = Frame::new(80, 24);
+    render(&editor, &mut frame);
+    let footer = (62..80)
+        .map(|col| frame.cell(col, 23).unwrap().text.as_str())
+        .collect::<String>();
+    assert_eq!(footer, "1,4-3         All ");
+    assert_eq!(frame.cursor(), Some((2, 0)));
+}
+
+#[test]
 fn empty_buffer_has_tildes_below_first_line() {
     let mut editor = Editor::default();
     editor.handle(Event::Resize { cols: 4, rows: 4 });
