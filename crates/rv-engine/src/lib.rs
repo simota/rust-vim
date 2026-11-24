@@ -6,7 +6,10 @@ pub use file_io_options::{
 };
 mod history_output;
 mod history_report;
-pub use history_output::{HistoryBackground, HistoryOutput, HistoryRestore, HistoryScreenChange};
+pub use history_output::{
+    HistoryBackground, HistoryOutput, HistoryRestore, HistoryScreenChange, more_advance, more_back,
+    more_prompt,
+};
 mod command_history;
 mod command_line_completion;
 mod command_line_echo;

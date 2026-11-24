@@ -12,6 +12,7 @@ use std::{
 };
 
 type Message = io::Result<Event>;
+const INPUT_BATCH_LIMIT: usize = 64;
 
 pub(crate) fn submit_file_save(
     request: rv_engine::RequestId,
@@ -970,19 +971,47 @@ pub fn run(
         &mut previous,
         &mut frame,
         terminal_output(&editor),
+        true,
     )?;
-    previous = Some(frame.clone());
     loop {
-        let mut event = next_event_with_preparation(
-            &receiver,
-            &sender,
-            &input,
-            &mut editor,
-            true,
-            &preparations,
-            &prepared,
-        )?
-        .expect("blocking input");
+        let pager_event = loop {
+            if !mode_message.waiting() {
+                break None;
+            }
+            let event = input.borrow_mut().read_mode_pager_input(&mut editor)?;
+            let Event::DirectKey(key) = event else {
+                break Some(event);
+            };
+            match mode_message.respond(&mut out, &editor, &frame, key)? {
+                mode_message::PagerResponse::Wait => {}
+                mode_message::PagerResponse::Continue => break None,
+                mode_message::PagerResponse::Quit { command_line } => {
+                    input.borrow_mut().discard_pending_terminal_keys()?;
+                    if command_line {
+                        for effect in startup.handle(&mut editor, Event::Interrupt) {
+                            if submit(effect, &mut editor) {
+                                return finish(Some(terminal));
+                            }
+                        }
+                        break Some(Event::Key(Key::Char(':')));
+                    }
+                    break Some(Event::Interrupt);
+                }
+            }
+        };
+        let mut event = match pager_event {
+            Some(event) => event,
+            None => next_event_with_preparation(
+                &receiver,
+                &sender,
+                &input,
+                &mut editor,
+                true,
+                &preparations,
+                &prepared,
+            )?
+            .expect("blocking input"),
+        };
         let mut handled = 0;
         let mut transition_hide = None;
         let mut shell_restore_rows = None;
@@ -1151,7 +1180,7 @@ pub fn run(
             if continuation
                 || waited_for_diagnostic
                 || editor.normal_interrupt_hint_visible()
-                || handled == 64
+                || handled == INPUT_BATCH_LIMIT
                 || (deferred_shell_ack.get() && !editor.global_is_active())
             {
                 break;
@@ -1198,8 +1227,9 @@ pub fn run(
         if let Some(hide) = &transition_hide {
             output.hide_cursor = hide.as_deref();
         }
-        mode_message.draw(&mut out, &editor, &mut previous, &mut frame, output)?;
-        previous = Some(frame.clone());
+        // An intermediate frame in a long input burst is not a message-page update.
+        let idle = handled < INPUT_BATCH_LIMIT || !input.borrow().has_buffered_terminal_input();
+        mode_message.draw(&mut out, &editor, &mut previous, &mut frame, output, idle)?;
     }
 }
 
@@ -1384,9 +1414,12 @@ impl InputReader {
                 | Event::TerminalFragment { .. }
                 | Event::ReparseTerminalInput { .. }
                 | Event::ReparseTerminalSpan { .. }
-        ) && (self.state.has_ready()
+        ) && self.has_buffered_terminal_input()
+    }
+    fn has_buffered_terminal_input(&self) -> bool {
+        self.state.has_ready()
             || !self.readonly_typeahead.is_empty()
-            || !self.typeahead.ui.is_empty())
+            || !self.typeahead.ui.is_empty()
     }
     fn interrupt_packet(&mut self, signal: bool) -> io::Result<()> {
         self.readonly_typeahead.clear();
@@ -1560,13 +1593,49 @@ impl InputReader {
     }
     fn interrupt_direct_read(&mut self) -> io::Result<bool> {
         let mut read = self.state.direct_read.take().expect("direct terminal read");
-        self.readonly_typeahead.clear();
-        self.typeahead.interrupt();
-        self.state.discard_packet();
-        self.drain_interrupted_raw()?;
+        self.discard_pending_terminal_keys()?;
         read.key = Some(Key::Escape);
         self.state.direct_read = Some(read);
         Ok(true)
+    }
+    fn discard_pending_terminal_keys(&mut self) -> io::Result<()> {
+        self.readonly_typeahead.clear();
+        self.typeahead.interrupt();
+        self.state.discard_packet();
+        self.drain_interrupted_raw()
+    }
+    fn pop_unmapped(&mut self) -> Option<DecodedInput> {
+        let (key, width) = self.state.pop_native()?;
+        self.typeahead.consume_key(width);
+        Some(key)
+    }
+    fn read_mode_pager_input(&mut self, editor: &mut Editor) -> io::Result<Event> {
+        let reclaimed = editor.reclaim_terminal_input();
+        self.typeahead.reclaim_terminal(reclaimed);
+        self.state.reclaim_terminal_bytes();
+        self.refresh(editor);
+        self.signal_as_escape = true;
+        self.input_needed = true;
+        loop {
+            if let Some(decoded) = self.pop_unmapped()
+                && let Some(key) = decoded_key(decoded)
+            {
+                return Ok(Event::DirectKey(key));
+            }
+            if crate::resize_signals::take() {
+                let (cols, rows) = rv_tui::size()?;
+                return Ok(Event::Resize { cols, rows });
+            }
+            let pending = self.state.needs_timeout();
+            let wait = if pending {
+                editor.terminal_input_timeout()
+            } else {
+                Some(Duration::from_millis(5))
+            };
+            if !self.read(wait)? && pending {
+                self.state.expire_pending();
+            }
+        }
     }
     fn acknowledge(
         &mut self,
@@ -1615,8 +1684,7 @@ impl InputReader {
             return Ok(None);
         }
         loop {
-            if let Some((key, width)) = self.state.pop_native() {
-                self.typeahead.consume_key(width);
+            if let Some(key) = self.pop_unmapped() {
                 match decoded_key(key.clone()).map(|key| editor.external_acknowledgement(key)) {
                     Some(rv_engine::ExternalAcknowledgement::Ignore) | None => continue,
                     Some(rv_engine::ExternalAcknowledgement::Consume) => return Ok(None),

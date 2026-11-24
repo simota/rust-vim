@@ -7,6 +7,45 @@ use std::ops::Range;
 use std::rc::{Rc, Weak};
 use unicode_segmentation::UnicodeSegmentation;
 
+/// The text shown while waiting for a message-page response.
+pub fn more_prompt(help: bool) -> &'static str {
+    if help {
+        "-- More -- SPACE/d/j: screen/page/line down, b/u/k: up, q: quit "
+    } else {
+        "-- More --"
+    }
+}
+
+/// The number of additional message lines permitted by a forward response.
+pub fn more_advance(key: Key, rows: u16) -> Option<usize> {
+    match key {
+        Key::Char(' ' | 'f')
+        | Key::Special {
+            name: [b'k', b'N'],
+            modifiers: 0,
+        } => Some(usize::from(rows.saturating_sub(1)).max(1)),
+        Key::Enter | Key::Char('\r' | '\n' | 'j') | Key::Down => Some(1),
+        Key::Char('d') => Some(usize::from(rows / 2).max(1)),
+        Key::Char('G') => Some(usize::MAX),
+        _ => None,
+    }
+}
+
+pub fn more_back(key: Key, rows: u16, waiting: bool) -> Option<usize> {
+    match key {
+        Key::Char('b')
+        | Key::Special {
+            name: [b'k', b'P'],
+            modifiers: 0,
+        } => Some(usize::from(rows.saturating_sub(1)).max(1)),
+        Key::Char('u') => Some(usize::from(rows / 2).max(1)),
+        Key::Char('k') | Key::Up => Some(1),
+        Key::Backspace | Key::Char('\x08') if waiting => Some(1),
+        Key::Char('g') => Some(usize::MAX),
+        _ => None,
+    }
+}
+
 pub struct HistoryBackground {
     pub(super) buffer: Buffer,
     pub(super) number_width: Option<u16>,
@@ -394,10 +433,8 @@ impl HistoryOutput {
             "Interrupt: Press ENTER or type command to continue"
         } else if !self.more() {
             "Press ENTER or type command to continue"
-        } else if self.help {
-            "-- More -- SPACE/d/j: screen/page/line down, b/u/k: up, q: quit "
         } else {
-            "-- More --"
+            more_prompt(self.help)
         }
     }
     pub fn wrapped_prompt(&self, columns: u16) -> Vec<String> {
@@ -587,20 +624,7 @@ impl HistoryOutput {
     }
     fn navigate_page(&mut self, key: Key, rows: u16) -> bool {
         let page = usize::from(rows.saturating_sub(1)).max(1);
-        let half_page = usize::from(rows / 2).max(1);
-        let back = match key {
-            Key::Char('b')
-            | Key::Special {
-                name: [b'k', b'P'],
-                modifiers: 0,
-            } => Some(page),
-            Key::Char('u') => Some(half_page),
-            Key::Char('k') | Key::Up => Some(1),
-            Key::Backspace | Key::Char('\x08') if self.more() => Some(1),
-            Key::Char('g') => Some(usize::MAX),
-            _ => None,
-        };
-        if let Some(count) = back.filter(|_| self.paging) {
+        if let Some(count) = more_back(key, rows, self.more()).filter(|_| self.paging) {
             let revealed = self.shown.saturating_sub(count) <= page
                 && self.reveal_completion_preceding_output();
             let before = self.shown;
@@ -662,18 +686,7 @@ impl HistoryOutput {
         if !self.more() {
             return false;
         }
-        let advance = match key {
-            Key::Char(' ' | 'f')
-            | Key::Special {
-                name: [b'k', b'N'],
-                modifiers: 0,
-            } => Some(page),
-            Key::Enter | Key::Char('\r' | '\n' | 'j') | Key::Down => Some(1),
-            Key::Char('d') => Some(half_page),
-            Key::Char('G') => Some(usize::MAX),
-            _ => None,
-        };
-        let Some(count) = advance else {
+        let Some(count) = more_advance(key, rows) else {
             return false;
         };
         let first = self.shown;

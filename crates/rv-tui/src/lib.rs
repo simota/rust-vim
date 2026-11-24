@@ -700,6 +700,33 @@ pub fn restore_mode_scroll(
     out.write_all(b"\x1b[L")
 }
 
+/// Paint or clear the pager prompt on the last row of a scrolled mode message.
+pub fn draw_mode_pager_prompt(
+    out: &mut impl Write,
+    (cols, rows): (u16, u16),
+    prompt: Option<(&str, u16)>,
+    cursor: Option<(u16, u16)>,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let row = rows.saturating_sub(1);
+    if let Some((prompt, start)) = prompt {
+        let end = prompt.len().min(usize::from(cols));
+        if usize::from(start) < end {
+            move_cursor(out, start, row, output.cursor_address)?;
+            write_color(out, Color::DarkGreen, output.foreground_color, false)?;
+            out.write_all(&prompt.as_bytes()[usize::from(start)..end])?;
+            reset_style(out, output.reset_attributes)?;
+        }
+    } else {
+        move_cursor(out, 0, row, output.cursor_address)?;
+        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        if let Some((col, row)) = cursor {
+            move_cursor(out, col, row, output.cursor_address)?;
+        }
+    }
+    out.flush()
+}
+
 /// Insert a row without scrolling the status and command rows.
 pub fn insert_body_row(
     out: &mut impl Write,
