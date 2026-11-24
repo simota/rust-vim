@@ -37,6 +37,19 @@ cases = [
     ('no-footer-space-read-interrupt', 18, b'ru', b'r ', short_name),
     ('no-footer-space-short-interrupt', 20, b'ru', b'e ', short_name),
     ('no-footer-space-short-read-interrupt', 21, b'ru', b'r ', short_name),
+    ('no-footer-space-direct-ex', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-forward', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-backward', 21, b'ru', b'r ', short_name),
+    ('no-footer-space-direct-submit', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-match', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-wrapsearch', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-miss', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-error', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-preview', 18, b'ru is', b'e ', short_name),
+    ('no-footer-space-short-direct-match', 21, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-backspace', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-interrupted', 18, b'ru', b'e ', short_name),
+    ('no-footer-space-direct-wrapped', 18, b'ru', b'e ', short_name),
     ('one-footer-cell', 20, b'ru', b'e ', short_name),
     ('two-footer-cells', 21, b'ru', b'e ', short_name),
     ('three-footer-cells', 22, b'ru', b'e ', short_name),
@@ -60,7 +73,7 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
     for label, columns, options, command, filename in cases:
         argument = b'prefix-*.txt' if label.endswith('-expanded') else filename
         prelude = b':set ' + options + b'\r'
-        if label.endswith('-command-line'):
+        if label.endswith('-command-line') or '-direct-' in label:
             prelude = b':set ttimeout ttimeoutlen=20\r' + prelude
         case = (label, body, prelude, b':' + command + argument + b'\r', False)
         ready = None
@@ -72,6 +85,7 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
         elif command.startswith(b'w'):
             ready = lambda screen: 'written' in screen['rows'][-1]
         following = [b'\x0c']
+        acknowledgement = b'\r'
         if label.endswith('-command-line'):
             if '-submit-' in label:
                 following = [b':', b'normal j', b'\r']
@@ -80,13 +94,29 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
                 following = [b':', text, b'\x1b', b'\x0c']
         elif label.endswith('-interrupt'):
             following = [b'\x03', b'\r']
+        elif '-direct-' in label:
+            acknowledgement, following = {
+                'ex': (b':', [b'se', b'\x1b', b':', b'\x1b', b'j']),
+                'forward': (b'/', [b'next', b'\x1b', b'j']),
+                'backward': (b'?', [b'last', b'\x1b', b'\x0c']),
+                'submit': (b':', [b'2', b'\r', b'j']),
+                'match': (b'/', [b'next', b'\r', b'\r', b'j']),
+                'wrapsearch': (b'?', [b'last', b'\r', b'\r', b'j']),
+                'miss': (b'/', [b'miss', b'\r', b'\r', b'j']),
+                'error': (b':', [b'wrong', b'\r', b'\r', b'j']),
+                'preview': (b'/', [b'next', b'\x1b', b'j']),
+                'backspace': (b':', [b'\x08', b'j']),
+                'interrupted': (b'/', [b'next', b'\x03', b'j']),
+                'wrapped': (b':', [b'"' + b'a' * 30, b'\x1b', b'j']),
+            }[label.rsplit('-', 1)[1]]
         results = []
         for side in (True, False):
             target = cwd / os.fsdecode(filename)
             if command.startswith(b'w'):
                 target.write_bytes(b'previous content\n')
             results.append(report.observe(case, b'', side, following=following, cwd=cwd,
-                                          initial_size=(24, columns), ready=ready))
+                                          initial_size=(24, columns), ready=ready,
+                                          acknowledgement=acknowledgement))
             assert target.read_bytes() == body
         native, rust = results
         expected = body.replace(b'abcdef\n', b'abcdef\n' + body, 1) if command.startswith(b'r ') else body

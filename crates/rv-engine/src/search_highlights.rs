@@ -388,7 +388,8 @@ impl Editor {
                         .get_or_insert(Pos { line: 0, byte: 0 });
                 }
                 // Applying an incsearch preview redraws the body over the message area.
-                if self.continues_completion_acknowledgement() {
+                let retained_file_report = self.retained_file_report_output.take().is_some();
+                if self.continues_completion_acknowledgement() || retained_file_report {
                     self.command_completion_output = None;
                     self.history_restore = None;
                 }

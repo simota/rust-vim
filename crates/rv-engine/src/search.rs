@@ -391,10 +391,12 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
-        if result.is_ok() && !continuing_output {
-            if let Some(forward) = wrapped {
+        if result.is_ok() {
+            if let Some(forward) =
+                wrapped.filter(|_| !continuing_output || self.continues_file_report())
+            {
                 self.report_search_wrap(forward);
-            } else {
+            } else if !continuing_output {
                 self.echo_search_pattern(forward);
             }
         }
@@ -422,7 +424,8 @@ impl Editor {
     ) -> Option<Vec<crate::MessageLine>> {
         match error {
             SearchFailure::NotFound => {
-                let prefix = if self.option("wrapscan") == Some(&OptionValue::Bool(true)) {
+                let wrapscan = self.option("wrapscan") == Some(&OptionValue::Bool(true));
+                let prefix = if wrapscan {
                     "E486: Pattern not found: "
                 } else if forward {
                     "E385: search hit BOTTOM without match for: "
@@ -431,7 +434,12 @@ impl Editor {
                 };
                 let mut bytes = prefix.as_bytes().to_vec();
                 bytes.extend(self.search_pattern.as_ref()?.to_bytes());
-                Some(vec![crate::format_native_message(&bytes, false)])
+                let mut lines = Vec::new();
+                if wrapscan && self.continues_file_report() {
+                    lines.push(Self::search_wrap_message(forward).to_owned().into());
+                }
+                lines.push(crate::format_native_message(&bytes, false));
+                Some(lines)
             }
             SearchFailure::Error(_) if self.search_pattern.is_none() => {
                 let mut lines: Vec<_> = self
@@ -534,14 +542,14 @@ impl Editor {
         self.command_line_echo = Some(echo);
     }
     fn report_search_wrap(&mut self, forward: bool) {
-        self.report_text_cursor_message(
-            if forward {
-                "search hit BOTTOM, continuing at TOP"
-            } else {
-                "search hit TOP, continuing at BOTTOM"
-            }
-            .into(),
-        );
+        self.report_text_cursor_message(Self::search_wrap_message(forward).into());
+    }
+    fn search_wrap_message(forward: bool) -> &'static str {
+        if forward {
+            "search hit BOTTOM, continuing at TOP"
+        } else {
+            "search hit TOP, continuing at BOTTOM"
+        }
     }
     pub(super) fn normal_search_position(&self, mut pos: Pos) -> Pos {
         let line = self.buffer().line_content(pos.line).expect("match line");

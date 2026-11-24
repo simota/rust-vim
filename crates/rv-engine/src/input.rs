@@ -1,4 +1,4 @@
-use crate::{Command, Editor, Effect, Key, Mode, Parse};
+use crate::{Command, Editor, Effect, Key, Mode, Parse, history_output::FileReportDisplay};
 use unicode_segmentation::UnicodeSegmentation;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -561,6 +561,7 @@ impl Editor {
         }
     }
     pub(super) fn interrupt_key(&mut self) -> Vec<Effect> {
+        let rows = self.command_line_display_rows();
         let file_report = self.retained_file_report_output.take();
         self.command_history.typed();
         self.remember_command_history(true);
@@ -572,11 +573,16 @@ impl Editor {
         };
         let effects = self.interrupt_input();
         if let Some(hint) = hint {
-            if let Some(output) = file_report {
+            if let Some((output, FileReportDisplay::Confirmed)) = file_report {
                 self.interrupt_retained_file_report(output, hint);
             } else {
                 self.message = Some(hint.into());
             }
+        } else if let Some((output, FileReportDisplay::DirectInput)) = file_report {
+            self.retained_file_report_output = Some((
+                output,
+                FileReportDisplay::AfterDirectInput { rows, column: 0 },
+            ));
         } else if let Some(echo) = echo
             && self.message.is_none()
         {
@@ -677,9 +683,37 @@ impl Editor {
         }
         self.consume_key(key)
     }
+    fn cancel_file_report_input(&mut self, column: u16) {
+        let rows = self.command_line_display_rows();
+        self.retained_file_report_output =
+            self.retained_file_report_output
+                .take()
+                .and_then(|(output, display)| {
+                    (display == FileReportDisplay::DirectInput)
+                        .then_some((output, FileReportDisplay::AfterDirectInput { rows, column }))
+                });
+    }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
-        if self.command_line.is_none() && !matches!(key, Key::Char(':' | '\x03')) {
-            self.retained_file_report_output = None;
+        if self.command_line.is_none()
+            && let Some((_, display)) = self.retained_file_report_output.as_mut()
+        {
+            match (key, *display) {
+                (Key::Char(':' | '\x03'), FileReportDisplay::Confirmed)
+                | (Key::Char(':' | '/' | '?'), FileReportDisplay::DirectInput) => {}
+                (
+                    Key::Char(':' | '/' | '?'),
+                    FileReportDisplay::AfterDirectInput { .. }
+                    | FileReportDisplay::AfterDirectOutput,
+                ) => {
+                    *display = FileReportDisplay::Confirmed;
+                }
+                _ => {
+                    if matches!(display, FileReportDisplay::AfterDirectInput { .. }) {
+                        self.command_line_echo = None;
+                    }
+                    self.retained_file_report_output = None;
+                }
+            }
         }
         self.insert_escape_preview = false;
         let direct_zero = matches!(key, Key::Native(value) if value.value() == 0)
@@ -753,7 +787,7 @@ impl Editor {
             {
                 return self.interrupt_key();
             } else {
-                self.retained_file_report_output = None;
+                self.cancel_file_report_input(0);
                 let hint = self.normal_interrupt_hint();
                 let keep_echo = self.interrupt_keeps_command_echo();
                 if self.mode == Mode::Insert {
@@ -1102,7 +1136,7 @@ impl Editor {
                     cursor_changed = true;
                 }
                 Key::Escape => {
-                    self.retained_file_report_output = None;
+                    self.cancel_file_report_input(0);
                     self.cancel_completion_input();
                     self.restore_search_origin();
                     self.command_line = None;
@@ -1112,7 +1146,7 @@ impl Editor {
                     }
                 }
                 Key::Enter | Key::Char('\n') => {
-                    let after_file_report = self.retained_file_report_output.take().is_some();
+                    let file_report = self.retained_file_report_output.take();
                     let scroll = self.command_line_display_rows().saturating_sub(1);
                     self.restore_search_origin();
                     let wrapped_echo = if scroll != 0 && self.search_input.is_none() {
@@ -1122,6 +1156,14 @@ impl Editor {
                     };
                     self.complete_command_line_echo();
                     let command = self.command_line.take().expect("command line");
+                    let direct_echo = file_report.as_ref().and_then(|(_, display)| {
+                        (*display == FileReportDisplay::DirectInput)
+                            .then(|| self.completed_command_line_echo().cloned())
+                            .flatten()
+                    });
+                    if let Some((output, FileReportDisplay::DirectInput)) = file_report.as_ref() {
+                        self.start_file_report_continuation(output);
+                    }
                     if let Some(input) = self.search_input.take() {
                         self.complete_search_input(&command, input);
                         self.finish_completion_acknowledgement(true);
@@ -1139,13 +1181,25 @@ impl Editor {
                     } else if let Some(echo) = wrapped_echo {
                         self.keep_wrapped_normal_echo(normal_depth, echo, scroll);
                     }
-                    if after_file_report
+                    if let Some((output, display)) = file_report
                         && self.message.is_none()
+                        && self.history_output.is_none()
                         && effects
                             .iter()
                             .all(|effect| matches!(effect, Effect::ContinueInput))
                     {
-                        self.clear_completed_command_line_echo();
+                        if display == FileReportDisplay::DirectInput {
+                            self.command_line_echo = direct_echo;
+                            self.retained_file_report_output = Some((
+                                output,
+                                FileReportDisplay::AfterDirectInput {
+                                    rows: scroll + 1,
+                                    column: 0,
+                                },
+                            ));
+                        } else {
+                            self.clear_completed_command_line_echo();
+                        }
                     }
                     if !command.is_empty()
                         && self.command_line_typed
@@ -1162,7 +1216,7 @@ impl Editor {
                     if !register_key || key != Key::Char('\x7f') =>
                 {
                     if command.is_empty() {
-                        self.retained_file_report_output = None;
+                        self.cancel_file_report_input(1);
                         self.restore_search_origin();
                         self.command_line = None;
                         self.command_line_echo = None;
@@ -1480,7 +1534,13 @@ impl Editor {
                     topline: self.windows[self.active_window].topline,
                     top_screen_row: self.windows[self.active_window].top_screen_row,
                     desired_column: self.windows[self.active_window].desired_column,
-                    after_completion_acknowledgement: self.continues_completion_acknowledgement(),
+                    after_completion_acknowledgement: self.continues_completion_acknowledgement()
+                        || self
+                            .retained_file_report_output
+                            .as_ref()
+                            .is_some_and(|(_, display)| {
+                                *display == crate::history_output::FileReportDisplay::DirectInput
+                            }),
                     preview_started: false,
                     last_preview_end: None,
                 });

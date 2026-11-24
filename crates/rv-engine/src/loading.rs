@@ -445,7 +445,25 @@ impl Editor {
         report
     }
     pub fn retained_file_report_output(&self) -> Option<&crate::HistoryOutput> {
-        self.retained_file_report_output.as_ref()
+        self.retained_file_report_output
+            .as_ref()
+            .map(|(output, _)| output)
+    }
+    pub fn retained_file_report_input_tail(&self) -> Option<(usize, u16)> {
+        let (_, display) = self.retained_file_report_output.as_ref()?;
+        match *display {
+            crate::history_output::FileReportDisplay::AfterDirectInput { rows, column } => {
+                Some((rows, column))
+            }
+            _ => None,
+        }
+    }
+    pub fn retains_file_report_prompt(&self) -> bool {
+        self.retained_file_report_output
+            .as_ref()
+            .is_some_and(|(_, display)| {
+                *display == crate::history_output::FileReportDisplay::AfterDirectOutput
+            })
     }
     fn read_command_echo(&self, pending: &PendingLoad) -> Option<crate::CommandLineEcho> {
         if pending.read_warning {

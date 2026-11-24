@@ -206,7 +206,9 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     render_completion_input(editor, frame);
 }
 fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
-    if editor.retained_file_report_output().is_some() && editor.command_line().is_some() {
+    if editor.retained_file_report_output().is_some()
+        && (editor.command_line().is_some() || editor.retained_file_report_input_tail().is_some())
+    {
         return;
     }
     if !editor
@@ -481,15 +483,23 @@ fn render_history_output(editor: &Editor, frame: &mut Frame) {
     } else if let Some(output) = editor.retained_file_report_output() {
         let cursor = frame.cursor();
         render_history_output_value(editor, frame, output, None);
-        if editor.command_line().is_some() {
+        let tail = editor.retained_file_report_input_tail();
+        if editor.command_line().is_some() || tail.is_some() {
             let (cols, rows) = frame.dimensions();
             if let Some(row) = rows.checked_sub(1) {
                 for col in 0..cols {
                     frame.set_cell(col, row, Cell::default());
                 }
             }
-            render_status(editor, frame);
-        } else {
+            if let Some((reserved, column)) = tail {
+                let empty = CommandLineEcho::default();
+                let echo = editor.completed_command_line_echo().unwrap_or(&empty);
+                render_command_line_echo(echo, frame, reserved, 0);
+                frame.set_cursor(rows.checked_sub(1).map(|row| (column, row)));
+            } else {
+                render_status(editor, frame);
+            }
+        } else if !editor.retains_file_report_prompt() {
             if editor.status_line_rows() == 0 {
                 layout::render_ruler(editor, frame, false);
             }

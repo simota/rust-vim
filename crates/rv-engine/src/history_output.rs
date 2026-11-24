@@ -139,6 +139,14 @@ enum CompletionInputOutput {
     Continuation,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum FileReportDisplay {
+    Confirmed,
+    DirectInput,
+    AfterDirectInput { rows: usize, column: u16 },
+    AfterDirectOutput,
+}
+
 impl HistoryOutput {
     pub fn has_completion_input(&self) -> bool {
         self.completion_input.is_some()
@@ -1540,6 +1548,31 @@ impl Editor {
             .as_ref()
             .is_some_and(HistoryOutput::continues_completion_acknowledgement)
     }
+    pub(super) fn start_file_report_continuation(&mut self, previous: &HistoryOutput) {
+        let mut prompt = previous.wrapped_prompt(self.cols);
+        prompt.pop();
+        let mut lines = previous.lines[..previous.shown()].to_vec();
+        lines.extend(prompt);
+        let mut output = HistoryOutput::new(
+            lines,
+            self.cols,
+            self.rows,
+            previous.background.copy_snapshot(),
+            self.ambiwidth(),
+            self.message_paging_enabled(),
+        );
+        output.retain_file_report_on_ack = true;
+        output.streaming = true;
+        output.completion_input = Some(CompletionInputOutput::Continuation);
+        self.command_completion_output = Some(output);
+    }
+    pub(super) fn continues_file_report(&self) -> bool {
+        self.command_completion_output
+            .as_ref()
+            .is_some_and(|output| {
+                output.retain_file_report_on_ack && output.continues_completion_acknowledgement()
+            })
+    }
     pub(super) fn finish_completion_acknowledgement(&mut self, keep_without_output: bool) {
         let Some(mut previous) = self
             .command_completion_output
@@ -1556,6 +1589,7 @@ impl Editor {
             }
             return;
         }
+        let file_report = previous.retain_file_report_on_ack;
         let background = previous.background;
         let mut lines = previous
             .message_lines
@@ -1567,6 +1601,9 @@ impl Editor {
                     .take()
                     .unwrap_or_else(|| output.raw_lines.iter().cloned().map(Into::into).collect()),
             );
+            if file_report {
+                output.print_newlines = false;
+            }
             output.replace_message_lines(lines, self.cols, true);
         } else if let Some(message) = self.message.as_ref() {
             if let Some(report) = self
@@ -1583,11 +1620,16 @@ impl Editor {
             } else {
                 lines.push(message.clone().into());
             }
-            self.show_message_output_lines(lines);
+            if file_report {
+                self.show_message_lines_output(lines);
+            } else {
+                self.show_message_output_lines(lines);
+            }
         }
         if let Some(output) = self.history_output.as_mut() {
             output.use_background(background);
             output.completion_input = Some(CompletionInputOutput::Acknowledgement);
+            output.retain_file_report_on_ack = file_report;
         }
     }
     pub(super) fn show_completion_diagnostics(&mut self, messages: Vec<String>) {
@@ -2154,15 +2196,23 @@ impl Editor {
         if output.retain_file_report_on_ack
             && matches!(key, Key::Enter | Key::Char('\r' | '\n' | ' '))
         {
-            self.retained_file_report_output = Some(output);
+            let display = if output.completion_input == Some(CompletionInputOutput::Acknowledgement)
+            {
+                FileReportDisplay::AfterDirectOutput
+            } else {
+                FileReportDisplay::Confirmed
+            };
+            self.retained_file_report_output = Some((output, display));
             return Vec::new();
         }
-        if matches!(key, Key::Char(':' | '/' | '?'))
-            && output.completion_input == Some(CompletionInputOutput::Acknowledgement)
-        {
-            output.streaming = true;
-            output.completion_input = Some(CompletionInputOutput::Continuation);
-            self.command_completion_output = Some(output);
+        if matches!(key, Key::Char(':' | '/' | '?')) {
+            if output.retain_file_report_on_ack {
+                self.retained_file_report_output = Some((output, FileReportDisplay::DirectInput));
+            } else if output.completion_input == Some(CompletionInputOutput::Acknowledgement) {
+                output.streaming = true;
+                output.completion_input = Some(CompletionInputOutput::Continuation);
+                self.command_completion_output = Some(output);
+            }
         }
         if matches!(
             key,

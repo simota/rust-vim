@@ -611,7 +611,7 @@ pub struct Editor {
     preserve_ex_command_register: bool,
     clock: isize,
     history_output: Option<HistoryOutput>,
-    retained_file_report_output: Option<HistoryOutput>,
+    retained_file_report_output: Option<(HistoryOutput, history_output::FileReportDisplay)>,
     ex_scrollback: std::rc::Rc<Vec<String>>,
     ex_scrollback_fragment: Option<String>,
     command_completion_output: Option<HistoryOutput>,
