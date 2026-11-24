@@ -1219,7 +1219,7 @@ impl super::Editor {
             echo,
             native_echo: None,
             keep_cursor: true,
-            clear_on_resize: false,
+            clear_on_redraw: false,
         });
         self.message = Some(message);
     }
@@ -1281,8 +1281,16 @@ impl super::Editor {
             && let Some(message) = self.text_cursor_message.as_mut()
             && !message.display.contains('\n')
         {
-            message.clear_on_resize = true;
+            message.clear_on_redraw = true;
         }
+    }
+    pub fn option_report_clears_on_redraw(&self) -> bool {
+        self.history_output.is_none()
+            && self.text_cursor_message_visible()
+            && self
+                .text_cursor_message
+                .as_ref()
+                .is_some_and(|message| message.clear_on_redraw)
     }
     pub fn message_bytes(&self) -> Option<&[u8]> {
         if let Some(question) = self.substitute_question() {

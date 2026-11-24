@@ -989,6 +989,16 @@ pub fn run(
             if editor.screen_redraw_generation() != redraw
                 && editor.screen_geometry_generation() == geometry
             {
+                if editor.option_report_clears_on_redraw() {
+                    rv_view::render(&editor, &mut frame);
+                    rv_tui::draw_with_terminal_output(
+                        &mut out,
+                        previous.as_ref(),
+                        &frame,
+                        terminal_output(&editor),
+                    )?;
+                    editor.clear_message();
+                }
                 previous = None;
             }
             renderer.prepare_interactive(&mut editor);

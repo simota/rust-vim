@@ -97,7 +97,29 @@ cases = [
      [b'\t', b'\t', b'\x1b\x0c'], (24, 20)),
     ('terminal-diagnostic-wrap-cursor-movement', b'', b':set ' + b'x' * 71 + b' <t_zz>',
      [b'\t', b'\x1b[D', b'x', b'\x1b\x0c']),
+    ('input-code-assign', b'', b':set t_zz=ABC', [b'\r']),
+    ('input-code-assign-empty', b':set t_zz=ABC\r', b':set t_zz=', [b'\r']),
+    ('input-code-assign-different', b':set t_zz=ABC\r', b':set t_zz=DEF', [b'\r']),
+    ('input-code-assign-local', b'', b':setlocal t_zz=ABC', [b'\r']),
+    ('input-code-assign-global', b'', b':setglobal t_zz=ABC', [b'\r']),
+    ('input-code-assign-silent', b'', b':silent set t_zz=ABC', [b'\r']),
+    ('input-code-assign-and-option', b'', b':set t_zz=ABC sw=3', [b'\r']),
+    ('input-code-complete-and-assign', b':set t_zz=ABC\r', b':set t_zz=', [b'\t', b'\r']),
+    ('input-code-complete-and-assign-utf8', b':set <t_\xc3\xa9>=ABC\r', b':set <t_\xc3\xa9>=',
+     [b'\t', b'\r']),
+    ('input-code-reset', b':set t_ku=ABC\r', b':set t_ku&', [b'\r']),
+    ('input-code-assign-and-query', b'', b':set t_zz=ABC t_zz?', [b'\r']),
+    ('input-code-assign-before-bar-query', b'', b':set t_zz=ABC|set t_zz?', [b'\r']),
+    ('input-code-query-before-assign', b'', b':set report? t_zz=ABC', [b'\r']),
+    ('input-code-assign-and-multiple-results', b'', b':set t_zz=ABC t_zz? report?', [b'\r']),
+    ('output-code-reset-and-query', b'', b':set t_me& report?', [b'\r']),
 ]
+transient_reports = {
+    'input-code-assign-and-query': b't_zzABC',
+    'input-code-assign-before-bar-query': b't_zzABC',
+    'input-code-query-before-assign': b'report=2',
+    'output-code-reset-and-query': b'report=2',
+}
 rows = []
 for name, prelude, command, *options in cases:
     row = {'name': name, 'prelude': list(prelude), 'command': list(command)}
@@ -115,4 +137,7 @@ for name, prelude, command, *options in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 70 and not any(row['differences'] for row in rows)
+        if name in transient_reports:
+            raw = report.plain(bytes(row[side]['raw'])).replace(b' ', b'')
+            assert transient_reports[name] in raw, (name, side)
+assert len(rows) == 85 and not any(row['differences'] for row in rows)

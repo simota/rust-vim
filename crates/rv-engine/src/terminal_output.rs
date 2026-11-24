@@ -42,7 +42,7 @@ impl Editor {
         let starts_terminal_palette =
             is_palette_channel(name) && self.configured_color_count().is_none();
         if name == *b"me" {
-            self.refresh_terminal_attributes();
+            self.request_terminal_redraw();
         } else if starts_terminal_palette
             || (name == *b"Co" && self.output_terminal_codes.get(&name) != Some(&bytes))
         {
@@ -69,7 +69,7 @@ impl Editor {
     pub fn reset_output_terminal_code(&mut self, name: [u8; 2]) {
         let removed = self.output_terminal_codes.remove(&name);
         if name == *b"me" {
-            self.refresh_terminal_attributes();
+            self.request_terminal_redraw();
         } else if removed.is_some()
             && (name == *b"Co"
                 || (is_palette_channel(name) && self.configured_color_count().is_none()))
@@ -78,7 +78,7 @@ impl Editor {
         }
     }
 
-    fn refresh_terminal_attributes(&mut self) {
+    pub fn request_terminal_redraw(&mut self) {
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         self.clear_completed_command_line_echo();
     }

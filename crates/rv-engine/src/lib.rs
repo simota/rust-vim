@@ -487,7 +487,7 @@ struct TextCursorMessage {
     echo: Option<Vec<CommandLineEchoCell>>,
     native_echo: Option<CommandLineEcho>,
     keep_cursor: bool,
-    clear_on_resize: bool,
+    clear_on_redraw: bool,
 }
 
 pub struct Editor {
@@ -1122,14 +1122,7 @@ impl Editor {
                 self.drain_input()
             }
             Event::Resize { cols, rows } => {
-                if (self.cols, self.rows) != (cols, rows)
-                    && self.history_output.is_none()
-                    && self.text_cursor_message_visible()
-                    && self
-                        .text_cursor_message
-                        .as_ref()
-                        .is_some_and(|message| message.clear_on_resize)
-                {
+                if (self.cols, self.rows) != (cols, rows) && self.option_report_clears_on_redraw() {
                     self.clear_message();
                 }
                 if self

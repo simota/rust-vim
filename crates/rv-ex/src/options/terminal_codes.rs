@@ -455,8 +455,9 @@ pub(super) fn execute(
         return Ok(true);
     }
     if matches!(suffix, "&" | "&vi" | "&vim") {
-        editor.reset_terminal_code(name)?;
-        return Ok(true);
+        let result = editor.reset_terminal_code(name);
+        editor.request_terminal_redraw();
+        return result.map(|()| true);
     }
     if suffix.starts_with('>') {
         return Err(if editor
@@ -498,6 +499,7 @@ pub(super) fn execute(
             .slice(suffix_text.len() - value.len()..suffix_text.len())
             .to_bytes(),
     );
+    editor.request_terminal_redraw();
     Ok(true)
 }
 
