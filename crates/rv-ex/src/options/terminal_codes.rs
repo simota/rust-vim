@@ -38,20 +38,7 @@ fn bracket(raw: &str, set_boundary: bool) -> Option<(&str, &str, u8)> {
     if inner.as_bytes().get(offset) != Some(&b'>') {
         return None;
     }
-    let mut modifiers = 0;
-    for byte in inner.as_bytes().get(..base.saturating_sub(1))? {
-        modifiers |= match byte.to_ascii_uppercase() {
-            b'-' => 0,
-            b'S' => 2,
-            b'C' => 4,
-            b'M' | b'A' => 8,
-            b'T' => 16,
-            b'2' => 32,
-            b'3' => 64,
-            b'4' => 96,
-            _ => return None,
-        };
-    }
+    let modifiers = modifier_mask(&inner.as_bytes()[..base.saturating_sub(1)])?;
     // :set keeps its first closing bracket as the option-value boundary.
     Some((
         &inner[base..offset],
@@ -62,6 +49,24 @@ fn bracket(raw: &str, set_boundary: bool) -> Option<(&str, &str, u8)> {
         } + 1..],
         modifiers,
     ))
+}
+
+fn modifier_mask(text: &[u8]) -> Option<u8> {
+    text.iter().try_fold(0, |mask, byte| {
+        Some(
+            mask | match byte.to_ascii_uppercase() {
+                b'-' => 0,
+                b'S' => 2,
+                b'C' => 4,
+                b'M' | b'A' => 8,
+                b'T' => 16,
+                b'2' => 32,
+                b'3' => 64,
+                b'4' => 96,
+                _ => return None,
+            },
+        )
+    })
 }
 fn char_number(number: &str) -> Option<i32> {
     if !number.as_bytes().first()?.is_ascii_digit() {
@@ -744,47 +749,65 @@ pub(super) fn mapping_name(text: &str) -> Option<(&str, &str)> {
     Some((&text[1..end - 1], suffix))
 }
 
-pub(super) fn mapping_special(
+pub(crate) fn mapping_terminal_name(raw: &[u8]) -> Option<([u8; 2], u8, usize)> {
+    let inner = raw.strip_prefix(b"<")?;
+    let inner = inner.strip_prefix(b"*").unwrap_or(inner);
+    let start = inner
+        .iter()
+        .position(|byte| !byte.is_ascii_alphanumeric() && *byte != b'-')?
+        .checked_sub(1)?;
+    let prefixes = &inner[..start];
+    let modifiers = if prefixes.is_empty() {
+        0
+    } else {
+        modifier_mask(prefixes.strip_suffix(b"-")?)?
+    };
+    let [b't', b'_', first, second, b'>', tail @ ..] = &inner[start..] else {
+        return None;
+    };
+    Some(([*first, *second], modifiers, raw.len() - tail.len()))
+}
+
+pub(crate) fn mapping_terminal_key(
     editor: &mut Editor,
-    name: &str,
-    simplify: bool,
+    name: [u8; 2],
+    modifiers: u8,
 ) -> Option<rv_engine::Key> {
+    if editor
+        .terminal_code(name)
+        .is_none_or(|code| code.is_empty())
+        && editor.reset_terminal_code(name).is_err()
+    {
+        return None;
+    }
+    Some(rv_engine::Key::from_terminal_code(name, modifiers))
+}
+
+pub(super) fn mapping_special(name: &str, simplify: bool) -> Option<rv_engine::Key> {
     let text = format!("<{name}>");
     let (base, _, modifiers) = bracket(&text, false)?;
-    let name = if base.starts_with("t_") && base.len() == 4 {
-        let name = [base.as_bytes()[2], base.as_bytes()[3]];
-        if editor
-            .terminal_code(name)
-            .is_none_or(|code| code.is_empty())
-            && editor.reset_terminal_code(name).is_err()
-        {
+    let code = if base.to_ascii_lowercase().starts_with("char-") {
+        char_number(&base[5..])?
+    } else if modifiers != 0 && base.chars().count() == 1 {
+        base.chars().next()? as i32
+    } else {
+        lookup::named(base)?
+    };
+    if code == 9 && modifiers & 2 != 0 {
+        return Some(rv_engine::Key::from_terminal_code(*b"kB", modifiers & !2));
+    }
+    if code >= 0 {
+        if code == 0 {
             return None;
         }
-        name
-    } else {
-        let code = if base.to_ascii_lowercase().starts_with("char-") {
-            char_number(&base[5..])?
-        } else if modifiers != 0 && base.chars().count() == 1 {
-            base.chars().next()? as i32
-        } else {
-            lookup::named(base)?
-        };
-        if code == 9 && modifiers & 2 != 0 {
-            return Some(rv_engine::Key::from_terminal_code(*b"kB", modifiers & !2));
-        }
-        if code >= 0 {
-            if code == 0 {
-                return None;
-            }
-            return Some(rv_engine::Key::from_character(
-                char::from_u32(code as u32)?,
-                modifiers,
-                simplify,
-            ));
-        }
-        let code = code.unsigned_abs();
-        [code as u8, (code >> 8) as u8]
-    };
+        return Some(rv_engine::Key::from_character(
+            char::from_u32(code as u32)?,
+            modifiers,
+            simplify,
+        ));
+    }
+    let code = code.unsigned_abs();
+    let name = [code as u8, (code >> 8) as u8];
     Some(rv_engine::Key::from_terminal_code(name, modifiers))
 }
 fn legacy_character(code: u32) -> Vec<u8> {

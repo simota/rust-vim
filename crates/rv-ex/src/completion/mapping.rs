@@ -32,6 +32,13 @@ fn translate(keys: &[Key], settings: Settings) -> Option<rv_engine::ByteText> {
                 result.push_text(&rv_engine::ByteText::from(value));
                 continue;
             }
+            Key::Special { name, modifiers } => {
+                if settings.special_literal {
+                    return None;
+                }
+                result.push_text(&crate::options::display_special_key(name, modifiers));
+                continue;
+            }
             Key::Char(c) => Some(c),
             Key::Escape => Some('\x1b'),
             Key::Enter => Some('\r'),
@@ -65,9 +72,6 @@ fn translate(keys: &[Key], settings: Settings) -> Option<rv_engine::ByteText> {
                 Key::Right => "<Right>".to_owned(),
                 Key::Up => "<Up>".to_owned(),
                 Key::Down => "<Down>".to_owned(),
-                Key::Special { name, modifiers } => {
-                    crate::options::display_special_key(name, modifiers)
-                }
                 Key::Control(c) => {
                     crate::options::terminal_codes::command_line_special_key(c as i32, 4)
                         .as_str()
@@ -87,7 +91,9 @@ fn translate(keys: &[Key], settings: Settings) -> Option<rv_engine::ByteText> {
                 )
                 .as_str()
                 .to_owned(),
-                Key::Native(_) | Key::Char(_) | Key::Escape | Key::Enter => unreachable!(),
+                Key::Native(_) | Key::Special { .. } | Key::Char(_) | Key::Escape | Key::Enter => {
+                    unreachable!()
+                }
             };
             result.push_text(&text.into());
         }

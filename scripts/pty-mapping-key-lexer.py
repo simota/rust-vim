@@ -5,13 +5,13 @@ from pathlib import Path
 output=Path(os.environ.get('RV_MAP_LEXER_MAIN_OBSERVATIONS','target/mapping-key-lexer-pty.json'));binary=str(Path('target/debug/rust-vim').resolve());screen=str(Path('target/debug/examples/command-screen').resolve());observations=[]
 assert subprocess.check_output(['vim','--version'],text=True).startswith('VIM - Vi IMproved 8.2 ')
 cases=[]
-for pair in ['>;', ';>', '>>']:
+for pair in ['>;', ';>', '>>', 'ÿ', '©', 'é']:
  for prefix in ['', 'M-', 'T-']:
   for mode in ['normal', 'macro']:
    cases.append({'name':prefix+'t_'+pair,'mode':mode,'base':'t_'+pair,'value':b'\x1b[999;*~','raw':b'\x1b[999;'+str({'':1,'M-':3,'T-':9}[prefix]).encode()+b'~'})
 cases.append({'name':'T-F1','mode':'macro put','base':'F1','value':b'\x1b[1;*P','raw':b'\x1b[1;9P','put':bytes([128,252,16,128,107,49])})
 cases.append({'name':'T-t_>;','mode':'macro put','base':'t_>;','value':b'\x1b[999;*~','raw':b'\x1b[999;9~','put':bytes([128,252,16,128,62,59])})
-assert len(cases)==20
+assert len(cases)==38
 for index,case in enumerate(cases):
  item={key:list(value) if isinstance(value,bytes) else value for key,value in case.items()};observations.append(item)
  expected=(b'bcdef' if case['mode']=='normal' else b'cdef')+b'\nnext\n'

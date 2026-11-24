@@ -106,10 +106,27 @@ fn keys(
             }
             continue;
         }
+        let start = text.len() - chars.as_str().len() - c.len_utf8();
+        let raw = original
+            .as_deref()
+            .map_or(&text.as_bytes()[start..], |bytes| {
+                &bytes[source.native_offset(start)..]
+            });
         if c == '<' && syntax.special_keys {
-            let tail = chars.as_str();
-            let raw = &text[text.len() - tail.len() - 1..];
-            if let Some((name, suffix)) = crate::options::mapping_key_name(raw) {
+            if let Some((name, modifiers, end)) =
+                crate::options::terminal_codes::mapping_terminal_name(raw)
+            {
+                if let Some(key) =
+                    crate::options::terminal_codes::mapping_terminal_key(editor, name, modifiers)
+                {
+                    let spelling = original
+                        .as_ref()
+                        .map_or(end, |_| ByteText::from_bytes(&raw[..end]).len());
+                    out.push(key);
+                    chars = text[start + spelling..].chars();
+                    continue;
+                }
+            } else if let Some((name, suffix)) = crate::options::mapping_key_name(&text[start..]) {
                 let lower = name.to_ascii_lowercase();
                 let special = match lower.as_str() {
                     "esc" => Some(Key::Escape),
@@ -149,7 +166,7 @@ fn keys(
                             Key::Alt(c)
                         })
                     }
-                    _ => crate::options::mapping_special_key(editor, name, simplify),
+                    _ => crate::options::mapping_special_key(name, simplify),
                 };
                 if let Some(key) = special {
                     out.push(key);
@@ -177,12 +194,6 @@ fn keys(
                 }
             }
         }
-        let start = text.len() - chars.as_str().len() - c.len_utf8();
-        let raw = original
-            .as_deref()
-            .map_or(&text.as_bytes()[start..], |bytes| {
-                &bytes[source.native_offset(start)..]
-            });
         if let Some((name, _)) = editor
             .effective_terminal_codes()
             .filter(|(_, bytes)| !bytes.is_empty() && *bytes == raw)
@@ -261,7 +272,8 @@ fn display(keys: &[Key], from: bool) -> rv_engine::ByteText {
             Key::Up => "<Up>".into(),
             Key::Down => "<Down>".into(),
             Key::Special { name, modifiers } => {
-                crate::options::display_special_key(*name, *modifiers)
+                result.push_text(&crate::options::display_special_key(*name, *modifiers));
+                continue;
             }
             Key::Modified {
                 character,

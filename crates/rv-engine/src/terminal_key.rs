@@ -157,6 +157,7 @@ impl Key {
             [253, 61 | 62] => *b"@7",
             [253, 57..=60] => [b'k', name[1] - 57 + b'1'],
             [253, 71..=74] => [253, name[1] - 71 + 6],
+            [255, _] => [255, b'X'],
             _ => name,
         };
         let name = simplify_terminal_code(name, &mut modifiers);

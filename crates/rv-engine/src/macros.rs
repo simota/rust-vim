@@ -217,13 +217,17 @@ pub(super) fn decode(
                         6
                     }
                 }
-                Key::Alt(_) | Key::Modified { .. } => 4,
-                Key::Control(_) => 4,
-                Key::Char(_) => 1,
+                Key::Alt(c) | Key::Control(c) | Key::Modified { character: c, .. } => {
+                    3 + c.len_utf8()
+                }
+                Key::Char(c) => c.len_utf8(),
                 _ => unreachable!("encoded macro key"),
             };
-            for _ in 1..length {
-                chars.next().expect("encoded macro key suffix");
+            let mut consumed = text.raw_byte_at(byte).map_or(c.len_utf8(), |_| 1);
+            while consumed < length
+                && let Some((at, suffix)) = chars.next()
+            {
+                consumed += text.raw_byte_at(at).map_or(suffix.len_utf8(), |_| 1);
             }
             keys.push(key);
             continue;

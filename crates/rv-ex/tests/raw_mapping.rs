@@ -37,3 +37,26 @@ fn raw_mapping_rhs_can_match_a_raw_lhs_before_character_decoding() {
         );
     }
 }
+
+#[test]
+fn mapping_key_names_use_the_two_original_termcode_bytes() {
+    for name in [[0xff, b'a'], [b'a', 0xff], [0xc3, 0xbf], [0xff, 0x80]] {
+        let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+        map(&mut editor, b"set t_", &name, b"=CODE");
+        map(&mut editor, b"inoremap <t_", &name, b"> Z");
+        let key = Key::from_terminal_code(name, 0);
+        for c in ['q', 'a'] {
+            editor.handle(Event::Key(Key::Char(c)));
+        }
+        editor.handle(Event::Key(Key::Char('i')));
+        editor.handle(Event::TerminalInput {
+            raw: "CODE".chars().map(Key::Char).collect(),
+            key,
+        });
+        editor.handle(Event::Key(Key::Escape));
+        for c in ['q', '@', 'a'] {
+            editor.handle(Event::Key(Key::Char(c)));
+        }
+        assert_eq!(editor.buffer().text(), "ZZ", "{name:02x?}");
+    }
+}

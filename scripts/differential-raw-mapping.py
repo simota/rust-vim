@@ -34,6 +34,17 @@ def test_case(value, remove, quoted):
         commands.append(b"iunmap " + literal)
     if value == b"\xff":
         commands.append("inoremap ÿ Y".encode())
+    compare(commands, (value, remove, quoted))
+
+
+def test_termcode(name, modifier):
+    terminal = b"t_" + name
+    key = b"<" + modifier + terminal + b">"
+    commands = [b"set " + terminal + b"=CODE", b"inoremap " + key + b" Z", b"imap Q " + key]
+    compare(commands, (name, modifier))
+
+
+def compare(commands, label):
     with TemporaryDirectory(prefix="rv-raw-map-") as directory:
         root = Path(directory)
         env = dict(os.environ, HOME=directory, LC_ALL="C.UTF-8")
@@ -58,8 +69,8 @@ def test_case(value, remove, quoted):
             [DRIVER, "source", "program", "--commands"], cwd=root, env=env, timeout=10,
         ))
         listing = bytes(state["byte_command_output"][-1])
-        assert saved.read_bytes() == expected_body, (value, remove, quoted, expected_body, saved.read_bytes())
-        assert listing == expected_listing, (value, remove, quoted, expected_listing, listing)
+        assert saved.read_bytes() == expected_body, (label, expected_body, saved.read_bytes())
+        assert listing == expected_listing, (label, expected_listing, listing)
         assert (root / "source").read_bytes() == BODY
 
 
@@ -70,3 +81,8 @@ if __name__ == "__main__":
             for quoted in (False, True):
                 test_case(value, remove, quoted)
     print(f"{4 * len(VALUES)} raw mapping listings and saves matched Vim 8.2")
+    names = (b"\xffa", b"a\xff", b"\xff\x80", "ÿ".encode(), b"zz")
+    for name in names:
+        for modifier in (b"", b"M-", b"T-"):
+            test_termcode(name, modifier)
+    print(f"{3 * len(names)} raw termcode mapping listings and saves matched Vim 8.2")

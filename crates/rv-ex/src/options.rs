@@ -869,13 +869,10 @@ fn execute_set_words(
 pub(crate) fn mapping_key_name(text: &str) -> Option<(&str, &str)> {
     terminal_codes::mapping_name(text)
 }
-pub(crate) fn mapping_special_key(
-    editor: &mut Editor,
-    name: &str,
-    simplify: bool,
-) -> Option<rv_engine::Key> {
-    terminal_codes::mapping_special(editor, name, simplify)
+pub(crate) fn mapping_special_key(name: &str, simplify: bool) -> Option<rv_engine::Key> {
+    terminal_codes::mapping_special(name, simplify)
 }
-pub(crate) fn display_special_key(name: [u8; 2], modifiers: u8) -> String {
-    terminal_codes::display_special(name, modifiers)
+pub(crate) fn display_special_key(name: [u8; 2], modifiers: u8) -> ByteText {
+    let code = -i32::from(u16::from_le_bytes(name));
+    terminal_codes::command_line_special_key(code, modifiers)
 }
