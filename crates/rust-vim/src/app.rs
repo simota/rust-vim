@@ -1016,10 +1016,17 @@ pub fn run(
             let show_was_empty = editor.output_terminal_override(*b"ve") == Some(&[]);
             let lookahead = input.borrow().has_terminal_lookahead(&event);
             let previous_mode = editor.mode();
+            let previous_body = (narrow_columns.is_some()
+                && previous_mode == rv_engine::Mode::Normal)
+                .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
             if previous_mode != rv_engine::Mode::Insert && editor.mode() == rv_engine::Mode::Insert
             {
-                mode_message.enter(&mut out, &editor, previous.as_mut())?;
+                let opened_line = previous_body.is_some_and(|(id, count)| {
+                    mode_message::body_id(&editor) == id
+                        && count.checked_add(1) == Some(editor.buffer().line_count())
+                });
+                mode_message.enter(&mut out, &editor, previous.as_mut(), opened_line)?;
             }
             if editor.output_terminal_override(*b"vi") == Some(&[])
                 && editor.output_terminal_override(*b"ve") == Some(&[])

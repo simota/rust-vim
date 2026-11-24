@@ -4,19 +4,29 @@ use rv_view::{Cell, Frame};
 use std::{
     borrow::Cow,
     io::{self, Write},
+    ops::Range,
 };
 
 #[derive(Default)]
 pub(super) struct ModeMessage {
     scrolled: Option<Cow<'static, str>>,
+    opened_line: Option<OpenedLine>,
+}
+
+struct OpenedLine {
+    region: Range<u16>,
+    body: (rv_engine::WindowId, rv_engine::BufferId),
+    viewport: (usize, usize),
+    lines: usize,
 }
 
 impl ModeMessage {
     pub(super) fn enter(
-        &self,
+        &mut self,
         out: &mut impl Write,
         editor: &Editor,
         previous: Option<&mut Frame>,
+        opened_line: bool,
     ) -> io::Result<()> {
         let (cols, rows) = editor.dimensions();
         if self.scrolled.is_some()
@@ -37,6 +47,22 @@ impl ModeMessage {
                 super::terminal_output(editor),
             )?;
             clear_row(previous, 0);
+            if opened_line {
+                let mut frame = Frame::new(cols, rows);
+                rv_view::render(editor, &mut frame);
+                let body_end = rows - 1 - editor.status_line_rows();
+                if let Some((_, row)) = frame.cursor()
+                    && row > 0
+                    && row + 1 < body_end.saturating_sub(2)
+                {
+                    self.opened_line = Some(OpenedLine {
+                        region: row..body_end,
+                        body: body_id(editor),
+                        viewport: editor.presentation_viewport(),
+                        lines: editor.buffer().line_count(),
+                    });
+                }
+            }
             for (col, byte) in text.bytes().take(usize::from(cols)).enumerate() {
                 previous.set_cell(col as u16, rows - 1, Cell::new(char::from(byte), 1));
             }
@@ -86,6 +112,20 @@ impl ModeMessage {
                 *previous = None;
             }
         }
+        if let Some(opened) = self.opened_line.take()
+            && opened.body == body_id(editor)
+            && opened.viewport == editor.presentation_viewport()
+            && opened.lines == editor.buffer().line_count()
+            && opened.region.end == rows.saturating_sub(1 + editor.status_line_rows())
+            && let Some(old) = previous
+                .as_mut()
+                .filter(|old| old.dimensions() == (cols, rows))
+        {
+            // Match the terminal's inserted row in the old screen before
+            // comparing it to the new body. Keep the mode footer in place.
+            rv_tui::insert_body_row(out, opened.region.clone(), rows, output)?;
+            old.scroll_region(opened.region, -1);
+        }
         if let Some(text) = &scroll {
             rv_tui::draw_with_mode_scroll(out, previous.as_ref(), frame, text, output)?;
         } else {
@@ -94,6 +134,14 @@ impl ModeMessage {
         self.scrolled = scroll;
         Ok(())
     }
+}
+
+pub(super) fn body_id(editor: &Editor) -> (rv_engine::WindowId, rv_engine::BufferId) {
+    let active = editor.active_window_id();
+    (
+        active,
+        editor.window(active).expect("active window").buffer_id(),
+    )
 }
 
 fn scrolling_message(editor: &Editor) -> Option<Cow<'static, str>> {

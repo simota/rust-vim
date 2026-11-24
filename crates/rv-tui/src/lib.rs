@@ -700,6 +700,19 @@ pub fn restore_mode_scroll(
     out.write_all(b"\x1b[L")
 }
 
+/// Insert a row without scrolling the status and command rows.
+pub fn insert_body_row(
+    out: &mut impl Write,
+    region: std::ops::Range<u16>,
+    rows: u16,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    write!(out, "\x1b[{};{}r", region.start + 1, region.end)?;
+    move_cursor(out, 0, region.start, output.cursor_address)?;
+    out.write_all(b"\x1b[L")?;
+    write!(out, "\x1b[1;{rows}r")
+}
+
 pub fn draw_with_terminal_output(
     out: &mut impl Write,
     previous: Option<&Frame>,

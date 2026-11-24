@@ -129,11 +129,18 @@ impl Frame {
         self.terminal_scrolls.push(amount);
     }
     pub fn scroll_top_rows(&mut self, amount: i32, height: u16) {
-        let height = height.min(self.rows);
-        let body = &mut self.cells[..usize::from(self.cols) * usize::from(height)];
-        let wraps = &mut self.wrapped_rows[..usize::from(height)];
-        let rows = amount.unsigned_abs().min(u32::from(height)) as usize;
-        let cells = rows * usize::from(self.cols);
+        self.scroll_region(0..height, amount);
+    }
+    /// Shift the cached cells and wrap markers within a screen region.
+    pub fn scroll_region(&mut self, region: std::ops::Range<u16>, amount: i32) {
+        let end = region.end.min(self.rows);
+        let start = usize::from(region.start.min(end));
+        let end = usize::from(end);
+        let cols = usize::from(self.cols);
+        let body = &mut self.cells[start * cols..end * cols];
+        let wraps = &mut self.wrapped_rows[start..end];
+        let rows = (amount.unsigned_abs() as usize).min(end - start);
+        let cells = rows * cols;
         if amount > 0 {
             body.rotate_left(cells);
             let end = body.len();

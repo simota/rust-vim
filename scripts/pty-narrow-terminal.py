@@ -29,14 +29,16 @@ MODE_CASES = [
 ]
 
 
-def mode_differences(width, label, prelude, keys, following, inserted):
+def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
+                     startup_config=None, height=24):
     case = (label, WRAPPED, prelude, keys, False)
     native, rust = [
-        report.observe(case, b"", side, following=following, initial_size=(24, width),
-                       disable_viminfo=True)
+        report.observe(case, b"", side, following=following, initial_size=(height, width),
+                       disable_viminfo=True, startup_config=startup_config)
         for side in (True, False)
     ]
-    saved = b"alpha\n" + inserted + b"abcdefghijklmno\nlast\n"
+    if saved is None:
+        saved = b"alpha\n" + inserted + b"abcdefghijklmno\nlast\n"
     assert bytes(native["saved"]) == bytes(rust["saved"]) == saved, (width, label)
     return [
         i for i, (expected, actual) in enumerate(zip(
@@ -45,6 +47,37 @@ def mode_differences(width, label, prelude, keys, following, inserted):
         ))
         if expected != actual
     ]
+
+
+def open_line_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-open-line-") as directory:
+        config = Path(directory) / "settings.vim"
+        for width in (8, 10, 12):
+            for key, saved in [(b"O", b"alpha\nX\nabcdefghijklmno\nlast\n"),
+                               (b"o", b"alpha\nabcdefghijklmno\nX\nlast\n")]:
+                for option in ("showmode", "noshowmode"):
+                    config.write_text(f"set {option}\n")
+                    label = f"{key.decode()} {option}"
+                    following = [key, b"X", b"\x1b:", b"\x1b\x0c"]
+                    yield width, label, mode_differences(
+                        width, label, b"", b"j", following, b"", saved=saved, startup_config=config,
+                    )
+        for width in (8, 12):
+            for key, saved in [(b"O", b"X\n" + WRAPPED),
+                               (b"o", WRAPPED.replace(b"alpha\n", b"alpha\nX\n", 1))]:
+                config.write_text("set showmode\n")
+                label = f"先頭行の{key.decode()}"
+                yield width, label, mode_differences(
+                    width, label, b"", b"gg", [key, b"X", b"\x1b:", b"\x1b\x0c"], b"",
+                    saved=saved, startup_config=config,
+                )
+        for height, option in [(6, "nomore"), (7, "more")]:
+            config.write_text(f"set showmode {option}\n")
+            label = f"高さ{height}行で末尾のo"
+            yield 12, label, mode_differences(
+                12, label, b"", b"G", [b"o", b"X", b"\x1b:", b"\x1b\x0c"], b"",
+                saved=WRAPPED + b"X\n", startup_config=config, height=height,
+            )
 
 
 def main():
@@ -99,6 +132,10 @@ def main():
         label = "Insert表示中のリサイズ"
         differences = mode_differences(width, label, b"", b"j",
                                        [b"iX", (24, 13), (24, 12), b"\x1b:", b"\x1b\x0c"], b"X")
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in open_line_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
