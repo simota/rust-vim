@@ -1,5 +1,6 @@
 use rv_engine::Editor;
 use std::{
+    borrow::Cow,
     ffi::OsString,
     os::unix::ffi::{OsStrExt, OsStringExt},
     path::PathBuf,
@@ -16,6 +17,8 @@ pub(crate) fn expand(
     source: &rv_engine::ByteText,
     resolved: &[PathBuf],
 ) -> Result<Expansion, String> {
+    let source = unquote_line_breaks(source);
+    let source = source.as_ref();
     let command = source.as_str();
     let bytes = command.as_bytes();
     let mut at = 0;
@@ -119,6 +122,21 @@ pub(crate) fn expand(
         at += used + modifiers_used;
     }
     Ok(Expansion::Ready(OsString::from_vec(output), diagnostic))
+}
+
+fn unquote_line_breaks(source: &rv_engine::ByteText) -> Cow<'_, rv_engine::ByteText> {
+    let breaks = source.as_str().match_indices("\\\n");
+    if breaks.clone().next().is_none() {
+        return Cow::Borrowed(source);
+    }
+    let mut command = rv_engine::ByteText::default();
+    let mut start = 0;
+    for (slash, _) in breaks {
+        command.push_text(&source.slice(start..slash));
+        start = slash + 1;
+    }
+    command.push_text(&source.slice(start..source.len()));
+    Cow::Owned(command)
 }
 
 fn append(output: &mut Vec<u8>, value: &[u8]) {

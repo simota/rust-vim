@@ -974,6 +974,8 @@ rv-tuiの`Terminal::with_cooked_mode`は一時的に起動前の端末へ戻し�
 
 通常の範囲なし`:!`ではEngineがRunShellを発行し、commandとshell関連設定を所有値で渡します。ShellDoneは要求IDが一致したときだけ一度消費し、それまで通常入力と`:normal`の生成入力を保留します。空のcommandと未引用の`!`は前回のcommandへ展開し、`\!`はリテラルへ戻します。履歴がないときは実行前にエラーにします。
 
+`:!` と外部コマンドを使うfilter・read・writeでは、直前にバックスラッシュがあるLFをシェルに渡す。そのバックスラッシュはファイル名や履歴を展開する前に一つ除く。引用されていないLFの後ろはExの継続として、シェルまたはfilterの要求に保持する。一致する完了通知で実行を再開し、filterでは子の出力を反映してから後続Exへ進む。子の非ゼロ終了後も後続Exを実行する。
+
 RootのMainは入力を同一スレッドのRawInputから読み、cooked callbackの間は通常の読み取りを行いません。Enter待ちも同じRawInput/InputStateを使います。従来のTerminalInputGate APIは既存caller向けに残します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。端末復帰後は全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
 
 外部コマンドのfilename前処理はrv-exで行います。`%`、`#`/`#0`とバッファ番号、既定の`<cfile>`/`<cword>`/`<cWORD>`を展開します。引用符の中でも展開し、直前にbackslashがある認識済みの記号はそのbackslashを一つ除いてliteralへ戻します。挿入したファイル名は再走査せず、含まれる`!`だけを後段の履歴展開から保護します。展開後のコマンドと履歴はOsStringで持ち、元のファイル名のraw bytesを失いません。

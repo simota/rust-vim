@@ -6,6 +6,7 @@ pub(super) struct PendingShell {
     diagnostic: Option<String>,
     silence: crate::ExSilence,
     command_line_scroll: usize,
+    continuation: Option<crate::input_queue::InputAction>,
 }
 struct PendingFilter {
     buffer: crate::BufferId,
@@ -193,6 +194,7 @@ impl Editor {
             diagnostic,
             silence,
             command_line_scroll: 0,
+            continuation: None,
         });
         let shellquote = match self.option("shellquote").expect("shellquote") {
             crate::OptionValue::Str(value) => value.clone(),
@@ -221,6 +223,17 @@ impl Editor {
             .as_ref()
             .is_some_and(|pending| pending.request == request && pending.filter.is_none())
     }
+    pub fn defer_shell_ex_text(&mut self, command: rv_core::ByteText) -> bool {
+        let Some(pending) = self.pending_shell.as_mut() else {
+            return false;
+        };
+        pending.continuation = Some(crate::input_queue::InputAction::ExContinuation {
+            command,
+            input: self.current_input,
+            output: None,
+        });
+        true
+    }
     pub(super) fn finish_shell(
         &mut self,
         request: RequestId,
@@ -235,6 +248,12 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_shell.take().expect("matching shell request");
+        if result.is_ok()
+            && pending.diagnostic.is_none()
+            && let Some(continuation) = pending.continuation
+        {
+            self.input.prepend_action(continuation);
+        }
         let (report, diagnostic) = match result {
             Ok(_) if pending.silence != crate::ExSilence::Inherit => (None, None),
             Ok(status) => (
@@ -825,6 +844,11 @@ impl Editor {
                 }
             }
             Ok(result) => {
+                if pending.diagnostic.is_none()
+                    && let Some(continuation) = pending.continuation
+                {
+                    self.input.prepend_action(continuation);
+                }
                 if filter.mode != ShellIoMode::Write {
                     let count = result.output.as_ref().map_or(0, |t| t.split('\n').count());
                     let end = if filter.mode == ShellIoMode::Read {

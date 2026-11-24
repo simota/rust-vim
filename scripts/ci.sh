@@ -59,6 +59,7 @@ python3 scripts/differential-named-input.py
 python3 scripts/differential-filter.py
 python3 scripts/differential-shell-io.py
 python3 scripts/differential-shell-redirection.py
+python3 scripts/differential-shell-newlines.py
 python3 scripts/differential-shell-pipe.py
 python3 scripts/differential-shell-pipe-exec.py
 python3 scripts/differential-filter-pipe.py

@@ -24,6 +24,16 @@ fn done(e: &mut Editor, request: RequestId, output: Option<&str>, code: i32) {
         }),
     });
 }
+
+#[test]
+fn shell_read_newline_continues_ex_after_inserting_output() {
+    let mut e = editor();
+    let id = request(&mut e, "r! ++ff=unix printf X\ns/X/Y/");
+    assert_eq!(e.buffer().text(), "  aaa\nbbb\nccc\nddd");
+    done(&mut e, id, Some("X"), 7);
+    assert_eq!(e.buffer().text(), "  aaa\nY\nbbb\nccc\nddd");
+}
+
 #[test]
 fn read_shell_inserts_after_address_and_moves_to_last_new_line() {
     for (command, output, text, cursor) in [

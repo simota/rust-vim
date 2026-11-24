@@ -309,6 +309,11 @@ impl Executor {
                 }
                 return Ok(Vec::new());
             };
+            let remaining = if command.terminator == Some('\n') {
+                remaining.trim_start_matches([' ', '\t', '\n'])
+            } else {
+                remaining
+            };
             let name = command.command.name;
             let silence = command.silence.with_parent(editor.ex_silence());
             let line_operator = matches!(name, "delete" | "yank");
@@ -572,7 +577,12 @@ impl Executor {
                 ));
                 pending.push_text(&crate::text_part(source, original_arguments));
                 if !remaining.is_empty() {
-                    pending.push_text(&" | ".into());
+                    let separator = if command.terminator == Some('\n') {
+                        "\n"
+                    } else {
+                        " | "
+                    };
+                    pending.push_text(&separator.into());
                     pending.push_text(&crate::text_part(source, remaining));
                 }
                 pending
@@ -779,7 +789,11 @@ impl Executor {
                 let expansion =
                     crate::shell::expand(editor, &crate::text_part(source, script), &resolved);
                 let expansion = match expansion {
-                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_file_errors => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
                     result => result.inspect_err(|error| {
                         crate::filename::report_expansion_error(editor, error)
                     })?,
@@ -807,15 +821,29 @@ impl Executor {
                             silence,
                         )
                     }
-                    crate::shell::Expansion::Modify(path, modifiers) => {
-                        editor.modify_ex_filename(path, modifiers, pending_input, resolved)
-                    }
-                    crate::shell::Expansion::Environment(path) => {
-                        editor.expand_ex_filename_environment(path, pending_input, resolved)
-                    }
+                    crate::shell::Expansion::Modify(path, modifiers) => editor.modify_ex_filename(
+                        path,
+                        modifiers,
+                        pending_input,
+                        std::mem::take(&mut resolved),
+                    ),
+                    crate::shell::Expansion::Environment(path) => editor
+                        .expand_ex_filename_environment(
+                            path,
+                            pending_input,
+                            std::mem::take(&mut resolved),
+                        ),
                 };
                 match effects {
                     Ok(effects) => {
+                        if ready
+                            && !remaining.is_empty()
+                            && !editor.defer_shell_ex_text(crate::text_part(source, remaining))
+                        {
+                            input = remaining;
+                            resolved.clear();
+                            continue;
+                        }
                         if silence != ExSilence::Inherit {
                             if ready {
                                 editor.retain_silent_shell_io_messages(messages);
@@ -825,7 +853,11 @@ impl Executor {
                         }
                         return Ok(effects);
                     }
-                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_file_errors => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
                     Err(error) if silence == ExSilence::Messages => {
                         return Err(report_command_error(editor, &mut messages, error));
                     }
@@ -839,7 +871,11 @@ impl Executor {
                     &resolved,
                 );
                 let expansion = match expansion {
-                    Err(_) if suppress_shell_errors => return Ok(Vec::new()),
+                    Err(_) if suppress_shell_errors => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
                     result => result.inspect_err(|error| {
                         crate::filename::report_expansion_error(editor, error)
                     })?,
@@ -859,15 +895,24 @@ impl Executor {
                             )
                         }
                     }
-                    crate::shell::Expansion::Modify(path, modifiers) => {
-                        editor.modify_ex_filename(path, modifiers, pending_input, resolved)
-                    }
-                    crate::shell::Expansion::Environment(path) => {
-                        editor.expand_ex_filename_environment(path, pending_input, resolved)
-                    }
+                    crate::shell::Expansion::Modify(path, modifiers) => editor.modify_ex_filename(
+                        path,
+                        modifiers,
+                        pending_input,
+                        std::mem::take(&mut resolved),
+                    ),
+                    crate::shell::Expansion::Environment(path) => editor
+                        .expand_ex_filename_environment(
+                            path,
+                            pending_input,
+                            std::mem::take(&mut resolved),
+                        ),
                 };
                 return match effects {
                     Ok(effects) => {
+                        if ready && !remaining.is_empty() {
+                            editor.defer_shell_ex_text(crate::text_part(source, remaining));
+                        }
                         if silence != ExSilence::Inherit {
                             if !ready {
                                 editor.retain_filename_messages(messages);
@@ -877,7 +922,11 @@ impl Executor {
                         }
                         Ok(effects)
                     }
-                    Err(_) if suppress_shell_errors => Ok(Vec::new()),
+                    Err(_) if suppress_shell_errors => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
                     Err(error) if silence == ExSilence::Messages => {
                         Err(report_command_error(editor, &mut messages, error))
                     }

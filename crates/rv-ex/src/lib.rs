@@ -486,12 +486,21 @@ fn substitute_fields_end(text: &str, magic: bool) -> Option<usize> {
         .map(|at| replacement_start + at + delimiter.len_utf8())
 }
 
+fn shell_argument_end(text: &str) -> (usize, Option<usize>) {
+    text.match_indices('\n')
+        .find(|&(at, _)| at == 0 || text.as_bytes()[at - 1] != b'\\')
+        .map_or((text.len(), None), |(at, _)| (at, Some(at + 1)))
+}
+
 fn argument_end(
     text: &str,
     definition: &CommandDef,
     magic: bool,
     source: Option<&rv_engine::ByteText>,
 ) -> (usize, Option<usize>) {
+    if definition.name == "!" {
+        return shell_argument_end(text);
+    }
     if definition.bar_policy == BarPolicy::Keep {
         return (text.len(), None);
     }
@@ -512,7 +521,7 @@ fn argument_end(
             start = text.len() - text[start..].trim_start_matches([' ', '\t']).len();
         }
         if matches!(definition.name, "write" | "read") && text[start..].starts_with('!') {
-            return (text.len(), None);
+            return shell_argument_end(text);
         }
         if definition.name == "edit" && text[start..].starts_with('+') {
             start += plus_command_word_end(&text[start..]);
@@ -771,7 +780,7 @@ fn parse_next_with_mode<'a>(
     let arguments = &input[cursor.at..];
     let read_shell = command.name == "read" && force;
     let (end, next) = if read_shell {
-        (arguments.len(), None)
+        shell_argument_end(arguments)
     } else {
         argument_end(arguments, command, magic, source)
     };

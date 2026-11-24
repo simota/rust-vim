@@ -18,6 +18,37 @@ fn request(e: &mut Editor, text: &str) -> RequestId {
 }
 
 #[test]
+fn shell_newline_continues_ex_after_the_matching_request() {
+    let mut e = editor();
+    let effects = e.execute_ex("!printf A\\\nprintf B\n\nset number");
+    let [
+        Effect::RunShell {
+            request, command, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(command, "printf A\nprintf B");
+    e.handle(Event::ShellDone {
+        request: RequestId(request.0 + 1),
+        result: Ok(status(0)),
+    });
+    assert_eq!(e.option("number"), Some(&OptionValue::Bool(false)));
+    e.handle(Event::ShellDone {
+        request: *request,
+        result: Ok(status(7)),
+    });
+    assert_eq!(e.option("number"), Some(&OptionValue::Bool(true)));
+    e.execute_ex("set nonumber");
+    e.handle(Event::ShellDone {
+        request: *request,
+        result: Ok(status(0)),
+    });
+    assert_eq!(e.option("number"), Some(&OptionValue::Bool(false)));
+}
+
+#[test]
 fn silent_shell_suppresses_the_modified_warning_and_exit_report() {
     for modifier in ["silent", "silent!"] {
         let mut e = editor();
