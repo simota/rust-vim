@@ -65,11 +65,18 @@ def compare(case, answers=()):
         (raw_target / 'protected').write_bytes(b'raw directory\n')
         command = command.replace(b'<cwd>', os.fsencode(root))
         keys = [b':' + command + b'\r', *answers, b'\r', b'\x1b\x0c']
+        completed = {}
+        if b'silent!' not in command:
+            completed[keys[len(answers)]] = lambda screen: any(
+                row.startswith(('E17: ', 'E502: ')) for row in screen['rows'])
+        elif command.endswith(b' | 2'):
+            completed[keys[0]] = lambda screen: screen['cursor'] == [0, 1]
         observations = []
         for native in (True, False):
             row = report.observe(
                 (label, BODY, b'', b'gg0', False), b'', native,
-                following=keys, cwd=root, initial_size=(24, cols), disable_viminfo=True)
+                following=keys, following_ready=completed, cwd=root,
+                initial_size=(24, cols), disable_viminfo=True)
             assert bytes(row['saved']) == BODY
             assert (target / 'protected').read_bytes() == b'unchanged\n'
             assert (raw_target / 'protected').read_bytes() == b'raw directory\n'
@@ -88,6 +95,10 @@ def main():
         cases.append(('wrapped-command', b'write ' + b'./' * 30 + b'directory', 55))
         cases.append(('force-wrapped', b'write! ' + b'./' * 30 + b'directory', 55))
         reversed_cases = [
+            ('copy-reversed', b'2,1write directory'),
+            ('copy-quit-reversed', b'2,1wq directory'),
+            ('copy-raw-reversed', b'2,1write $RV_WRITE_DIR_RAW'),
+            ('copy-quit-raw-reversed', b'2,1wq $RV_WRITE_DIR_RAW'),
             ('force-reversed', b'2,1write! directory'),
             ('force-quit-reversed', b'2,1wq! directory'),
             ('force-raw-reversed', b'2,1write! $RV_WRITE_DIR_RAW'),

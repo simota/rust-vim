@@ -20,6 +20,8 @@ E17の恒久実端末比較33対が一致した。相対名と絶対名、末尾
 
 全機能ビルド、整形、全ターゲット・全機能のClippyとRustテスト2,852件が通過した。初回の全テストは、直接追記の障害注入が `ReadySynced` の通知待ちで5秒の期限に達した。残った試験fixtureは保存前の長さとモードを保持し、`ready` の作成前で、退避内容のSHA-256は既知の元バイトと一致した。同じ試験バイナリでの単独再実行は1.77秒で成功し、全テストの再実行も通過した。証跡は同じディレクトリの `verified.log`、`startup-verified.log`、`existing-verified.log`、`append-rechecked.log`、`append-baseline-rechecked.log`、`direct-timeout-fixture.log`、`direct-timeout-recheck.log`、`workspace-rechecked.log`。
 
+非強制の逆順範囲保存ではE17の8対中2対で差があり、幅55列で折り返す診断を一時画面に出した直後に範囲の質問だけで上書きしていた。原バイトを保った診断を範囲の確認画面に引き継ぎ、質問に続けて折り返すよう修正した。実端末ハーネスは保存診断や `:silent!` の後続移動を確認してから画面を採取する。ディレクトリ保存86対、保存失敗29状態、基本PTY、整形、全機能ビルド、Clippy、Rustテスト2,852件が一致または成功した。直前の強制保存候補ではルーラー30対、ファイルI/O177対、Ex編集116件、読込87件にも差がなかった。証跡は同じディレクトリの `copy-range-probe.log`、`copy-range-final.json`、`copy-range-rechecked.log`、`copy-range-errors.log`、`copy-range-workspace.log`、`ruler-regressions.log`。
+
 起動時の保存103対、既存の保存失敗29状態と追記28対、整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,852件も成功した。証跡は `startup-final.log`、`existing-pty-final.log`、`rebuild-prior.log`、`workspace-final.log`。
 
 5・6バイト値の引用後に空白を入れると `^` が残る表示差を修正した。固定Vim 8.2.3995は描画されない値のバイトを出したあと、同じ行の短い移動を画面上の空白を書き出して実行する。Rustはその移動を絶対位置指定にしていたため、物理位置と論理位置の差が画面に残っていた。折り返しで右端に描画する前にVimがスクロールして位置を合わせ直す動作も反映した。幅20・40・80列、5・6バイト値、右端から4通りの距離の実端末比較は12/24対から24/24対の一致になった。マッピングの端末比較は従来の2対に5・6バイト値の2対を追加し、全画面・カーソル・保存・端末復元が一致した。証跡は `/tmp/rv-legacy-space.unA0pj/` の `permanent-red.log`、`pty-raw-mapping-final.log`、`edge.json`、`widths-red.log`、`widths-green.log`、`widths-final.log`。

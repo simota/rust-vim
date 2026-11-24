@@ -963,6 +963,9 @@ impl Editor {
                         quit: pending.quit,
                     });
                     self.report_text_cursor_message_lines(vec![line]);
+                } else if self.range_confirmation_io == Some(request) {
+                    // The deferred question owns the confirmation screen and its line wrapping.
+                    self.report_text_cursor_message_lines(vec![line]);
                 } else if let Some(mut prior) = pending.prior_output.take() {
                     prior.lines.push(line);
                     self.show_message_output_lines(prior.lines);
