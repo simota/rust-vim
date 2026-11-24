@@ -13,6 +13,7 @@ spec.loader.exec_module(report)
 report.OTHER = b"other\n"
 
 BODY = b"alpha\nabcdefghijklmno\nlast\n"
+UNWRAPPED_BODY = b"alpha\nmiddle\nlast\n"
 SECOND_PAGE_6 = [b"i", b"1", b"\r", b"2"]
 SECOND_PAGE_8 = [b"i", b"1", b"2", b" ", b"3", b"4", b"5", b"6"]
 AFTER_HALF_PAGE_8 = [b"i", b"1", b"2", b"d", b"3", b"4"]
@@ -127,26 +128,55 @@ CASES = [
      [*PRINT_ACK, b"/", b"alpha", b"\r", b"\r"], b"1", "set incsearch\n"),
     ("search preview clears the acknowledgement screen without a match", (6, 12),
      [*PRINT_ACK, b"/", b"absent", b"\r", b"\r"], b"1", "set incsearch\n"),
+    *[
+        (f"{option.decode()} acknowledgement at {cols}x{rows}", (rows, cols),
+         [*prefix_keys, b":", b"set " + option + b"?\r", b"\r"], prefix,
+         None, UNWRAPPED_BODY if (cols, rows) == (9, 6) else BODY)
+        for cols in (9, 10, 11)
+        for rows, prefix_keys, prefix in ((6, [b"i", b"1"], b"1"),
+                                          (8, [b"i", b"1", b"2"], b"12"))
+        for option in (b"nu", b"sw")
+    ],
+    ("next query after a narrow acknowledgement", (6, 10),
+     [*PRINT_ACK, b":", b"set nu?\r", b"\r"], b"1"),
+    ("full option page on a narrow terminal", (6, 10),
+     [b"i", b"1", b":", b"set nu? nu? nu? nu? nu? nu? nu?\r", b" ", b"\r"], b"1"),
+    ("narrow search failure with pager navigation", (6, 10),
+     [*PRINT_ACK, b"/", b"absent\r", b"?", b"k", b" ", b"\r"], b"1"),
+    ("narrow Unicode search failure", (6, 10),
+     [*PRINT_ACK, b"/", "見落とし\r".encode(), b" ", b"\r"], b"1"),
+    ("widen a narrow acknowledgement", (6, 10), [*PRINT_ACK, (6, 20), b"\r"], b"1"),
+    ("resize while narrow output is waiting for More", (6, 10),
+     [*PRINT_ACK, b"/", b"absent\r", (8, 10), b" ", b"\r"], b"1"),
+    *[
+        (f"replay {description} of narrow output", (6, 10),
+         [b"i", b"1", b":", b"set " + b"nu? " * 12 + b"\r",
+          b" ", key, b" ", b"G", b"\r"], b"1")
+        for key, description in ((b"k", "one row"), (b"b", "one page"))
+    ],
 ]
 
 
 def main():
     failures = []
-    for label, size, keys, prefix, *settings in CASES:
+    for label, size, keys, prefix, *fixture in CASES:
+        settings = fixture[0] if fixture else None
+        body = fixture[1] if len(fixture) > 1 else BODY
         with TemporaryDirectory(prefix="rv-mode-pager-") as directory:
             config = None
             if settings:
                 config = Path(directory) / "vimrc"
-                config.write_text(settings[0])
+                config.write_text(settings)
             actual = [
-                report.observe((label, BODY, b"", b"G", False), b"", native,
+                report.observe((label, body, b"", b"G", False), b"", native,
                                following=[*keys, b"\x1b\x0c"], initial_size=size,
                                disable_viminfo=True, startup_config=config)
                 for native in (True, False)
             ]
         native, rust = actual
-        saved = BODY.removesuffix(b"last\n") + prefix + b"last\n"
+        saved = body.removesuffix(b"last\n") + prefix + b"last\n"
         assert bytes(native["saved"]) == saved, label
+        assert len(native["following"]) == len(rust["following"]) == len(keys) + 1, label
         differences = [
             index for index, (reference, product) in enumerate(zip(native["following"], rust["following"]))
             if reference["screen"] != product["screen"]

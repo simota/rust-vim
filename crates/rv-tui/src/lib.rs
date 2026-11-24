@@ -19,7 +19,7 @@ use crossterm::{
         self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, ScrollDown, ScrollUp,
     },
 };
-use rv_view::{Frame, Style};
+use rv_view::{Cell, Frame, Style};
 
 pub use crossterm::event::{
     Event as TerminalEvent, KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, poll,
@@ -486,6 +486,7 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
             attrs.bold = true;
         }
         Style::MessageTitle => attrs.foreground = Some(Color::DarkMagenta),
+        Style::MessagePrompt => attrs.foreground = Some(Color::DarkGreen),
         Style::ModeMessage => attrs.bold = true,
         Style::SpecialKey => {
             attrs.foreground = Some(match color_count {
@@ -554,6 +555,34 @@ fn finish_style(
     }
     if reset_attributes.is_none() || *active != CellAttributes::default() {
         reset_style(out, reset_attributes)?;
+    }
+    Ok(())
+}
+
+fn write_cell_attributes(
+    out: &mut impl Write,
+    attrs: &CellAttributes,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if let Some(foreground) = attrs.foreground {
+        write_color(out, foreground, output.foreground_color, false)?;
+    }
+    if let Some(background) = attrs.background {
+        write_color(out, background, output.background_color, true)?;
+    }
+    if attrs.bold {
+        if let Some(bold) = output.bold_attributes {
+            out.write_all(bold)?;
+        } else {
+            queue!(out, SetAttribute(Attribute::Bold))?;
+        }
+    }
+    if attrs.reversed {
+        if let Some(reverse) = output.reverse_attributes {
+            out.write_all(reverse)?;
+        } else {
+            queue!(out, SetAttribute(Attribute::Reverse))?;
+        }
     }
     Ok(())
 }
@@ -743,6 +772,18 @@ pub fn draw_mode_pager_prompt(
     out.flush()
 }
 
+/// Extend an already-visible prompt without moving away from pending autowrap.
+pub fn extend_mode_pager_prompt(
+    out: &mut impl Write,
+    text: &str,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    write_color(out, Color::DarkGreen, output.foreground_color, false)?;
+    out.write_all(text.as_bytes())?;
+    reset_style(out, output.reset_attributes)?;
+    out.flush()
+}
+
 /// Scroll replayed message lines above the prompt row.
 pub fn scroll_mode_pager(
     out: &mut impl Write,
@@ -756,6 +797,92 @@ pub fn scroll_mode_pager(
         out.write_all(b"\r\n")?;
     }
     Ok(())
+}
+
+/// Append logical message rows to the physical terminal, starting at its footer.
+pub fn append_scrolled_messages(
+    out: &mut impl Write,
+    (cols, rows): (u16, u16),
+    lines: impl IntoIterator<Item = Vec<Cell>>,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if let Some(hide) = output.hide_cursor {
+        out.write_all(hide)?;
+    } else {
+        queue!(out, Hide)?;
+    }
+    let footer = rows - 1;
+    move_cursor(out, 0, footer, output.cursor_address)?;
+    out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    let mut lines = lines.into_iter().peekable();
+    while let Some(cells) = lines.next() {
+        let mut before_scroll = cells.as_slice();
+        let mut after_scroll = None;
+        if lines.peek().is_some()
+            && cells.iter().map(|cell| cell.width).sum::<u16>() == cols
+            && let Some((last, prefix)) = cells.split_last()
+        {
+            before_scroll = prefix;
+            after_scroll = Some(last);
+        }
+        move_cursor(out, 0, footer, output.cursor_address)?;
+        write_message_cells(out, before_scroll, output)?;
+        if lines.peek().is_some() {
+            out.write_all(b"\r\n")?;
+        }
+        if let Some(last) = after_scroll {
+            move_cursor(out, cols - last.width, footer - 1, output.cursor_address)?;
+            write_message_cells(out, std::slice::from_ref(last), output)?;
+        }
+    }
+    if let Some(show) = output.show_cursor {
+        out.write_all(show)?;
+    } else {
+        queue!(out, Show)?;
+    }
+    out.flush()
+}
+
+/// Replay message rows in their original screen positions.
+pub fn replay_message_rows(
+    out: &mut impl Write,
+    start: u16,
+    lines: impl IntoIterator<Item = Vec<Cell>>,
+    clear_screen: bool,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if clear_screen {
+        if let Some(clear) = output.clear_screen {
+            move_cursor(out, 0, 0, output.cursor_address)?;
+            out.write_all(clear)?;
+        } else {
+            queue!(out, Clear(ClearType::All))?;
+        }
+    }
+    for (offset, cells) in lines.into_iter().enumerate() {
+        move_cursor(out, 0, start + offset as u16, output.cursor_address)?;
+        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        write_message_cells(out, &cells, output)?;
+    }
+    out.flush()
+}
+
+fn write_message_cells(
+    out: &mut impl Write,
+    cells: &[Cell],
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let mut active = CellAttributes::default();
+    for cell in cells {
+        let attrs = cell_attributes(cell.style, output.color_count);
+        if attrs != active {
+            finish_style(out, &active, output.reset_attributes)?;
+            write_cell_attributes(out, &attrs, output)?;
+            active = attrs;
+        }
+        out.write_all(&cell.terminal_bytes())?;
+    }
+    finish_style(out, &active, output.reset_attributes)
 }
 
 /// Insert a row without scrolling the status and command rows.
@@ -818,11 +945,8 @@ fn draw_terminal_output(
         hide_cursor,
         show_cursor,
         reset_attributes,
-        bold_attributes,
-        reverse_attributes,
         color_count,
-        foreground_color,
-        background_color,
+        ..
     } = output;
     let (cols, rows) = frame.dimensions();
     let narrow = narrow_physical_columns(cols);
@@ -988,26 +1112,7 @@ fn draw_terminal_output(
                 if reset_attributes.is_none() || active != CellAttributes::default() {
                     reset_style(out, reset_attributes)?;
                 }
-                if let Some(foreground) = attrs.foreground {
-                    write_color(out, foreground, foreground_color, false)?;
-                }
-                if let Some(background) = attrs.background {
-                    write_color(out, background, background_color, true)?;
-                }
-                if attrs.bold {
-                    if let Some(bold) = bold_attributes {
-                        out.write_all(bold)?;
-                    } else {
-                        queue!(out, SetAttribute(Attribute::Bold))?;
-                    }
-                }
-                if attrs.reversed {
-                    if let Some(reverse) = reverse_attributes {
-                        out.write_all(reverse)?;
-                    } else {
-                        queue!(out, SetAttribute(Attribute::Reverse))?;
-                    }
-                }
+                write_cell_attributes(out, &attrs, output)?;
                 active = attrs;
             }
             row_changed = true;

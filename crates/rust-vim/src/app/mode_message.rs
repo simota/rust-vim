@@ -1,8 +1,9 @@
-use rv_engine::{Editor, Key, Mode};
+use rv_engine::{Editor, HistoryOutput, HistoryScreenChange, Key, Mode};
 use rv_tui::TerminalOutput;
 use rv_view::{Cell, Frame, Style};
 use std::{
     borrow::Cow,
+    collections::BTreeMap,
     io::{self, Write},
     ops::Range,
     rc::Weak,
@@ -15,6 +16,7 @@ pub(super) struct ModeMessage {
     pager: Option<ModePager>,
     command_body: Option<CommandBody>,
     displayed_output: Weak<()>,
+    streamed_output: Option<StreamedOutput>,
     replayed_body: Option<Frame>,
     pending_restore: Option<(ModeScrollback, Frame)>,
     retained_body: Option<RetainedBody>,
@@ -25,6 +27,12 @@ struct CommandBody {
     screen: Frame,
     logical: Option<Frame>,
     first_draw: bool,
+}
+
+struct StreamedOutput {
+    identity: Weak<()>,
+    seen: usize,
+    prompt: &'static str,
 }
 
 struct RetainedBody {
@@ -67,6 +75,11 @@ impl ModeMessage {
     pub(super) fn finish_command(&self, editor: &mut Editor) {
         if self.command_body.is_some() && editor.command_line().is_none() {
             editor.finish_command_on_scrolled_screen();
+            if editor.history_output().is_some()
+                && rv_tui::narrow_physical_columns(editor.dimensions().0).is_some()
+            {
+                editor.track_history_screen_changes();
+            }
         }
     }
 
@@ -182,6 +195,21 @@ impl ModeMessage {
         if std::mem::take(&mut self.skip_redraw) {
             return Ok(());
         }
+        if let Some(streamed) = &mut self.streamed_output {
+            if let Some(history) = editor.history_output()
+                && streamed.identity.ptr_eq(&history.display_identity())
+                && self.command_body.is_none()
+                && rows >= 2
+            {
+                streamed.update(out, editor, history, (cols, rows), output)?;
+                *previous = Some(frame.clone());
+                return Ok(());
+            }
+            self.streamed_output = None;
+            if self.command_body.is_none() {
+                *previous = None;
+            }
+        }
         if let Some(pager) = self.pager.as_mut().filter(|pager| pager.waiting) {
             // A resize at More preserves the terminal's clipped screen and
             // extends the prompt with the help text on the new last row.
@@ -257,15 +285,30 @@ impl ModeMessage {
                     return Ok(());
                 }
                 // Ex output scrolls the page before the editor restores the body.
-                if editor.history_output().is_none() {
-                    if let Some(mut logical) = body.logical.take() {
-                        rv_tui::restore_mode_scroll(out, rows, true, output)?;
-                        clear_row(&mut logical, 0);
-                        clear_row(&mut logical, rows - 1);
-                        *previous = Some(logical);
-                    } else {
-                        *previous = None;
+                if let Some(history) = editor.history_output() {
+                    if rows >= 2
+                        && rv_tui::narrow_physical_columns(cols).is_some()
+                        && !history.starts_on_blank_screen()
+                        && !history.prompt().is_empty()
+                    {
+                        append_history(out, editor, history, (cols, rows), output)?;
+                        self.command_body = None;
+                        self.scrolled = None;
+                        self.streamed_output = Some(StreamedOutput {
+                            identity: history.display_identity(),
+                            seen: history.screen_changes().len(),
+                            prompt: history.prompt(),
+                        });
+                        *previous = Some(frame.clone());
+                        return Ok(());
                     }
+                } else if let Some(mut logical) = body.logical.take() {
+                    rv_tui::restore_mode_scroll(out, rows, true, output)?;
+                    clear_row(&mut logical, 0);
+                    clear_row(&mut logical, rows - 1);
+                    *previous = Some(logical);
+                } else {
+                    *previous = None;
                 }
             } else {
                 *previous = None;
@@ -489,6 +532,180 @@ impl ModeMessage {
             Ok(PagerResponse::Quit { command_line })
         }
     }
+}
+
+impl StreamedOutput {
+    fn update(
+        &mut self,
+        out: &mut impl Write,
+        editor: &Editor,
+        history: &HistoryOutput,
+        dimensions: (u16, u16),
+        output: TerminalOutput<'_>,
+    ) -> io::Result<()> {
+        let (cols, rows) = dimensions;
+        let changes = history.screen_changes();
+        let ambiwidth = editor.ambiwidth();
+        for change in &changes[self.seen.min(changes.len())..] {
+            match change {
+                HistoryScreenChange::Forward {
+                    lines,
+                    highlights,
+                    prompt,
+                } => {
+                    let cells = message_cells(lines, highlights, cols, ambiwidth);
+                    rv_tui::append_scrolled_messages(
+                        out,
+                        dimensions,
+                        cells.chain(prompt_cells(prompt, cols, ambiwidth)),
+                        output,
+                    )?;
+                    self.prompt = prompt;
+                }
+                HistoryScreenChange::Backward {
+                    lines,
+                    highlights,
+                    insert,
+                    moved,
+                    ..
+                } => {
+                    if *moved {
+                        let count = (if *insert { 1 } else { lines.len() })
+                            .min(lines.len())
+                            .min(usize::from(rows - 1));
+                        if *insert {
+                            rv_tui::restore_mode_scroll_rows(out, rows, 1, false, output)?;
+                        }
+                        rv_tui::replay_message_rows(
+                            out,
+                            0,
+                            message_cells(&lines[..count], highlights, cols, ambiwidth),
+                            !insert,
+                            output,
+                        )?;
+                    }
+                    self.replace_prompt(out, dimensions, rv_engine::more_prompt(false), output)?;
+                }
+                HistoryScreenChange::Replace {
+                    rows_back,
+                    lines,
+                    highlights,
+                } => {
+                    let row = usize::from(rows).saturating_sub(1 + rows_back) as u16;
+                    rv_tui::replay_message_rows(
+                        out,
+                        row,
+                        message_cells(lines, highlights, cols, ambiwidth)
+                            .take(usize::from(rows - 1 - row)),
+                        false,
+                        output,
+                    )?;
+                }
+                HistoryScreenChange::Prompt { text, clear } => {
+                    let width = usize::from(cols);
+                    let clipped = &text[..text.len().min(width)];
+                    let prior = &self.prompt[..self.prompt.len().min(width)];
+                    if !clear && let Some(tail) = clipped.strip_prefix(prior) {
+                        if !tail.is_empty() {
+                            rv_tui::extend_mode_pager_prompt(out, tail, output)?;
+                        }
+                        self.prompt = text;
+                    } else {
+                        self.replace_prompt(out, dimensions, text, output)?;
+                    }
+                }
+                HistoryScreenChange::Resize { more, .. } => {
+                    if *more {
+                        let prefix = rv_engine::more_prompt(false).len() as u16;
+                        let help = rv_engine::more_prompt(true);
+                        rv_tui::draw_mode_pager_prompt(
+                            out,
+                            dimensions,
+                            Some((help, prefix)),
+                            None,
+                            output,
+                        )?;
+                        self.prompt = help;
+                    }
+                }
+            }
+        }
+        self.seen = changes.len();
+        Ok(())
+    }
+
+    fn replace_prompt(
+        &mut self,
+        out: &mut impl Write,
+        dimensions: (u16, u16),
+        prompt: &'static str,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<()> {
+        rv_tui::draw_mode_pager_prompt(out, dimensions, None, None, output)?;
+        rv_tui::draw_mode_pager_prompt(out, dimensions, Some((prompt, 0)), None, output)?;
+        self.prompt = prompt;
+        Ok(())
+    }
+}
+
+fn message_cells<'a>(
+    lines: &'a [String],
+    highlights: &'a BTreeMap<usize, Vec<rv_engine::MessageHighlight>>,
+    cols: u16,
+    ambiwidth: rv_engine::Ambiwidth,
+) -> impl Iterator<Item = Vec<Cell>> + 'a {
+    lines.iter().enumerate().map(move |(index, line)| {
+        rv_view::history_line_cells(
+            line,
+            cols,
+            ambiwidth,
+            highlights.get(&index).map_or(&[], Vec::as_slice),
+        )
+        .collect()
+    })
+}
+
+fn prompt_cells(
+    prompt: &str,
+    cols: u16,
+    ambiwidth: rv_engine::Ambiwidth,
+) -> impl Iterator<Item = Vec<Cell>> + '_ {
+    prompt
+        .as_bytes()
+        .chunks(usize::from(cols).max(1))
+        .map(move |chunk| {
+            let line = std::str::from_utf8(chunk).expect("ASCII message prompt");
+            rv_view::history_line_cells(line, cols, ambiwidth, &[])
+                .map(|mut cell| {
+                    cell.style = Style::MessagePrompt;
+                    cell
+                })
+                .collect()
+        })
+}
+
+fn append_history(
+    out: &mut impl Write,
+    editor: &Editor,
+    history: &HistoryOutput,
+    dimensions: (u16, u16),
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let cols = dimensions.0;
+    let ambiwidth = editor.ambiwidth();
+    let lines = history.lines()[..history.shown()]
+        .iter()
+        .enumerate()
+        .map(|(row, line)| {
+            rv_view::history_line_cells(line, cols, ambiwidth, &history.highlights_on_line(row))
+                .collect::<Vec<_>>()
+        });
+    rv_tui::append_scrolled_messages(
+        out,
+        dimensions,
+        lines.chain(prompt_cells(history.prompt(), cols, ambiwidth)),
+        output,
+    )
 }
 
 impl ModePager {

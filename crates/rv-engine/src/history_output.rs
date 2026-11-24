@@ -163,6 +163,7 @@ pub struct HistoryOutput {
     undolist: bool,
     continuing_ex_output: bool,
     screen_changes: Vec<HistoryScreenChange>,
+    track_screen_changes: bool,
     lines: Vec<String>,
     shown: usize,
     page_end: usize,
@@ -797,9 +798,12 @@ impl HistoryOutput {
         self.screen_changes.clear();
     }
     fn record_screen_change(&mut self, change: HistoryScreenChange) {
-        if !self.screen_changes.is_empty() {
+        if self.tracks_screen_changes() {
             self.screen_changes.push(change);
         }
+    }
+    fn tracks_screen_changes(&self) -> bool {
+        self.track_screen_changes || !self.screen_changes.is_empty()
     }
     fn new(
         lines: Vec<String>,
@@ -843,6 +847,7 @@ impl HistoryOutput {
             undolist: false,
             continuing_ex_output: false,
             screen_changes: Vec::new(),
+            track_screen_changes: false,
             lines: wrapped,
             shown,
             page_end,
@@ -893,7 +898,7 @@ impl HistoryOutput {
     ) {
         self.logical_lines = None;
         self.message_lines = None;
-        if self.screen_changes.is_empty() {
+        if !self.tracks_screen_changes() {
             self.display_identity = Rc::new(());
             self.raw_lines = raw;
             self.print_controls = controls;
@@ -1083,7 +1088,7 @@ impl HistoryOutput {
                 rows,
                 more: true,
             });
-        } else if !self.screen_changes.is_empty() {
+        } else if self.tracks_screen_changes() {
             self.screen_changes.push(HistoryScreenChange::Resize {
                 cols: columns,
                 rows,
@@ -1118,6 +1123,13 @@ pub(super) struct HistoryContinuation {
     previous_command: Option<rv_core::ByteText>,
 }
 impl Editor {
+    /// Record pager operations for a terminal that renders messages incrementally.
+    pub fn track_history_screen_changes(&mut self) {
+        if let Some(output) = self.history_output.as_mut() {
+            output.track_screen_changes = true;
+        }
+    }
+
     pub(super) fn show_scrolled_search_output(&mut self, lines: Vec<crate::MessageLine>) {
         let display = lines
             .iter()

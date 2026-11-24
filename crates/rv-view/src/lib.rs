@@ -20,6 +20,7 @@ pub enum Style {
     WildMenu,
     StatusLine,
     MessageTitle,
+    MessagePrompt,
     ModeMessage,
     SpecialKey,
 }
@@ -665,19 +666,28 @@ fn render_highlighted_history_line(
         frame.set_cell(col, row, Cell::default());
     }
     let mut col = 0;
-    for (byte, glyph) in line.grapheme_indices(true) {
-        let width = ambiwidth.width(glyph) as u16;
-        if col + width > cols {
-            break;
-        }
-        put_history_cell(
-            frame,
-            col,
-            row,
-            history_cell(glyph, width, byte, highlights),
-        );
+    for cell in history_line_cells(line, cols, ambiwidth, highlights) {
+        let width = cell.width;
+        put_history_cell(frame, col, row, cell);
         col += width;
     }
+}
+
+pub fn history_line_cells<'a>(
+    line: &'a str,
+    cols: u16,
+    ambiwidth: rv_engine::Ambiwidth,
+    highlights: &'a [rv_engine::MessageHighlight],
+) -> impl Iterator<Item = Cell> + 'a {
+    let mut col = 0;
+    line.grapheme_indices(true).map_while(move |(byte, glyph)| {
+        let width = ambiwidth.width(glyph) as u16;
+        if col + width > cols {
+            return None;
+        }
+        col += width;
+        Some(history_cell(glyph, width, byte, highlights))
+    })
 }
 
 fn history_cell(

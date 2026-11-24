@@ -4,6 +4,12 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+モード表示のページから開いたExや検索の出力を、物理幅が論理幅より狭い端末で最下行から順に送るようにした。論理行が右端まで埋まる場合は、改行で画面を送ってから最終セルを書く。ページ待ちの続き、ヘルプ、既出の行、リサイズを端末への出力に反映し、確認が終わると本文を描き直す。追加20対は旧版 `8d41e8f` ですべて画面差を再現し、修正後はVim 8.2.3995と各入力後の表示、カーソル、独立した期待保存バイト、端末復元が一致した。幅9列・高さ6行の設定照会2対では、起動時の折り返しによる既存の画面差と区別するため、折り返さない本文を使った。
+
+モードページ送り89対、狭幅端末63対、通常ページ送り8対とリサイズ26対が一致した。整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件も通過した。証跡は同作業ディレクトリの `mode-complete.log`、`mode-replay-final.log`、`narrow-complete.log`、`navigation-complete.log`、`resize-complete.log`、`workspace-final.log`。先行コミット `397e6a3` の全CIは別の作業ツリーで実行中で、読み取り専用バッファのundoの差分比較まで進んだ。
+
+幅10列・高さ6行でモードページから `:set nu? sw? nu? sw? nu? sw? nu? sw?` を入力し、Space、`b`、Spaceで進むと画面差が残る。Vimの端末出力では以前のコマンド入力の末尾と、照会結果の行の一部が再生される。現行の履歴は論理行を記録しており、その書き出し位置は保持していない。`:set all` の項目差、幅8列での起動表示、一括入力で開く複数行の差も引き続き調べる。証跡は `/tmp/rv-mode-pager-narrow-output.yckfEE/` の `baseline-18.log`、`mode-replay-baseline.log`、`native-more-trace.log`、`scrollback.log`、`native-scrollback.log`。
+
 モードページの出力をEnter確認している間に `:`・`/`・`?` を開くと、最下行を入力で置き換え、次の照会や検索結果も同じ画面に出す。検索を確定すると、追加行がない場合も確認を続ける。一周の警告と未一致の診断は幅で省略せず、ちょうど論理幅に達した警告の後に空行を加えない。確認中のリサイズ後に入力を開く場合と、`incsearch` が検索を開始した場合は通常本文を使う。証跡は `/tmp/rv-mode-pager-ack.xK0Eya/` の `red.log`、`probe.log`、`probe-2.log`、`final-probe.log`、`preview-red.log`。
 
 追加13対を含むモードページ送り69対でVim 8.2.3995と画面、カーソル、保存バイト、端末復元が一致した。通常ページ送り8対、既存の検索と `incsearch` の実端末試験、整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,848件が通過した。初期候補の検証時は同じ `target` で別のビルドを並行し、Rustdocが依存クレートを見つけられなかった。同一作業ツリーのビルドを直列化し、最終版でRustdocまで通過した。証跡は同ディレクトリの `workspace.log`、`workspace-complete.log`、`complete-pager.log`、`complete-search.log`、`complete-incsearch.log`、`complete-more.log`。
