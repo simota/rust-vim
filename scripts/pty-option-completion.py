@@ -113,6 +113,18 @@ cases = [
     ('input-code-query-before-assign', b'', b':set report? t_zz=ABC', [b'\r']),
     ('input-code-assign-and-multiple-results', b'', b':set t_zz=ABC t_zz? report?', [b'\r']),
     ('output-code-reset-and-query', b'', b':set t_me& report?', [b'\r']),
+    ('termcap-reset-missing-bare', b'', b':set t_zz&', [b'\r', b'\r']),
+    ('termcap-reset-missing-bracket', b'', b':set <t_zz>&', [b'\r', b'\r']),
+    ('termcap-reset-missing-vi', b':set t_zz=ABC\r', b':set t_zz&vi',
+     [b'\r', b'\r', b':set t_zz?\r']),
+    ('termcap-reset-missing-vim', b':set t_zz=ABC\r', b':setlocal t_zz&vim',
+     [b'\r', b'\r', b':set t_zz?\r']),
+    ('termcap-reset-missing-global', b'', b':setglobal t_zZ&', [b'\r', b'\r']),
+    ('termcap-reset-missing-silent', b'', b':silent set t_zz&', [b'\r', b'\r']),
+    ('termcap-reset-missing-silent-bang', b'', b':silent! set t_zz&|set nu', [b'\r']),
+    ('termcap-reset-missing-after-query', b':set t_zz=ABC\r', b':set t_zz? t_zz&',
+     [b'\r', b'\r']),
+    ('termcap-reset-missing-before-bar', b'', b':set t_zz&|set nu', [b'\r', b'\r']),
 ]
 transient_reports = {
     'input-code-assign-and-query': b't_zzABC',
@@ -120,6 +132,19 @@ transient_reports = {
     'input-code-query-before-assign': b'report=2',
     'output-code-reset-and-query': b'report=2',
 }
+
+def bound_native_reset_diagnostic(observation, code):
+    # Vim passes a two-byte key as a C string when a reset lookup fails.
+    # Remove only the bytes outside the key while keeping the row and its suffix.
+    prefix = f'E436: No "{code}'
+    suffix = '" entry in termcap'
+    for phase in observation['following']:
+        frame = phase['screen']
+        for index, row in enumerate(frame['rows']):
+            if row.startswith('E436:'):
+                assert row.startswith(prefix) and row.endswith(suffix), (code, 'unexpected E436 row')
+                frame['rows'][index] = prefix + suffix
+
 rows = []
 for name, prelude, command, *options in cases:
     row = {'name': name, 'prelude': list(prelude), 'command': list(command)}
@@ -129,6 +154,11 @@ for name, prelude, command, *options in cases:
         row[side] = report.observe((name, b'alpha\nnext\nlast\n', prelude, command, False), b'', native,
                                   following=following, settle_command_escape=False,
                                   initial_size=initial_size)
+        if name.startswith('termcap-reset-missing-'):
+            row[side].pop('raw')
+            if native:
+                code = 'zZ' if name.endswith('-global') else 'zz'
+                bound_native_reset_diagnostic(row[side], code)
     row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored']
                           if row['native'][key] != row['rust'][key]]
     rows.append(row)
@@ -140,4 +170,4 @@ for name, prelude, command, *options in cases:
         if name in transient_reports:
             raw = report.plain(bytes(row[side]['raw'])).replace(b' ', b'')
             assert transient_reports[name] in raw, (name, side)
-assert len(rows) == 85 and not any(row['differences'] for row in rows)
+assert len(rows) == 94 and not any(row['differences'] for row in rows)

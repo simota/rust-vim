@@ -2,7 +2,7 @@ pub(crate) mod completion_names;
 mod lookup;
 mod modifiers;
 mod names;
-use rv_engine::{ByteText, Editor};
+use rv_engine::{ByteText, Editor, ExSilence};
 
 // The lexer also skips a literal '>' or '-' after a modifier and the two
 // arbitrary bytes of t_xx, as Native find_special_key does.
@@ -419,8 +419,9 @@ pub(super) fn execute(
     raw_text: &rv_engine::ByteText,
     word: &rv_engine::ByteText,
     messages: &mut Vec<rv_engine::MessageLine>,
-    hidden: bool,
+    silence: ExSilence,
 ) -> Result<bool, String> {
+    let hidden = silence != ExSilence::Inherit;
     let raw = raw_text.as_str();
     let direct = if raw.starts_with("t_") || raw.starts_with("<t_") {
         let bytes = raw_text.to_bytes();
@@ -457,6 +458,19 @@ pub(super) fn execute(
     if matches!(suffix, "&" | "&vi" | "&vim") {
         let result = editor.reset_terminal_code(name);
         editor.request_terminal_redraw();
+        if result.is_err() && editor.ex_is_interactive() && silence != ExSilence::MessagesAndErrors
+        {
+            let bytes = [
+                b"E436: No \"".as_slice(),
+                name.as_slice(),
+                b"\" entry in termcap",
+            ]
+            .concat();
+            messages.push(rv_engine::format_native_message(
+                &bytes,
+                editor.file_options().format == rv_engine::FileFormat::Mac,
+            ));
+        }
         return result.map(|()| true);
     }
     if suffix.starts_with('>') {

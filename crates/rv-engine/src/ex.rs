@@ -341,6 +341,10 @@ impl Editor {
             .map(|(path, line)| (path.as_path(), *line))
     }
 
+    pub fn ex_is_interactive(&self) -> bool {
+        !self.script_ex_active && self.current_input.is_some()
+    }
+
     pub fn execute_script_ex(&mut self, command: &str) -> Vec<Effect> {
         self.execute_script_ex_with_source(command, None)
     }

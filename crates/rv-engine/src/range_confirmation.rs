@@ -285,7 +285,7 @@ impl Editor {
         self.range_confirmation_output.as_deref()
     }
     pub fn ex_range_confirmation_is_interactive(&self) -> bool {
-        !self.script_ex_active && self.current_input.is_some()
+        self.ex_is_interactive()
     }
     pub fn ex_range_is_silent(&self) -> bool {
         self.input_silent

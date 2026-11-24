@@ -215,6 +215,42 @@ fn unknown_termcap_reset_reports_e522_and_preserves_the_override() {
 }
 
 #[test]
+fn interactive_termcap_reset_reports_lookup_failure_then_the_set_error() {
+    use rv_engine::{Event, Key};
+
+    let mut e = editor();
+    e.execute_ex("set t_zz=OLD");
+    for c in ":set <t_zz>&|set nu".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    e.handle(Event::Key(Key::Enter));
+    let output = e
+        .history_output()
+        .expect("both diagnostics require acknowledgement");
+    assert_eq!(
+        output.raw_lines(),
+        [
+            "E436: No \"zz\" entry in termcap",
+            "E522: Not found in termcap: <t_zz>&"
+        ]
+    );
+    e.handle(Event::Key(Key::Enter));
+    assert!(e.history_output().is_none());
+    assert_eq!(e.terminal_code(*b"zz"), Some(b"OLD".as_slice()));
+    assert_eq!(e.option("number"), Some(&OptionValue::Bool(false)));
+}
+
+#[test]
+fn sourced_termcap_reset_reports_only_the_set_error() {
+    let mut e = editor();
+    e.execute_ex("set t_zz=OLD");
+    e.execute_script_ex_from("set t_zz&", std::path::Path::new("init.vim"), 1);
+    assert!(e.history_output().is_none());
+    assert_eq!(e.message(), Some("E522: Not found in termcap: t_zz&"));
+    assert_eq!(e.terminal_code(*b"zz"), Some(b"OLD".as_slice()));
+}
+
+#[test]
 fn termcap_reset_uses_its_own_defaults_and_shares_query_continuations() {
     for suffix in ["&", "&vi", "&vim"] {
         let mut e = editor();

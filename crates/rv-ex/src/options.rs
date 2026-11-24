@@ -562,7 +562,7 @@ fn execute_set_words(
                 &crate::text_part(arguments, raw),
                 &word_bytes,
                 messages,
-                hidden,
+                silence,
             )?
         {
             continue;
