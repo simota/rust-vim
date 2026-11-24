@@ -148,98 +148,57 @@ fn append(output: &mut Vec<u8>, value: &[u8]) {
     }
 }
 
-pub(crate) fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn cursor_filename(editor: &Editor) -> Result<Vec<u8>, String> {
     let (row, col) = editor.cursor();
     let line = editor.buffer().line_content(row).expect("cursor line");
     let chars: Vec<_> = line.char_indices().collect();
-    let (start, end) = if kind == "<cfile>" {
-        let Some(rv_engine::OptionValue::Str(value)) = editor.option("isfname") else {
-            unreachable!("isfname option")
-        };
-        let filenames = rv_engine::FilenameCharacters::parse(value)?;
-        let file = |byte, c: char| {
-            filenames.contains(u32::from(
-                line.raw_byte_at(byte)
-                    .unwrap_or_else(|| c.encode_utf8(&mut [0; 4]).as_bytes()[0]),
-            ))
-        };
-        let url = |at: usize| {
-            chars.get(at).is_some_and(|item| item.1 == ':')
-                && chars.get(at + 1).is_some_and(|item| item.1 == '/')
-                && chars.get(at + 2).is_some_and(|item| item.1 == '/')
-        };
-        let at = chars
-            .iter()
-            .position(|&(byte, c)| byte >= col && file(byte, c))
-            .ok_or("E446: No file name under cursor")?;
-        let mut start = at;
-        while start > 0 {
-            let (byte, c) = chars[start - 1];
-            if !(file(byte, c)
-                || (c.len_utf8() > 1 && line.raw_byte_at(byte).is_none())
-                || url(start - 1))
-            {
-                break;
-            }
-            start -= 1;
-        }
-        let mut end = start;
-        let mut in_type = true;
-        let mut is_url = false;
-        while let Some(&(byte, c)) = chars.get(end) {
-            let escaped_space = c == '\\' && chars.get(end + 1).is_some_and(|item| item.1 == ' ');
-            if !(file(byte, c) || escaped_space || url(end) || (is_url && ":?&=".contains(c))) {
-                break;
-            }
-            if c.is_ascii_alphabetic() {
-                if in_type && url(end + 1) {
-                    is_url = true;
-                }
-            } else {
-                in_type = false;
-            }
-            end += 1 + usize::from(escaped_space);
-        }
-        (start, end)
-    } else {
-        let class = |at: usize| rv_engine::word_class(chars[at].1);
-        let keyword = if kind == "<cword>" {
-            chars
-                .iter()
-                .position(|&(byte, c)| byte >= col && rv_engine::word_class(c) >= 2)
-        } else {
-            None
-        };
-        let at = keyword
-            .or_else(|| {
-                chars
-                    .iter()
-                    .position(|&(byte, c)| byte >= col && rv_engine::word_class(c) != 0)
-            })
-            .ok_or("E348: No string under cursor")?;
-        let mut start = at;
-        let mut end = at + 1;
-        let selected = class(at);
-        while start > 0
-            && if kind == "<cword>" {
-                class(start - 1) == selected
-            } else {
-                class(start - 1) != 0
-            }
-        {
-            start -= 1;
-        }
-        while end < chars.len()
-            && if keyword.is_some() {
-                class(end) == selected
-            } else {
-                class(end) != 0
-            }
-        {
-            end += 1;
-        }
-        (start, end)
+    let Some(rv_engine::OptionValue::Str(value)) = editor.option("isfname") else {
+        unreachable!("isfname option")
     };
+    let filenames = rv_engine::FilenameCharacters::parse(value)?;
+    let file = |byte, c: char| {
+        filenames.contains(u32::from(
+            line.raw_byte_at(byte)
+                .unwrap_or_else(|| c.encode_utf8(&mut [0; 4]).as_bytes()[0]),
+        ))
+    };
+    let url = |at: usize| {
+        chars.get(at).is_some_and(|item| item.1 == ':')
+            && chars.get(at + 1).is_some_and(|item| item.1 == '/')
+            && chars.get(at + 2).is_some_and(|item| item.1 == '/')
+    };
+    let at = chars
+        .iter()
+        .position(|&(byte, c)| byte >= col && file(byte, c))
+        .ok_or("E446: No file name under cursor")?;
+    let mut start = at;
+    while start > 0 {
+        let (byte, c) = chars[start - 1];
+        if !(file(byte, c)
+            || (c.len_utf8() > 1 && line.raw_byte_at(byte).is_none())
+            || url(start - 1))
+        {
+            break;
+        }
+        start -= 1;
+    }
+    let mut end = start;
+    let mut in_type = true;
+    let mut is_url = false;
+    while let Some(&(byte, c)) = chars.get(end) {
+        let escaped_space = c == '\\' && chars.get(end + 1).is_some_and(|item| item.1 == ' ');
+        if !(file(byte, c) || escaped_space || url(end) || (is_url && ":?&=".contains(c))) {
+            break;
+        }
+        if c.is_ascii_alphabetic() {
+            if in_type && url(end + 1) {
+                is_url = true;
+            }
+        } else {
+            in_type = false;
+        }
+        end += 1 + usize::from(escaped_space);
+    }
     let mut value = Vec::new();
     for &(byte, c) in &chars[start..end] {
         if let Some(raw) = line.raw_byte_at(byte) {
@@ -248,8 +207,7 @@ pub(crate) fn cursor_token(editor: &Editor, kind: &str) -> Result<Vec<u8>, Strin
             value.extend_from_slice(c.encode_utf8(&mut [0; 4]).as_bytes());
         }
     }
-    if kind == "<cfile>"
-        && value.len() > 2
+    if value.len() > 2
         && value.last().is_some_and(|byte| b".,:;!".contains(byte))
         && value[value.len() - 2] != b'.'
     {

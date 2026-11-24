@@ -19,7 +19,7 @@ mod mapping;
 pub use mapping::{
     MappingListing, MappingMode, MappingOptions, MappingScope, validate_mapping_lhs,
 };
-pub use rv_core::{ByteText, NativeCodepoint, is_composing};
+pub use rv_core::{ByteText, Line, NativeCodepoint, is_composing};
 mod cells;
 pub use cells::{
     Ambiwidth, TextCells, TextMetrics, native_cursor_uncertain, native_unprintable, text_cells,

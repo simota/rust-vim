@@ -1,5 +1,7 @@
 use rv_engine::ByteText;
 
+use crate::cursor_text::{self, CursorText};
+
 const CURSOR_TOKENS: [&str; 4] = ["<cfile>", "<cword>", "<cWORD>", "<cexpr>"];
 const CONTEXT_TOKENS: [(&str, &str); 8] = [
     (
@@ -40,11 +42,12 @@ pub(crate) fn is_cursor_text(token: &str) -> bool {
 
 pub(crate) fn expand_variable(editor: &rv_engine::Editor, token: &str) -> Result<Vec<u8>, String> {
     use std::os::unix::ffi::OsStrExt;
-    if token == "<cexpr>" {
-        return crate::cursor_expression::under_cursor(editor);
-    }
-    if CURSOR_TOKENS.contains(&token) {
-        return crate::shell::cursor_token(editor, token);
+    match token {
+        "<cfile>" => return crate::shell::cursor_filename(editor),
+        "<cword>" => return cursor_text::under_cursor(editor, CursorText::Word),
+        "<cWORD>" => return cursor_text::under_cursor(editor, CursorText::NonWhite),
+        "<cexpr>" => return cursor_text::under_cursor(editor, CursorText::Expression),
+        _ => {}
     }
     let source = editor.active_startup_source();
     let value = match token {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""通常のEx外部コマンドで <cexpr> が渡す引数を固定Vimと比較する。"""
+"""Exのカーソル下の単語・式を固定Vimの引数と診断へ照合する。"""
 import json
 import os
 from pathlib import Path
@@ -18,6 +18,7 @@ LINES = [
     'obj.field[a + index[2]].next', 'a[t [i] + j]', '[x]', 'a]  x',
     '.top', ' .top', 'left :: right', '(item)', '???', '   ', '',
     '日本語.部分', 'café[値].名', 'e\u0301.field', '😀.value',
+    'عربي.لا', 'a\u00a0b', '\u0301 x', '一.カタカナ',
 ]
 RAW_LINES = [
     b'obj.\xffleaf', b'a[\xa0].x', b'var.\xed\xa0\x80', b'a.\xc1\xad',
@@ -37,11 +38,14 @@ with tempfile.TemporaryDirectory(prefix='rv-cursor-expression-') as directory:
     shell = root / 'capture-sh'
     shell.write_text("#!/bin/sh\nprintf '%s\\0' \"$@\" > argv\n")
     shell.chmod(0o755)
-    cases = [(text, index, '<cexpr>') for text in LINES
-             for index in range(max(1, len(text)))]
+    tokens = ('<cexpr>', '<cword>', '<cWORD>')
+    cases = [(text, index, token) for text in LINES for index in range(max(1, len(text)))
+             for token in tokens]
     cases += [('obj.member', 5, argument)
-              for argument in ('<cexpr>:r', '<cexpr><.bak', r'\<cexpr>')]
-    cases += [(line, index, '<cexpr>') for line in RAW_LINES for index in range(6)]
+              for token in tokens
+              for argument in (token + ':r', token + '<.bak', rf'\{token}')]
+    cases += [(line, index, token) for line in RAW_LINES for index in range(6)
+              for token in tokens]
     for text, index, argument in cases:
         raw = isinstance(text, bytes)
         body = text if raw else text.encode()
@@ -79,4 +83,4 @@ with tempfile.TemporaryDirectory(prefix='rv-cursor-expression-') as directory:
                         'rust': rust, 'match': native == rust})
     OUTPUT.write_text(json.dumps(records, ensure_ascii=False))
 assert all(row['match'] for row in records), [row for row in records if not row['match']][:8]
-print(f'Cursor expression: {len(records)} Native/Root argv and diagnostic pairs matched', flush=True)
+print(f'Cursor text: {len(records)} Native/Root argv and diagnostic pairs matched', flush=True)
