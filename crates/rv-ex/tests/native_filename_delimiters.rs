@@ -39,9 +39,12 @@ fn unnamed_buffers_expand_through_absolute_parent_before_appending_a_file() {
                 absolute: "/work/".into(),
             }),
         });
-        assert!(
-            matches!(effects.as_slice(), [Effect::SaveFile {path, ..}] if path == Path::new("/work/out"))
-        );
+        let [Effect::SaveFile { request, path, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(path, Path::new("/work/out"));
+        assert!(editor.ex_filename('%').is_none());
+        editor.handle(Event::FileWriteInitialized { request: *request });
         assert_eq!(editor.ex_filename('%'), Some(Path::new("/work/out")));
     }
 }

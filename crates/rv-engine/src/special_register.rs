@@ -166,6 +166,63 @@ impl Editor {
         self.buffer_names.insert(id, path);
         id
     }
+
+    pub(super) fn adopt_written_name(&mut self, buffer: BufferId, path: PathBuf) -> bool {
+        if let Some(displaced) = self.find_named_buffer(&path)
+            && displaced != buffer
+        {
+            if self
+                .windows
+                .values()
+                .any(|window| window.buffer == displaced)
+            {
+                return false;
+            }
+            self.file_marks.retain(|&name, id| {
+                if *id != displaced {
+                    return true;
+                }
+                let previous = &self.buffers[displaced];
+                let Some(native) = previous
+                    .mark(name)
+                    .and_then(|pos| previous.native_position(pos))
+                else {
+                    return false;
+                };
+                let current = &mut self.buffers[buffer];
+                let pos = current.native_storage_position(native).unwrap_or_else(|| {
+                    current.editing_floor_pos(rv_core::Pos {
+                        line: native.line,
+                        byte: native.column,
+                    })
+                });
+                current.set_mark(name, pos);
+                *id = buffer;
+                true
+            });
+            self.buffers.remove(displaced);
+            self.buffer_names.remove(&displaced);
+            self.buffer_full_names.remove(&displaced);
+            self.buffer_aliases.retain(|_, id| *id != displaced);
+            self.buffer_numbers.remove(&displaced);
+            self.buffer_options.remove(&displaced);
+            self.saved_versions.remove(&displaced);
+            self.saved_file_options.remove(&displaced);
+            self.files.remove(&displaced);
+            self.unloaded_file_options.remove(&displaced);
+            self.no_eol_lines.remove(&displaced);
+            self.readonly_warned.remove(&displaced);
+            self.local_mappings.remove(&displaced);
+            for window in self.windows.values_mut() {
+                window.options.remove(&displaced);
+                if window.alternate == Some(displaced) {
+                    window.alternate = None;
+                }
+            }
+        }
+        self.buffer_names.insert(buffer, path);
+        true
+    }
     pub(super) fn select_alternate(&mut self, name: &str) -> bool {
         let target = if name.as_bytes().first().is_some_and(u8::is_ascii_digit) {
             let number: String = name.chars().take_while(char::is_ascii_digit).collect();

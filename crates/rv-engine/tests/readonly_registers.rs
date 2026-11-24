@@ -145,14 +145,30 @@ fn names_follow_buffer_identity_and_preserve_the_provided_spelling() {
     assert_eq!(text(&editor, '#'), Some("b".into()));
 }
 #[test]
-fn an_initial_write_sets_the_name_even_if_io_fails_without_faking_saved_metadata() {
+fn an_initial_write_sets_the_name_after_preflight_without_faking_saved_metadata() {
     let mut editor = Editor::default();
     keys(&mut editor, "iX\x1b");
+    let rejected = keys(&mut editor, ":w existing\r");
+    let [Effect::SaveFile { request, .. }] = rejected.as_slice() else {
+        panic!()
+    };
+    editor.handle(Event::FileSaved {
+        request: *request,
+        result: Err(IoError("E13: File exists (add ! to override)".into())),
+    });
+    assert_eq!(text(&editor, '%'), None);
+    assert_eq!(text(&editor, '#'), Some("existing".into()));
+    assert!(editor.file_state().is_none());
+    assert!(editor.is_modified());
+
     let effects = keys(&mut editor, ":w target\r");
     let [Effect::SaveFile { request, .. }] = effects.as_slice() else {
         panic!()
     };
+    assert_eq!(text(&editor, '%'), None);
+    editor.handle(Event::FileWriteInitialized { request: *request });
     assert_eq!(text(&editor, '%'), Some("target".into()));
+    assert_eq!(text(&editor, '#'), None);
     assert!(editor.file_state().is_none());
     editor.handle(Event::FileSaved {
         request: *request,

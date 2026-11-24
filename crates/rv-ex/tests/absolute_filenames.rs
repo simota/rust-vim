@@ -309,7 +309,7 @@ fn zero_uses_alternate_and_unknown_numbers_abort_before_saving() {
         panic!("{effects:?}")
     };
     other.handle(saved(*request, snapshot.version()));
-    for argument in ["#0.copy", "#2.copy"] {
+    for argument in ["#0.copy", "#3.copy"] {
         let effects = other.execute_ex(&format!("w {argument}"));
         let [
             Effect::SaveFile {
@@ -325,7 +325,7 @@ fn zero_uses_alternate_and_unknown_numbers_abort_before_saving() {
         assert_eq!(path, &PathBuf::from("second.copy"));
         other.handle(saved(*request, snapshot.version()));
     }
-    for argument in ["#3", "#999999999999999999999999"] {
+    for argument in ["#2", "#3", "#999999999999999999999999"] {
         let mut editor = editor();
         assert!(editor.execute_ex(&format!("w {argument} | q!")).is_empty());
         assert!(editor.message().is_some());

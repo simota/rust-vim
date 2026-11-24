@@ -85,6 +85,8 @@ pub(super) struct PendingSave {
     fileencoding: std::ffi::OsString,
     quit: bool,
     associate: bool,
+    adopt_name: bool,
+    deferred_mark_start: Option<usize>,
     whole: bool,
     force: bool,
     silence: crate::ExSilence,
@@ -144,17 +146,33 @@ impl Editor {
     }
 
     pub(super) fn initialize_file_write(&mut self, request: RequestId) {
-        if let Some(pending) = self.pending_save.as_ref().filter(|p| p.request == request) {
+        if let Some(pending) = self
+            .pending_save
+            .as_ref()
+            .filter(|p| p.request == request && !p.initialized)
+        {
             let buffer = pending.buffer;
-            let force = pending.force && pending.associate;
+            let adopt_path = pending.adopt_name.then(|| pending.path.clone());
+            let mut associate = pending.associate;
+            let force = pending.force;
+            let marks = pending
+                .deferred_mark_start
+                .map(|start| (start, pending.end_line));
+            let append = pending.append;
             let opening = (self.range_confirmation_io == Some(request)
                 && !pending.range_opened
                 && pending.silence == crate::ExSilence::Inherit)
                 .then(|| self.file_report_text(&pending.path));
-            if !pending.append {
+            if let Some(path) = adopt_path {
+                associate = self.adopt_written_name(buffer, path);
+            }
+            if let Some((start, end)) = marks {
+                self.set_write_operation_marks(buffer, start, end);
+            }
+            if !append {
                 self.no_eol_lines.remove(&buffer);
             }
-            if force {
+            if force && associate {
                 self.set_buffer_readonly(buffer, false);
             }
             let range_opened = opening.is_some();
@@ -163,8 +181,22 @@ impl Editor {
             }
             let pending = self.pending_save.as_mut().expect("matching save");
             pending.initialized = true;
+            pending.associate = associate;
             pending.range_opened |= range_opened;
         }
+    }
+
+    fn set_write_operation_marks(&mut self, buffer: BufferId, start: usize, end: usize) {
+        self.buffers[buffer].set_operation_marks(
+            rv_core::Pos {
+                line: start,
+                byte: 0,
+            },
+            rv_core::Pos {
+                line: end - 1,
+                byte: 0,
+            },
+        );
     }
     pub(super) fn is_pending_save(&self, request: RequestId) -> bool {
         self.pending_save
@@ -529,10 +561,11 @@ impl Editor {
         if same_path && file.is_some_and(|file| file.recovery.is_some()) {
             return Err("未完了の保存を先に :recover で復元してください".into());
         }
-        let current_name = self
-            .buffer_names
-            .get(&self.windows[self.active_window].buffer);
-        let associate = same_name || (!append && current_name.is_none());
+        let unnamed = self.ex_filename('%').is_none();
+        let adopt_name = unnamed
+            && whole
+            && self.cpoptions_contains(b'F')
+            && (!append || self.cpoptions_contains(b'P'));
         if same_name && !force && self.readonly() {
             return Err(
                 self.write_refusal("E45: 'readonly' option is set (add ! to override)", silence)
@@ -566,25 +599,14 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         let id = self.windows[self.active_window].buffer;
-        self.buffers[id].set_operation_marks(
-            rv_core::Pos {
-                line: lines.start,
-                byte: 0,
-            },
-            rv_core::Pos {
-                line: lines.end - 1,
-                byte: 0,
-            },
-        );
+        if !unnamed {
+            self.set_write_operation_marks(id, lines.start, lines.end);
+        }
         options.format.endofline = self.write_endofline(lines.end, options.binary);
         if snapshot.is_empty_buffer() {
             options.format.endofline = false;
         }
-        if !append
-            && let std::collections::hash_map::Entry::Vacant(entry) = self.buffer_names.entry(id)
-        {
-            entry.insert(path.clone());
-        } else if !associate && self.cpoptions_contains(b'A') {
+        if !same_name && self.cpoptions_contains(b'A') {
             let alternate = self.name_buffer(path.clone());
             self.windows[self.active_window].alternate = Some(alternate);
         }
@@ -610,7 +632,9 @@ impl Editor {
             fileencoding: self.file_option_state(id).0,
             options: format,
             quit,
-            associate,
+            associate: same_name,
+            adopt_name,
+            deferred_mark_start: unnamed.then_some(lines.start),
             whole: whole && !append,
             force,
             silence,
@@ -660,6 +684,8 @@ impl Editor {
             options,
             quit: false,
             associate: true,
+            adopt_name: false,
+            deferred_mark_start: None,
             recovery: true,
             append: false,
             after_auto_write: None,
@@ -729,6 +755,15 @@ impl Editor {
             .is_none_or(|pending| pending.request != request)
         {
             return Vec::new();
+        }
+        if let Ok(saved) = &result
+            && self.pending_save.as_ref().is_some_and(|pending| {
+                saved.version == pending.version
+                    && !pending.initialized
+                    && pending.deferred_mark_start.is_some()
+            })
+        {
+            self.initialize_file_write(request);
         }
         let mut pending = self.pending_save.take().expect("matching save request");
         let current = self.windows[self.active_window].buffer == pending.buffer
