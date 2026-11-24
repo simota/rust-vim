@@ -30,6 +30,16 @@ cases = [
      ['recording @a', '-- INSERT --recording @a', 'recording @a', '', ''], inserted),
 ]
 results = []
+
+
+def record(label, native, rust):
+    fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+    differences = [key for key in fields if native[key] != rust[key]]
+    results.append({'label': label, 'native': native, 'rust': rust, 'differences': differences})
+    output.write_text(json.dumps(results, ensure_ascii=False))
+    print(label, differences, flush=True)
+
+
 for label, prelude, keys, following, footers, expected in cases:
     case = (label, body, prelude, keys, False)
     native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=following)
@@ -37,9 +47,54 @@ for label, prelude, keys, following, footers, expected in cases:
     frames = [native['post']] + [phase['screen'] for phase in native['following']]
     assert [frame['rows'][-1][:62].rstrip() for frame in frames] == footers, (label, frames)
     assert bytes(native['saved']) == expected and bytes(native['source']) == body
-    fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
-    differences = [key for key in fields if native[key] != rust[key]]
-    results.append({'label': label, 'native': native, 'rust': rust, 'differences': differences})
-    output.write_text(json.dumps(results, ensure_ascii=False))
-    print(label, differences, flush=True)
-assert len(results) == len(cases) and not any(row['differences'] for row in results)
+    record(label, native, rust)
+
+search_count_cases = [
+    ('count-forward', b'alpha alpha\nbeta\nalpha\n', b'', b'/alpha\r',
+     [b'n', b'n', b'N'], [('/alpha', '[2/3]'), ('/alpha', '[3/3]'),
+                          ('/alpha', 'W [1/3]'), ('?alpha', 'W [3/3]')], 80),
+    ('count-backward', b'alpha alpha\nbeta\nalpha\n', b'', b'?alpha\r',
+     [b'n', b'N'], [('?alpha', 'W [3/3]'), ('?alpha', '[2/3]'), ('/alpha', '[3/3]')], 80),
+    ('count-wrap-hidden', b'alpha alpha\nbeta\nalpha\n', b':set shm+=s\r', b'?alpha\r',
+     [b'n'], [('?alpha', '[3/3]'), ('?alpha', '[2/3]')], 80),
+    ('count-ruler-off', b'alpha alpha\nbeta\nalpha\n', b':set noru\r', b'/alpha\r',
+     [b'n'], [('/alpha', '[2/3]'), ('/alpha', '[3/3]')], 80),
+    ('count-width-24', b'alpha alpha\nbeta\nalpha\n', b'', b'/alpha\r',
+     [b'n'], [('/alpha', '[2/3]'), ('/alpha', '[3/3]')], 24),
+    ('count-offset', b'alpha alpha\nbeta\nalpha\n', b'', b'/alpha/+1\r',
+     [b'n'], [('/alpha/+1', '[2/3]'), ('/alpha/+1', '[3/3]')], 80),
+    ('count-multiple', b'alpha alpha\nbeta\nalpha\n', b'', b'2/alpha\r',
+     [b'2n'], [('/alpha', '[3/3]'), ('/alpha', 'W [2/3]')], 80),
+    ('count-limit', b'alpha\n' * 105, b'', b'/alpha\r',
+     [b'G', b'?alpha\r'], [('/alpha', '[2/>99]'), ('', ''), ('?alpha', '[>99/>99]')], 80),
+    ('count-narrow', b'alpha alpha\nbeta\nalpha\n', b'', b'/alpha\r',
+     [b'n'], [('/alp..', '[2/3]'), ('/alp..', '[3/3]')], 12),
+    ('count-same-position', b'alpha\nbeta\n', b'', b'/alpha\r',
+     [b'n'], [('/alpha', '[1/1]'), ('/alpha', '[1/1]')], 80),
+    ('count-overlapping', b'ababa\naba\n', b'', b'/aba\r',
+     [b'n'], [('/aba', '[2/2]'), ('/aba', 'W [1/2]')], 80),
+    ('count-end-offset', b'alpha alpha\nbeta\nalpha\n', b'', b'/alpha/e+1\r',
+     [b'n'], [('/alpha/e+1', '[1/3]'), ('/alpha/e+1', '[2/3]')], 80),
+    ('count-before-first', b'alpha alpha\nbeta\nalpha\n', b'', b'/beta/-1\r',
+     [b'n'], [('/beta/+-1', ''), ('/beta/+-1', '')], 80),
+    ('count-ex-address', b'alpha alpha\nbeta\nalpha\n', b'', b':/alpha/\r',
+     [b'j'], [(':/alpha/', ''), (':/alpha/', '')], 80),
+    ('count-ruler', b'alpha alpha\nbeta\nalpha\n', b':set ru\r', b'/alpha\r', [b'n'],
+     [('/alpha' + '[2/3]'.rjust(54) + '  1,7           All', ''),
+      ('/alpha' + '[3/3]'.rjust(54) + '  3,1           All', '')], 80),
+    ('count-ruler-narrow', b'alpha alpha\nbeta\nalpha\n', b':set ru\r', b'/alpha\r',
+     [b'n'], [('[2/3]       1,7     All', ''), ('[3/3]       3,1     All', '')], 24),
+    ('count-wide-character', '界 界\n界\n'.encode(), b'', '/界\r'.encode(),
+     [b'n'], [('/界' + ' ' * 13 + '[2/3]', ''), ('/界' + ' ' * 13 + '[3/3]', '')], 24),
+]
+for label, content, prelude, keys, following, footers, cols in search_count_cases:
+    case = (label, content, b':set shm-=S\r' + prelude, keys, False)
+    native, rust = [report.observe(case, b'', side, disable_viminfo=True, following=following,
+                                   initial_size=(24, cols)) for side in (True, False)]
+    frames = [native['post']] + [phase['screen'] for phase in native['following']]
+    assert [frame['rows'][-1] for frame in frames] == [
+        start + end.rjust(cols - 2 - len(start)) if end else start for start, end in footers
+    ], (label, frames)
+    assert bytes(native['saved']) == content and bytes(native['source']) == content
+    record(label, native, rust)
+assert len(results) == len(cases) + len(search_count_cases) and not any(row['differences'] for row in results)

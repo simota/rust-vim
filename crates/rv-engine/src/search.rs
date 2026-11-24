@@ -1,5 +1,9 @@
 use crate::{Editor, OptionValue};
-use rv_core::Pos;
+use rv_core::{ByteText, Pos};
+
+const SEARCH_COUNT_LIMIT: usize = 99;
+const SEARCH_COUNT_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(40);
+const SEARCH_COUNT_SPACE: usize = 12;
 
 pub(super) enum SearchFailure {
     NotFound,
@@ -36,6 +40,7 @@ pub(super) struct SearchMatch {
     pub wrapped: bool,
     pub range: std::ops::Range<usize>,
     pub end: Pos,
+    before_offset: Pos,
 }
 impl SearchPositions<'_> {
     fn at(&mut self, byte: usize) -> Pos {
@@ -333,6 +338,7 @@ impl Editor {
         let mut query = raw.clone();
         let mut forward = input.forward;
         let mut wrapped = None;
+        let mut count_wrap = false;
         let continuing_output = self.continues_completion_acknowledgement();
         let mut diagnostic = None;
         let result = loop {
@@ -359,9 +365,10 @@ impl Editor {
                 ""
             };
             match self.find_search_position(position, forward, input.count.unwrap_or(1)) {
-                Ok((next, did_wrap)) => {
-                    position = next;
-                    if did_wrap {
+                Ok(found) => {
+                    count_wrap |= found.wrap_for_count(position, forward);
+                    position = found.target;
+                    if found.wrapped {
                         wrapped = Some(forward);
                     }
                 }
@@ -391,11 +398,14 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
-        if result.is_ok() {
+        if let Ok(next) = result
+            && (!continuing_output || self.continues_file_report())
+        {
+            let counted = !continuing_output && self.echo_search_count(next, forward, count_wrap);
             let reported_wrap = wrapped
-                .filter(|_| !continuing_output || self.continues_file_report())
+                .filter(|_| !counted)
                 .is_some_and(|forward| self.report_search_wrap(forward));
-            if !continuing_output && !reported_wrap {
+            if !continuing_output && !counted && !reported_wrap {
                 self.echo_search_pattern(forward);
             }
         }
@@ -475,38 +485,38 @@ impl Editor {
         let before = self.windows[self.active_window].cursor;
         self.remember_search_slot();
         let mut result = self.find_search_position(before, forward, count.unwrap_or(1));
-        if forward && self.ex_current_line() < 0 {
-            result = result.map(|(pos, _)| (pos, true));
+        if forward
+            && self.ex_current_line() < 0
+            && let Ok(found) = result.as_mut()
+        {
+            found.wrapped = true;
         }
-        if let Ok((next, false)) = result
+        if let Ok(found) = &result
+            && !found.wrapped
             && !self.search_offset.line
-            && self.normal_search_position(next) == before
+            && self.normal_search_position(found.target) == before
         {
             self.set_pcmark();
             result =
                 self.find_search_position(before, forward, count.unwrap_or(1).saturating_add(1));
         }
-        if let Ok((_, wrapped)) = result
-            && (!wrapped || !self.report_search_wrap(forward))
+        if let Ok(found) = &result
+            && !self.echo_search_count(found.target, forward, found.wrap_for_count(before, forward))
+            && (!found.wrapped || !self.report_search_wrap(forward))
         {
             self.echo_search_pattern(forward);
         }
         self.commit_search_result(
             before,
             result
-                .map(|(next, _)| next)
+                .map(|found| found.target)
                 .map_err(|error| error.to_string()),
             op,
             register,
         );
     }
-    fn echo_search_pattern(&mut self, forward: bool) {
-        if self.input_silent {
-            return;
-        }
-        let Some(mut pattern) = self.search_pattern.clone() else {
-            return;
-        };
+    fn search_display_pattern(&self, forward: bool) -> Option<(&'static str, ByteText)> {
+        let mut pattern = self.search_pattern.clone()?;
         let delimiter = if forward { "/" } else { "?" };
         let offset = self.search_offset;
         let suffix = if offset.line {
@@ -520,6 +530,15 @@ impl Editor {
             String::new()
         };
         pattern.push_text(&suffix.into());
+        Some((delimiter, pattern))
+    }
+    fn echo_search_pattern(&mut self, forward: bool) {
+        if self.input_silent {
+            return;
+        }
+        let Some((delimiter, pattern)) = self.search_display_pattern(forward) else {
+            return;
+        };
         if pattern.has_raw_bytes()
             && let Some(echo) = self.command_line_echo.as_mut()
         {
@@ -537,6 +556,92 @@ impl Editor {
         );
         echo.cursor = None;
         self.command_line_echo = Some(echo);
+    }
+    fn echo_search_count(&mut self, position: Pos, forward: bool, wrapped: bool) -> bool {
+        if self.input_silent || self.short_message(b'S') {
+            return false;
+        }
+        let Some(count) = self.search_count(position) else {
+            return false;
+        };
+        let Some((delimiter, pattern)) = self.search_display_pattern(forward) else {
+            return false;
+        };
+        let indicator = if wrapped && !self.short_message(b's') {
+            format!("W {count}")
+        } else {
+            count
+        };
+        let room = usize::from(self.message_footer_columns()).saturating_sub(1);
+        let mut message = delimiter.as_bytes().to_vec();
+        message.extend(pattern.to_bytes());
+        message.resize(
+            room.saturating_sub(1)
+                .max(message.len() + SEARCH_COUNT_SPACE + 1),
+            b' ',
+        );
+        let displayed = crate::truncate_native_message(&message, room, self.ambiwidth()).to_bytes();
+        let mut message = displayed[..displayed.len().saturating_sub(indicator.len())].to_vec();
+        message.extend_from_slice(indicator.as_bytes());
+        let mut echo = crate::CommandLineEcho::message_echo(
+            &ByteText::from_bytes(&message),
+            "",
+            self.cols,
+            self.ambiwidth(),
+        );
+        echo.cursor = None;
+        self.command_line_echo = Some(echo);
+        true
+    }
+
+    fn search_count(&self, position: Pos) -> Option<String> {
+        let regex = self.compile_search_pattern().ok()?;
+        let snapshot = self.buffer().snapshot();
+        let visual = self.search_visual_range();
+        let position = self.buffer().pos_to_byte(position)?;
+        let started = std::time::Instant::now();
+        let mut positions = SearchPositions {
+            buffer: self.buffer(),
+            line: None,
+        };
+        let skip_overlapping = self.cpoptions_contains(b'c');
+        let mut start = 0;
+        let mut current = 0;
+        let mut total = 0;
+        while let Some(found) = regex.find(&snapshot, start, visual.clone()).ok()? {
+            if started.elapsed() >= SEARCH_COUNT_TIMEOUT {
+                return (current > 0).then(|| "[?/??]".into());
+            }
+            total += 1;
+            if found.range.start <= position {
+                current = total;
+            }
+            if total > SEARCH_COUNT_LIMIT {
+                break;
+            }
+            let consumed = positions.at(found.consumed.start).line;
+            let capture_end = found.groups[0].as_ref().expect("whole capture").end;
+            let single_line = positions.at(found.range.start).line == consumed
+                && positions.at(capture_end).line == consumed;
+            let Some(next) = self.next_search_match_start(
+                &found,
+                &snapshot,
+                consumed,
+                single_line,
+                skip_overlapping,
+            ) else {
+                break;
+            };
+            start = next;
+        }
+        let bounded = |value: usize| {
+            if value > SEARCH_COUNT_LIMIT {
+                format!(">{SEARCH_COUNT_LIMIT}")
+            } else {
+                value.to_string()
+            }
+        };
+        (current > 0).then(|| format!("[{}/{}]", bounded(current), bounded(total)))
     }
     fn report_search_wrap(&mut self, forward: bool) -> bool {
         if self.short_message(b's') {
@@ -669,9 +774,44 @@ impl Editor {
         position: Pos,
         forward: bool,
         count: u32,
-    ) -> Result<(Pos, bool), SearchFailure> {
+    ) -> Result<SearchMatch, SearchFailure> {
         self.find_search_match(position, forward, count, false, &mut || false)
-            .map(|found| (found.target, found.wrapped))
+    }
+    fn compile_search_pattern(&self) -> Result<rv_regex::Regex, SearchFailure> {
+        let pattern = self
+            .search_pattern
+            .as_ref()
+            .ok_or("直前の検索がありません")?;
+        let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
+        rv_regex::Regex::compile_text(
+            pattern,
+            rv_regex::CompileOptions {
+                ignore_case: enabled("ignorecase"),
+                smart_case: enabled("smartcase"),
+                magic: self.search_pattern_magic,
+                ..Default::default()
+            },
+        )
+        .map_err(SearchFailure::Regex)
+    }
+    fn next_search_match_start(
+        &self,
+        found: &rv_regex::Match,
+        snapshot: &rv_core::Snapshot,
+        consumed: usize,
+        single_line: bool,
+        skip_overlapping: bool,
+    ) -> Option<usize> {
+        if single_line {
+            if skip_overlapping && !found.range.is_empty() {
+                return found.next_start(snapshot);
+            }
+            return found.next_overlapping_start(snapshot);
+        }
+        self.buffer().pos_to_byte(Pos {
+            line: consumed + 1,
+            byte: 0,
+        })
     }
     pub(super) fn find_search_match(
         &self,
@@ -681,21 +821,8 @@ impl Editor {
         preview: bool,
         cancelled: &mut dyn FnMut() -> bool,
     ) -> Result<SearchMatch, SearchFailure> {
-        let pattern = self
-            .search_pattern
-            .as_ref()
-            .ok_or("直前の検索がありません")?;
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
-        let regex = rv_regex::Regex::compile_text(
-            pattern,
-            rv_regex::CompileOptions {
-                ignore_case: enabled("ignorecase"),
-                smart_case: enabled("smartcase"),
-                magic: self.search_pattern_magic,
-                ..Default::default()
-            },
-        )
-        .map_err(SearchFailure::Regex)?;
+        let regex = self.compile_search_pattern()?;
         let snapshot = self.buffer().snapshot();
         let visual = self.search_visual_range();
         let wrap = enabled("wrapscan");
@@ -846,35 +973,17 @@ impl Editor {
                     break;
                 }
                 index += 1;
-                let end_line = end_pos.line;
-                if skip_overlapping_matches
-                    && reported.line == consumed
-                    && end_line == consumed
-                    && !found.range.is_empty()
-                {
-                    let Some(next) = found.next_start(&snapshot) else {
-                        break;
-                    };
-                    start = next;
-                    continue;
-                }
-                if reported.line == consumed && end_line == consumed {
-                    if let Some(next) = found.next_overlapping_start(&snapshot) {
-                        start = next;
-                        continue;
-                    }
+                let single_line = reported.line == consumed && end_pos.line == consumed;
+                let Some(next) = self.next_search_match_start(
+                    &found,
+                    &snapshot,
+                    consumed,
+                    single_line,
+                    skip_overlapping_matches,
+                ) else {
                     break;
-                }
-                if consumed + 1 >= self.buffer().line_count() {
-                    break;
-                }
-                start = self
-                    .buffer()
-                    .pos_to_byte(Pos {
-                        line: consumed + 1,
-                        byte: 0,
-                    })
-                    .expect("next line");
+                };
+                start = next;
             }
             if cancelled() {
                 return Err("検索を取り消しました".into());
@@ -886,6 +995,7 @@ impl Editor {
             position = next;
             outside = 0;
         }
+        let before_offset = position;
         if !preview && self.search_offset.line {
             position.line = (position.line as i128 + i128::from(self.search_offset.amount))
                 .clamp(0, (total - 1) as i128) as usize;
@@ -900,6 +1010,19 @@ impl Editor {
             wrapped,
             range: selected,
             end: selected_end,
+            before_offset,
         })
+    }
+}
+
+impl SearchMatch {
+    fn wrap_for_count(&self, origin: Pos, forward: bool) -> bool {
+        let origin = (origin.line, origin.byte);
+        let found = (self.before_offset.line, self.before_offset.byte);
+        if forward {
+            found < origin
+        } else {
+            found > origin
+        }
     }
 }
