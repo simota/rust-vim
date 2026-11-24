@@ -1286,6 +1286,7 @@ impl Editor {
         self.command_line_literal = false;
         self.command_line_literal_number = Default::default();
         self.command_completion = None;
+        self.listed_filename_start = None;
     }
 
     pub(super) fn execute_normal_command(&mut self, command: Command) -> Vec<Effect> {
@@ -1438,6 +1439,7 @@ impl Editor {
                 self.command_line_literal = false;
                 self.command_line_literal_number = Default::default();
                 self.command_completion = None;
+                self.listed_filename_start = None;
             }
             Command::StartEx => {
                 let range = if matches!(self.mode, Mode::Visual { .. }) {

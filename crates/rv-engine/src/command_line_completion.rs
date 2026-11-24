@@ -409,6 +409,7 @@ impl Editor {
             self.apply_completion_cycle(cycle, key, false);
             return Some(Vec::new());
         }
+        self.listed_filename_start = None;
         let crate::OptionValue::Str(wildmode) = self.option("wildmode").expect("wildmode option")
         else {
             unreachable!("wildmode type");
@@ -552,6 +553,7 @@ impl Editor {
         let original = command.slice(start..end);
         if key == CompletionKey::List {
             if kind.is_some_and(file_menu_kind) {
+                self.listed_filename_start = Some(start);
                 let show_tail = completion_uses_path_tail(&original);
                 let labels: Vec<_> = matches
                     .iter()
@@ -733,6 +735,16 @@ impl Editor {
     }
 
     fn replace_completion(&mut self, cycle: &mut Cycle, replacement: &ByteText) {
+        if self.replace_completion_span(cycle.start..cycle.end, replacement) {
+            cycle.end = cycle.start + replacement.len();
+        }
+    }
+
+    fn replace_completion_span(
+        &mut self,
+        span: std::ops::Range<usize>,
+        replacement: &ByteText,
+    ) -> bool {
         if replacement.has_raw_bytes()
             || self
                 .command_line
@@ -742,14 +754,14 @@ impl Editor {
             self.prepare_raw_completion_echo();
         }
         let command = self.command_line.as_mut().expect("command completion");
-        if cycle.end > command.len() || !command.as_str().is_char_boundary(cycle.end) {
-            return;
+        if command.as_str().get(span.clone()).is_none() {
+            return false;
         }
-        command.replace_range(cycle.start..cycle.end, replacement);
-        cycle.end = cycle.start + replacement.len();
-        self.command_line_cursor = Some(cycle.end);
+        self.command_line_cursor = Some(span.start + replacement.len());
+        command.replace_range(span, replacement);
         self.redraw_command_line_echo();
         self.sync_command_line_cursor();
+        true
     }
     pub fn command_completion_menu(&self) -> Option<CommandCompletionMenu<'_>> {
         self.command_line.as_ref()?;
@@ -784,28 +796,37 @@ impl Editor {
     }
 
     pub(super) fn complete_menu_directory(&mut self, key: crate::Key) -> Option<Vec<Effect>> {
-        let cycle = self.command_completion.as_ref()?;
-        if !cycle.kind.is_some_and(file_menu_kind)
-            || self.option("wildmenu") != Some(&crate::OptionValue::Bool(true))
-        {
+        if self.option("wildmenu") != Some(&crate::OptionValue::Bool(true)) {
             return None;
         }
         let command = self.command_line.as_ref()?;
-        let current = command.slice(cycle.start..cycle.end);
+        let span = if let Some(cycle) = self.command_completion.as_ref() {
+            if !cycle.kind.is_some_and(file_menu_kind) {
+                return None;
+            }
+            cycle.start..cycle.end
+        } else {
+            self.listed_filename_start?..self.command_line_cursor.unwrap_or(command.len())
+        };
+        command.as_str().get(span.clone())?;
+        let current = command.slice(span.clone());
         let replacement = match key {
             crate::Key::Down => child_menu_pattern(&current)?,
             crate::Key::Up => parent_menu_pattern(&current),
             _ => return None,
         };
-        let mut cycle = self.command_completion.take().expect("active wildmenu");
-        self.replace_completion(&mut cycle, &replacement);
+        let cycle = self.command_completion.take();
+        let listed_filename_start = self.listed_filename_start;
+        let start = span.start;
+        self.replace_completion_span(span, &replacement);
         let previous_output = self
             .command_completion_output
             .take_if(|output| !output.is_completion_listing());
         let effects = self.complete_command_line(CompletionKey::Wild);
         if effects.is_none() {
-            self.replace_completion(&mut cycle, &current);
-            self.command_completion = Some(cycle);
+            self.replace_completion_span(start..start + replacement.len(), &current);
+            self.command_completion = cycle;
+            self.listed_filename_start = listed_filename_start;
             if previous_output.is_some() {
                 self.command_completion_output = previous_output;
             }

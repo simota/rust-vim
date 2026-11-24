@@ -58,6 +58,17 @@ directory_cases = [
     ('list-shortens-escaped-directory', 'list', br':edit stars\*/in', 80, [b'\t', right]),
     ('up-to-single-candidate', 'full', b':edit single/sub/a', 80,
      [b'\t', up, b'\x1b\x0c', b':set ls?\r']),
+    ('up-after-explicit-list', 'list', b':edit pre', 80, [b'\x04', up, right]),
+    ('up-after-editing-explicit-list-prefix', 'list', b':edit pre', 80, [b'\x04', b'f', up, right]),
+    ('up-after-empty-explicit-list', 'list', b':edit nomatches', 80, [b'\x04', up, right]),
+    ('up-after-unique-explicit-list', 'list', b':edit prefix-one', 80, [b'\x04', up, right]),
+    ('up-without-file-completion', 'list', b':edit pre', 80, [up, right]),
+    ('down-after-explicit-list', 'list', b':edit tree/', 80, [b'\x04', down, right]),
+    ('up-after-explicit-list-with-suffix', 'list', b':edit preTAIL' + left * 4, 80,
+     [b'\x04', up, right]),
+    ('right-after-explicit-list', 'list', b':edit preTAIL' + left * 4, 80, [b'\x04', right]),
+    ('up-after-reopening-prompt', 'list', b':edit pre', 80,
+     [b'\x04', b'\x1b\x0c', b':edit pre', up]),
 ]
 
 
