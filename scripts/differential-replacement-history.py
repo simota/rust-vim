@@ -95,6 +95,73 @@ for index, case in enumerate(cases):
         OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'driver_sha256': driver_sha256, 'capture_coverage': coverage, 'observations': observations}, ensure_ascii=False))
         print(index, case['label'], result['matched'], flush=True)
 assert len(observations) == 126
-assert hashlib.sha256(DRIVER.read_bytes()).hexdigest() == driver_sha256
 assert all(result['matched'] for result in observations)
 print('Replacement history: 126 complete states and file bytes matched Vim 8.2', flush=True)
+
+
+def check_case_fold_boundary(initial, pattern, reported_end, literal, split):
+    with tempfile.TemporaryDirectory(prefix='rv-replacement-boundary-') as directory:
+        root = Path(directory)
+        source = root / 'source'
+        encoded = initial.encode()
+        original = encoded + b'\n'
+        source.write_bytes(original)
+        count_command = f'%s/{pattern}//gin'
+        count_message = '1 match on 1 line'
+        damaged_capture = 'E43: Damaged match string'
+        state_path = root / 'native'
+        folded = quote(r'\c' + pattern)
+        grouped = quote(r'\c\(' + pattern + r'\)')
+        # Ask Vim for numeric offsets and a count without copying the invalid capture.
+        capture = (
+            f'let s = getline(1) | let offsets = [match(s, {folded}), matchend(s, {folded}),'
+            f' matchend(s, {grouped})] | let count_report = trim(execute({quote(count_command)}))'
+            f' | call writefile([json_encode([offsets, count_report, v:errmsg])], {quote(str(state_path))})'
+        )
+        subprocess.run([VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', str(source),
+                        '-c', capture, '-c', 'qa!'],
+                       check=True, capture_output=True, timeout=10)
+        native = json.loads(state_path.read_text())
+        assert native == [[0, reported_end, 1], count_message, ''], (initial, native)
+        assert reported_end > len(encoded) or (
+            reported_end < len(encoded) and encoded[reported_end] & 0xc0 == 0x80
+        )
+        assert source.read_bytes() == original
+
+        for index, (replacement, expected, diagnostic) in enumerate((
+            ('X', literal, None),
+            ('&', original, damaged_capture),
+            (r'\0', original, damaged_capture),
+            (r'\r', split, None),
+        )):
+            command = f'%s/{pattern}/{replacement}/gi'
+            program, saved = root / 'program', root / f'saved-{index}'
+            program.write_text(json.dumps({
+                'observe_command_messages': True,
+                'commands': [count_command, command, f'write! {saved}'],
+            }))
+            actual = json.loads(subprocess.check_output(
+                [str(DRIVER), str(source), str(program), '--commands'], text=True, timeout=10))
+            result = saved.read_bytes()
+            assert actual['command_messages'][:2] == [count_message, diagnostic], (command, actual)
+            assert result == expected and source.read_bytes() == original, (initial, command, result, expected)
+            yield {'initial': initial, 'command': command, 'native': native,
+                   'rust_messages': actual['command_messages'][:2], 'rust_file': list(result)}
+
+
+boundary_observations = [
+    row
+    for case in [
+        ('k', 'K', 3, b'X\n', b'\n\n'),
+        ('s', 'ſ', 2, b'X\n', b'\n\n'),
+        ('kKX', 'K', 3, b'X\xaaX\n', b'\n\xaaX\n'),
+    ]
+    for row in check_case_fold_boundary(*case)
+]
+assert len(boundary_observations) == 12
+assert hashlib.sha256(DRIVER.read_bytes()).hexdigest() == driver_sha256
+OUTPUT.write_text(json.dumps({
+    'vim_version': VERSION, 'driver_sha256': driver_sha256, 'capture_coverage': coverage,
+    'observations': observations, 'case_fold_boundaries': boundary_observations,
+}, ensure_ascii=False))
+print('Replacement boundaries: 12 fixed offsets, diagnostics and saved byte sequences verified', flush=True)
