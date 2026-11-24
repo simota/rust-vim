@@ -21,6 +21,18 @@ for width in ['single','double']:
 cases.append({'commands':['set sw=4','read B','set sw=8','edit! B'],'keys':''})
 for setup,change in [('set nu ambw=double','set nonu'),('set nu ambw=double','set ambw=single'),('set nonu ambw=double','set nu'),('set nu ambw=single','set ambw=double')]:
  cases.append({'commands':[setup],'keys':'75ljk:'+change+'\rj','initial':'a'*75+'·Z\n'+'0123456789'*9})
+assert len(cases)==42
+negative_global_setup = ['set sw=4', 'setglobal sw=-2']
+for commands in [
+ ['set sw=4', 'setlocal sw=-2'], negative_global_setup,
+ negative_global_setup + ['setlocal sw<'], negative_global_setup + ['set sw<'],
+ negative_global_setup + ['edit! B'],
+ *(negative_global_setup + ['edit! B', command] for command in [
+    'set tm?', 'set tm=30', 'set tm&', 'setglobal sw=-3', 'set sw=5', 'set sw&',
+    'set all&', 'setlocal all&', 'setglobal all&', 'setglobal sw&', 'setlocal scroll=-2',
+ ]),
+]:
+ cases.append({'commands':commands,'keys':''})
 observations=[];failures=[];output=Path(os.environ.get('RV_SCOPED_OPTIONS_OBSERVATIONS','/tmp/rust-vim-scoped-options-states.json'))
 for index,case in enumerate(cases):
  with tempfile.TemporaryDirectory(prefix='rust-vim-scoped-options-state-') as directory:
@@ -33,5 +45,5 @@ for index,case in enumerate(cases):
   rust=json.loads(result.stdout);item={'case':index,'input':case,'native':native,'rust':rust,'native_file':native_file,'rust_file':list(source.read_bytes()),'other_native':other_native,'other_rust':list(other.read_bytes()),'observer_exit':json.loads((root/'observer-exit.json').read_text())};observations.append(item)
   if native!=rust or item['native_file']!=item['rust_file'] or item['other_native']!=item['other_rust']:failures.append(item)
   output.write_text(json.dumps({'observations':observations,'failures':failures},ensure_ascii=False));print('scoped options',index,len(cases),'failures',len(failures),flush=True)
-assert len(observations)==42 and not failures,[i['case'] for i in failures]
-print('scoped options: 42 complete states, local/global values and original bytes matched')
+assert len(observations)==len(cases)==58 and not failures,[i['case'] for i in failures]
+print(f'scoped options: {len(cases)} complete states, local/global values and original bytes matched')

@@ -66,6 +66,33 @@ fn global_only_updates_leave_existing_local_values_unchanged() {
 }
 
 #[test]
+fn integer_assignment_repairs_inherited_negative_shiftwidth() {
+    let mut e = Editor::default();
+    open(&mut e, "A");
+    e.set_option("sw", OptionValue::Int(4)).unwrap();
+    e.set_option_with_target("sw", OptionValue::Int(-2), OptionTarget::Global)
+        .unwrap();
+    open(&mut e, "B");
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(-2)));
+
+    assert_eq!(
+        e.set_option("tm", OptionValue::Int(30)),
+        Err("E487: Argument must be positive".into())
+    );
+    assert_eq!(e.option("tm"), Some(&OptionValue::Int(30)));
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(8)));
+    assert_eq!(e.global_option("sw"), Some(&OptionValue::Int(-2)));
+
+    open(&mut e, "C");
+    assert_eq!(
+        e.set_option_with_target("scroll", OptionValue::Int(-2), OptionTarget::Local),
+        Err("E49: Invalid scroll size".into())
+    );
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(8)));
+    assert_eq!(e.global_option("sw"), Some(&OptionValue::Int(-2)));
+}
+
+#[test]
 fn startup_load_keeps_the_existing_initial_local_value() {
     let mut e = Editor::default();
     e.set_option_with_target("sw", OptionValue::Int(3), OptionTarget::Global)

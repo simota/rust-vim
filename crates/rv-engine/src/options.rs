@@ -311,8 +311,8 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             short: Some("sw"),
             scope: OptionScope::Buffer,
             expands_environment: false,
-            minimum: Some(0),
-            below_minimum: BelowMinimum::Default,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
             default: OptionValue::Int(8),
         },
         OptionDef {
@@ -844,12 +844,38 @@ impl super::Editor {
     pub fn set_option_with_target(
         &mut self,
         name: &str,
-        mut value: OptionValue,
+        value: OptionValue,
         target: OptionTarget,
     ) -> Result<(), String> {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
+        let numeric =
+            matches!(value, OptionValue::Int(_)) && matches!(def.default, OptionValue::Int(_));
+        let result = self.assign_option(def, value, target);
+        if numeric && matches!(self.option("sw"), Some(OptionValue::Int(value)) if *value < 0) {
+            let shiftwidth_target = if def.name == "shiftwidth" && target == OptionTarget::Both {
+                OptionTarget::Both
+            } else {
+                OptionTarget::Local
+            };
+            let def_shiftwidth = option_definition("shiftwidth").expect("declared shiftwidth");
+            self.assign_option(
+                def_shiftwidth,
+                def_shiftwidth.default.clone(),
+                shiftwidth_target,
+            )?;
+            return result.and(Err("E487: Argument must be positive".into()));
+        }
+        result
+    }
+
+    fn assign_option(
+        &mut self,
+        def: &OptionDef,
+        mut value: OptionValue,
+        target: OptionTarget,
+    ) -> Result<(), String> {
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
-            return Err(format!("オプションの型が違います: {name}"));
+            return Err(format!("オプションの型が違います: {}", def.name));
         }
         if def.name == "scroll" {
             let OptionValue::Int(lines) = value else {
@@ -966,18 +992,21 @@ impl super::Editor {
                 BelowMinimum::Default => def.default.clone(),
                 BelowMinimum::Value(value) => OptionValue::Int(value),
             };
-            self.set_option_with_target(name, fallback, target)?;
+            self.assign_option(def, fallback, target)?;
+            if matches!(def.name, "history" | "report" | "timeoutlen") {
+                return Err("E487: Argument must be positive".into());
+            }
             return Err(format!("{}は{}以上にしてください", def.name, minimum));
         }
         if def.name == "history" && matches!(value, OptionValue::Int(n) if n > 10000) {
-            self.set_option_with_target(name, OptionValue::Int(10000), target)?;
+            self.assign_option(def, OptionValue::Int(10000), target)?;
             return Err("historyは10000以下にしてください".into());
         }
         if def.name == "textwidth"
             && target != OptionTarget::Global
             && matches!(value, OptionValue::Int(n) if n < 0)
         {
-            self.set_option_with_target(name, OptionValue::Int(0), target)?;
+            self.assign_option(def, OptionValue::Int(0), target)?;
             return Err("E487: Argument must be positive".into());
         }
         if def.name == "ambiwidth"
@@ -1155,6 +1184,16 @@ impl super::Editor {
     ) -> Result<(), String> {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         self.set_option_with_target(name, self.options.defaults[def.name].clone(), target)
+    }
+    pub fn reset_option_in_bulk(
+        &mut self,
+        name: &str,
+        target: OptionTarget,
+        default_override: Option<OptionValue>,
+    ) -> Result<(), String> {
+        let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
+        let value = default_override.unwrap_or_else(|| self.options.defaults[def.name].clone());
+        self.assign_option(def, value, target)
     }
     pub fn report_text_cursor_message(&mut self, message: String) {
         self.set_text_cursor_message(message, false);

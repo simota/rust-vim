@@ -14,6 +14,13 @@ spaced_arguments = [
  r'shcf =foo\ bar', 'sh =~/tool sw \x16=4 nu | set sw ?',
 ]
 cases += [f'{scope} {arguments}' for scope in ('set','setlocal','setglobal') for arguments in spaced_arguments]
+assert len(cases)==117
+cases += ['set sw=4 | '+command for command in [
+ 'set sw=-2 nu', 'setlocal sw=-2 nu', 'setglobal sw=-2 nu',
+ 'set sw ^=-2 nu', 'setlocal sw ^=-2 nu', 'setglobal sw ^=-2 nu',
+ 'setglobal sw=-2 | setlocal sw < nu', 'setglobal sw=-2 | set sw < nu',
+]]
+cases += ['set tm=-1 nu', 'set report=-1 nu']
 output=Path(os.environ.get('RV_SET_ERRORS_OBSERVATIONS','target/set-errors.json'));output.parent.mkdir(parents=True,exist_ok=True);rows=[]
 with tempfile.TemporaryDirectory(prefix='rv-set-errors-') as directory:
  root=Path(directory)
@@ -30,5 +37,5 @@ with tempfile.TemporaryDirectory(prefix='rv-set-errors-') as directory:
    rows.append({'case':index,'command':command,'source':source,'native_raw':list(native_raw),'native_exception':exception,'native':native,'rust':rust,'native_exit':native_run.returncode,'rust_exit':run.returncode,'differences':[] if native==rust else ['state']})
    print(index,command,rows[-1]['differences'],flush=True)
  finally:output.write_text(json.dumps(rows))
-assert len(rows)==len(cases)==117 and not any(row['differences'] for row in rows),[(row['case'],row['native'],row['rust']) for row in rows if row['differences']]
+assert len(rows)==len(cases)==127 and not any(row['differences'] for row in rows),[(row['case'],row['native'],row['rust']) for row in rows if row['differences']]
 print(f'Set errors: {len(rows)} complete state/query/diagnostic byte reports matched Vim 8.2',flush=True)

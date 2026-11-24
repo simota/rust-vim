@@ -402,6 +402,7 @@ pub(super) fn apply_modeline(
             silence: rv_engine::ExSilence::Inherit,
         },
         &mut argument,
+        false,
     )
     .map_err(|error| {
         set_error_report(
@@ -438,6 +439,7 @@ pub(super) fn execute_set(
         messages,
         mode,
         &mut error_argument,
+        false,
     ) {
         Ok(effects) => Ok(effects),
         Err(_) if mode.silence == rv_engine::ExSilence::MessagesAndErrors => Ok(None),
@@ -473,6 +475,7 @@ fn execute_set_words(
     messages: &mut Vec<rv_engine::MessageLine>,
     mode: SetMode<'_>,
     error_argument: &mut ByteText,
+    bulk_reset: bool,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
     let SetMode {
         name: command_name,
@@ -539,6 +542,7 @@ fn execute_set_words(
                 messages,
                 mode,
                 error_argument,
+                true,
             )? {
                 return Ok(Some(effects));
             }
@@ -644,7 +648,7 @@ fn execute_set_words(
             editor
                 .set_option_with_target(name, value, target)
                 .map_err(|error| {
-                    if def.name == "scroll" {
+                    if def.name == "scroll" || error.starts_with("E487:") {
                         error
                     } else {
                         "E474: Invalid argument".into()
@@ -656,20 +660,20 @@ fn execute_set_words(
             if prefix != Prefix::Plain && !matches!(old, OptionValue::Bool(_)) {
                 return Err("E474: Invalid argument".into());
             }
-            if def.name == "wildchar" && suffix == "&vi" {
-                editor.set_option_with_target(name, OptionValue::Int(5), target)?;
-            } else if def.name == "history" && suffix == "&vi" {
-                editor.set_option_with_target(name, OptionValue::Int(0), target)?;
-            } else if matches!(def.name, "more" | "modeline") && suffix == "&vi" {
-                editor.set_option_with_target(name, OptionValue::Bool(false), target)?;
-            } else if def.name == "fileformats" && suffix == "&vi" {
-                editor.set_option_with_target(name, OptionValue::Str("".into()), target)?;
-            } else if def.name == "cpoptions" && suffix == "&vi" {
-                editor.set_option_with_target(
-                    name,
-                    OptionValue::Str("aAbBcCdDeEfFgHiIjJkKlLmMnoOpPqrRsStuvwWxXyZ$!%*-+<>;".into()),
-                    target,
-                )?;
+            let default_override = match (def.name, suffix) {
+                ("wildchar", "&vi") => Some(OptionValue::Int(5)),
+                ("history", "&vi") => Some(OptionValue::Int(0)),
+                ("more" | "modeline", "&vi") => Some(OptionValue::Bool(false)),
+                ("fileformats", "&vi") => Some(OptionValue::Str("".into())),
+                ("cpoptions", "&vi") => Some(OptionValue::Str(
+                    "aAbBcCdDeEfFgHiIjJkKlLmMnoOpPqrRsStuvwWxXyZ$!%*-+<>;".into(),
+                )),
+                _ => None,
+            };
+            if bulk_reset {
+                editor.reset_option_in_bulk(name, target, default_override)?;
+            } else if let Some(value) = default_override {
+                editor.set_option_with_target(name, value, target)?;
             } else {
                 editor.reset_option_with_target(name, target)?;
             }
@@ -716,7 +720,7 @@ fn execute_set_words(
             };
             if let Err(error) = editor.set_option_with_target(name, OptionValue::Int(value), target)
             {
-                if def.name == "scroll" {
+                if def.name == "scroll" || error.starts_with("E487:") {
                     return Err(error);
                 }
                 if matches!(def.name, "history" | "textwidth") {

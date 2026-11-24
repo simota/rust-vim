@@ -47,6 +47,29 @@ fn invalid_shiftwidth_restores_eight_and_stops_later_words() {
     assert_eq!(e.option("nu"), Some(&OptionValue::Bool(true)));
 }
 #[test]
+fn negative_global_shiftwidth_is_valid_until_applied_locally() {
+    let mut e = editor();
+    e.execute_ex("set sw=4");
+    e.execute_ex("setglobal sw=-2");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(4)));
+    assert_eq!(e.global_option("sw"), Some(&OptionValue::Int(-2)));
+
+    e.execute_ex("setlocal sw< nu");
+    assert_eq!(e.message(), Some("E487: Argument must be positive: sw< "));
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(8)));
+    assert_eq!(e.global_option("sw"), Some(&OptionValue::Int(-2)));
+    assert_eq!(e.option("nu"), Some(&OptionValue::Bool(false)));
+
+    e.execute_ex("set sw ^=-1");
+    assert_eq!(
+        e.message(),
+        Some("E487: Argument must be positive: sw ^=-1")
+    );
+    assert_eq!(e.option("sw"), Some(&OptionValue::Int(8)));
+    assert_eq!(e.global_option("sw"), Some(&OptionValue::Int(8)));
+}
+#[test]
 fn geometry_settings_recompute_a_numeric_desired_column() {
     use rv_engine::{Event, Key};
     for change in ["set nonu", "set ambw=single"] {
