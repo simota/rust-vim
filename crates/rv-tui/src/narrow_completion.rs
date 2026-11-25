@@ -88,6 +88,7 @@ pub fn draw_narrow_wildmenu(
                 (cols, rows - replay_rows + 1),
                 0,
                 before.as_bytes(),
+                true,
                 output,
             )?;
             replay_rows

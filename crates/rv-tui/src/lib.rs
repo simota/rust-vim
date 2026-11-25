@@ -1053,6 +1053,7 @@ pub fn append_narrow_command_line(
     (cols, rows): (u16, u16),
     prefix_len: usize,
     mut suffix: &[u8],
+    erase_footer: bool,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
     if suffix.is_empty() {
@@ -1067,7 +1068,9 @@ pub fn append_narrow_command_line(
     if prefix_len == 0 {
         reset_style(out, output.reset_attributes)?;
         move_cursor(out, 0, last, output.cursor_address)?;
-        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        if erase_footer {
+            out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+        }
     }
     let mut room = usize::from(cols - 1) - prefix_len % usize::from(cols);
     while suffix.len() > room {
@@ -1098,7 +1101,7 @@ pub fn erase_narrow_command_after_status(
 ) -> io::Result<()> {
     let (cols, rows) = frame.dimensions();
     let wraps = (command.len() / usize::from(cols)) as u16;
-    append_narrow_command_line(out, (cols, rows), 0, command.as_bytes(), output)?;
+    append_narrow_command_line(out, (cols, rows), 0, command.as_bytes(), true, output)?;
     for row in rows - wraps - 1..rows {
         move_cursor(out, 0, row, output.cursor_address)?;
         out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
@@ -1222,12 +1225,7 @@ fn draw_terminal_output(
     let preserve_status_overflow = narrow.is_some()
         && previous.is_none()
         && clear_screen != Some(&[])
-        && rows >= 2
-        && frame.display_style(0, rows - 2) == Some(Style::StatusLine)
-        && {
-            let blank = Cell::default();
-            (0..cols).all(|col| frame.cell(col, footer_row) == Some(&blank))
-        };
+        && has_status_above_blank_footer(frame);
     // On a narrow terminal the startup report can scroll before Vim paints
     // the body. Preserve that order when painting the first frame.
     let opening_report = scrolling_mode.is_none()
@@ -1319,7 +1317,21 @@ fn draw_terminal_output(
                 }
             }
             if output_cursor != Some((col, row)) {
-                move_cursor(out, col, row, cursor_address)?;
+                if narrow.is_some()
+                    && previous.is_none()
+                    && !footer
+                    && col == 0
+                    && let Some((_, y)) = output_cursor
+                        .filter(|&(x, y)| x < cols && (1..=3).contains(&row.saturating_sub(y)))
+                {
+                    // On the cleared screen, advance from the last complete
+                    // logical cell even if the physical terminal wrapped it.
+                    for _ in y..row {
+                        out.write_all(b"\r\n")?;
+                    }
+                } else {
+                    move_cursor(out, col, row, cursor_address)?;
+                }
             }
             if reset_attributes.is_none() || active != attrs {
                 if reset_attributes.is_none() || active != CellAttributes::default() {
@@ -1406,4 +1418,13 @@ fn draw_terminal_output(
         }
     }
     out.flush()
+}
+
+/// A blank logical footer can hold the physical continuation of the status row.
+pub fn has_status_above_blank_footer(frame: &Frame) -> bool {
+    let (cols, rows) = frame.dimensions();
+    let blank = Cell::default();
+    rows >= 2
+        && frame.display_style(0, rows - 2) == Some(Style::StatusLine)
+        && (0..cols).all(|col| frame.cell(col, rows - 1) == Some(&blank))
 }

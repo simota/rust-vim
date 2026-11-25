@@ -34,12 +34,13 @@ WRAPPED_INPUT = [
 
 
 def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
-                     startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None):
+                     startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None,
+                     startup_ready=None):
     case = (label, body, prelude, keys, False)
     native, rust = [
         report.observe(case, b"", side, following=following, initial_size=(height, width),
                        disable_viminfo=True, startup_config=startup_config, cwd=cwd,
-                       source_path=source_path)
+                       source_path=source_path, startup_ready=startup_ready)
         for side in (True, False)
     ]
     if saved is None:
@@ -226,6 +227,38 @@ def existing_status_wildmenu_cases():
                 yield width, label, differences
 
 
+def body_redraw_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-redraw-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        source = root / "fixed-source"
+        for option, geometries in (
+            ("nonumber", [(width, length) for width in (7, 8, 9, 10)
+                          for length in (width, width + 1, 12, 13)]),
+            ("number", [(8, 4), (8, 5), (8, 8), (8, 9)]),
+        ):
+            config.write_text(f"set {option} laststatus=2 ruler ttimeoutlen=20\n")
+            for width, length in geometries:
+                label = f"本文を再描画 {option} {length}セル"
+                body = b"abcdefghijklm"[:length] + b"\nnext\nlast\n"
+                differences = mode_differences(
+                    width, label, b"", b"\x0c", [b":", b"\x1b", b"\x0c"], b"",
+                    saved=body, startup_config=config, cwd=root, body=body, source_path=source,
+                    startup_ready=lambda frame: "~" in frame["rows"],
+                )
+                yield width, label, differences
+        config.write_text("set nonumber laststatus=2 ruler ttimeoutlen=20\n")
+        for blank_lines in range(1, 4):
+            label = f"折り返した本文の次に空行が{blank_lines}行"
+            body = b"abcdefghi" + b"\n" * (blank_lines + 1) + b"next\nlast\n"
+            differences = mode_differences(
+                8, label, b"", b"\x0c", [b":", b"\x1b", b"\x0c"], b"",
+                saved=body, startup_config=config, cwd=root, body=body, source_path=source,
+                startup_ready=lambda frame: "~" in frame["rows"],
+            )
+            yield 8, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -326,6 +359,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in existing_status_wildmenu_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in body_redraw_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

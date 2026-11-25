@@ -176,6 +176,7 @@ impl NarrowCommand {
                     (cols, rows),
                     prefix_len,
                     &before.as_bytes()[prefix_len..],
+                    !rv_tui::has_status_above_blank_footer(old),
                     output,
                 )?;
             }
@@ -211,6 +212,7 @@ impl NarrowCommand {
                 (cols, rows),
                 prefix_len,
                 &command.as_bytes()[prefix_len..],
+                !rv_tui::has_status_above_blank_footer(old),
                 output,
             )?;
         } else {
