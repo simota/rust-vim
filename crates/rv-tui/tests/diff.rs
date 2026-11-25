@@ -321,3 +321,73 @@ fn an_enabled_synchronized_update_brackets_each_frame_and_flushes_after_end() {
     draw(&mut plain, None, &frame).unwrap();
     assert!(!plain.windows(BEGIN.len()).any(|part| part == BEGIN));
 }
+
+#[test]
+fn editing_a_selected_wide_character_preserves_all_terminal_cells_and_attributes() {
+    use rv_engine::{Editor, Effect, Event, Key, OptionValue};
+
+    crossterm::style::force_color_output(true);
+    let mut editor = Editor::with_text("ab日x\nsecond".into());
+    editor
+        .set_option("cursorline", OptionValue::Bool(true))
+        .unwrap();
+    editor
+        .set_option("hlsearch", OptionValue::Bool(true))
+        .unwrap();
+    editor.set_search_pattern("日".into());
+    for effect in editor.handle(Event::Resize { cols: 12, rows: 5 }) {
+        if let Effect::SearchHighlights(request) = effect {
+            editor.handle(Event::SearchHighlighted {
+                request: request.id,
+                result: request.run(|| false).map(Option::unwrap),
+            });
+        }
+    }
+    for character in "llv".chars() {
+        editor.handle(Event::Key(Key::Char(character)));
+    }
+    let mut before = Frame::new(0, 0);
+    rv_view::render(&editor, &mut before);
+    let mut output = Vec::new();
+    draw(&mut output, None, &before).unwrap();
+    let mut incremental = vt100::Parser::new(5, 12, 0);
+    incremental.process(&output);
+    assert!(incremental.screen().cell(0, 2).unwrap().is_wide());
+    assert!(
+        incremental
+            .screen()
+            .cell(0, 3)
+            .unwrap()
+            .is_wide_continuation()
+    );
+
+    for character in "cZ".chars() {
+        editor.handle(Event::Key(Key::Char(character)));
+    }
+    editor.handle(Event::Key(Key::Escape));
+    editor.handle(Event::Key(Key::Char('j')));
+    let mut after = Frame::new(0, 0);
+    rv_view::render(&editor, &mut after);
+    output.clear();
+    draw(&mut output, Some(&before), &after).unwrap();
+    incremental.process(&output);
+    output.clear();
+    draw(&mut output, None, &after).unwrap();
+    let mut full = vt100::Parser::new(5, 12, 0);
+    full.process(&output);
+
+    let actual = incremental.screen();
+    let expected = full.screen();
+    assert!(actual.contents().starts_with("abZx"));
+    assert_eq!(actual.cursor_position(), expected.cursor_position());
+    assert_eq!(actual.hide_cursor(), expected.hide_cursor());
+    for row in 0..5 {
+        for col in 0..12 {
+            assert_eq!(
+                actual.cell(row, col),
+                expected.cell(row, col),
+                "{row},{col}"
+            );
+        }
+    }
+}
