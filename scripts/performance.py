@@ -23,7 +23,7 @@ METRICS = {'startup': 30_000_000}
 METRICS.update({f'open/{profile}': 1_000_000_000 for profile in PROFILES})
 METRICS.update({f'input/{profile}/{location}': 16_000_000
                 for profile in PROFILES for location in ('start', 'end')})
-FRAME_END = b'\x1b[?25h'
+FRAME = re.compile(rb'\x1b\[\?2026h(.*?)\x1b\[\?2026l', re.DOTALL)
 ANSI = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]')
 
 
@@ -68,7 +68,7 @@ def write_fixture(path, profile, size=SIZE_BYTES):
 
 
 class Session:
-    def __init__(self, binary, config, path=None):
+    def __init__(self, binary, home, path=None):
         self.master, self.slave = pty.openpty()
         fcntl.ioctl(self.slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         self.before = termios.tcgetattr(self.slave)
@@ -78,24 +78,24 @@ class Session:
         self.started_ns = time.perf_counter_ns()
         self.process = subprocess.Popen(command, stdin=self.slave, stdout=self.slave,
                                         stderr=self.slave, env={**os.environ,
-                                        'TERM': 'xterm-256color', 'XDG_CONFIG_HOME': str(config)})
+                                        'TERM': 'xterm-256color', 'HOME': str(home),
+                                        'XDG_CONFIG_HOME': str(home)})
 
     def __enter__(self):
         return self
 
     def frame(self):
         deadline = time.monotonic() + 30
-        while FRAME_END not in self.pending:
+        while (frame := FRAME.search(self.pending)) is None:
             if self.process.poll() is not None:
                 raise RuntimeError(f'editor exited: {self.process.returncode}; {self.pending[-1000:]!r}')
             if time.monotonic() >= deadline:
                 raise TimeoutError(f'frame timeout; {self.pending[-1000:]!r}')
             if select.select([self.master], [], [], .1)[0]:
                 self.pending.extend(os.read(self.master, 65536))
-        end = self.pending.index(FRAME_END) + len(FRAME_END)
-        frame = bytes(self.pending[:end])
-        del self.pending[:end]
-        return frame
+        content = frame.group(1)
+        del self.pending[:frame.end()]
+        return content
 
     def loaded(self):
         while b'BENCH-' not in ANSI.sub(b'', self.frame()):
@@ -127,11 +127,12 @@ class Session:
 
 
 def measure(name, count, binary, directory):
+    home = directory / 'home'
     if name == 'startup' or name.startswith('open/'):
         path = None if name == 'startup' else directory / name.split('/')[1]
         samples = []
         for _ in range(count):
-            with Session(binary, directory / 'config', path) as session:
+            with Session(binary, home, path) as session:
                 if path:
                     session.loaded()
                 else:
@@ -139,7 +140,7 @@ def measure(name, count, binary, directory):
                 samples.append(time.perf_counter_ns() - session.started_ns)
         return samples
     _, profile, location = name.split('/')
-    with Session(binary, directory / 'config', directory / profile) as session:
+    with Session(binary, home, directory / profile) as session:
         session.loaded()
         if location == 'end':
             session.key(b'G')
@@ -180,6 +181,7 @@ def main():
     reports = []
     with tempfile.TemporaryDirectory(prefix='rust-vim-perf-') as temporary:
         directory = Path(temporary)
+        (directory / 'home').mkdir()
         profiles = {metric.split('/')[1] for metric in names if metric != 'startup'}
         for profile in profiles:
             write_fixture(directory / profile, profile)
