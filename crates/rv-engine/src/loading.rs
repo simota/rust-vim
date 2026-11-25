@@ -1093,19 +1093,23 @@ impl Editor {
         empty_buffer: Option<bool>,
         diagnostic: Option<String>,
     ) -> Vec<Effect> {
-        let result = result.and_then(|loaded| {
-            if loaded.meta.is_none() {
+        let mac = self.file_options().format == rv_core::FileFormat::Mac;
+        let open_error = || {
+            let mut bytes = b"E484: Can't open file ".to_vec();
+            bytes.extend_from_slice(pending.path.as_os_str().as_encoded_bytes());
+            crate::format_native_message(&bytes, mac)
+        };
+        let result = match result {
+            Ok(loaded) if loaded.meta.is_some() => Ok(loaded),
+            Ok(_) => {
                 if pending.read_undo.is_some() {
                     self.startup_read_missing = Some(pending.path.clone());
                 }
-                Err(IoError(format!(
-                    "E484: Can't open file {}",
-                    pending.path.display()
-                )))
-            } else {
-                Ok(loaded)
+                Err(open_error())
             }
-        });
+            Err(_) if pending.silence != ExSilence::Inherit => Err(open_error()),
+            Err(error) => Err(crate::MessageLine::from(error.0)),
+        };
         if pending.read_undo.is_some()
             && result
                 .as_ref()
@@ -1137,44 +1141,40 @@ impl Editor {
                 self.message = None;
             }
             Err(error) => {
-                let error = if pending.silence != ExSilence::Inherit {
-                    IoError(format!("E484: Can't open file {}", pending.path.display()))
-                } else {
-                    error
-                };
-                let prefix = diagnostic
-                    .map(|message| {
-                        format!("\"{}\" {message}", self.file_report_name(&pending.path))
-                    })
-                    .or_else(|| {
-                        pending
-                            .read_warning
-                            .then(|| crate::READONLY_WARNING.to_owned())
-                    });
-                self.report_text_cursor_message(error.0.clone());
+                let show_prefix = pending.silence == ExSilence::Inherit && pending.interactive_read;
+                let prefix = diagnostic.as_ref().filter(|_| show_prefix).map(|message| {
+                    let report = self.file_report(&pending.path, message);
+                    crate::format_native_message(&report.to_bytes(), mac)
+                });
+                self.report_text_cursor_message_lines(vec![error.clone()]);
                 if let Some(mut prior) = prior_output.take() {
-                    prior.lines.push(error.0.clone().into());
+                    prior.lines.extend(prefix);
+                    prior.lines.push(error);
                     self.show_message_output_lines(prior.lines);
                     let metrics = prior.background.text_metrics(self);
                     if let Some(output) = self.history_output.as_mut() {
                         output.use_pre_read_background(prior.background, metrics);
                         output.command_line_scroll = self.wrapped_file_read_scroll;
                     }
-                } else if !self.show_silent_global_error(&error.0) {
+                } else if !self.show_silent_global_error(error.text()) {
                     if pending.silence != ExSilence::Inherit && self.wrapped_file_read_scroll > 0 {
-                        self.show_message_output_lines(vec![error.0.into()]);
+                        self.show_message_output_lines(vec![error]);
                         if let Some(background) = self.input.edit_continuation_background() {
                             self.use_ex_line_edit_background(background);
                         }
                         if let Some(output) = self.history_output.as_mut() {
                             output.command_line_scroll = self.wrapped_file_read_scroll;
                         }
-                    } else if pending.silence == ExSilence::Inherit
-                        && pending.interactive_read
-                        && let Some(prefix) = prefix
+                    } else if show_prefix
+                        && let Some(prefix) = prefix.or_else(|| {
+                            pending
+                                .read_warning
+                                .then(|| crate::READONLY_WARNING.to_owned().into())
+                        })
                     {
-                        self.show_message_output(vec![prefix, error.0.clone()]);
-                        self.message = Some(error.0);
+                        let text = error.text().to_owned();
+                        self.show_message_output_lines(vec![prefix, error]);
+                        self.message = Some(text);
                     } else {
                         self.show_silent_normal_error();
                     }

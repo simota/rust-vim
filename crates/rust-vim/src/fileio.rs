@@ -597,26 +597,48 @@ pub fn file_read_initial_format(
     path: &std::path::Path,
     options: rv_engine::FileIoOptions,
 ) -> Option<FileFormat> {
-    use std::os::unix::{ffi::OsStrExt, fs::FileTypeExt};
     if !options.read_edit && options.binary.is_none() {
         return None;
     }
-    let name = path.as_os_str().as_bytes();
+    let name = path.as_os_str().as_encoded_bytes();
     // Match Native's Linux checks before it changes the read defaults.
-    if name.is_empty() || name.len() >= 4096 || name.ends_with(b"/") {
+    if name.is_empty() || name.len() >= 4096 || file_read_preflight(path).is_some() {
         return None;
     }
-    if let Ok(meta) = std::fs::metadata(path) {
-        let kind = meta.file_type();
-        if !(kind.is_file()
-            || kind.is_fifo()
-            || kind.is_socket()
-            || (kind.is_char_device() && native_read_descriptor(path)))
-        {
-            return None;
-        }
-    }
     Some(options.read_default_format())
+}
+
+fn trailing_path_separator(path: &std::path::Path) -> bool {
+    path.as_os_str().as_encoded_bytes().ends_with(b"/")
+}
+
+fn file_read_preflight(path: &std::path::Path) -> Option<FileReadDiagnostic> {
+    if trailing_path_separator(path) {
+        return Some(FileReadDiagnostic::directory());
+    }
+    unreadable_file_type(path, std::fs::metadata(path).ok()?.file_type())
+}
+
+fn unreadable_file_type(
+    path: &std::path::Path,
+    kind: std::fs::FileType,
+) -> Option<FileReadDiagnostic> {
+    use std::os::unix::fs::FileTypeExt;
+    if kind.is_dir() {
+        Some(FileReadDiagnostic::directory())
+    } else if kind.is_file()
+        || kind.is_fifo()
+        || kind.is_socket()
+        || (kind.is_char_device() && native_read_descriptor(path))
+    {
+        None
+    } else {
+        Some(FileReadDiagnostic {
+            message: "is not a file",
+            error: std::io::Error::other("通常ファイルではありません"),
+            reports_for_read: true,
+        })
+    }
 }
 fn empty_loaded_file(overrides: rv_engine::FileIoOptions) -> (rv_core::Loaded, bool) {
     (
@@ -653,7 +675,8 @@ pub(crate) fn missing_startup_file(
     options: rv_engine::FileIoOptions,
 ) -> Option<rv_core::Loaded> {
     let error = std::fs::metadata(path).err()?;
-    if error.kind() != std::io::ErrorKind::NotFound
+    if trailing_path_separator(path)
+        || error.kind() != std::io::ErrorKind::NotFound
         || recovery::has_candidate(path).ok()?
         || missing_parent_directory(path)
     {
@@ -667,12 +690,12 @@ pub(crate) fn load_startup_argument_event(
     path: &std::path::Path,
     options: rv_engine::FileIoOptions,
 ) -> rv_engine::Event {
-    if std::fs::metadata(path).is_ok_and(|meta| meta.is_dir())
+    if let Some(diagnostic) = file_read_preflight(path)
         && matches!(recovery::has_candidate(path), Ok(false))
     {
         return rv_engine::Event::StartupFileReadSkipped {
             request,
-            diagnostic: "is a directory".into(),
+            diagnostic: diagnostic.message.into(),
         };
     }
     load_file_configured_event(request, path, options)
@@ -701,7 +724,7 @@ pub(crate) fn load_file_configured_event_with_read_start(
             loaded,
             empty_buffer,
             diagnostic: diagnostic.message.into(),
-            read_report: diagnostic.error.raw_os_error() == Some(libc::EISDIR),
+            read_report: diagnostic.reports_for_read,
         },
         result => {
             let (result, empty_buffer) = match result {
@@ -724,6 +747,16 @@ struct ConfiguredFileLoad {
 struct FileReadDiagnostic {
     message: &'static str,
     error: std::io::Error,
+    reports_for_read: bool,
+}
+impl FileReadDiagnostic {
+    fn directory() -> Self {
+        Self {
+            message: "is a directory",
+            error: std::io::Error::from_raw_os_error(libc::EISDIR),
+            reports_for_read: true,
+        }
+    }
 }
 pub fn load_file_configured_state(
     path: &std::path::Path,
@@ -757,6 +790,10 @@ fn load_file_configured_report(
                 decoded.empty_buffer,
             ));
         }
+        diagnostic = file_read_preflight(path);
+        if diagnostic.is_some() {
+            return Ok(empty_loaded_file(overrides));
+        }
         let mut file = match std::fs::File::open(path) {
             Ok(file) => file,
             Err(error)
@@ -773,11 +810,13 @@ fn load_file_configured_report(
                     diagnostic = Some(FileReadDiagnostic {
                         message: "[Permission Denied]",
                         error,
+                        reports_for_read: false,
                     });
                 } else if missing_parent_directory(path) {
                     diagnostic = Some(FileReadDiagnostic {
                         message: "[New DIRECTORY]",
                         error,
+                        reports_for_read: false,
                     });
                 }
                 return Ok(empty);
@@ -789,17 +828,9 @@ fn load_file_configured_report(
             len: meta.len(),
         };
         let before_meta = file.metadata()?;
-        if before_meta.is_dir() {
-            diagnostic = Some(FileReadDiagnostic {
-                message: "is a directory",
-                error: std::io::Error::from_raw_os_error(libc::EISDIR),
-            });
+        diagnostic = unreadable_file_type(path, before_meta.file_type());
+        if diagnostic.is_some() {
             return Ok(empty_loaded_file(overrides));
-        }
-        if std::os::unix::fs::FileTypeExt::is_char_device(&before_meta.file_type())
-            && !native_read_descriptor(path)
-        {
-            return Err(std::io::Error::other("通常ファイルではありません"));
         }
         let readonly = file_readonly(path, &before_meta);
         let before = meta(before_meta);

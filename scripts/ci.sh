@@ -255,6 +255,7 @@ python3 scripts/differential-binary-states.py
 python3 scripts/differential-read-edit-failures.py
 python3 scripts/differential-read-edit-states.py
 python3 scripts/pty-read-edit.py
+python3 scripts/pty-file-read-diagnostics.py
 python3 scripts/pty-binary.py
 python3 scripts/differential-forced-encoding-save.py
 python3 scripts/differential-forced-utf8-bytes.py
