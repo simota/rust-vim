@@ -435,6 +435,10 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
+        if self.shell_ack_command == Some(crate::command_line_echo::ShellAckCommand::RetainedSearch)
+        {
+            wrapped = None;
+        }
         if result.is_err() {
             self.mark_shell_ack_command_failed();
         }

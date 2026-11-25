@@ -870,11 +870,14 @@ pub fn run(
             {
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
             }
-            if enter_screen.is_none() && leave_screen.is_none() {
-                shell_ack_input.set(next_key.as_ref().and_then(|key| {
-                    decoded_key(key.clone()).filter(|key| matches!(key, Key::Char(':' | '/' | '?')))
-                }));
-            }
+            let shell_screen = match (enter_screen.as_deref(), leave_screen.as_deref()) {
+                (None, None) => Some(mode_message::ShellAckScreen::Alternate),
+                (Some([]), Some([])) => Some(mode_message::ShellAckScreen::Retained),
+                _ => None,
+            };
+            shell_ack_input.set(shell_screen.zip(next_key.as_ref().and_then(|key| {
+                decoded_key(key.clone()).filter(|key| matches!(key, Key::Char(':' | '/' | '?')))
+            })));
             input.borrow_mut().resume_after_shell(next_key);
             false
         } else if let Effect::RunFilter {
@@ -1083,9 +1086,12 @@ pub fn run(
             let shell_ack_command = match &event {
                 Event::Key(key) | Event::TerminalInput { key, .. } => {
                     mode_message.dismiss_shell_command_error();
-                    shell_ack_input.take() == Some(*key)
+                    shell_ack_input
+                        .take()
+                        .filter(|(_, queued)| queued == key)
+                        .map(|(screen, _)| screen)
                 }
-                _ => false,
+                _ => None,
             };
             let displayed_output = mode_message.displays_output(&editor);
             let previous_body = (narrow_columns.is_some()
@@ -1093,13 +1099,15 @@ pub fn run(
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
             if command_was_open {
-                mode_message.finish_command(&mut editor);
-            } else if shell_ack_command && editor.command_line().is_some() {
-                mode_message.begin_command_after_shell_ack(&mut editor);
+                mode_message.finish_command(&mut editor, &mut previous);
+            } else if let Some(screen) = shell_ack_command
+                && editor.command_line().is_some()
+            {
+                mode_message.begin_command_after_shell_ack(&mut editor, screen);
             } else if displayed_output {
                 mode_message.continue_from_output(&mut editor, previous.as_ref());
             }
-            mode_message.show_search_preview(&mut editor);
+            mode_message.show_search_preview(&mut editor, &mut previous);
             if previous_mode != rv_engine::Mode::Insert && editor.mode() == rv_engine::Mode::Insert
             {
                 let opened_line = previous_body.is_some_and(|(id, count)| {

@@ -289,6 +289,7 @@ python3 scripts/pty-shell-screen.py
 python3 scripts/pty-shell-command-echo.py
 python3 scripts/pty-empty-shell.py
 python3 scripts/pty-shell-ack-command-line.py
+python3 scripts/pty-shell-ack-retained-screen.py
 python3 scripts/pty-empty-shell-filter.py
 python3 scripts/pty-shell-resize.py
 python3 scripts/pty-filename-substitution.py

@@ -29,7 +29,13 @@ struct CommandBody {
     logical: Option<Frame>,
     first_draw: bool,
     wraps: usize,
-    after_shell_ack: bool,
+    shell_screen: Option<ShellAckScreen>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShellAckScreen {
+    Alternate,
+    Retained,
 }
 
 impl CommandBody {
@@ -38,17 +44,27 @@ impl CommandBody {
         out: &mut impl Write,
         (cols, rows): (u16, u16),
         wraps: usize,
+        previous: Option<&mut Frame>,
         output: TerminalOutput<'_>,
     ) -> io::Result<()> {
-        if let Some(physical) = rv_tui::narrow_physical_columns(cols) {
-            let scrolls_per_wrap = usize::from(cols - 1).div_ceil(usize::from(physical.max(1)));
-            let missing = wraps.saturating_sub(self.wraps);
-            let scrolls = (missing * scrolls_per_wrap).min(usize::from(rows)) as u16;
-            if scrolls != 0 {
-                rv_tui::scroll_mode_pager(out, rows, scrolls, output)?;
+        let retained = self.shell_screen == Some(ShellAckScreen::Retained);
+        let scrolls_per_wrap = match rv_tui::narrow_physical_columns(cols) {
+            Some(physical) => usize::from(cols - 1).div_ceil(usize::from(physical.max(1))),
+            None if retained => 1,
+            None => return Ok(()),
+        };
+        let missing = wraps.saturating_sub(self.wraps);
+        let scrolls = missing
+            .saturating_mul(scrolls_per_wrap)
+            .min(usize::from(rows)) as u16;
+        if scrolls != 0 {
+            rv_tui::scroll_mode_pager(out, rows, scrolls, output)?;
+            if retained && let Some(old) = previous {
+                clear_row(old, rows - 1);
+                old.scroll_region(0..rows, missing.min(usize::from(rows)) as i32);
             }
-            self.wraps = self.wraps.max(wraps);
         }
+        self.wraps = self.wraps.max(wraps);
         Ok(())
     }
 }
@@ -96,30 +112,45 @@ struct OpenedLine {
 }
 
 impl ModeMessage {
-    pub(super) fn begin_command_after_shell_ack(&mut self, editor: &mut Editor) {
+    pub(super) fn begin_command_after_shell_ack(
+        &mut self,
+        editor: &mut Editor,
+        screen: ShellAckScreen,
+    ) {
         let (cols, rows) = editor.dimensions();
+        // The retained screen contains child output. The frame tracks only
+        // the command rows we paint until the editor redraws the body.
         self.command_body = Some(CommandBody {
             screen: Frame::new(cols, rows),
             logical: None,
             first_draw: true,
             wraps: 0,
-            after_shell_ack: true,
+            shell_screen: Some(screen),
         });
-        editor.begin_command_after_shell_ack();
+        editor.begin_command_after_shell_ack(screen == ShellAckScreen::Retained);
+        if screen == ShellAckScreen::Retained {
+            editor.keep_scrolled_screen_for_search();
+        }
     }
 
     pub(super) fn dismiss_shell_command_error(&mut self) {
         self.shell_command_error = false;
     }
 
-    pub(super) fn finish_command(&mut self, editor: &mut Editor) {
+    pub(super) fn finish_command(&mut self, editor: &mut Editor, previous: &mut Option<Frame>) {
         if let Some(body) = &self.command_body
             && editor.command_line().is_none()
         {
-            if body.after_shell_ack {
-                self.shell_command_error = editor.finish_command_after_shell_ack();
+            if let Some(shell_screen) = body.shell_screen {
+                let retained = shell_screen == ShellAckScreen::Retained;
+                self.shell_command_error = editor.finish_command_after_shell_ack(retained);
                 if editor.history_output().is_none() {
                     self.command_body = None;
+                    if retained {
+                        *previous = None;
+                    }
+                } else if retained {
+                    editor.track_history_screen_changes();
                 }
                 return;
             }
@@ -153,7 +184,7 @@ impl ModeMessage {
                 logical: None,
                 first_draw: false,
                 wraps: 0,
-                after_shell_ack: false,
+                shell_screen: None,
             });
             editor.keep_scrolled_screen_for_search();
         }
@@ -163,16 +194,20 @@ impl ModeMessage {
         self.displayed_output = Weak::new();
     }
 
-    pub(super) fn show_search_preview(&mut self, editor: &mut Editor) {
-        if self.command_body.is_some() && editor.search_preview_started() {
-            if self
-                .command_body
-                .as_ref()
-                .is_some_and(|body| body.after_shell_ack)
-            {
+    pub(super) fn show_search_preview(
+        &mut self,
+        editor: &mut Editor,
+        previous: &mut Option<Frame>,
+    ) {
+        if editor.search_preview_started()
+            && let Some(body) = self.command_body.take()
+        {
+            if body.shell_screen.is_some() {
                 editor.cancel_shell_ack_presentation();
             }
-            self.command_body = None;
+            if body.shell_screen == Some(ShellAckScreen::Retained) {
+                *previous = None;
+            }
             self.scrolled = None;
         }
     }
@@ -320,11 +355,14 @@ impl ModeMessage {
                 self.displayed_output = history.display_identity();
             }
             if body.screen.dimensions() == (cols, rows)
-                && (previous.is_some() || body.first_draw && body.after_shell_ack)
+                && (previous.is_some() || body.first_draw && body.shell_screen.is_some())
             {
                 if editor.command_line().is_some() {
                     let mut command = body.screen.clone();
                     if body.first_draw {
+                        if body.shell_screen == Some(ShellAckScreen::Retained) {
+                            rv_tui::scroll_mode_pager(out, rows, 0, output)?;
+                        }
                         *previous = Some(command.clone());
                         body.first_draw = false;
                     }
@@ -334,6 +372,7 @@ impl ModeMessage {
                         out,
                         (cols, rows),
                         editor.command_line_display_rows().saturating_sub(1),
+                        previous.as_mut(),
                         output,
                     )?;
                     for row in first as u16..rows {
@@ -353,11 +392,18 @@ impl ModeMessage {
                 // Ex output scrolls the page before the editor restores the body.
                 if let Some(history) = editor.history_output() {
                     if rows >= 2
-                        && rv_tui::narrow_physical_columns(cols).is_some()
+                        && (rv_tui::narrow_physical_columns(cols).is_some()
+                            || body.shell_screen == Some(ShellAckScreen::Retained))
                         && !history.starts_on_blank_screen()
                         && !history.prompt().is_empty()
                     {
-                        body.scroll_command(out, (cols, rows), history.minimum_scroll(), output)?;
+                        body.scroll_command(
+                            out,
+                            (cols, rows),
+                            history.minimum_scroll(),
+                            previous.as_mut(),
+                            output,
+                        )?;
                         append_history(out, editor, history, (cols, rows), output)?;
                         self.command_body = None;
                         self.scrolled = None;
@@ -599,7 +645,7 @@ impl ModeMessage {
                         logical: None,
                         first_draw: true,
                         wraps: 0,
-                        after_shell_ack: false,
+                        shell_screen: None,
                     });
                 } else {
                     self.pending_restore = Some((history, frame.clone()));
@@ -613,7 +659,7 @@ impl ModeMessage {
                     logical: Some(frame.clone()),
                     first_draw: true,
                     wraps: 0,
-                    after_shell_ack: false,
+                    shell_screen: None,
                 });
             }
             Ok(PagerResponse::Quit { command_line })

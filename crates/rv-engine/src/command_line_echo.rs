@@ -7,6 +7,7 @@ use unicode_segmentation::UnicodeSegmentation;
 pub(super) enum ShellAckCommand {
     Ex,
     Search,
+    RetainedSearch,
     Error,
 }
 
@@ -861,11 +862,11 @@ impl Editor {
         }
     }
 
-    pub fn begin_command_after_shell_ack(&mut self) {
-        self.shell_ack_command = Some(if self.search_input.is_some() {
-            ShellAckCommand::Search
-        } else {
-            ShellAckCommand::Ex
+    pub fn begin_command_after_shell_ack(&mut self, retained: bool) {
+        self.shell_ack_command = Some(match (self.search_input.is_some(), retained) {
+            (true, true) => ShellAckCommand::RetainedSearch,
+            (true, false) => ShellAckCommand::Search,
+            (false, _) => ShellAckCommand::Ex,
         });
     }
 
@@ -879,9 +880,18 @@ impl Editor {
         self.shell_ack_command = None;
     }
 
-    pub fn finish_command_after_shell_ack(&mut self) -> bool {
-        self.clear_completed_command_line_echo();
+    pub fn finish_command_after_shell_ack(&mut self, retained: bool) -> bool {
         let command = self.shell_ack_command.take();
+        if retained {
+            self.finish_command_on_scrolled_screen();
+            if self.can_page_completed_command_message()
+                && let Some(message) = self.presentation_message()
+            {
+                self.show_message_lines_output(vec![message.to_owned().into()]);
+            }
+            return false;
+        }
+        self.clear_completed_command_line_echo();
         if command == Some(ShellAckCommand::Ex)
             && self.history_output.is_none()
             && !self.command_is_pending()

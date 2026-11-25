@@ -4,13 +4,19 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+`t_ti=`・`t_te=` を両方指定したシェルのEnter待ちでは、`:`・`/`・`?` をシェル出力の残った画面で開く。入力の折り返し、Exの短い出力と複数行出力、検索の確認画面を同じ物理画面に描画する。固定Vim 8.2.3995との実端末14対が一致し、修正前は同じ14対すべてに差があった。子の出力を含む画面からインクリメンタル検索に入った場合も、プレビュー開始時に本文を描き直す。既定の代替画面16対、画面切り替え6対、応答キー32条件も通った。証跡は `/tmp/rv-shell-retained.XBIYsp/` の `verified.json`、`red-14.json`、`alternate-final.json`、`screen-final.json` と `termcode-final.log`。
+
+独立クローンの `4a5d0bc` 全CIでは、前回停止した `pty-ex.py` の119条件を通過して `pty-edit-workflows.py` に進んだ。証跡は `/tmp/rust-vim-full-ci-shell-ack.EeRZl5/` の `output.log` と `status.json`。
+
+今回の全機能ビルド、整形、Clippy、Rustテスト2,859件は通過した。証跡は `/tmp/rv-shell-retained.XBIYsp/` の `build-verified.log`、`fmt-workspace.log`、`clippy-workspace.log` と `workspace.log`。
+
 独立クローンの `408bbe7` 全CIは、起動時に `SHELL=/bin/sh` を渡した結果、`pty-ex.py` の波括弧展開で固定Vim側の期待と異なり停止した。zshなら旧版の同じ条件が両実装で通る。テストはBashの展開ありと `+B` による展開なしを明示し、展開ありでは書込拒否と終了中断、展開なしではリテラル名への保存と終了を確かめる。継承する `SHELL` をshとzshに変えた8条件はすべて通った。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `ci-braces-replay.log` と `ci-braces-verified-final.log`。新しい独立クローンの全CIの記録先は `/tmp/rust-vim-full-ci-shell-ack.EeRZl5/`。
 
 全機能ビルド、整形、Clippy、Rustテスト2,859件が通過した。既存の画面切り替え6対、応答キー32条件、空のシェルの実端末7対も一致した。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `workspace.log`、`screen.log`、`termcode.log` と `empty.log`。
 
 範囲なしの外部コマンドで既定の代替画面に戻るとき、Enter待ちから `:`・`/`・`?` を選ぶと空の画面で入力を続ける。検索の折り返し警告と単行のエラーを保ち、複数行出力の応答後は本文を描画する。インクリメンタル検索のプレビュー開始と、入力取消後に同じバッチ内で新しいExを開く場合も検証した。固定Vim 8.2.3995との実端末16対が一致し、旧版は同じ16対ですべて差が出た。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `verified.json` と `red-final.json`。
 
-代替画面への切り替えを `t_ti=`・`t_te=` で抑止した場合のシェル出力保持と、検索失敗の表示後に続けてExを入力した場合の描画は、外部コマンドの通過条件に残る。再現は同ディレクトリの `extra-final.json`。
+既定の代替画面で検索失敗を表示した後に続けてExを入力した場合の描画は、外部コマンドの通過条件に残る。追加の実端末5手順では、Vim 8.2.3995がEnter・Ctrl-L・`j` の直後にエラー画面を維持することを観測した。Exの文字を分けて送ると確定まで入力中の行を表示せず、確定後には変更した `number` や照会結果を表示した。再現は `/tmp/rv-shell-ack-ex.EDFjvn/extra-final.json` と `/tmp/rv-shell-retained.XBIYsp/search-error-follow.json`。
 
 全機能ビルド、整形、Clippyと、全機能のRustテスト2,859件が通過した。最終版の全Rust試験は `/tmp/rv-latin1-open.Bw1E3Y/workspace-append.log` にある。
 
