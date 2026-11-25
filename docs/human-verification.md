@@ -55,4 +55,14 @@ Rootの既存corpusを保持し、新規1824/1158fileのみ追加した。最終
 
 固定ソース1382件と初期コーパス82,945件は欠落・変更なし。Exに1318件、正規表現に1091件を非破壊で取り込み、最終コーパスは34,502件と50,852件になった。全86,751項目の内容と属性を再読込検証した。アーカイブは49,216,237バイト、SHA-256は `62d7f8b0b2ef95fcf713a87ef0e9b0dd04235504adb6c8cd26740775f1f16dde`。[ローカル再検証の証跡](../target/verification/parser-fuzz-a4ddea5.tar.gz)
 
+
+2026-11-26のローカル再検証は、固定コミット `0f98e37` の隔離環境で元の固定シード、16 KiB上限、入力10秒、RSS 1,024 MiB、ASanを使った。
+
+| 対象 | 実行時間 | 実行回数 | 最大RSS | 失敗artifact |
+| --- | ---: | ---: | ---: | ---: |
+| Ex | 1,801秒 | 34,231,536 | 580 MiB | 0 |
+| 正規表現 | 1,801秒 | 2,316,058 | 623 MiB | 0 |
+
+両方とも終了値0。初期コーパス85,354件、ソース1,455点、ロックファイルのハッシュが一致した。ローカルの結果JSONと実行ログは `/tmp/rust-vim-m3-final-fuzz-latest` が指すディレクトリにある。
+
 人の手順: GitHub Actionsの`Nightly parser fuzzing`を手動またはスケジュールで実行し、両matrix jobの成功を確認する。artifactのresult.jsonでstatus=passed、returncode=0、fuzz_seconds>=1800、lock_unchanged=trueを確認し、run.logとcorpus/artifactsも保存されていることを確かめる。スケジュールは18:47 UTC（翌日03:47 JST）。この作業では外部のworkflow起動やpushを行っていない。
