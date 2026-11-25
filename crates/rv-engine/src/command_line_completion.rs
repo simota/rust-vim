@@ -795,7 +795,16 @@ impl Editor {
         self.scroll_for_completion_placeholder();
         if self.replace_completion_span(cycle.start..cycle.end, replacement) {
             cycle.end = cycle.start + replacement.len();
+            self.completion_replacement_generation =
+                self.completion_replacement_generation.wrapping_add(1);
         }
+    }
+
+    pub fn plain_completion_generation(&self) -> Option<u64> {
+        self.command_completion
+            .as_ref()
+            .filter(|cycle| !cycle.menu)
+            .map(|_| self.completion_replacement_generation)
     }
 
     fn replace_completion_span(

@@ -1083,6 +1083,7 @@ pub fn run(
             let lookahead = input.borrow().has_terminal_lookahead(&event);
             let previous_mode = editor.mode();
             let command_was_open = editor.command_line().is_some();
+            let completion_before = editor.plain_completion_generation();
             let shell_ack_command = match &event {
                 Event::Key(key) | Event::TerminalInput { key, .. } => shell_ack_input
                     .take()
@@ -1095,6 +1096,9 @@ pub fn run(
                 && previous_mode == rv_engine::Mode::Normal)
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
+            let completion = editor.plain_completion_generation();
+            let redraw_completion =
+                narrow_columns.is_some() && completion.is_some() && completion != completion_before;
             if command_was_open {
                 mode_message.finish_command(&mut editor, &mut previous);
             } else if let Some(screen) = shell_ack_command
@@ -1253,6 +1257,7 @@ pub fn run(
             handled += 1;
             if continuation
                 || waited_for_diagnostic
+                || redraw_completion
                 || mode_message.shell_command_error()
                 || editor.normal_interrupt_hint_visible()
                 || handled == INPUT_BATCH_LIMIT

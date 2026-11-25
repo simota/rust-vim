@@ -4,6 +4,12 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+狭幅端末の `nowildmenu` では、描画済みのASCIIコマンド行から補完候補を巡回する際に、`...` と候補の上書きをVimと同じ順で出力する。一時表示が論理右端に達した時点で端末を送り、変更されたセルだけを論理座標へ書く。幅8・10・11列で、Tab・Shift-Tab・Ctrl-P・Ctrl-N、連続Tabを含む恒久3対を検証した。修正前の同じ入力は3対すべてに差があった。証跡は `/tmp/rv-narrow-cycle.gElHBY/` の `red-final.log`、`narrow-final.log` と `extended.json`。
+
+既報の調査用16対では、差が6対から3対に減り、残りは横長メニューを開く条件だった。`nowildmenu` の幅6・7・9列の追加3対も一致した。幅4列では巡回中は一致し、取消後の再描画に修正前からの差がある。コマンド文字列と最初のTabを一度に送った場合は、幅8・10・11列でまだ最初の描画に差が出る。証跡は同ディレクトリの `final-matrix.json`、`more-widths.json`、`four-baseline.json`、`batched-input.json`。
+
+ファイル名候補の `:edit pre` は、幅8・10・11列の3対で、順方向と逆方向の巡回および取消後が一致した。狭幅端末79対と既存の補完段階145対を通過し、全機能ビルド、整形、Clippy、Rustテスト2,840件に成功した。証跡は同ディレクトリの `file-probe.json`、`narrow-final.log`、`wildmode.log`、`build-final.log`、`fmt-final.log`、`clippy-final.log`、`workspace.log`。独立クローンの `4a5d0bc` 全CIは読み取り専用ファイルのundo・履歴比較を通過し、Ex履歴の比較へ進んだ。
+
 `wildmenu` 有効時も、候補が1件ならメニュー用の行を確保せず、確定した補完結果をコマンド行に描く。以前は候補が1件でもメニュー用に本文を1行送っていた。幅8・10・11・12列の `:set wildmode=` を固定Vim 8.2.3995と比較し、修正前に差があった4対が全対一致した。証跡は `/tmp/rv-unique-wildmenu.FvvyGW/` の `red.log` と `green.log`。
 
 調査用16対で残る差は、幅8・10・11列の `:set wild` を候補巡回する6対。Vimは `...` で端末を送り、候補の文字列を論理座標へ上書きする。この出力順を次に調べる。`laststatus=2` の追加4対は、テンポラリ名の見えている断片を正規化するとすべて補完中の画面が一致した。幅10列では取消後にVimが最下行へファイル名末尾の1文字を残す差が修正前からある。証跡は同ディレクトリの `completion-matrix.json`、`follow-trace.json`、`status-baseline.json`、`status-final.json`。

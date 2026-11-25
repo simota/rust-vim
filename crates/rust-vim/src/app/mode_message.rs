@@ -23,18 +23,22 @@ pub(super) struct ModeMessage {
     skip_redraw: bool,
     shell_command_error: bool,
     narrow_command: NarrowCommand,
+    completion_generation: Option<u64>,
 }
 
 #[derive(Default)]
 enum NarrowCommand {
     #[default]
     Closed,
-    Appending(String),
+    Painted {
+        command: String,
+        rows: u16,
+    },
     Other,
 }
 
 impl NarrowCommand {
-    fn append(&self, editor: &Editor) -> Option<String> {
+    fn plain(editor: &Editor) -> Option<String> {
         let text = editor.command_line()?;
         let length = text.len() + 1;
         let (cols, rows) = editor.dimensions();
@@ -42,7 +46,6 @@ impl NarrowCommand {
             || rows < 2
             || length >= usize::from(cols) * usize::from(rows)
             || editor.command_line_cursor_column() != length
-            || editor.command_line_display_rows() != length / usize::from(cols) + 1
             || editor.command_line_echo().is_some()
             || editor.command_completion_menu().is_some()
             || editor.command_completion_output().is_some()
@@ -51,33 +54,100 @@ impl NarrowCommand {
         {
             return None;
         }
-        let command = [editor.command_line_prompt(), text].concat();
+        Some([editor.command_line_prompt(), text].concat())
+    }
+
+    fn can_append(&self, command: &str, cols: u16, reserved: u16) -> bool {
+        let width = usize::from(cols);
+        if usize::from(reserved) != command.len() / width + 1 {
+            return false;
+        }
         match self {
-            Self::Closed => Some(command),
-            Self::Appending(previous) if command.starts_with(previous) => Some(command),
-            _ => None,
+            Self::Closed => true,
+            Self::Painted {
+                command: previous,
+                rows,
+            } => usize::from(*rows) == previous.len() / width + 1 && command.starts_with(previous),
+            Self::Other => false,
         }
     }
 
     fn len(&self) -> usize {
         match self {
-            Self::Appending(command) => command.len(),
+            Self::Painted { command, .. } => command.len(),
             _ => 0,
         }
     }
 
-    fn preserves_body(&self, command: &str, old: &Frame, frame: &Frame) -> bool {
+    fn rows(&self) -> u16 {
+        match self {
+            Self::Painted { rows, .. } => *rows,
+            _ => 1,
+        }
+    }
+
+    fn preserves_body(&self, reserved: u16, old: &Frame, frame: &Frame) -> bool {
         let (cols, rows) = frame.dimensions();
         if old.dimensions() != (cols, rows) || !frame.terminal_scrolls().is_empty() {
             return false;
         }
-        let wraps = (command.len() / usize::from(cols)) as u16;
-        let previous_wraps = (self.len() / usize::from(cols)) as u16;
-        let scroll = wraps - previous_wraps;
+        let Some(scroll) = reserved.checked_sub(self.rows()) else {
+            return false;
+        };
         // One input batch can both edit the buffer and open the command line.
         // Only skip the body redraw if command-line scrolling accounts for it.
-        (0..rows - wraps - 1)
+        (0..rows - reserved)
             .all(|row| (0..cols).all(|col| old.cell(col, row + scroll) == frame.cell(col, row)))
+    }
+
+    fn try_draw(
+        &self,
+        out: &mut impl Write,
+        editor: &Editor,
+        old: Option<&Frame>,
+        frame: &Frame,
+        output: TerminalOutput<'_>,
+        completion_changed: bool,
+    ) -> io::Result<Option<Self>> {
+        let Some(command) = Self::plain(editor) else {
+            return Ok(None);
+        };
+        let (cols, rows) = frame.dimensions();
+        let reserved = editor.command_line_display_rows() as u16;
+        if !old.is_some_and(|old| self.preserves_body(reserved, old, frame)) {
+            return Ok(None);
+        }
+        let placeholder_rows = (self.len() + 3) / usize::from(cols) + 1;
+        if completion_changed
+            && let Self::Painted {
+                command: before,
+                rows: old_rows,
+            } = self
+            && usize::from(reserved) == placeholder_rows.max(usize::from(*old_rows))
+        {
+            rv_tui::draw_narrow_completion(
+                out,
+                (cols, rows),
+                (before, *old_rows),
+                (&command, reserved),
+                output,
+            )?;
+        } else if self.can_append(&command, cols, reserved) {
+            let prefix_len = self.len();
+            rv_tui::append_narrow_command_line(
+                out,
+                (cols, rows),
+                prefix_len,
+                &command.as_bytes()[prefix_len..],
+                output,
+            )?;
+        } else {
+            return Ok(None);
+        }
+        Ok(Some(Self::Painted {
+            command,
+            rows: reserved,
+        }))
     }
 }
 
@@ -348,6 +418,9 @@ impl ModeMessage {
         idle: bool,
     ) -> io::Result<()> {
         let (cols, rows) = frame.dimensions();
+        let generation = editor.plain_completion_generation();
+        let previous_generation = std::mem::replace(&mut self.completion_generation, generation);
+        let completion_changed = generation.is_some() && generation != previous_generation;
         let narrow_command = std::mem::replace(
             &mut self.narrow_command,
             if editor.command_line().is_some() {
@@ -568,20 +641,16 @@ impl ModeMessage {
             rv_tui::draw_with_mode_scroll(out, previous.as_ref(), frame, text, output)?;
         } else if rv_tui::narrow_physical_columns(cols).is_some()
             && self.scrolled.is_none()
-            && let Some(command) = narrow_command.append(editor)
-            && previous
-                .as_ref()
-                .is_some_and(|old| narrow_command.preserves_body(&command, old, frame))
-        {
-            let prefix_len = narrow_command.len();
-            rv_tui::append_narrow_command_line(
+            && let Some(painted) = narrow_command.try_draw(
                 out,
-                (cols, rows),
-                prefix_len,
-                &command.as_bytes()[prefix_len..],
+                editor,
+                previous.as_ref(),
+                frame,
                 output,
-            )?;
-            self.narrow_command = NarrowCommand::Appending(command);
+                completion_changed,
+            )?
+        {
+            self.narrow_command = painted;
         } else {
             rv_tui::draw_with_terminal_output(out, previous.as_ref(), frame, output)?;
         }

@@ -1,8 +1,10 @@
 //! crosstermによる端末の境界とFrameの差分出力。
 mod input;
+mod narrow_completion;
 mod startup_question;
 mod terminal_parameters;
 pub use input::{DecodedInput, InputDecoder};
+pub use narrow_completion::draw_narrow_completion;
 pub use startup_question::{
     CookedQuestion, CookedQuestionErase, CookedQuestionPrefix, draw_buffered_startup_question,
 };

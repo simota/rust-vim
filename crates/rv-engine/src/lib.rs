@@ -503,6 +503,7 @@ struct TextCursorMessage {
 pub struct Editor {
     screen_redraw_generation: u64,
     command_line_redraw_generation: u64,
+    completion_replacement_generation: u64,
     command_line_rows: usize,
     completion_body_scroll: usize,
     wrapped_file_read_scroll: usize,
@@ -695,6 +696,7 @@ impl Default for Editor {
         Self {
             screen_redraw_generation: 0,
             command_line_redraw_generation: 0,
+            completion_replacement_generation: 0,
             command_line_rows: 1,
             completion_body_scroll: 0,
             wrapped_file_read_scroll: 0,

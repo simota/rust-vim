@@ -97,6 +97,19 @@ def unique_wildmenu_value_cases():
             yield width, label, differences
 
 
+def narrow_completion_cycle_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-completion-") as directory:
+        config = Path(directory) / "settings.vim"
+        config.write_text("set nowildmenu\n")
+        for width in (8, 10, 11):
+            label = "補完候補の巡回"
+            keys = [b"\t"] * 5 + [b"\x1b[Z", b"\x10", b"\x0e", b"\t\t", b"\t", b"\x1b\x0c"]
+            differences = mode_differences(
+                width, label, b"", b":set wild", keys, b"", saved=WRAPPED, startup_config=config,
+            )
+            yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -169,6 +182,10 @@ def main():
                 if differences:
                     failures.append((width, label, differences))
     for width, label, differences in unique_wildmenu_value_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in narrow_completion_cycle_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
