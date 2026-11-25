@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VIM = Path(os.environ.get('RV_REFERENCE_VIM') or shutil.which('vim')).resolve()
 DRIVER = ROOT / 'target/debug/examples/ex-driver'
 OUTPUT = Path(os.environ.get('RV_MODELINE_OBSERVATIONS', ROOT / 'target/modeline-differential.json'))
-OPTIONS = ['tw', 'wm', 'et', 'bin', 'nu', 'ml', 'mls', 'hi', 'ic']
+OPTIONS = ['tw', 'wm', 'et', 'bin', 'nu', 'ml', 'mls', 'hi', 'ic', 'ts', 'nuw']
 FORMS = [
     'vim: tw=11 et', 'vi:tw=11:et', 'ex: tw=11 et', ' ex: tw=11 et',
     '/* vim: set tw=11 et: */', '/* Vim: set tw=11 et: */', ' Vim: se tw=11 et:',
@@ -44,6 +44,13 @@ EDIT = [
     ['edit forbidden', 'setlocal tw=25'], ['edit forbidden | setlocal tw=25'],
     ['edit +setlocal\\ tw=25 forbidden'],
 ]
+MODELINE_POLICY_OPTIONS = [
+    'laststatus', 'wildmenu', 'wildmode', 'warn', 'autowrite', 'autowriteall',
+    'paste', 'pastetoggle', 'numberwidth', 'ruler', 'tabstop', 'shortmess',
+    'showmode', 'fileignorecase', 'cpoptions', 'gdefault', 'edcompatible', 'magic',
+    'viminfo', 'viminfofile', 'shell', 'shellredir', 'shellquote', 'shellxquote',
+    'shellxescape', 'shellcmdflag',
+]
 PROBE = r'''
 let errors=[]
 for cmd in readfile('commands', 'b')
@@ -54,7 +61,7 @@ for cmd in readfile('commands', 'b')
   endtry
 endfor
 let values={}
-for option in ['tw','wm','et','bin','nu','ml','mls','hi','ic']
+for option in ['tw','wm','et','bin','nu','ml','mls','hi','ic','ts','nuw']
   let values[option] = {'local': eval('&l:'.option), 'global': eval('&g:'.option)}
 endfor
 let state = {'errors': errors, 'text': getline(1,'$'), 'options': values}
@@ -81,6 +88,18 @@ def cases():
     for body in ['vim: tw=11:shell?:et\n', 'vim: all&:et\n',
                  'vim: tw\\:14:set et:\n', 'vim: set hi=11 ic:\n']:
         yield 'set', body, '', ['set modeline', 'edit body']
+    for name in MODELINE_POLICY_OPTIONS:
+        yield 'policy', f'vim: set {name}?:\nlast\n', '', ['set modeline', 'edit body']
+    layout = 'vim: set ts=4 nuw=7 et:\nlast\n'
+    setup = 'set modeline ts=6 nuw=5'
+    for commands in (
+        ['edit body'], ['read body'],
+        ['edit body', 'setlocal ts=3 nuw=2', 'edit! body'],
+    ):
+        yield 'layout', layout, '', [setup, *commands]
+    yield 'startup', layout, '', [setup, 'normal! iX\x1b']
+    yield 'layout', 'vim: set ts=0 nuw=7:\nlast\n', '', [setup, 'edit body']
+    yield 'layout', 'vim: set ts=4 nuw=0:\nlast\n', '', [setup, 'edit body']
 
 
 def run_native(case, commands, startup):
@@ -135,7 +154,9 @@ def main():
                                  'native': native, 'actual': rust, 'matched': native == rust})
             assert all((case / name).read_bytes() == data for name, data in inputs.items())
     assert fingerprints == {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
-    assert Counter(row['group'] for row in observations) == {'modeline': 239, 'startup': 21, 'reload': 24, 'set': 4}
+    assert Counter(row['group'] for row in observations) == {
+        'modeline': 239, 'startup': 22, 'reload': 24, 'set': 4, 'policy': 26, 'layout': 5,
+    }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT.write_text(json.dumps({'inputs': fingerprints, 'observations': observations}, ensure_ascii=False, indent=2))
     differences = [row for row in observations if not row['matched']]

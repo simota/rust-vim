@@ -55,6 +55,19 @@ fn opening_a_file_applies_scoped_width_and_tab_options() {
 }
 
 #[test]
+fn modelines_set_tabstop_and_numberwidth_without_changing_global_defaults() {
+    let mut editor = editor();
+    editor.execute_ex("set modeline ts=6 nuw=5");
+    let text = "/* vim: set ts=4 nuw=7: */\nbody";
+    assert!(file(&mut editor, "edit body", text).is_empty());
+    assert_eq!(editor.buffer().text(), text);
+    assert_eq!(editor.option("ts"), Some(&OptionValue::Int(4)));
+    assert_eq!(editor.option("nuw"), Some(&OptionValue::Int(7)));
+    assert_eq!(editor.global_option("ts"), Some(&OptionValue::Int(6)));
+    assert_eq!(editor.global_option("nuw"), Some(&OptionValue::Int(5)));
+}
+
+#[test]
 fn modelines_scan_top_ascending_and_bottom_descending_without_overlap() {
     let mut editor = editor();
     editor.execute_ex("set modeline modelines=2");
