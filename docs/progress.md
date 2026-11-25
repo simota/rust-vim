@@ -4,6 +4,10 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+範囲なしの `:!` で `shell` が空ならE91を返す。通常と `silent` は診断とEnter待ちを表示し、後続Exを中断する。`silent!` は診断とEnter待ちを省き、継続する。固定Vim 8.2.3995との実端末7対で診断、応答後の画面、後続Ex、通常キー `x` の再生、保存バイトと端末復元が一致した。`shellcmdflag` に実行可能名を置いても子の副作用はなかった。旧版は6対で差が出た。全機能ビルド、整形、Clippy、全機能のRustテスト2,858件、既存のシェル起動25対とコマンド表示12対も通過した。証跡は `/tmp/rv-empty-shell.XK61Ei/` の `verified.json`、`red-final-suite.json`、`external.json`、`echo.json` と `workspace.log`。
+
+フィルターは固定Vimの追加48条件で、カーソル、操作マーク、変更マーク、undo、継続、バッファを記録した。一時ファイルの読込・置換はE91の後にE485が出る。パイプ読込は本文に追加がない場合も変更済みになり、パイプ置換は対象行を削除する。Enter待ちから `:` を入力するとVimは空の画面で次のコマンド行を開く。E91を伴わない通常シェルでも rust-vim はこの場面で本文を表示しており、外部コマンドの通過条件には残した。証跡は同ディレクトリの `filter-reference/observations.json`、`replayed.json` と `replayed-errors.json`。
+
 `:!` はコマンド直後の空白をシェル引数と履歴に保持する。実行直前の表示に `shellquote` を反映し、タブ・Esc・CR・LFを可視化して端末のSpecialKeyスタイルを適用する。固定Vim 8.2.3995との実端末12対で表示、該当セルの属性、子に渡すスクリプトの原バイト、後続の移動、保存、端末復元が一致した。旧版は同じ12対のうち8対で差が出た。証跡は `/tmp/rv-shell-echo.NRfLVI/` の `echo-verified.json` と `regression-final-red.json`。
 
 Tab補完は `:!  rv-`、`:! !rv-`、`:!!  rv-` を含む実端末36対で一致した。既存のシェル起動25対、画面切り替え6対、argvとcwdの比較17対も一致した。全機能のビルド、整形、全ターゲット・全機能のClippy、Rustテスト2,858件が通過した。空白を保持する変更による補完の回帰をRustテストで検出し、補完時の引数位置を修正した。別の全体実行で既存の保存復元テストにロック競合が1回出た。単独再検証と同じ全体コマンドの再実行は通過した。証跡は同ディレクトリの `completion.json`、`legacy.json`、`screen.json`、`argv.json`、`workspace-verified.log`、`workspace-final.log`、`save-isolated.log`、`workspace-final-retry.log`。

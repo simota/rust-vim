@@ -62,7 +62,8 @@ pub use options::{
     BelowMinimum, OPTION_DEFS, OptionDef, OptionScope, OptionTarget, OptionValue, option_definition,
 };
 pub use shell::{
-    FilterPreparationError, FilterResult, ShellIoMode, ShellIoOptions, shell_status_message,
+    EMPTY_SHELL_DIAGNOSTIC, FilterPreparationError, FilterResult, ShellIoMode, ShellIoOptions,
+    shell_status_message,
 };
 mod line_operation;
 mod line_transfer;

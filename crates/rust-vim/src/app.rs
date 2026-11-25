@@ -839,7 +839,10 @@ pub fn run(
             );
             let (event, next_key) = match response {
                 Ok(response) => {
-                    let event = if silence == rv_engine::ExSilence::Inherit {
+                    let event = if silence == rv_engine::ExSilence::Inherit
+                        || (silence == rv_engine::ExSilence::Messages
+                            && shell.as_os_str().is_empty())
+                    {
                         Event::ShellDoneAcknowledged {
                             request,
                             result: response.result,
@@ -1185,6 +1188,10 @@ pub fn run(
                         ..
                     } | Effect::RunFilter { .. }
                         | Effect::WarnReadonly { .. }
+                ) || matches!(
+                    &effect,
+                    Effect::RunShell { silence: rv_engine::ExSilence::Messages, shell, .. }
+                        if shell.as_os_str().is_empty()
                 ) {
                     previous = None;
                 } else if let Effect::RunShell { request, .. } = &effect

@@ -154,6 +154,19 @@ pub(crate) fn run_interactive_with_display<K>(
             }
             out.flush()?;
         }
+        if shell_program.as_os_str().is_empty() {
+            let result = Err(IoError(rv_engine::EMPTY_SHELL_DIAGNOSTIC.into()));
+            let next_key = if display.silence == rv_engine::ExSilence::MessagesAndErrors {
+                None
+            } else {
+                if !quiet {
+                    out.write_all(b"\n")?;
+                }
+                out.write_all(rv_engine::EMPTY_SHELL_DIAGNOSTIC.as_bytes())?;
+                acknowledge()?
+            };
+            return Ok(ShellResponse { result, next_key });
+        }
         let result = (|| {
             let mut command = crate::fileio::prepare_shell_command(
                 settings,

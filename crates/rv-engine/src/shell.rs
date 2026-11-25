@@ -82,6 +82,8 @@ pub struct FilterResult {
     pub file_options: Option<rv_core::FileOptions>,
 }
 
+pub const EMPTY_SHELL_DIAGNOSTIC: &str = "E91: 'shell' option is empty";
+
 /// Vim uses 122 as its reserved exec failure status on Unix.
 pub fn shell_status_message(
     status: std::process::ExitStatus,
@@ -249,7 +251,11 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.pending_shell.take().expect("matching shell request");
-        if result.is_ok()
+        let ignored_empty_shell = pending.silence == crate::ExSilence::MessagesAndErrors
+            && result
+                .as_ref()
+                .is_err_and(|error| error.0 == EMPTY_SHELL_DIAGNOSTIC);
+        if (result.is_ok() || ignored_empty_shell)
             && pending.diagnostic.is_none()
             && let Some(continuation) = pending.continuation
         {

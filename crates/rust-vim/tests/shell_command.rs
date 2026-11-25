@@ -96,15 +96,14 @@ fn external_shell_preserves_raw_command_and_option_bytes() {
 }
 #[test]
 fn empty_shell_is_rejected_but_nonempty_whitespace_uses_the_combined_argv() {
-    assert!(
-        prepare_shell_command(
-            shell("", "-c", "", ""),
-            OsStr::new(""),
-            OsStr::new("echo x"),
-            Path::new("/tmp")
-        )
-        .is_err()
-    );
+    let error = prepare_shell_command(
+        shell("", "/bin/sh -c", "", ""),
+        OsStr::new(""),
+        OsStr::new("echo x"),
+        Path::new("/tmp"),
+    )
+    .unwrap_err();
+    assert_eq!(error.0, "E91: 'shell' option is empty");
     let command = prepare_shell_command(
         shell(" \t", "", "", ""),
         OsStr::new(""),

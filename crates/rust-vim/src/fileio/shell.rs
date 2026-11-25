@@ -401,7 +401,7 @@ fn command_from_script(
     extra_argument: Option<&OsStr>,
 ) -> Result<Command, IoError> {
     if shell.program.as_os_str().is_empty() {
-        return Err(IoError("shell設定が空です".into()));
+        return Err(IoError(rv_engine::EMPTY_SHELL_DIAGNOSTIC.into()));
     }
     let mut argv = shell_option_words(shell.program.as_os_str());
     if let Some(argument) = extra_argument {
