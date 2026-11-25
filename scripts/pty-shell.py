@@ -63,17 +63,27 @@ def run(case,native):
             commands = [(b':!\r', ''), (b':!!\r', '')]
             if case == 'empty-after-command':
                 commands.insert(0, (b':!echo before\r', 'echo before'))
-            for command, argument in commands:
+            elif case == 'adjacent-shell-history':
+                commands = [
+                    (b':!printf A\\\r', 'printf A\\'),
+                    (b':!!!\r', 'printf A!'),
+                    (b':!!\r', 'printf A!'),
+                    (b':!printf A\\\r', 'printf A\\'),
+                    (b':!before !! after\r', 'before printf A! after'),
+                    (b':!!\r', 'before printf A! after'),
+                ]
+            for index, (command, argument) in enumerate(commands):
                 offset = len(raw)
                 send(command)
                 wait(lambda: b'Press ENTER or type command to continue' in raw[offset:])
                 expected.append('2|-c|' + argument)
                 assert called.read_text().splitlines() == expected
-                if command != commands[-1][0]:
+                if index + 1 < len(commands):
                     send(b'\r')
         try:
             wait(lambda:b'abcdef' in re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]',b'',raw))
-            history = case in ('empty-shell-history', 'empty-after-command', 'missing-shell-history')
+            history = case in ('empty-shell-history', 'empty-after-command', 'missing-shell-history',
+                               'adjacent-shell-history')
             if history:
                 shell_history()
             elif case=='missing':
@@ -110,7 +120,7 @@ def run(case,native):
             if proc.poll() is None:proc.kill();proc.wait()
             os.close(master);os.close(slave)
 
-for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,typeahead,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail,argument-raw,argument-unicode,argument-overlong,argument-markers,empty-shell-history,empty-after-command,missing-shell-history').split(','):
+for case in os.environ.get('RV_SHELL_PTY_CASES','success,input,typeahead,exit7,missing,interrupt,ack-x,exit122,exit0,exit1,exit126,exit127,exit255,filename,filename-space,filename-raw,filename-markers,ack-tail,argument-raw,argument-unicode,argument-overlong,argument-markers,empty-shell-history,empty-after-command,missing-shell-history,adjacent-shell-history').split(','):
     item={'case':case};observations.append(item)
     errors=[]
     for label,native in [('native',True),('rust',False)]:

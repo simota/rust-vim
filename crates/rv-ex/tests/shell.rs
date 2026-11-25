@@ -39,6 +39,76 @@ fn bang_history_retains_whitespace_at_the_start_of_the_command() {
 }
 
 #[test]
+fn bang_history_quotes_the_next_bang_with_a_trailing_backslash() {
+    for (seed, repeat, expected) in [
+        (r"printf A\", "!!!", "printf A!"),
+        (r"printf A\", "!before !! after", "before printf A! after"),
+        (r"printf A\\", "!!!!", r"printf A\!!"),
+        (r"printf A\", r"!!!\!", "printf A!!"),
+        ("printf A", "!!!", "printf Aprintf A"),
+        (r"printf A\!", "!!!", "printf A!printf A!"),
+        ("printf A", r"!\!!!", "!!printf A"),
+    ] {
+        let mut e = editor();
+        let request = request(&mut e, &format!("!{seed}"));
+        e.handle(Event::ShellDone {
+            request,
+            result: Ok(status(0)),
+        });
+        for text in [repeat, "!!"] {
+            let effects = e.execute_ex(text);
+            let [
+                Effect::RunShell {
+                    request, command, ..
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("{text}: {effects:?}");
+            };
+            assert_eq!(command, expected, "{seed}, {text}");
+            e.handle(Event::ShellDone {
+                request: *request,
+                result: Ok(status(0)),
+            });
+        }
+    }
+}
+
+#[test]
+fn escaped_bang_protects_the_adjacent_bang_without_history() {
+    let mut e = editor();
+    let effects = e.execute_ex(r"!\!!");
+    assert!(
+        matches!(
+            effects.as_slice(),
+            [Effect::RunShell { command, .. }] if command == "!!"
+        ),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn shell_io_uses_the_same_bang_quoting_boundary() {
+    for command in ["1!!!", "0r !!!", "1w !!!"] {
+        let mut e = editor();
+        let request = request(&mut e, r"!printf A\");
+        e.handle(Event::ShellDone {
+            request,
+            result: Ok(status(0)),
+        });
+        let effects = e.execute_ex(command);
+        let effects = filter_protocol::complete(&mut e, effects);
+        assert!(
+            matches!(
+                effects.as_slice(),
+                [Effect::RunFilter { command, .. }] if command == "printf A!"
+            ),
+            "{command}: {effects:?}"
+        );
+    }
+}
+
+#[test]
 fn shell_newline_continues_ex_after_the_matching_request() {
     let mut e = editor();
     let effects = e.execute_ex("!printf A\\\nprintf B\n\nset number");

@@ -162,11 +162,14 @@ impl Editor {
             return Err("前のコマンドの完了をお待ちください".into());
         }
         let mut expanded = Vec::new();
-        let mut bytes = command.as_bytes().iter().copied().peekable();
+        let mut bytes = command.as_bytes().iter().copied();
         while let Some(byte) = bytes.next() {
-            if byte == b'\\' && bytes.peek() == Some(&b'!') {
-                bytes.next();
+            if byte == b'!' && expanded.last() == Some(&b'\\') {
+                // The quoting backslash may come from an inserted history command.
+                expanded.pop();
                 expanded.push(b'!');
+                // Vim advances past the byte shifted into the old bang position.
+                expanded.extend(bytes.next());
             } else if byte == b'!' {
                 expanded.extend_from_slice(
                     self.last_shell_command
