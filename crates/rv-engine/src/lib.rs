@@ -285,6 +285,10 @@ pub enum Event {
     DirectKey(Key),
     Input(Vec<QueuedKey>),
     ContinueInput,
+    TerminalCursorPosition {
+        row: u8,
+        column: u16,
+    },
     Resize {
         cols: u16,
         rows: u16,
@@ -1022,6 +1026,12 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::TerminalCursorPosition { row, column } => {
+                if row == 2 {
+                    self.apply_terminal_ambiwidth(column);
+                }
+                Vec::new()
+            }
             Event::FilenameCompletionDone { request, result } => {
                 self.finish_command_line_filename_completion(request, result, Vec::new())
             }

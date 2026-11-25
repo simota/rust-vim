@@ -263,6 +263,9 @@ impl InputState {
         if let Some(event) = self.bridge.events.pop_front() {
             return Some(event);
         }
+        if self.ready.is_empty() && self.decoder.has_partial_startup_cursor_report() {
+            return None;
+        }
         if self.ready_raw.front().is_some_and(Vec::is_empty) {
             let (decoded, width) = self.pop_native().unwrap();
             return crate::app::decoded_event(decoded).map(|event| (event, width));
@@ -406,6 +409,41 @@ mod tests {
         }
         panic!("terminal bridge failed to settle");
     }
+    #[test]
+    fn startup_cursor_report_does_not_enter_typeahead_as_keys() {
+        let mut editor = editor(&[]);
+        let mut input = InputState::default();
+        input.refresh(&editor);
+        input.expect_startup_cursor_reports(true, true);
+        for byte in b"\x1b[2;3" {
+            input.push(&[*byte]);
+            assert_eq!(input.pop_event_native(), None);
+        }
+        input.push(b"Rlx");
+        let (reply, width) = input.pop_event_native().unwrap();
+        assert_eq!(width, 6);
+        assert_eq!(reply, Event::TerminalCursorPosition { row: 2, column: 3 });
+        let redraw_before = editor.screen_redraw_generation();
+        editor.handle(reply);
+        assert_eq!(editor.ambiwidth(), rv_engine::Ambiwidth::Double);
+        assert_ne!(editor.screen_redraw_generation(), redraw_before);
+        for key in ['l', 'x'] {
+            assert_eq!(input.pop_event(), Some(Event::Key(Key::Char(key))));
+        }
+        assert!(input.pop_event().is_none());
+        assert!(input.bridge.forwarded.is_empty());
+    }
+
+    #[test]
+    fn startup_cursor_report_respects_explicit_ambiwidth() {
+        let mut editor = editor(&["set ambiwidth=single"]);
+        assert!(!editor.should_probe_ambiwidth());
+        let redraw_before = editor.screen_redraw_generation();
+        editor.handle(Event::TerminalCursorPosition { row: 2, column: 3 });
+        assert_eq!(editor.ambiwidth(), rv_engine::Ambiwidth::Single);
+        assert_eq!(editor.screen_redraw_generation(), redraw_before);
+    }
+
     #[test]
     fn early_mapping_consumption_removes_the_decoder_prefix_before_the_next_byte() {
         let mut editor = editor(&["set <Left>=al", "nnoremap a x"]);

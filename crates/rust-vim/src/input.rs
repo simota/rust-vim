@@ -210,6 +210,10 @@ impl InputState {
     pub(crate) fn physical_ctrl_c_interrupts(&self) -> bool {
         self.physical_ctrl_c_interrupts
     }
+    pub fn expect_startup_cursor_reports(&mut self, width: bool, compatibility: bool) {
+        self.decoder
+            .expect_startup_cursor_reports(width, compatibility);
+    }
     pub fn push(&mut self, bytes: &[u8]) {
         self.undecoded.extend(bytes);
         let decoded = self.decoder.push(bytes);
@@ -226,13 +230,19 @@ impl InputState {
         assert_eq!(decoded.len(), widths.len());
         let lengths = self.decoder.take_raw_lengths();
         assert_eq!(decoded.len(), lengths.len());
-        for length in lengths {
-            self.ready_raw
-                .push_back(self.undecoded.drain(..length).collect());
+        for ((decoded, length), width) in decoded.into_iter().zip(lengths).zip(widths) {
+            let raw = self.undecoded.drain(..length);
+            if let DecodedInput::CursorPositionReport { row, column } = decoded {
+                self.bridge.events.push_back((
+                    rv_engine::Event::TerminalCursorPosition { row, column },
+                    width,
+                ));
+            } else {
+                self.ready_raw.push_back(raw.collect());
+                self.ready.push_back(decoded);
+                self.ready_widths.push_back(width);
+            }
         }
-
-        self.ready.extend(decoded);
-        self.ready_widths.extend(widths);
     }
     pub(crate) fn begin_native_read(&mut self) {
         self.native_read_signature = self.editor_signature;

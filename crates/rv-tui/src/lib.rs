@@ -480,6 +480,12 @@ pub fn startup_read_interrupt_at_stage(
     out.flush()
 }
 
+#[derive(Clone, Copy)]
+pub struct StartupCursorQuery<'a> {
+    pub request: &'a [u8],
+    pub check_width: bool,
+}
+
 #[derive(Clone, Copy, Default)]
 pub struct TerminalOutput<'a> {
     pub clear_screen: Option<&'a [u8]>,
@@ -494,6 +500,7 @@ pub struct TerminalOutput<'a> {
     pub foreground_color: Option<&'a [u8]>,
     pub background_color: Option<&'a [u8]>,
     pub opening_file_report_name: Option<&'a [Cell]>,
+    pub startup_cursor_query: Option<StartupCursorQuery<'a>>,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -1008,6 +1015,9 @@ pub fn draw_opening_file_confirmation(
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
     clear_replay_screen(out, output)?;
+    if let Some(query) = output.startup_cursor_query.filter(|_| dimensions.1 >= 3) {
+        write_startup_cursor_queries(out, query, output)?;
+    }
     let cols = dimensions.0;
     let physical_edge = narrow_physical_columns(cols) == Some(cols - 1);
     let lines = lines.into_iter().map(|mut line| {
@@ -1358,6 +1368,26 @@ enum BodyDraw {
     RestoredCommand(u16),
 }
 
+fn write_startup_cursor_queries(
+    out: &mut impl Write,
+    query: StartupCursorQuery<'_>,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if query.check_width {
+        move_cursor(out, 0, 1, output.cursor_address)?;
+        out.write_all("▽".as_bytes())?;
+        out.write_all(query.request)?;
+        move_cursor(out, 0, 1, output.cursor_address)?;
+        out.write_all(b"  ")?;
+    }
+    move_cursor(out, 0, 2, output.cursor_address)?;
+    out.write_all(b"\x1bPzz\x1b\\\x1b[0%m")?;
+    out.write_all(query.request)?;
+    move_cursor(out, 0, 2, output.cursor_address)?;
+    out.write_all(b"           ")?;
+    move_cursor(out, 0, 0, output.cursor_address)
+}
+
 fn draw_terminal_output(
     out: &mut impl Write,
     previous: Option<&Frame>,
@@ -1437,6 +1467,12 @@ fn draw_terminal_output(
             queue!(out, Clear(ClearType::All))?;
         }
     }
+    let startup_cursor_query = output
+        .startup_cursor_query
+        .filter(|_| previous.is_none() && !retain_opening_rows && rows >= 3);
+    if let Some(query) = startup_cursor_query {
+        write_startup_cursor_queries(out, query, output)?;
+    }
     let custom_clear = previous.is_none() && clear_screen.is_some_and(|clear| !clear.is_empty());
     let mut active = CellAttributes::default();
     let mut output_cursor = None;
@@ -1498,12 +1534,15 @@ fn draw_terminal_output(
             continue;
         }
         let skip_cleared_body = (custom_clear || narrow.is_some() && previous.is_none()) && !footer;
+        let probed_row =
+            startup_cursor_query.is_some_and(|query| row == 2 || row == 1 && query.check_width);
         let erase = clear_to_end_of_line
-            .or_else(|| narrow.map(|_| &b"\x1b[K"[..]))
+            .or_else(|| (narrow.is_some() || probed_row).then_some(&b"\x1b[K"[..]))
             .filter(|erase| {
                 !erase.is_empty()
                     && (previous.is_some()
                         || footer
+                        || probed_row
                         || clear_screen == Some(&[])
                         || opening_report && previous_wrapped)
             });

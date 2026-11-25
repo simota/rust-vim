@@ -37,6 +37,9 @@ fn observe(input: DecodedInput) -> Value {
             KeyCode::Backspace => vec![128, 107, 98],
             code => panic!("unexpected literal key {code:?}"),
         },
+        DecodedInput::CursorPositionReport { row, column } => {
+            return json!({"row": row, "column": column});
+        }
         DecodedInput::InvalidByte(byte) => return json!({"raw":byte}),
         DecodedInput::NativeCodepoint(value) => vec![value],
     };

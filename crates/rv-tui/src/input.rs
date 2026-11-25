@@ -3,6 +3,58 @@ use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifi
 use pattern::{CodeMatch, match_code};
 use std::collections::BTreeMap;
 
+enum CursorReport {
+    None,
+    Partial,
+    Complete { len: usize, row: u8, column: u16 },
+}
+
+fn startup_cursor_report(bytes: &[u8], rows: u8) -> CursorReport {
+    let (prefix, report) = if let Some(rest) = bytes.strip_prefix(b"\x1b[") {
+        (2, rest)
+    } else if let Some(rest) = bytes.strip_prefix(b"\x9b") {
+        (1, rest)
+    } else if bytes == b"\x1b" {
+        return CursorReport::Partial;
+    } else {
+        return CursorReport::None;
+    };
+    let Some((&raw_row, report)) = report.split_first() else {
+        return CursorReport::Partial;
+    };
+    if !matches!(raw_row, b'2' | b'3') || rows & (1 << (raw_row - b'0')) == 0 {
+        return CursorReport::None;
+    }
+    let report = match report {
+        [] => return CursorReport::Partial,
+        [b';', rest @ ..] => rest,
+        _ => return CursorReport::None,
+    };
+    let mut column = 0u16;
+    for (index, byte) in report.iter().copied().enumerate() {
+        match byte {
+            b'0'..=b'9' if index < 5 => {
+                let Some(value) = column
+                    .checked_mul(10)
+                    .and_then(|column| column.checked_add(u16::from(byte - b'0')))
+                else {
+                    return CursorReport::None;
+                };
+                column = value;
+            }
+            b'R' if column != 0 => {
+                return CursorReport::Complete {
+                    len: prefix + 2 + index + 1,
+                    row: raw_row - b'0',
+                    column,
+                };
+            }
+            _ => return CursorReport::None,
+        }
+    }
+    CursorReport::Partial
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum DecodedInput {
     RawTermcode {
@@ -15,6 +67,10 @@ pub enum DecodedInput {
         modifiers: KeyModifiers,
     },
     InvalidByte(u8),
+    CursorPositionReport {
+        row: u8,
+        column: u16,
+    },
     /// A legacy UTF-8 codepoint, or NUL from a direct read.
     NativeCodepoint(u32),
 }
@@ -32,6 +88,7 @@ pub struct InputDecoder {
     direct_read: bool,
     native_widths: Vec<usize>,
     raw_lengths: Vec<usize>,
+    startup_cursor_reports: u8,
 }
 impl Default for InputDecoder {
     fn default() -> Self {
@@ -93,6 +150,7 @@ impl Default for InputDecoder {
             direct_read: false,
             native_widths: Vec::new(),
             raw_lengths: Vec::new(),
+            startup_cursor_reports: 0,
         }
     }
 }
@@ -184,6 +242,16 @@ impl InputDecoder {
     }
     pub fn preserve_raw_termcodes(&mut self) {
         self.preserve_raw = true;
+    }
+    pub fn expect_startup_cursor_reports(&mut self, width: bool, compatibility: bool) {
+        self.startup_cursor_reports = (u8::from(width) << 2) | (u8::from(compatibility) << 3);
+    }
+    pub fn has_partial_startup_cursor_report(&self) -> bool {
+        self.startup_cursor_reports != 0
+            && matches!(
+                startup_cursor_report(&self.pending, self.startup_cursor_reports),
+                CursorReport::Partial
+            )
     }
     pub fn push(&mut self, bytes: &[u8]) -> Vec<DecodedInput> {
         self.pending.extend_from_slice(bytes);
@@ -287,13 +355,28 @@ impl InputDecoder {
                             } => *target |= modifiers,
                             DecodedInput::InvalidByte(_)
                             | DecodedInput::NativeCodepoint(_)
-                            | DecodedInput::RawTermcode { .. } => {
+                            | DecodedInput::RawTermcode { .. }
+                            | DecodedInput::CursorPositionReport { .. } => {
                                 unreachable!("key binding")
                             }
                         }
                         complete = Some((len, key));
                         break;
                     }
+                }
+            }
+            if complete.is_none() && !partial && self.startup_cursor_reports != 0 {
+                match startup_cursor_report(bytes, self.startup_cursor_reports) {
+                    CursorReport::Complete { len, row, column } => {
+                        self.startup_cursor_reports &= !(1 << row);
+                        output.push(DecodedInput::CursorPositionReport { row, column });
+                        widths.push(Self::native_bytes_len(&bytes[..len]));
+                        raw_lengths.push(len);
+                        consumed += len;
+                        continue;
+                    }
+                    CursorReport::Partial => partial = true,
+                    CursorReport::None => {}
                 }
             }
             if partial && !expired {
@@ -318,7 +401,8 @@ impl InputDecoder {
                     }
                     DecodedInput::InvalidByte(_)
                     | DecodedInput::NativeCodepoint(_)
-                    | DecodedInput::RawTermcode { .. } => {
+                    | DecodedInput::RawTermcode { .. }
+                    | DecodedInput::CursorPositionReport { .. } => {
                         unreachable!("binding")
                     }
                 });

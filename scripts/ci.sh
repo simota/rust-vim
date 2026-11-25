@@ -143,6 +143,7 @@ python3 scripts/pty-native-address.py
 python3 scripts/pty-address-context.py
 python3 scripts/pty-edit-file-report.py
 python3 scripts/pty-startup-file-report.py
+python3 scripts/pty-startup-terminal-query.py
 python3 scripts/pty-native-file-report.py
 python3 scripts/pty-native-file-io-report.py
 python3 scripts/pty-config-created-file.py

@@ -31,6 +31,12 @@ class Screen:
     def feed(self, data):
         self.pending += self.decoder.decode(data)
         while self.pending:
+            if self.pending.startswith('\x1bP'):
+                end = self.pending.find('\x1b\\', 2)
+                if end == -1:
+                    break
+                self.pending = self.pending[end + 2:]
+                continue
             if self.pending.startswith('\x1b'):
                 match = re.match(r'\x1b\[([0-?]*)([ -/]*)([@-~])', self.pending)
                 if not match:

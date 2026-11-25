@@ -645,6 +645,7 @@ pub(super) struct Options {
     values: HashMap<&'static str, OptionValue>,
     defaults: HashMap<&'static str, OptionValue>,
     redirect_was_set: bool,
+    ambiwidth_was_set: bool,
     paste_effects_active: bool,
 }
 impl Default for Options {
@@ -657,6 +658,7 @@ impl Default for Options {
             values: defaults.clone(),
             defaults,
             redirect_was_set: false,
+            ambiwidth_was_set: false,
             paste_effects_active: false,
         }
     }
@@ -865,6 +867,21 @@ impl super::Editor {
         } else {
             crate::Ambiwidth::Single
         }
+    }
+    pub fn should_probe_ambiwidth(&self) -> bool {
+        !self.options.ambiwidth_was_set
+    }
+    pub(super) fn apply_terminal_ambiwidth(&mut self, column: u16) {
+        if column != 3
+            || !self.should_probe_ambiwidth()
+            || self.ambiwidth() == crate::Ambiwidth::Double
+        {
+            return;
+        }
+        self.set_option("ambiwidth", OptionValue::Str("double".into()))
+            .expect("valid terminal ambiwidth");
+        self.options.ambiwidth_was_set = false;
+        self.request_terminal_redraw();
     }
     pub fn text_metrics(&self) -> crate::TextMetrics {
         crate::TextMetrics {
@@ -1206,7 +1223,9 @@ impl super::Editor {
             self.readonly_warned
                 .remove(&self.windows[self.active_window].buffer);
         }
-        let changed_width = def.name == "ambiwidth" && self.option(def.name) != Some(&value);
+        let setting_ambiwidth = def.name == "ambiwidth";
+        let changed_width = setting_ambiwidth && self.option(def.name) != Some(&value);
+        self.options.ambiwidth_was_set |= setting_ambiwidth;
         let old_status_rows = (def.name == "laststatus").then(|| self.status_line_rows());
         match (def.name, &value) {
             ("timeoutlen", OptionValue::Int(value)) => {

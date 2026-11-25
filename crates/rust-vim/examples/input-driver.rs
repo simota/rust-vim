@@ -5,6 +5,9 @@ fn observed(input: DecodedInput) -> Value {
     let key = match input {
         DecodedInput::RawTermcode { decoded, .. } => return observed(*decoded),
         DecodedInput::Key(key) => key,
+        DecodedInput::CursorPositionReport { row, column } => {
+            return json!({"row": row, "column": column});
+        }
         DecodedInput::InvalidByte(byte) => return json!({"raw": byte}),
         DecodedInput::NativeCodepoint(value) => return json!({"chars": [value]}),
         DecodedInput::Termcode { name, modifiers } => {

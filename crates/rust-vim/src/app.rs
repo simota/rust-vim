@@ -1009,6 +1009,23 @@ pub fn run(
             || editor
                 .history_output()
                 .is_some_and(rv_engine::HistoryOutput::opening_file_report));
+    let startup_cursor_query = (rows >= 3
+        && editor
+            .history_output()
+            .is_none_or(rv_engine::HistoryOutput::opening_file_report))
+    .then(|| editor.output_terminal_code(*b"u7"))
+    .flatten()
+    .filter(|request| !request.is_empty())
+    .map(|request| rv_tui::StartupCursorQuery {
+        request,
+        check_width: editor.should_probe_ambiwidth(),
+    });
+    if let Some(query) = startup_cursor_query {
+        input
+            .borrow_mut()
+            .state
+            .expect_startup_cursor_reports(query.check_width, true);
+    }
     mode_message.draw(
         &mut out,
         &editor,
@@ -1016,6 +1033,7 @@ pub fn run(
         &mut frame,
         rv_tui::TerminalOutput {
             opening_file_report_name: opening_name.as_deref(),
+            startup_cursor_query,
             ..terminal_output(&editor)
         },
         true,
@@ -1083,6 +1101,7 @@ pub fn run(
                 narrow_columns = physical;
             }
             let continuation = event == Event::ContinueInput;
+            let terminal_cursor_report = matches!(&event, Event::TerminalCursorPosition { .. });
             editor.set_time(crate::unix_time());
             let redraw = editor.screen_redraw_generation();
             let geometry = editor.screen_geometry_generation();
@@ -1332,11 +1351,17 @@ pub fn run(
                     waited_for_diagnostic = true;
                 }
             }
+            let redraw_cursor_report = terminal_cursor_report
+                && redraw_requested
+                && previous_mode == rv_engine::Mode::Normal
+                && editor.command_line().is_none()
+                && editor.history_output().is_none();
             handled += 1;
             if continuation
                 || dismissed_listing.is_some()
                 || waited_for_diagnostic
                 || completed_narrow_edit
+                || redraw_cursor_report
                 || numbered_redraw
                 || redraw_completion
                 || mode_message.shell_command_error()
@@ -1432,6 +1457,7 @@ pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
         foreground_color: color_capability(editor, *b"AF", *b"Sf"),
         background_color: color_capability(editor, *b"AB", *b"Sb"),
         opening_file_report_name: None,
+        startup_cursor_query: None,
     }
 }
 
@@ -1476,6 +1502,9 @@ pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
     }
     let key = match decoded {
         DecodedInput::RawTermcode { .. } => unreachable!("unwrapped terminal candidate"),
+        DecodedInput::CursorPositionReport { row, column } => {
+            return Some(Event::TerminalCursorPosition { row, column });
+        }
         DecodedInput::Key(key) => normalize_key(key.code, key.modifiers)?,
         DecodedInput::InvalidByte(byte) => Key::Char(char::from(byte)),
         DecodedInput::NativeCodepoint(value) => Key::Native(rv_core::NativeCodepoint::new(value)?),
