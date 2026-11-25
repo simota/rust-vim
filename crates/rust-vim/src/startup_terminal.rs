@@ -76,7 +76,11 @@ fn poll_with_input(
         }
         while matches!(
             effects.first(),
-            Some(Effect::AppendJournal { .. } | Effect::ResetJournal { .. })
+            Some(
+                Effect::AppendJournal { .. }
+                    | Effect::ResetJournal { .. }
+                    | Effect::AcceptEditJournal { .. }
+            )
         ) {
             journals.submit(effects.remove(0));
         }

@@ -111,6 +111,7 @@ pub use parser::{
 };
 pub use readonly_warning::READONLY_WARNING;
 mod journal;
+pub use journal::EditJournalTarget;
 mod loading;
 mod saving;
 pub use saving::{FileCommand, StartupWriteError};
@@ -382,6 +383,14 @@ pub enum Event {
         format: rv_core::FileFormat,
     },
     JournalWriteFailed(String),
+    JournalReadFailed(String),
+    EditJournalFound {
+        target: EditJournalTarget,
+        token: u64,
+        snapshot: rv_core::Snapshot,
+        cursor: Pos,
+        torn_tail: bool,
+    },
     FileWriteInitialized {
         request: RequestId,
     },
@@ -393,6 +402,10 @@ pub enum Effect {
         buffer: BufferId,
         path: Option<std::path::PathBuf>,
         notices: Vec<rv_core::JournalNotice>,
+    },
+    AcceptEditJournal {
+        buffer: BufferId,
+        token: u64,
     },
     ResetJournal {
         buffer: BufferId,
@@ -545,6 +558,7 @@ pub struct Editor {
     journal_enabled: bool,
     journal_in_event: bool,
     journal_resets: Vec<BufferId>,
+    journal_proposals: std::collections::HashMap<BufferId, journal::Proposal>,
     screen_redraw_generation: u64,
     command_line_redraw_generation: u64,
     completion_draw_generation: u64,
@@ -734,6 +748,7 @@ impl Default for Editor {
             journal_enabled: false,
             journal_in_event: false,
             journal_resets: Vec::new(),
+            journal_proposals: std::collections::HashMap::new(),
             screen_redraw_generation: 0,
             command_line_redraw_generation: 0,
             completion_draw_generation: 0,
@@ -1076,6 +1091,17 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::EditJournalFound {
+                target,
+                token,
+                snapshot,
+                cursor,
+                torn_tail,
+            } => self.offer_edit_journal(target, token, snapshot, cursor, torn_tail),
+            Event::JournalReadFailed(error) => {
+                self.message = Some(format!("編集ジャーナルの読み込みに失敗しました ({error})"));
+                Vec::new()
+            }
             Event::JournalWriteFailed(error) => {
                 self.message = Some(format!(
                     "編集ジャーナルへの書き込みに失敗しました ({error})"

@@ -302,39 +302,7 @@ impl Buffer {
                         .collect(),
                 },
             });
-            raw = raw
-                .into_iter()
-                .filter_map(|at| {
-                    if at < edit.range.start {
-                        Some(at)
-                    } else if at >= edit.range.end {
-                        Some(at - edit.range.len() + edit.text.len())
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            c1_controls = c1_controls
-                .into_iter()
-                .filter_map(|at| {
-                    if at < edit.range.start {
-                        Some(at)
-                    } else if at >= edit.range.end {
-                        Some(at - edit.range.len() + edit.text.len())
-                    } else {
-                        None
-                    }
-                })
-                .collect();
-            c1_controls.extend(
-                edit.text
-                    .c1_controls()
-                    .into_iter()
-                    .map(|at| at + edit.range.start),
-            );
-            raw.extend(edit.text.raw.iter().map(|at| at + edit.range.start));
-            rope.remove(start..end);
-            rope.insert(start, edit.text.as_str());
+            (raw, c1_controls) = replace_edit_text(&mut rope, raw, c1_controls, edit, start..end);
         }
         if matches!(
             tx.mark_policy,
@@ -645,6 +613,79 @@ impl Buffer {
         }
         (notice, lines)
     }
+}
+
+impl Snapshot {
+    /// Replay a batch of persisted edits on a clone of the original text.
+    /// A malformed edit leaves this snapshot intact.
+    pub fn replay_edits(&mut self, edits: &[Edit], empty: bool) -> bool {
+        let mut rope = self.rope.clone();
+        let mut raw = (*self.raw).clone();
+        let mut c1_controls = (*self.c1_controls).clone();
+        for edit in edits {
+            if edit.range.start > edit.range.end || edit.range.end > rope.len_bytes() {
+                return false;
+            }
+            let start = rope.byte_to_char(edit.range.start);
+            let end = rope.byte_to_char(edit.range.end);
+            if rope.char_to_byte(start) != edit.range.start
+                || rope.char_to_byte(end) != edit.range.end
+            {
+                return false;
+            }
+            let (new_raw, new_c1) =
+                replace_edit_text(&mut rope, raw, c1_controls, edit, start..end);
+            raw = new_raw;
+            c1_controls = new_c1;
+        }
+        if empty && rope.len_bytes() != 0 {
+            return false;
+        }
+        self.rope = rope;
+        self.raw = Arc::new(raw);
+        self.c1_controls = Arc::new(c1_controls);
+        self.empty = empty;
+        true
+    }
+}
+
+fn replace_edit_text(
+    rope: &mut crate::Rope,
+    raw: std::collections::BTreeSet<usize>,
+    c1_controls: std::collections::BTreeSet<usize>,
+    edit: &Edit,
+    chars: std::ops::Range<usize>,
+) -> (
+    std::collections::BTreeSet<usize>,
+    std::collections::BTreeSet<usize>,
+) {
+    let relocate = |at| {
+        if at < edit.range.start {
+            Some(at)
+        } else if at >= edit.range.end {
+            Some(at - edit.range.len() + edit.text.len())
+        } else {
+            None
+        }
+    };
+    let raw = raw
+        .into_iter()
+        .filter_map(relocate)
+        .chain(edit.text.raw.iter().map(|at| at + edit.range.start))
+        .collect();
+    let c1_controls = c1_controls
+        .into_iter()
+        .filter_map(relocate)
+        .chain(
+            edit.text
+                .c1_controls()
+                .into_iter()
+                .map(|at| at + edit.range.start),
+        )
+        .collect();
+    rope.remove(chars.clone());
+    rope.insert(chars.start, edit.text.as_str());
+    (raw, c1_controls)
 }
 
 #[cfg(test)]

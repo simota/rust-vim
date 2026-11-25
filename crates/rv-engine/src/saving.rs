@@ -755,6 +755,11 @@ impl Editor {
         if self.pending_save.is_some() {
             return Err("保存または復元が完了するまでお待ちください".into());
         }
+        if self.file_state().is_none_or(|file| file.recovery.is_none())
+            && let Some(effects) = self.recover_edit_journal()?
+        {
+            return Ok(effects);
+        }
         let Some(file) = self.file_state() else {
             return Err("復元するファイルがありません".into());
         };

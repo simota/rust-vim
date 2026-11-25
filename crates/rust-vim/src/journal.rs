@@ -1,5 +1,5 @@
 use rv_core::{JournalNotice, Snapshot};
-use rv_engine::{BufferId, Effect, Event};
+use rv_engine::{BufferId, EditJournalTarget, Effect, Event};
 use std::{
     cell::RefCell,
     collections::HashMap,
@@ -97,11 +97,20 @@ fn private_directory(path: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn source_identity(source: Option<&Path>) -> io::Result<Option<PathBuf>> {
+    source
+        .map(|path| fs::canonicalize(path).or_else(|_| std::path::absolute(path)))
+        .transpose()
+}
+
+mod recovery;
+
 struct Entry {
     file: File,
     path: PathBuf,
     version: u64,
     write_failed: bool,
+    synced: bool,
 }
 
 struct Journals {
@@ -139,9 +148,7 @@ impl Journals {
                     .prefix("edit-")
                     .tempfile_in(&self.root)?;
                 file.as_file().try_lock().map_err(io::Error::other)?;
-                let identity = source
-                    .map(|path| fs::canonicalize(path).or_else(|_| std::path::absolute(path)))
-                    .transpose()?;
+                let identity = source_identity(source)?;
                 let mut header = Vec::new();
                 number(&mut header, baseline.version());
                 number(&mut header, fingerprint(baseline));
@@ -159,9 +166,11 @@ impl Journals {
                     path,
                     version: baseline.version(),
                     write_failed: false,
+                    synced: false,
                 })
             }
         };
+        entry.synced = false;
         for notice in notices {
             if entry.write_failed || notice.notice.version_before != entry.version {
                 return Err(io::Error::other(
@@ -175,7 +184,9 @@ impl Journals {
             }
             entry.version = version;
         }
-        entry.file.sync_data()
+        entry.file.sync_data()?;
+        entry.synced = true;
+        Ok(())
     }
 
     fn reset(&mut self, id: BufferId) -> io::Result<()> {
@@ -196,6 +207,8 @@ impl Journals {
 }
 
 enum Job {
+    Find(EditJournalTarget),
+    Accept(BufferId, u64),
     Append(BufferId, Option<PathBuf>, Vec<JournalNotice>),
     Reset(BufferId),
     Finish,
@@ -224,8 +237,25 @@ impl JournalService {
                 notices,
             } => Job::Append(buffer, path, notices),
             Effect::ResetJournal { buffer } => Job::Reset(buffer),
+            Effect::AcceptEditJournal { buffer, token } => Job::Accept(buffer, token),
             _ => unreachable!("journal effect"),
         };
+        self.send(job);
+    }
+
+    pub(crate) fn find(&self, target: EditJournalTarget) {
+        match journal_root().try_exists() {
+            Ok(true) => self.send(Job::Find(target)),
+            Ok(false) => {}
+            Err(error) => {
+                let _ = self
+                    .events
+                    .send(Ok(Event::JournalReadFailed(error.to_string())));
+            }
+        }
+    }
+
+    fn send(&self, job: Job) {
         let mut worker = self.worker.borrow_mut();
         if worker.is_none() {
             if matches!(job, Job::Reset(_)) {
@@ -235,28 +265,7 @@ impl JournalService {
             let events = self.events.clone();
             let handle = thread::Builder::new()
                 .name("edit-journal".into())
-                .spawn(move || {
-                    let root = std::env::temp_dir().join(format!(
-                        "rust-vim-journal-{}",
-                        rustix::process::geteuid().as_raw()
-                    ));
-                    let mut journals = Journals::new(root);
-                    for job in receiver {
-                        let result = match job {
-                            Job::Append(id, source, notices) => {
-                                journals.append(id, source.as_deref(), notices)
-                            }
-                            Job::Reset(id) => journals.reset(id),
-                            Job::Finish => {
-                                journals.finish();
-                                return;
-                            }
-                        };
-                        if let Err(error) = result {
-                            report_failure(&events, error);
-                        }
-                    }
-                });
+                .spawn(move || run_worker(receiver, events));
             match handle {
                 Ok(handle) => *worker = Some((sender, handle)),
                 Err(error) => {
@@ -280,13 +289,75 @@ impl JournalService {
     }
 }
 
+fn journal_root() -> PathBuf {
+    std::env::temp_dir().join(format!(
+        "rust-vim-journal-{}",
+        rustix::process::geteuid().as_raw()
+    ))
+}
+
+fn run_worker(receiver: mpsc::Receiver<Job>, events: EventSender) {
+    let mut journals = Journals::new(journal_root());
+    let mut offered = HashMap::new();
+    let mut token = 0u64;
+    for job in receiver {
+        let result = match job {
+            Job::Find(target) => {
+                match recovery::find_recovery(
+                    &journals.root,
+                    target.path.as_deref(),
+                    &target.baseline,
+                ) {
+                    Ok(Some(candidate)) => {
+                        token = token.checked_add(1).expect("journal token");
+                        let event = Event::EditJournalFound {
+                            target,
+                            token,
+                            snapshot: candidate.snapshot.clone(),
+                            cursor: candidate.cursor,
+                            torn_tail: candidate.torn_tail,
+                        };
+                        offered.insert(token, candidate);
+                        let _ = events.send(Ok(event));
+                    }
+                    Ok(None) => {}
+                    Err(error) => {
+                        let _ = events.send(Ok(Event::JournalReadFailed(error.to_string())));
+                    }
+                }
+                continue;
+            }
+            Job::Accept(id, token) => {
+                if journals.entries.get(&id).is_some_and(|entry| entry.synced) {
+                    if let Some(candidate) = offered.remove(&token) {
+                        candidate.retire()
+                    } else {
+                        Ok(())
+                    }
+                } else {
+                    Ok(())
+                }
+            }
+            Job::Append(id, source, notices) => journals.append(id, source.as_deref(), notices),
+            Job::Reset(id) => journals.reset(id),
+            Job::Finish => {
+                journals.finish();
+                return;
+            }
+        };
+        if let Err(error) = result {
+            report_failure(&events, error);
+        }
+    }
+}
+
 fn report_failure(events: &EventSender, error: impl std::fmt::Display) {
     let _ = events.send(Ok(Event::JournalWriteFailed(error.to_string())));
 }
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{recovery::find_recovery, *};
     use rv_core::{Buffer, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 
     #[test]
@@ -331,5 +402,63 @@ mod tests {
         writer.reset(editor).unwrap();
         assert!(!path.exists());
         assert_eq!(fs::read(other_path).unwrap(), b"other session");
+    }
+    #[test]
+    fn recovery_requires_a_matching_inactive_source_and_skips_a_torn_tail() {
+        let directory = tempfile::tempdir().unwrap();
+        let source = directory.path().join("source");
+        fs::write(&source, b"abc\n").unwrap();
+        let mut writer = Journals::new(directory.path().join("journals"));
+        let editor = rv_engine::Editor::default();
+        let id = editor
+            .window(editor.active_window_id())
+            .unwrap()
+            .buffer_id();
+        let mut buffer = Buffer::new("abc".into());
+        let baseline = buffer.snapshot();
+        buffer.set_journal_recording(true);
+        let mut raw = rv_core::ByteText::from_bytes(b"\xc2");
+        raw.push_text(&rv_core::ByteText::from_bytes(b"\xa1"));
+        buffer.apply(Transaction {
+            edits: vec![Edit {
+                range: 0..1,
+                text: raw.clone(),
+            }],
+            mark_policy: MarkPolicy::Text,
+            undo_save: UndoSave::Save,
+            cursor_before: Pos::default(),
+            cursor_after: Pos::default(),
+        });
+        writer
+            .append(id, Some(&source), buffer.take_journal_notices())
+            .unwrap();
+        let path = writer.entries[&id].path.clone();
+        assert!(
+            find_recovery(&writer.root, Some(&source), &baseline)
+                .unwrap()
+                .is_none()
+        );
+        let root = writer.root.clone();
+        drop(writer);
+        let mut tail = fs::OpenOptions::new().append(true).open(path).unwrap();
+        tail.write_all(&[1, 2, 3]).unwrap();
+        drop(tail);
+        assert!(
+            find_recovery(&root, Some(&source), &Buffer::new("xyz".into()).snapshot())
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            find_recovery(&root, Some(&directory.path().join("other")), &baseline)
+                .unwrap()
+                .is_none()
+        );
+        let proposal = find_recovery(&root, Some(&source), &baseline)
+            .unwrap()
+            .unwrap();
+        assert_eq!(proposal.snapshot.text_range(0..raw.len()), Some(raw));
+        assert_eq!(proposal.snapshot.byte_text().to_bytes(), b"\xc2\xa1bc");
+        assert!(proposal.torn_tail);
+        assert_eq!(fs::read(source).unwrap(), b"abc\n");
     }
 }

@@ -146,7 +146,9 @@ fn submit(
         Effect::SearchHighlights(request) => search.submit(request),
         Effect::CancelSearchHighlights => search.cancel(),
         Effect::Quit => return true,
-        Effect::AppendJournal { .. } | Effect::ResetJournal { .. } => {
+        Effect::AppendJournal { .. }
+        | Effect::ResetJournal { .. }
+        | Effect::AcceptEditJournal { .. } => {
             unreachable!("journal effects are handled by the application loop")
         }
         Effect::ScrollSubstituteConfirmation {
@@ -684,9 +686,9 @@ pub fn run(
     let printed_stdout = startup.take_printed_stdout();
     let finish = |terminal: Option<Terminal>| {
         use io::Write;
-        journals.finish();
         let entered_screen = terminal.is_some();
         drop(terminal);
+        journals.finish();
         if printed_stdout.is_empty() {
             return Ok(());
         }
@@ -733,7 +735,9 @@ pub fn run(
     let submit = |effect, editor: &mut Editor, wait_after_shell: bool| {
         if matches!(
             effect,
-            Effect::AppendJournal { .. } | Effect::ResetJournal { .. }
+            Effect::AppendJournal { .. }
+                | Effect::ResetJournal { .. }
+                | Effect::AcceptEditJournal { .. }
         ) {
             journals.submit(effect);
             return false;
@@ -1017,6 +1021,13 @@ pub fn run(
             return finish(Some(terminal));
         }
     }
+    let journal_checked = Cell::new(false);
+    let find_edit_journal = |startup: &crate::config::Startup, editor: &Editor| {
+        if startup.is_complete() && !journal_checked.replace(true) {
+            journals.find(editor.edit_journal_target());
+        }
+    };
+    find_edit_journal(&startup, &editor);
     input.borrow_mut().refresh(&mut editor);
     let first = input.borrow_mut().key();
     let initial_command_line = matches!(first, Some(Event::Key(Key::Char(':' | '/' | '?'))));
@@ -1079,6 +1090,7 @@ pub fn run(
         true,
     )?;
     loop {
+        find_edit_journal(&startup, &editor);
         let pager_event = loop {
             if !mode_message.waiting() {
                 break None;

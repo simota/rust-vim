@@ -63,6 +63,18 @@ impl ByteText {
         }
         value
     }
+    /// Construct internal UTF-8 text with explicitly marked raw bytes.
+    pub fn from_marked_utf8(utf8: String, offsets: Vec<usize>) -> Option<Self> {
+        let mut raw = BTreeSet::new();
+        for offset in offsets {
+            let character = utf8.get(offset..)?.chars().next()?;
+            if !('\u{80}'..='\u{ff}').contains(&character) || !raw.insert(offset) {
+                return None;
+            }
+        }
+        Some(Self { utf8, raw })
+    }
+
     /// Byte offsets of the raw-byte markers in the internal UTF-8 string.
     pub fn raw_offsets(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
         self.raw.iter().copied()
