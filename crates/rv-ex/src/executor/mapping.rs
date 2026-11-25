@@ -1,5 +1,7 @@
 use MappingMode::{Command, Insert, Normal, Operator, Select, Visual};
-use rv_engine::{ByteText, Editor, ExSilence, Key, MappingMode, MappingOptions, MappingScope};
+use rv_engine::{
+    ByteText, Editor, ExSilence, Key, MappingMode, MappingOptions, MappingScope, MessageLine,
+};
 
 pub(super) fn handles(name: &str) -> bool {
     name.ends_with("map") || name.ends_with("mapclear")
@@ -73,6 +75,7 @@ struct MappingSyntax {
     quote_backslash: bool,
     special_keys: bool,
     raw_keycodes: bool,
+    silence: ExSilence,
 }
 
 fn literal_key(source: &ByteText, character: char, chars: &mut std::str::Chars<'_>) -> Key {
@@ -93,7 +96,8 @@ fn keys(
     simplify: bool,
     left_hand_side: bool,
     syntax: MappingSyntax,
-) -> Result<Vec<Key>, String> {
+    messages: &mut Vec<MessageLine>,
+) -> Vec<Key> {
     let mut out = Vec::new();
     let text = source.as_str();
     let original = source.has_raw_bytes().then(|| source.to_bytes());
@@ -115,11 +119,15 @@ fn keys(
             });
         if c == '<' && syntax.special_keys {
             if let Some((name, modifiers, end)) =
-                crate::options::terminal_codes::mapping_terminal_name(raw)
+                crate::options::terminal_codes::bracketed_terminal_alias(raw)
             {
-                if let Some(key) =
-                    crate::options::terminal_codes::mapping_terminal_key(editor, name, modifiers)
-                {
+                if let Some(key) = crate::options::terminal_codes::mapping_terminal_key(
+                    editor,
+                    name,
+                    modifiers,
+                    messages,
+                    syntax.silence,
+                ) {
                     let spelling = original
                         .as_ref()
                         .map_or(end, |_| ByteText::from_bytes(&raw[..end]).len());
@@ -174,25 +182,6 @@ fn keys(
                     chars = suffix.chars();
                     continue;
                 }
-                if matches!(
-                    lower.as_str(),
-                    "left"
-                        | "right"
-                        | "up"
-                        | "down"
-                        | "home"
-                        | "end"
-                        | "pageup"
-                        | "pagedown"
-                        | "insert"
-                        | "del"
-                        | "delete"
-                ) || lower
-                    .strip_prefix('f')
-                    .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()))
-                {
-                    return Err(format!("この特殊キーはまだ扱えません: <{name}>"));
-                }
             }
         }
         if syntax.raw_keycodes
@@ -236,7 +225,22 @@ fn keys(
         }
         out.push(literal_key(source, c, &mut chars));
     }
-    Ok(out)
+    out
+}
+
+fn lhs_keys(
+    editor: &mut Editor,
+    source: &ByteText,
+    syntax: MappingSyntax,
+    messages: &mut Vec<MessageLine>,
+) -> (Vec<Key>, Vec<Key>) {
+    let simplified = keys(editor, source, true, true, syntax, messages);
+    let mut alternate_messages = Vec::new();
+    let primary = keys(editor, source, false, true, syntax, &mut alternate_messages);
+    if primary != simplified {
+        messages.extend(alternate_messages);
+    }
+    (simplified, primary)
 }
 fn display_native(value: rv_engine::NativeCodepoint, from: bool) -> rv_engine::ByteText {
     let encoded = rv_engine::ByteText::from(value);
@@ -412,6 +416,7 @@ pub(super) fn execute(
     command: &crate::ParsedCommand<'_>,
     arguments: &ByteText,
     silence: ExSilence,
+    messages: &mut Vec<MessageLine>,
 ) -> Result<(), String> {
     let name = command.command.name;
     let modes = modes(name, command.force)?;
@@ -443,6 +448,7 @@ pub(super) fn execute(
         quote_backslash: !editor.cpoptions_contains(b'B'),
         special_keys: !editor.cpoptions_contains(b'<'),
         raw_keycodes: !editor.cpoptions_contains(b'k'),
+        silence,
     };
     loop {
         let rest = if let Some(rest) = text.strip_prefix("<buffer>") {
@@ -476,8 +482,7 @@ pub(super) fn execute(
             return Err("E474: Invalid argument".into());
         }
         let argument = crate::text_part(&unquoted, text);
-        let simplified = keys(editor, &argument, true, true, syntax)?;
-        let primary = keys(editor, &argument, false, true, syntax)?;
+        let (simplified, primary) = lhs_keys(editor, &argument, syntax, messages);
         let first = editor.remove_mapping_in_scope(options.scope, &modes, &simplified);
         return if primary == simplified {
             first
@@ -497,7 +502,8 @@ pub(super) fn execute(
         }
     }
     let lhs_text = crate::text_part(&unquoted, &text[..end]);
-    let lhs = keys(editor, &lhs_text, false, true, syntax)?;
+    let prior_messages = messages.len();
+    let (simplified, lhs) = lhs_keys(editor, &lhs_text, syntax, messages);
     let rhs = text[end..].trim_start_matches([' ', '\t']);
     if lhs.is_empty() || rhs.is_empty() {
         if !lhs.is_empty() {
@@ -548,23 +554,24 @@ pub(super) fn execute(
         if !found {
             lines.push("No mapping found".into());
         }
-        if lines.iter().any(rv_engine::ByteText::has_raw_bytes) {
+        let has_diagnostic = !messages[prior_messages..].is_empty();
+        if has_diagnostic || lines.iter().any(rv_engine::ByteText::has_raw_bytes) {
             use std::os::unix::ffi::OsStrExt;
-            editor.report_text_cursor_message_lines(
-                lines
-                    .into_iter()
-                    .map(|line| {
-                        let bytes = line.to_bytes();
-                        let display = crate::options::display_string_option(
-                            std::ffi::OsStr::from_bytes(&bytes),
-                            false,
-                        )
-                        .display()
-                        .to_owned();
-                        rv_engine::MessageLine::new(bytes, display)
-                    })
-                    .collect(),
-            );
+            let lines = lines.into_iter().map(|line| {
+                let bytes = line.to_bytes();
+                let display = crate::options::display_string_option(
+                    std::ffi::OsStr::from_bytes(&bytes),
+                    false,
+                )
+                .display()
+                .to_owned();
+                MessageLine::new(bytes, display)
+            });
+            if has_diagnostic {
+                messages.extend(lines);
+            } else {
+                editor.report_text_cursor_message_lines(lines.collect());
+            }
         } else if lines.len() == 1
             && display_width(editor, &lines[0]) < usize::from(editor.dimensions().0)
         {
@@ -593,8 +600,8 @@ pub(super) fn execute(
             true,
             false,
             syntax,
-        )?
+            messages,
+        )
     };
-    let simplified = keys(editor, &lhs_text, true, true, syntax)?;
     editor.set_mapping_pair_with_options(&modes, simplified, lhs, rhs, options)
 }

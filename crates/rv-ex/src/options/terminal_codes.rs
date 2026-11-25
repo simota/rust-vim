@@ -2,7 +2,7 @@ pub(crate) mod completion_names;
 mod lookup;
 mod modifiers;
 mod names;
-use rv_engine::{ByteText, Editor, ExSilence};
+use rv_engine::{ByteText, Editor, ExSilence, MessageLine};
 
 // The lexer also skips a literal '>' or '-' after a modifier and the two
 // arbitrary bytes of t_xx, as Native find_special_key does.
@@ -171,7 +171,7 @@ pub(super) fn option_key(
         if bytes.starts_with(b"<t_") && bytes.len() >= 5 && bytes[3] != 0 && bytes[4] != 0 {
             return Some(-(i64::from(bytes[3]) + 256 * i64::from(bytes[4])));
         }
-        if let Some((name, modifiers)) = bracketed_terminal_alias(&bytes) {
+        if let Some((name, modifiers, _)) = bracketed_terminal_alias(&bytes) {
             let code = load_termcap_entry(editor, name, messages, silence)
                 .then(|| simplify_terminal_alias(name, modifiers))
                 .flatten()
@@ -442,19 +442,23 @@ fn terminal_alias(raw: &ByteText) -> Option<([u8; 2], u8, ByteText)> {
         return None;
     }
     let bytes = raw.to_bytes();
-    let (name, modifiers) = bracketed_terminal_alias(&bytes)?;
+    let (name, modifiers, _) = bracketed_terminal_alias(&bytes)?;
     // :set uses the first '>' as the suffix boundary, even when the key
     // lexer consumed a '>' as part of the terminal code name.
     let closing = bytes.iter().position(|&byte| byte == b'>')?;
     Some((name, modifiers, ByteText::from_bytes(&bytes[closing + 1..])))
 }
 
-fn bracketed_terminal_alias(bytes: &[u8]) -> Option<([u8; 2], u8)> {
+pub(crate) fn bracketed_terminal_alias(bytes: &[u8]) -> Option<([u8; 2], u8, usize)> {
     let (name, modifiers, tail) = terminal_name_parts(bytes)?;
     let end = tail
         .iter()
         .position(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')?;
-    (tail[end] == b'>' && !name.contains(&0)).then_some((name, modifiers))
+    (tail[end] == b'>' && !name.contains(&0)).then_some((
+        name,
+        modifiers,
+        bytes.len() - tail.len() + end + 1,
+    ))
 }
 
 fn simplify_terminal_alias(name: [u8; 2], mut modifiers: u8) -> Option<[u8; 2]> {
@@ -836,12 +840,6 @@ pub(super) fn mapping_name(text: &str) -> Option<(&str, &str)> {
     Some((&text[1..end - 1], suffix))
 }
 
-pub(crate) fn mapping_terminal_name(raw: &[u8]) -> Option<([u8; 2], u8, usize)> {
-    let (name, modifiers, tail) = terminal_name_parts(raw)?;
-    let tail = tail.strip_prefix(b">")?;
-    Some((name, modifiers, raw.len() - tail.len()))
-}
-
 fn terminal_name_parts(raw: &[u8]) -> Option<([u8; 2], u8, &[u8])> {
     let inner = raw.strip_prefix(b"<")?;
     let inner = inner.strip_prefix(b"*").unwrap_or(inner);
@@ -865,15 +863,11 @@ pub(crate) fn mapping_terminal_key(
     editor: &mut Editor,
     name: [u8; 2],
     modifiers: u8,
+    messages: &mut Vec<MessageLine>,
+    silence: ExSilence,
 ) -> Option<rv_engine::Key> {
-    if editor
-        .terminal_code(name)
-        .is_none_or(|code| code.is_empty())
-        && editor.reset_terminal_code(name).is_err()
-    {
-        return None;
-    }
-    Some(rv_engine::Key::from_terminal_code(name, modifiers))
+    load_termcap_entry(editor, name, messages, silence)
+        .then(|| rv_engine::Key::from_terminal_code(name, modifiers))
 }
 
 pub(super) fn mapping_special(name: &str, simplify: bool) -> Option<rv_engine::Key> {

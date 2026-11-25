@@ -59,6 +59,25 @@ for width in (79, 80, 81):
                        duplicate + lhs))
 diagnostics = {name: error for name, _, _, error in validation}
 cases += [(name, commands, query) for name, commands, query, _ in validation]
+termcap_cases = [
+    ('termcap-lhs', [], 'nmap <t_zz> x|set nu'),
+    ('termcap-rhs', [], 'nmap Q <t_zz>|set nu'),
+    ('termcap-both', [], 'nmap <t_zz> <t_zZ>|set nu'),
+    ('termcap-twice', [], 'nmap <t_zz><t_zz> x|set nu'),
+    ('termcap-simplified', [], 'nmap <C-H><t_zz> x|set nu'),
+    ('termcap-query', [], 'nmap <t_zz>|set nu'),
+    ('termcap-unmap-missing', [], 'nunmap <t_zz>|set nu'),
+    ('termcap-unmap-present', ['nmap \x16<t_zz> x'], 'nunmap <t_zz>|set nu'),
+    ('termcap-silent', [], 'silent nmap <t_zz> x|set nu'),
+    ('termcap-silent-bang', [], 'silent! nmap <t_zz> x|set nu'),
+    ('termcap-output-string', [], 'nmap <t_ce> x|set nu'),
+    ('termcap-output-number', [], 'nmap <t_Co> x|set nu'),
+    ('termcap-suffix', ['set t_zz=ZZ'], 'nmap <*t_zzsuffix> x|set nu'),
+    ('termcap-disabled', ['set cpo+=<'], 'nmap <t_zz> x|set nu'),
+    ('termcap-special', ['set cpo+=<'], 'nmap <special> <t_zz> x|set nu'),
+    ('termcap-unknown-named-key', [], 'nmap <F999> x|set nu'),
+]
+cases += termcap_cases
 output=Path(os.environ.get('RV_MAPPING_LIST_PTY_OBSERVATIONS','target/mapping-list-pty.json'));rows=[]
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
@@ -75,6 +94,9 @@ for name,commands,query in cases:
         return any(header in row or 'No mapping found' in row or '-- More --' in row for row in screen['rows'])
     def finish(screen):return b'q' if '-- More --' in screen['rows'][-1] else (b'\r' if 'Press ENTER' in screen['rows'][-1] else b'')
     following=([b'G'] if name=='long-bar-finish' else [])+[finish,b'\x0c']
+    if name.startswith('termcap-'):
+        following = [b':nmap\r', b':set nu?\r']
+        ready = None
     native=report.observe(case,b'',True,following=following,ready=ready)
     rust=report.observe(case,b'',False,following=following,ready=ready)
     differences=[key for key in ['post','acknowledged','following','source','saved','exit','restored'] if native[key]!=rust[key]]
@@ -84,4 +106,4 @@ for name,commands,query in cases:
         expected = expected.replace(b'\n', b'\r')
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
-assert len(rows)==43 and not any(row['differences'] for row in rows)
+assert len(rows)==59 and not any(row['differences'] for row in rows)

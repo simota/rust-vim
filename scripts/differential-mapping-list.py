@@ -72,7 +72,13 @@ for commands, query in [
     (['set t_zz=<Leader>', 'nmap <Leader> x'], 'nmap'),
 ]:
     cases.append({'commands': commands, 'query': query})
-assert len(cases)==135
+cases += [
+    {'commands': ['nmap <t_zz> x'], 'query': 'nmap <t_zz>'},
+    {'commands': ['nmap Q <t_zz>'], 'query': 'nmap Q'},
+    {'commands': ['nmap <F999> x'], 'query': 'nmap <F999>'},
+    {'commands': ['set t_zz=CODE', 'nmap <*t_zzSuffix_1> x'], 'query': 'nmap <t_zz>'},
+]
+assert len(cases)==139
 output=Path(os.environ.get('RV_MAPPING_LIST_OBSERVATIONS','target/mapping-list-states.json'))
 rows=[]
 for index,case in enumerate(cases):

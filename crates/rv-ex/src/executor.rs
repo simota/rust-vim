@@ -1042,7 +1042,9 @@ impl Executor {
             }
             if is_mapping {
                 let arguments = crate::text_part(source, command.arguments);
-                if let Err(error) = mapping::execute(editor, &command, &arguments, silence)
+                let prior_messages = messages.len();
+                if let Err(error) =
+                    mapping::execute(editor, &command, &arguments, silence, &mut messages)
                     && silence != ExSilence::MessagesAndErrors
                 {
                     if !messages.is_empty() {
@@ -1050,6 +1052,13 @@ impl Executor {
                     }
                     mapping::report_error(editor, &error);
                     return Err(error);
+                }
+                if messages[prior_messages..]
+                    .iter()
+                    .any(rv_engine::MessageLine::is_ex_error)
+                {
+                    editor.report_text_cursor_message_lines(messages);
+                    return Err(editor.message().expect("mapping diagnostic").to_owned());
                 }
                 if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
                     return Ok(Vec::new());
