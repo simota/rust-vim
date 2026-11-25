@@ -240,17 +240,16 @@ impl Editor {
                     if let Some(encoding) = overrides.encoding.clone() {
                         options.format.encoding = encoding;
                     }
-                    if let Some(end) = self
-                        .pending_save
-                        .as_ref()
-                        .filter(|p| p.request == *request)
-                        .map(|p| p.end_line)
+                    if let Some(pending) =
+                        self.pending_save.as_ref().filter(|p| p.request == *request)
                     {
-                        options.format.endofline = self.write_endofline(end, options.binary)
+                        options.format.endofline = self
+                            .write_endofline(pending.end_line, options.binary)
                             && !snapshot.is_empty_buffer();
-                    }
-                    if let Some(pending) = self.pending_save.as_mut().filter(|p| p.append) {
-                        pending.set_append_output_format(&options.format);
+                        self.pending_save
+                            .as_mut()
+                            .expect("matching pending save")
+                            .set_output_format(&options.format);
                     }
                 }
                 _ => {}

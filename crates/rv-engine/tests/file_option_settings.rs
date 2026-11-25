@@ -1,5 +1,7 @@
 use rv_core::{Encoding, FileFormat, FileOptions, Loaded};
-use rv_engine::{Editor, Effect, Event, FileCommand, OptionTarget, OptionValue};
+use rv_engine::{
+    Editor, Effect, Event, FileCommand, FileIoOptions, Key, OptionTarget, OptionValue,
+};
 
 fn loaded_editor() -> Editor {
     let mut editor = Editor::default();
@@ -293,6 +295,57 @@ fn a_save_checkpoints_endofline_from_the_request_and_keeps_a_newer_setting() {
     assert!(editor.is_modified());
     editor.set_option("eol", OptionValue::Bool(false)).unwrap();
     assert!(!editor.is_modified());
+}
+
+#[test]
+fn write_report_describes_the_serialized_range_and_format() {
+    let mut editor = loaded_editor();
+    editor.set_option("eol", OptionValue::Bool(false)).unwrap();
+    editor.handle(Event::Key(Key::Char('o')));
+    editor.handle(Event::Key(Key::Char('x')));
+    editor.handle(Event::Key(Key::Escape));
+    let effects = editor
+        .execute_file_command_configured(
+            FileCommand::WriteRange {
+                path: Some("out".into()),
+                force: false,
+                quit: false,
+                lines: 0..1,
+            },
+            FileIoOptions {
+                format: Some(FileFormat::Dos),
+                ..FileIoOptions::default()
+            },
+        )
+        .unwrap();
+    let [
+        Effect::SaveFile {
+            request,
+            snapshot,
+            options,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected a save request");
+    };
+    assert_eq!(options.format.format, FileFormat::Dos);
+    assert!(options.format.endofline);
+    editor.handle(Event::FileSaved {
+        request: *request,
+        result: Ok(rv_core::SavedMeta {
+            report: None,
+            new_file: true,
+            meta: rv_core::FileMeta {
+                modified: None,
+                len: 7,
+            },
+            version: snapshot.version(),
+        }),
+    });
+    assert_eq!(editor.message(), Some("\"out\" [New][dos] 1L, 7B written"));
+    assert_eq!(editor.file_options().format, FileFormat::Unix);
+    assert!(!editor.file_options().endofline);
 }
 
 #[test]

@@ -77,7 +77,7 @@ pub(super) struct PendingSave {
     pub(super) end_line: usize,
     written_lines: usize,
     recovery: bool,
-    pub(super) append: bool,
+    append: bool,
     after_auto_write: Option<AfterAutoWrite>,
     pub(super) request: RequestId,
     buffer: BufferId,
@@ -86,7 +86,10 @@ pub(super) struct PendingSave {
     undo_sequence: usize,
     manual_epoch: u64,
     path: PathBuf,
+    // The save checkpoint uses the buffer settings captured before applying write overrides.
     options: FileOptions,
+    output_format: rv_core::FileFormat,
+    output_endofline: bool,
     fileencoding: std::ffi::OsString,
     quit: bool,
     associate: bool,
@@ -99,9 +102,9 @@ pub(super) struct PendingSave {
     command_line_scroll: usize,
 }
 impl PendingSave {
-    pub(super) fn set_append_output_format(&mut self, format: &FileOptions) {
-        self.options.format = format.format;
-        self.options.endofline = format.endofline;
+    pub(super) fn set_output_format(&mut self, format: &FileOptions) {
+        self.output_format = format.format;
+        self.output_endofline = format.endofline;
     }
 }
 impl Editor {
@@ -637,6 +640,8 @@ impl Editor {
             path: path.clone(),
             fileencoding: self.file_option_state(id).0,
             options: format,
+            output_format: options.format.format,
+            output_endofline: options.format.endofline,
             quit,
             associate: same_name,
             adopt_name,
@@ -687,6 +692,8 @@ impl Editor {
             fileencoding: self
                 .file_option_state(self.windows[self.active_window].buffer)
                 .0,
+            output_format: options.format,
+            output_endofline: options.endofline,
             options,
             quit: false,
             associate: true,
@@ -804,8 +811,8 @@ impl Editor {
                         flags.push_str(self.new_file_report_flag());
                     }
                     flags.push_str(&self.file_report_flags(
-                        pending.options.format,
-                        !pending.options.endofline && pending.written_lines > 0,
+                        pending.output_format,
+                        !pending.output_endofline && pending.written_lines > 0,
                         false,
                     ));
                     let mut details = self.file_report_details(flags, pending.written_lines, bytes);
