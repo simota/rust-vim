@@ -1000,6 +1000,43 @@ pub fn append_scrolled_messages(
     out.flush()
 }
 
+/// Move from the displayed command to the first candidate of another listing.
+pub fn begin_repeated_narrow_listing(
+    out: &mut impl Write,
+    (cols, rows): (u16, u16),
+    (command, command_rows): (&str, u16),
+    closes_menu: bool,
+    output: TerminalOutput<'_>,
+) -> io::Result<u16> {
+    let first = rows - command_rows - u16::from(closes_menu);
+    let footer = rows - 1;
+    let start = (first + 1).min(footer);
+    if closes_menu {
+        let mut command_rows = command.as_bytes().chunks(usize::from(cols));
+        for row in first..rows {
+            move_cursor(out, 0, row, output.cursor_address)?;
+            let text = command_rows.next().unwrap_or_default();
+            out.write_all(text)?;
+            if text.len() < usize::from(cols) {
+                if !text.is_empty() {
+                    move_cursor(out, text.len() as u16, row, output.cursor_address)?;
+                }
+                out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+            }
+        }
+        move_cursor(out, 0, start, output.cursor_address)?;
+    } else if first == footer {
+        out.write_all(b"\r\n")?;
+    } else {
+        let cursor = (
+            (command.len() % usize::from(cols)) as u16,
+            first + (command.len() / usize::from(cols)) as u16,
+        );
+        move_replay_cursor(out, Some(cursor), (0, start), cols, output)?;
+    }
+    Ok(start)
+}
+
 /// Replay message rows in their original screen positions.
 pub fn replay_message_rows(
     out: &mut impl Write,

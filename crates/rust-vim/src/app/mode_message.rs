@@ -17,7 +17,7 @@ pub(super) struct ModeMessage {
     command_body: Option<CommandBody>,
     displayed_output: Weak<()>,
     streamed_output: Option<StreamedOutput>,
-    streamed_completion: Option<StreamedCompletion>,
+    streamed_completion: Option<Weak<()>>,
     displayed_completion: Weak<()>,
     replayed_body: Option<Frame>,
     pending_restore: Option<(ModeScrollback, Frame)>,
@@ -345,11 +345,6 @@ struct StreamedOutput {
     prompt: &'static str,
 }
 
-struct StreamedCompletion {
-    identity: Weak<()>,
-    heading: String,
-}
-
 struct RetainedBody {
     reference: Frame,
     displayed: Frame,
@@ -623,8 +618,8 @@ impl ModeMessage {
         }
         let identity = history.display_identity();
         let repeated = match streamed {
-            Some(list) if list.identity.ptr_eq(&identity) => {
-                if old == frame {
+            Some(list) if list.ptr_eq(&identity) => {
+                if old == frame || editor.filename_listing_pending() {
                     self.streamed_completion = Some(list);
                     self.narrow_command = std::mem::take(command);
                     return Ok(true);
@@ -643,87 +638,113 @@ impl ModeMessage {
                 }
                 return Ok(false);
             }
-            Some(list) => Some(list.heading),
-            None => None,
+            Some(_) => true,
+            None => false,
         };
         let Some((heading, candidates)) = history.latest_completion_listing() else {
             return Ok(false);
         };
-        if candidates.is_empty()
-            || editor.command_line_display_rows() != 1
-            || editor.command_line_cursor_column() != heading.len()
-            || heading.strip_prefix(editor.command_line_prompt()) != editor.command_line()
-            || !heading.bytes().all(|byte| matches!(byte, b' '..=b'~'))
-        {
+        let Some(input) = NarrowCommand::plain(editor) else {
+            return Ok(false);
+        };
+        let width = usize::from(cols);
+        let command_rows = editor.command_line_display_rows() as u16;
+        if candidates.is_empty() || heading != &input[..input.len().min(width)] {
             return Ok(false);
         }
-        let prefix = match repeated {
-            Some(previous_heading) if previous_heading == heading => heading.len(),
-            None if command.can_append(heading, cols, 1)
-                && u16::try_from(history.shown() + 1).is_ok_and(|reserved| {
-                    reserved <= rows && command.preserves_body(reserved, false, old, frame)
-                }) =>
-            {
-                command.len()
+        let start = if repeated {
+            let NarrowCommand::Painted {
+                command: painted,
+                rows: painted_rows,
+                menu,
+            } = command
+            else {
+                return Ok(false);
+            };
+            if *painted != input || *painted_rows + u16::from(menu.is_some()) > rows {
+                return Ok(false);
             }
-            _ => return Ok(false),
-        };
-        if prefix < heading.len() {
-            // Input and Ctrl-D can arrive in the same terminal read.
-            rv_tui::append_narrow_command_line(
+            rv_tui::begin_repeated_narrow_listing(
                 out,
                 (cols, rows),
-                prefix,
-                &heading.as_bytes()[prefix..],
-                !rv_tui::has_status_above_blank_footer(old),
+                (painted, *painted_rows),
+                menu.is_some(),
                 output,
-            )?;
-        }
-        let mut start = rows - 1;
-        if let Some(preview) = history.completion_preview() {
-            let width = usize::from(cols);
-            let preview_rows = preview.len().max(heading.len() + 3) / width + 1;
-            let restored_rows = preview_rows.max((preview.len() + 3) / width + 1);
-            if restored_rows <= history.shown() + 1 && restored_rows <= usize::from(rows) {
-                rv_tui::draw_narrow_completion(
-                    out,
-                    (cols, rows),
-                    (heading, 1),
-                    (preview, preview_rows as u16),
-                    output,
-                )?;
-                rv_tui::draw_narrow_completion(
-                    out,
-                    (cols, rows),
-                    (preview, preview_rows as u16),
-                    (heading, restored_rows as u16),
-                    output,
-                )?;
-                start = rows - restored_rows as u16;
+            )?
+        } else {
+            if command_rows != 1
+                || !command.can_append(heading, cols, 1)
+                || !u16::try_from(history.shown() + 1).is_ok_and(|reserved| {
+                    reserved <= rows && command.preserves_body(reserved, false, old, frame)
+                })
+            {
+                return Ok(false);
             }
-        }
+            let prefix = command.len();
+            if prefix < heading.len() {
+                rv_tui::append_narrow_command_line(
+                    out,
+                    (cols, rows),
+                    prefix,
+                    &heading.as_bytes()[prefix..],
+                    !rv_tui::has_status_above_blank_footer(old),
+                    output,
+                )?;
+            }
+            let mut start = rows - 1;
+            if let Some(preview) = history.completion_preview() {
+                let preview_rows = preview.len().max(heading.len() + 3) / width + 1;
+                let restored_rows = preview_rows.max((preview.len() + 3) / width + 1);
+                if restored_rows <= history.shown() + 1 && restored_rows <= usize::from(rows) {
+                    rv_tui::draw_narrow_completion(
+                        out,
+                        (cols, rows),
+                        (heading, 1),
+                        (preview, preview_rows as u16),
+                        output,
+                    )?;
+                    rv_tui::draw_narrow_completion(
+                        out,
+                        (cols, rows),
+                        (preview, preview_rows as u16),
+                        (heading, restored_rows as u16),
+                        output,
+                    )?;
+                    start = rows - restored_rows as u16;
+                }
+            }
+            start
+        };
         // Write the latest candidates below the heading, then repeat the input.
         let ambiwidth = editor.ambiwidth();
+        let last = if command_rows == 1 { &input } else { "" };
         let lines = candidates
             .iter()
             .map(String::as_str)
-            .chain(std::iter::once(heading))
+            .chain(std::iter::once(last))
             .map(|line| rv_view::history_line_cells(line, cols, ambiwidth, &[]).collect());
         rv_tui::append_scrolled_messages(
             out,
             (cols, rows),
             start,
             Some((0, start)),
-            std::iter::once(Vec::new()).chain(lines),
+            (!repeated).then(Vec::new).into_iter().chain(lines),
             output,
         )?;
-        self.streamed_completion = Some(StreamedCompletion {
-            identity,
-            heading: heading.to_owned(),
-        });
+        if command_rows > 1 {
+            rv_tui::append_narrow_command_line(
+                out,
+                (cols, rows),
+                0,
+                input.as_bytes(),
+                false,
+                output,
+            )?;
+        }
+        self.streamed_completion = Some(identity);
         self.narrow_command = NarrowCommand::Painted {
-            command: heading.to_owned(),
-            rows: 1,
+            command: input,
+            rows: command_rows,
             menu: None,
         };
         *previous = Some(frame.clone());

@@ -622,9 +622,12 @@ impl Editor {
             }
             return;
         }
-        let completion_input = (cycle.matches.len() > 1)
-            .then(|| self.completion_input_snapshot())
-            .flatten();
+        let completion_input = (cycle.matches.len() > 1
+            || self
+                .command_completion_output()
+                .is_some_and(crate::HistoryOutput::is_completion_listing))
+        .then(|| self.completion_input_snapshot())
+        .flatten();
         let replacement_before = self.completion_replacement_generation;
         let menu_already_visible = cycle.menu;
         let wildmenu = self.option("wildmenu") == Some(&crate::OptionValue::Bool(true));
@@ -728,11 +731,11 @@ impl Editor {
                 selected = true;
             }
         }
+        if replacement_before != self.completion_replacement_generation {
+            self.completion_input = completion_input
+                .map(|(text, rows)| (text, rows, cycle.menu && list_in_menu && !first_longest));
+        }
         if cycle.matches.len() > 1 {
-            if replacement_before != self.completion_replacement_generation {
-                self.completion_input = completion_input
-                    .map(|(text, rows)| (text, rows, cycle.menu && list_in_menu && !first_longest));
-            }
             if cycle.menu && (selected || !menu_already_visible) {
                 cycle.menu_visible = true;
                 cycle.scroll_menu_to_selection(self.cols, self.ambiwidth());
@@ -844,15 +847,20 @@ impl Editor {
     }
 
     pub fn completion_generation(&self) -> Option<u64> {
-        self.command_completion
-            .as_ref()
-            .map(|_| self.completion_replacement_generation)
+        (self.command_completion.is_some() || self.completion_input.is_some())
+            .then_some(self.completion_replacement_generation)
     }
 
     pub fn completion_input(&self) -> Option<(&str, u16, bool)> {
         self.completion_input
             .as_ref()
             .map(|(command, rows, opens_menu)| (command.as_str(), *rows, *opens_menu))
+    }
+
+    pub fn filename_listing_pending(&self) -> bool {
+        self.pending_filename_completion
+            .as_ref()
+            .is_some_and(|pending| pending.key == CompletionKey::List)
     }
 
     fn replace_completion_span(
