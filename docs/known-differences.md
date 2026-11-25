@@ -29,3 +29,4 @@ Latin1の差は`scripts/differential-substitute-case-bytes.py`で、元入力、
 単一行置換の境界は `scripts/differential-replacement-history.py` で検証する。固定Vimの数値終端と件数、rust-vimの診断、別名保存の期待byte、元ファイルの保持を12条件で照合する。`scripts/probe-substitute-bytes.py` は元44件の保存byteの厳密比較を続ける。[境界調査と再現条件](native-substitute-boundary.md)
 
 追加codecの保存差分では、上記の表現不可拒否・単独原byteの1byte対応・変換失敗時のtarget保持をそれぞれ独立した期待値として検証する。Nativeの元byte、error、本文/設定を全件保持し、他の条件の不一致をこの分類へ含めない。
+| LSPホバー | LSPサーバを設定したビルドで、名前付きバッファを開き `:lsphover<CR>` | rust-vimは設計のLSP拡張としてカーソル位置の情報をサーバへ要求する。Vim 8.2の組み込みにはこのコマンドがない |

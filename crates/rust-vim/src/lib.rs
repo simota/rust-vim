@@ -52,3 +52,6 @@ mod startup_terminal;
 
 #[cfg(feature = "syntax")]
 mod syntax;
+
+#[cfg(feature = "lsp")]
+mod lsp_transport;

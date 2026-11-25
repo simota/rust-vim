@@ -184,6 +184,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("jumps", "ju", Split),
     command!("recover", "rec", Split),
     command!("redraw", "redr", Split),
+    command!("lsphover", "lsphover", Keep),
     command!("print", "p", Split),
     command!("list", "l", Split),
     command!("number", "nu", Split),

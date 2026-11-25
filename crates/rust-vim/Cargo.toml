@@ -5,6 +5,7 @@ edition.workspace = true
 
 [features]
 syntax = ["dep:rv-syntax"]
+lsp = ["dep:rv-lsp", "dep:serde_json"]
 
 [dependencies]
 rv-core = { path = "../rv-core" }
@@ -14,9 +15,10 @@ rv-ex = { path = "../rv-ex" }
 rv-view = { path = "../rv-view" }
 rv-tui = { path = "../rv-tui" }
 rv-syntax = { path = "../rv-syntax", optional = true }
-rv-lsp = { path = "../rv-lsp" }
+rv-lsp = { path = "../rv-lsp", optional = true }
 rv-script = { path = "../rv-script" }
 encoding_rs = "=0.8.44"
+serde_json = { version = "1", optional = true }
 x11rb = { version = "=0.13.2", default-features = false }
 unicode-width = "=0.2.3"
 unicode-segmentation = "=1.13.3"

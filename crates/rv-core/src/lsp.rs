@@ -36,3 +36,21 @@ pub enum LspMessage {
         message: String,
     },
 }
+
+/// A byte-preserving file URI for an absolute Linux path.
+pub fn file_uri(path: &std::path::Path) -> Option<String> {
+    use std::fmt::Write;
+
+    if !path.is_absolute() {
+        return None;
+    }
+    let mut uri = String::from("file://");
+    for &byte in path.as_os_str().as_encoded_bytes() {
+        if byte.is_ascii_alphanumeric() || b"/-._~".contains(&byte) {
+            uri.push(char::from(byte));
+        } else {
+            write!(uri, "%{byte:02X}").expect("write to String");
+        }
+    }
+    Some(uri)
+}

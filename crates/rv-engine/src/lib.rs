@@ -83,6 +83,7 @@ mod register;
 mod repeat;
 mod substitute;
 pub use substitute::{FilenameSubstitution, SubstituteOptions};
+mod lsp;
 mod search;
 mod search_highlights;
 mod syntax_highlights;
@@ -241,6 +242,7 @@ pub struct TerminalInputPiece {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    Lsp(rv_core::LspMessage),
     SyntaxReady {
         buffer: BufferId,
         request: RequestId,
@@ -412,6 +414,7 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    Lsp(rv_core::LspRequest),
     ParseSyntax(SyntaxRequest),
     StatFile {
         request: RequestId,
@@ -648,6 +651,7 @@ pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
+    lsp: lsp::LspState,
     syntax_requests: std::collections::HashMap<BufferId, SyntaxRequest>,
     syntax_highlights:
         std::collections::HashMap<BufferId, (rv_core::Snapshot, rv_core::Highlights)>,
@@ -845,6 +849,7 @@ impl Default for Editor {
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
+            lsp: Default::default(),
             syntax_requests: std::collections::HashMap::new(),
             syntax_highlights: std::collections::HashMap::new(),
             saved_file_options: [(
@@ -1127,6 +1132,10 @@ impl Editor {
                 highlights,
             } => {
                 self.finish_syntax(buffer, request, highlights);
+                Vec::new()
+            }
+            Event::Lsp(message) => {
+                self.receive_lsp(message);
                 Vec::new()
             }
             Event::FocusGained => self.request_file_stats(),

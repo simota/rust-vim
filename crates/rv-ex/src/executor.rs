@@ -775,6 +775,12 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
+            if name == "lsphover" {
+                if !command.arguments.is_empty() {
+                    return Err("E488: Trailing characters".to_owned());
+                }
+                return editor.request_lsp_hover();
+            }
             if name == "redraw" {
                 if !command.arguments.is_empty() {
                     if silence != ExSilence::MessagesAndErrors {

@@ -12,7 +12,7 @@ mod edit_coordinates;
 mod lsp;
 pub use byte_text::ByteText;
 pub use edit_coordinates::EditCoordinates;
-pub use lsp::{LspDocument, LspMessage, LspRequest};
+pub use lsp::{LspDocument, LspMessage, LspRequest, file_uri};
 mod file;
 mod global_lines;
 mod highlights;

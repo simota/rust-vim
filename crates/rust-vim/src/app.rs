@@ -153,6 +153,7 @@ fn submit(
 
         Effect::SearchHighlights(request) => search.submit(request),
         Effect::ParseSyntax(_) => unreachable!("syntax effects are dispatched from the frame"),
+        Effect::Lsp(_) => unreachable!("LSP effects are dispatched from the application loop"),
         Effect::CancelSearchHighlights => search.cancel(),
         Effect::Quit => return true,
         Effect::AppendJournal { .. }
@@ -755,6 +756,21 @@ pub fn run(
         signal_event: false,
     });
     input.borrow_mut().message_signals.sync(true)?;
+    #[cfg(feature = "lsp")]
+    let lsp = std::env::var_os("RUST_VIM_LSP_SERVER")
+        .filter(|program| !program.is_empty())
+        .map(|program| {
+            crate::lsp_transport::Server::spawn(
+                &program,
+                std::env::current_dir().ok().as_deref(),
+                sender.clone(),
+            )
+        })
+        .transpose()?;
+    #[cfg(feature = "lsp")]
+    if lsp.is_some() {
+        editor.enable_lsp();
+    }
     let clipboard = crate::clipboard::ClipboardService::new(sender.clone());
     let search = crate::search::SearchService::new(sender.clone());
     #[cfg(feature = "syntax")]
@@ -765,6 +781,16 @@ pub fn run(
     let prepared = crate::shell::PreparedFilters::default();
     let preparations = RefCell::new(crate::preparation::PreparationTasks::default());
     let submit = |effect, editor: &mut Editor, wait_after_shell: bool| {
+        if let Effect::Lsp(request) = effect {
+            #[cfg(feature = "lsp")]
+            if let Some(server) = &lsp {
+                server.submit(request);
+            }
+            #[cfg(not(feature = "lsp"))]
+            drop(request);
+            return false;
+        }
+
         if matches!(
             effect,
             Effect::AppendJournal { .. }
@@ -1087,6 +1113,10 @@ pub fn run(
     renderer.prepare_interactive(&mut editor);
     #[cfg(feature = "syntax")]
     frame.track_syntax_viewports(true);
+    #[cfg(feature = "lsp")]
+    for effect in editor.refresh_lsp() {
+        submit(effect, &mut editor, false);
+    }
     renderer.render(&editor, &mut frame);
     #[cfg(feature = "syntax")]
     syntax.refresh(&mut editor, &frame);
@@ -1484,6 +1514,10 @@ pub fn run(
             })?;
             previous = None;
             input.borrow_mut().resume_after_shell(next_key);
+        }
+        #[cfg(feature = "lsp")]
+        for effect in editor.refresh_lsp() {
+            submit(effect, &mut editor, false);
         }
         preparations.borrow_mut().retain_pending(&editor);
         prepared.retain_pending(&editor);
