@@ -40,6 +40,7 @@ fn main() {
     if std::env::args().any(|argument| argument == "--cursor-visibility") {
         result["cursor_visible"] = serde_json::json!(!screen.hide_cursor());
     }
+    let include_underline = std::env::args().any(|arg| arg == "--underline");
     let mut cells = Vec::new();
     for argument in
         std::env::args().filter_map(|arg| arg.strip_prefix("--cell=").map(str::to_owned))
@@ -48,13 +49,17 @@ fn main() {
         let cell = screen
             .cell(row.parse().unwrap(), col.parse().unwrap())
             .expect("valid cell");
-        cells.push(serde_json::json!({
+        let mut attributes = serde_json::json!({
             "text":if cell.contents().is_empty() { " ".to_owned() } else { cell.contents() },
             "fg":format!("{:?}",cell.fgcolor()),
             "bg":format!("{:?}",cell.bgcolor()),
             "bold":cell.bold(),
             "reverse":cell.inverse(),
-        }));
+        });
+        if include_underline {
+            attributes["underline"] = serde_json::json!(cell.underline());
+        }
+        cells.push(attributes);
     }
     if !cells.is_empty() {
         result["cells"] = serde_json::json!(cells);

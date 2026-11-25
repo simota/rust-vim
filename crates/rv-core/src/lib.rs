@@ -11,6 +11,8 @@ mod byte_text;
 pub use byte_text::ByteText;
 mod file;
 mod global_lines;
+mod highlights;
+pub use highlights::{HighlightKind, HighlightSpan, Highlights};
 mod line;
 mod native_codepoint;
 mod native_edit;

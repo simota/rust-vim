@@ -668,6 +668,7 @@ impl Editor {
 
     pub(super) fn unload_buffer(&mut self, buffer: crate::BufferId) {
         self.files.remove(&buffer);
+        self.syntax_highlights.remove(&buffer);
         self.unloaded_file_options.remove(&buffer);
         self.saved_file_options.remove(&buffer);
         self.no_eol_lines.remove(&buffer);

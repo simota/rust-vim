@@ -361,6 +361,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(5),
         },
         OptionDef {
+            name: "cursorline",
+            short: Some("cul"),
+            scope: OptionScope::Window,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "number",
             short: Some("nu"),
             scope: OptionScope::Window,
@@ -1028,6 +1037,14 @@ impl super::Editor {
             OptionScope::Window => window.options.get(&window.buffer)?.get(def.name),
         }
     }
+    pub fn window_cursorline_enabled(&self, window: crate::WindowId) -> bool {
+        let definition = option_definition("cursorline").expect("cursorline option");
+        self.windows
+            .get(window)
+            .and_then(|window| self.window_option(window, definition))
+            == Some(&OptionValue::Bool(true))
+    }
+
     pub fn window_text_metrics(
         &self,
         window: crate::WindowId,

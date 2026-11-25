@@ -1137,6 +1137,7 @@ impl Editor {
         let reuse = !self.buffer_names.contains_key(&original) && self.buffer().is_empty_buffer();
         let target = if reuse {
             self.buffers[original] = Buffer::default();
+            self.syntax_highlights.remove(&original);
             self.reset_journal(original);
             self.saved_versions.remove(&original);
             self.saved_file_options.remove(&original);
@@ -2102,6 +2103,7 @@ impl Editor {
                 self.sync_file_option_values(target);
                 self.record_saved_file_options(target);
                 self.initialize_recovery_modified(target);
+                self.syntax_highlights.remove(&target);
                 self.reset_journal(target);
                 let cursor = if let Some(jump) = pending.jump_position {
                     jump.resolve(&self.buffers[target])

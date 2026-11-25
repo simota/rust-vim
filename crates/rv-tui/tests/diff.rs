@@ -233,3 +233,26 @@ fn visual_cursor_uses_the_base_style_and_movement_repaints_both_old_and_new_cell
         vt100::Color::Idx(11)
     );
 }
+
+#[test]
+fn cursorline_underlining_clears_on_normal_cells_and_after_focus_moves() {
+    use rv_view::Style;
+    let mut first = Frame::new(2, 2);
+    let mut selected = Cell::new("a", 1);
+    selected.style = Style::CursorLine;
+    first.set_cell(0, 0, selected);
+    first.set_cell(1, 0, Cell::new("b", 1));
+    let mut parser = vt100::Parser::new(2, 2, 0);
+    let mut bytes = Vec::new();
+    draw(&mut bytes, None, &first).unwrap();
+    parser.process(&bytes);
+    assert!(parser.screen().cell(0, 0).unwrap().underline());
+    assert!(!parser.screen().cell(0, 1).unwrap().underline());
+
+    let mut next = first.clone();
+    next.set_cell(0, 0, Cell::new("a", 1));
+    bytes.clear();
+    draw(&mut bytes, Some(&first), &next).unwrap();
+    parser.process(&bytes);
+    assert!(!parser.screen().cell(0, 0).unwrap().underline());
+}

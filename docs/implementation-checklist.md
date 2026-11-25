@@ -421,7 +421,7 @@
 
 ### 描画と端末
 
-- [ ] `rv-view`: カーソル行のスタイルと、構文、カーソル行、検索、Visual選択の順の合成 (仮)
+- [x] `rv-view`: カーソル行のスタイルと、構文、カーソル行、検索、Visual選択の順の合成
 - [ ] `rv-view`: 異常時の全描画コマンド (仮)
 - [ ] `rv-tui`: Synchronized output (仮)
 - [ ] `rv-tui`: Bracketed paste と `Event::Paste` (仮)

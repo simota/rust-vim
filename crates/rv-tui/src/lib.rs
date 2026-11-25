@@ -509,6 +509,7 @@ struct CellAttributes {
     background: Option<Color>,
     bold: bool,
     reversed: bool,
+    underlined: bool,
 }
 
 fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
@@ -529,6 +530,35 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
             });
         }
         Style::Visual => attrs.reversed = true,
+        Style::CursorLine => attrs.underlined = true,
+        Style::LineNumber | Style::CursorLineNumber => {
+            let current = style == Style::CursorLineNumber;
+            if matches!(color_count, Some(..=1)) {
+                attrs.bold = current;
+                attrs.underlined = !current;
+            } else {
+                attrs.underlined = current;
+                attrs.foreground = Some(match color_count {
+                    Some(2..=7) => Color::DarkCyan,
+                    Some(8..=16) => Color::DarkYellow,
+                    Some(88) => Color::AnsiValue(32),
+                    Some(17..=87 | 89..=255) => Color::DarkCyan,
+                    _ => Color::AnsiValue(130),
+                });
+            }
+        }
+        Style::Syntax(_) if matches!(color_count, Some(..=1)) => {}
+        Style::Syntax(kind) => {
+            use rv_view::HighlightKind;
+            attrs.foreground = Some(match kind {
+                HighlightKind::Comment => Color::DarkGrey,
+                HighlightKind::String => Color::DarkGreen,
+                HighlightKind::Constant => Color::DarkMagenta,
+                HighlightKind::Keyword => Color::DarkYellow,
+                HighlightKind::Type => Color::DarkCyan,
+                HighlightKind::Function => Color::Cyan,
+            });
+        }
         Style::WildMenu | Style::StatusLine => {
             attrs.bold = true;
             attrs.reversed = true;
@@ -585,6 +615,9 @@ fn finish_style(
             queue!(out, SetAttribute(Attribute::NormalIntensity))?;
         }
         queue!(out, SetAttribute(Attribute::NoReverse))?;
+        if active.underlined {
+            queue!(out, SetAttribute(Attribute::NoUnderline))?;
+        }
     }
     if reset_attributes.is_none() || *active != CellAttributes::default() {
         reset_style(out, reset_attributes)?;
@@ -609,6 +642,9 @@ fn write_cell_attributes(
         } else {
             queue!(out, SetAttribute(Attribute::Bold))?;
         }
+    }
+    if attrs.underlined {
+        queue!(out, SetAttribute(Attribute::Underlined))?;
     }
     if attrs.reversed {
         if let Some(reverse) = output.reverse_attributes {

@@ -85,6 +85,7 @@ mod substitute;
 pub use substitute::{FilenameSubstitution, SubstituteOptions};
 mod search;
 mod search_highlights;
+mod syntax_highlights;
 pub use search_highlights::{
     IncSearchRequest, SearchHighlightRequest, SearchHighlightResult, SearchPreviewMatch,
 };
@@ -627,6 +628,8 @@ pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
+    syntax_highlights:
+        std::collections::HashMap<BufferId, (rv_core::Snapshot, rv_core::Highlights)>,
     saved_file_options: std::collections::HashMap<BufferId, loading::SavedFileOptions>,
     normal_frames: Vec<ex_normal::NormalFrame>,
     script_normal_finished: bool,
@@ -819,6 +822,7 @@ impl Default for Editor {
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
+            syntax_highlights: std::collections::HashMap::new(),
             saved_file_options: [(
                 buffer,
                 loading::SavedFileOptions {

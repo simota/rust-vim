@@ -33,13 +33,15 @@ struct Painter<'a> {
     wraps: Option<&'a mut [bool]>,
 }
 #[derive(Clone, Copy)]
-struct SearchPaint<'a> {
+struct LinePaint<'a> {
     matches: Option<&'a HighlightMap>,
     current: Option<&'a SearchPreviewMatch>,
     offset: usize,
+    base_style: Style,
+    syntax: Option<&'a rv_core::Highlights>,
 }
-impl SearchPaint<'_> {
-    fn style(self, bytes: std::ops::Range<usize>) -> Style {
+impl LinePaint<'_> {
+    fn style(self, bytes: std::ops::Range<usize>, text: bool) -> Style {
         if self.current_intersects(bytes.clone()) {
             Style::IncSearch
         } else if self
@@ -47,8 +49,14 @@ impl SearchPaint<'_> {
             .is_some_and(|map| map.intersects(self.offset + bytes.start..self.offset + bytes.end))
         {
             Style::Search
+        } else if self.base_style != Style::Normal || !text {
+            self.base_style
         } else {
-            Style::Normal
+            self.syntax
+                .and_then(|spans| {
+                    spans.intersecting(self.offset + bytes.start..self.offset + bytes.end)
+                })
+                .map_or(Style::Normal, Style::Syntax)
         }
     }
     fn current_intersects(self, bytes: std::ops::Range<usize>) -> bool {
@@ -465,9 +473,22 @@ fn render_buffer_at(
         let cursor = window.expect("inactive window").cursor();
         (cursor.line, cursor.byte)
     };
+    let window_id = pane.map_or(editor.active_window_id(), |area| area.window);
+    let cursorline = editor.window_cursorline_enabled(window_id);
+    let syntax = editor.syntax_highlights(
+        editor.window(window_id).expect("layout window").buffer_id(),
+        buffer,
+    );
     let has_ruler = active && editor.ruler_enabled();
     if left >= cols {
-        render_number_label(frame, left, 0, viewport.0, false);
+        render_number_label(
+            frame,
+            left,
+            0,
+            viewport.0,
+            false,
+            cursorline && cursor.0 == viewport.0,
+        );
         frame.set_cursor(Some((cols - 1, height as u16 - 1)));
         frame.ruler_viewport = has_ruler.then_some(viewport.0..viewport.0 + 1);
         if status_rows != 0 {
@@ -528,7 +549,14 @@ fn render_buffer_at(
         });
         if left > 0 {
             let row = (painter.visible_from - painter.skip) as u16;
-            render_number_label(painter.frame, left, row, line, top_screen_row != 0);
+            render_number_label(
+                painter.frame,
+                left,
+                row,
+                line,
+                top_screen_row != 0,
+                cursorline && cursor.0 == line,
+            );
         }
         let selection = active
             .then(|| editor.visual_selection())
@@ -565,6 +593,11 @@ fn render_buffer_at(
                 ))
             });
         let native_origin = painter.native_row;
+        let base_style = if cursorline && cursor.0 == line {
+            Style::CursorLine
+        } else {
+            Style::Normal
+        };
         draw_line_from(
             &mut painter,
             text,
@@ -572,9 +605,15 @@ fn render_buffer_at(
             false,
             start,
             selection,
-            (highlights.is_some() || preview.is_some()).then(|| SearchPaint {
+            (highlights.is_some()
+                || preview.is_some()
+                || base_style != Style::Normal
+                || syntax.is_some())
+            .then(|| LinePaint {
                 matches: highlights,
                 current: preview.filter(|_| editor.visual_selection().is_none()),
+                base_style,
+                syntax,
                 offset: buffer
                     .pos_to_byte(rv_core::Pos { line, byte: 0 })
                     .expect("painted line"),
@@ -648,15 +687,29 @@ fn render_buffer_at(
     }
 }
 
-fn render_number_label(frame: &mut Frame, left: u16, row: u16, line: usize, hidden_top: bool) {
+fn render_number_label(
+    frame: &mut Frame,
+    left: u16,
+    row: u16,
+    line: usize,
+    hidden_top: bool,
+    current: bool,
+) {
     let number = (line + 1).to_string();
     let padding = usize::from(left).saturating_sub(number.len() + 1);
     let pad = if hidden_top { '-' } else { ' ' };
     let cells = std::iter::repeat_n(pad, padding)
         .chain(number.chars())
         .chain(std::iter::once(' '));
+    let style = if current {
+        Style::CursorLineNumber
+    } else {
+        Style::LineNumber
+    };
     for (col, ch) in cells.take(usize::from(frame.dimensions().0)).enumerate() {
-        frame.set_cell(col as u16, row, Cell::new(ch.to_string(), 1));
+        let mut cell = Cell::new(ch.to_string(), 1);
+        cell.style = style;
+        frame.set_cell(col as u16, row, cell);
     }
 }
 
@@ -751,7 +804,7 @@ fn draw_line_from(
     stop_at_cursor: bool,
     start: Point,
     selection: Option<(usize, usize, bool)>,
-    highlights: Option<SearchPaint<'_>>,
+    highlights: Option<LinePaint<'_>>,
 ) {
     let cursor_byte = cursor_byte.map(|byte| text.display_boundary(byte));
     let clip = painter.column_clip;
@@ -771,24 +824,14 @@ fn draw_line_from(
         .expect("checkpoint boundary")
     {
         let base_style = highlights.map_or(Style::Normal, |paint| {
-            paint.style(byte..byte + grapheme.len())
+            paint.style(byte..byte + grapheme.len(), true)
         });
         painter.style = if selection
             .is_some_and(|(first, last, _)| first < byte + grapheme.len() && byte <= last)
         {
             Style::Visual
-        } else if highlights
-            .is_some_and(|paint| paint.current_intersects(byte..byte + grapheme.len()))
-        {
-            Style::IncSearch
-        } else if highlights.is_some_and(|paint| {
-            paint.matches.is_some_and(|map| {
-                map.intersects(paint.offset + byte..paint.offset + byte + grapheme.len())
-            })
-        }) {
-            Style::Search
         } else {
-            Style::Normal
+            base_style
         };
         let metrics = painter.metrics;
         let cells = metrics.cells(text, byte, &grapheme, native_col);
@@ -886,7 +929,7 @@ fn draw_line_from(
             native_origin + row.saturating_sub(skipped_rows),
             row,
             highlights.map_or(Style::Normal, |paint| {
-                paint.style(text.len_bytes()..text.len_bytes() + 1)
+                paint.style(text.len_bytes()..text.len_bytes() + 1, false)
             }),
         );
         painter.native_row = painter.native_row.max(native_origin + row + 1);
@@ -922,6 +965,12 @@ fn draw_line_from(
         };
         painter.prepare(1);
         painter.paint(" ", 1);
+    }
+    if highlights.is_some_and(|paint| paint.base_style == Style::CursorLine) {
+        painter.style = Style::CursorLine;
+        for column in painter.col..painter.columns() {
+            painter.put(column, Cell::new(" ", 1));
+        }
     }
 }
 

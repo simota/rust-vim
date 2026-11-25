@@ -7,6 +7,7 @@ pub use layout::{
     scroll_substitute_confirmation_with_metrics,
 };
 
+pub use rv_core::HighlightKind;
 use rv_engine::{CommandLineEcho, Editor};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -16,6 +17,10 @@ pub enum Style {
     Normal,
     EndOfBuffer,
     Visual,
+    CursorLine,
+    LineNumber,
+    CursorLineNumber,
+    Syntax(HighlightKind),
     Search,
     IncSearch,
     WildMenu,
