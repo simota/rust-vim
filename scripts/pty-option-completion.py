@@ -95,6 +95,12 @@ cases = [
      [b'\t', b'x', b'\x7f', b'\x1b\x0c'], (24, 40)),
     ('terminal-diagnostic-wrap-message', b'', b':set ' + b'x' * 15 + b' <t_zz>',
      [b'\t', b'\t', b'\x1b\x0c'], (24, 20)),
+    ('terminal-diagnostic-wrap-both', b'', b':set <t_zz>',
+     [b'\t', b'\t', b'\x1b\x0c'], (24, 12)),
+    ('terminal-diagnostic-repeat-at-edge', b'', b':set xxxx <t_zz>',
+     [b'\t', b'\t', b'\x1b\x0c'], (24, 20)),
+    ('terminal-diagnostic-clamp-to-footer', b'', b':set ' + b'x' * 34 + b' <t_zz>',
+     [b'\t', b'\t', b'\x1b\x0c'], (24, 20)),
     ('terminal-diagnostic-wrap-cursor-movement', b'', b':set ' + b'x' * 71 + b' <t_zz>',
      [b'\t', b'\x1b[D', b'x', b'\x1b\x0c']),
     ('input-code-assign', b'', b':set t_zz=ABC', [b'\r']),
@@ -235,4 +241,4 @@ for name, prelude, command, *options in cases:
         if name in transient_reports:
             raw = report.plain(bytes(row[side]['raw'])).replace(b' ', b'')
             assert transient_reports[name] in raw, (name, side)
-assert len(rows) == 131 and not any(row['differences'] for row in rows)
+assert len(rows) == 134 and not any(row['differences'] for row in rows)

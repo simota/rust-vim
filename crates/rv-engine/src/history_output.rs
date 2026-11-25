@@ -1789,13 +1789,14 @@ impl Editor {
                 self.ambiwidth(),
             )
         });
-        let mut rows = echo.physical_rows(self.cols).collect::<Vec<_>>();
-        if replaces_overlay && rows.len() > 1 {
-            // The footer is already below the start of the diagnostic, so
-            // the next message or cancellation overwrites it in place.
-            rows.pop();
+        let rows = echo.physical_rows(self.cols);
+        if replaces_overlay {
+            // Vim starts the next message or the blank cancellation footer
+            // below the input cursor, overwriting later rows of the overlay.
+            lines.extend(rows.take(echo.cursor_row(self.cols) + 1));
+        } else {
+            lines.extend(rows);
         }
-        lines.extend(rows);
         let mut output = HistoryOutput::new(
             lines,
             self.cols,

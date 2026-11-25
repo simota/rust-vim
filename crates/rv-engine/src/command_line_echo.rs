@@ -231,7 +231,7 @@ pub struct CommandLineEcho {
     special_output: bool,
     ambiwidth: crate::Ambiwidth,
     scrollback: Option<String>,
-    input_overlay_origin: Option<usize>,
+    input_overlay: bool,
     completed_first_row: bool,
     silent_normal_error_column: Option<usize>,
 }
@@ -363,8 +363,16 @@ fn display_position(
 }
 impl CommandLineEcho {
     fn input_column(&self, column: usize, columns: u16) -> usize {
-        self.input_overlay_origin
-            .map_or(column, |start| start + column % usize::from(columns).max(1))
+        if !self.input_overlay {
+            return column;
+        }
+        let width = usize::from(columns).max(1);
+        let row = (column / width).min(self.rows(columns) - 1);
+        row * width + column % width
+    }
+
+    pub(super) fn cursor_row(&self, columns: u16) -> usize {
+        self.cursor.unwrap_or(0) / usize::from(columns).max(1)
     }
 
     pub fn message_echo(
@@ -709,8 +717,7 @@ impl Editor {
         let mut echo =
             CommandLineEcho::message_echo(&message.into(), "", self.cols, self.ambiwidth());
         echo.native.as_mut().expect("diagnostic echo").message = false;
-        let width = usize::from(self.cols).max(1);
-        echo.input_overlay_origin = Some(echo.rows(self.cols).saturating_sub(2) * width);
+        echo.input_overlay = true;
         let column = echo.input_column(self.command_line_cursor_column(), self.cols);
         echo.position = column;
         echo.move_cursor(column, self.cols);
