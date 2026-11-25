@@ -4,6 +4,7 @@ use std::ops::Range;
 pub const READONLY_WARNING: &str = "W10: Warning: Changing a readonly file";
 
 pub(super) struct ReadonlyPreview {
+    pub(super) tabstop: std::num::NonZeroUsize,
     pub(super) buffer: rv_core::Buffer,
     pub(super) cursor: (usize, usize),
     pub(super) viewport: (usize, usize),

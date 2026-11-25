@@ -468,6 +468,7 @@ impl Editor {
     }
     pub(super) fn capture_readonly_background(&self) -> ReadonlyPreview {
         ReadonlyPreview {
+            tabstop: self.tabstop(),
             buffer: rv_core::Buffer::from_snapshot(self.presentation_buffer().snapshot()),
             cursor: self.presentation_cursor(),
             viewport: self.presentation_viewport(),

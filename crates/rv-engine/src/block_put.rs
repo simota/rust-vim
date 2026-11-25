@@ -1,32 +1,26 @@
-use crate::{Editor, Register};
+use crate::{Editor, Register, TextMetrics};
 use rv_core::{ByteText, Edit, Line, MarkPolicy, Pos, Transaction};
 
 fn head(width: usize, multibyte: bool, column: usize, columns: usize) -> usize {
     usize::from(width == 2 && multibyte && columns > 0 && column % columns == columns - 1)
 }
-fn cells(
-    text: &str,
-    raw: bool,
-    column: usize,
-    columns: usize,
-    ambiwidth: crate::Ambiwidth,
-) -> (usize, usize) {
+fn cells(text: &str, raw: bool, column: usize, metrics: TextMetrics) -> (usize, usize) {
     let width = if raw {
         4
     } else if text == "\t" {
-        8 - column % 8
+        metrics.tab_padding(column)
     } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {
         2
     } else if text.chars().next().is_some_and(char::is_control) {
         4
     } else {
-        ambiwidth.width(text).max(1)
+        metrics.ambiwidth.width(text).max(1)
     };
-    let head = head(width, text.len() > 1, column, columns);
+    let head = head(width, text.len() > 1, column, usize::from(metrics.columns));
     (width + head, head)
 }
 // Vim 8.2のdo_putは補完幅だけをUTF-8バイトごとに数える。
-fn padding(text: &ByteText, width: usize, columns: usize, ambiwidth: crate::Ambiwidth) -> usize {
+fn padding(text: &ByteText, width: usize, metrics: TextMetrics) -> usize {
     let mut occupied = 0;
     for (byte, c) in text.as_str().char_indices() {
         if text.raw_byte_at(byte).is_some() {
@@ -34,7 +28,7 @@ fn padding(text: &ByteText, width: usize, columns: usize, ambiwidth: crate::Ambi
             continue;
         }
         occupied += if c == '\t' {
-            8
+            metrics.tabstop.get()
         } else if c.is_ascii_control() {
             2
         } else if c.is_ascii() {
@@ -43,8 +37,8 @@ fn padding(text: &ByteText, width: usize, columns: usize, ambiwidth: crate::Ambi
             let first = if c.is_control() {
                 4
             } else {
-                let width = ambiwidth.width(c.encode_utf8(&mut [0; 4])).max(1);
-                width + head(width, true, 0, columns)
+                let width = metrics.ambiwidth.width(c.encode_utf8(&mut [0; 4])).max(1);
+                width + head(width, true, 0, usize::from(metrics.columns))
             };
             first + (c.len_utf8() - 1) * 4
         };
@@ -59,12 +53,7 @@ struct Insertion {
     after: usize,
     short: bool,
 }
-fn insertion(
-    line: Line<'_>,
-    target: usize,
-    columns: usize,
-    ambiwidth: crate::Ambiwidth,
-) -> Insertion {
+fn insertion(line: Line<'_>, target: usize, metrics: TextMetrics) -> Insertion {
     let mut column = 0;
     for (byte, g) in line.graphemes() {
         if column == target {
@@ -76,14 +65,7 @@ fn insertion(
                 short: false,
             };
         }
-        let width = cells(
-            &g,
-            line.raw_byte_at(byte).is_some(),
-            column,
-            columns,
-            ambiwidth,
-        )
-        .0;
+        let width = cells(&g, line.raw_byte_at(byte).is_some(), column, metrics).0;
         if column + width > target {
             let tab = g == "\t";
             return Insertion {
@@ -104,16 +86,15 @@ fn insertion(
         short: true,
     }
 }
-fn repeated_with_ambiwidth(
+fn repeated_with_metrics(
     text: &ByteText,
     width: usize,
     count: u32,
     short: bool,
-    columns: usize,
     extra: usize,
-    ambiwidth: crate::Ambiwidth,
+    metrics: TextMetrics,
 ) -> Option<ByteText> {
-    let pad = padding(text, width, columns, ambiwidth);
+    let pad = padding(text, width, metrics);
     let maximum = text
         .len()
         .checked_add(pad)?
@@ -144,14 +125,13 @@ fn repeated(
     columns: usize,
     extra: usize,
 ) -> Option<ByteText> {
-    repeated_with_ambiwidth(
+    repeated_with_metrics(
         text,
         width,
         count,
         short,
-        columns,
         extra,
-        crate::Ambiwidth::Single,
+        TextMetrics::from(columns as u16),
     )
 }
 
@@ -161,8 +141,7 @@ pub(super) struct BlockPutPlan {
     count: u32,
     value: Register,
     width: usize,
-    columns: usize,
-    ambiwidth: crate::Ambiwidth,
+    metrics: TextMetrics,
 }
 
 impl Editor {
@@ -173,8 +152,7 @@ impl Editor {
                 count,
                 value,
                 width,
-                columns: usize::from(self.text_metrics().columns),
-                ambiwidth: self.ambiwidth(),
+                metrics: self.text_metrics(),
             },
             false,
         );
@@ -185,8 +163,7 @@ impl Editor {
             count,
             ref value,
             width,
-            columns,
-            ambiwidth,
+            metrics,
         } = plan;
         let pos = self.windows[self.active_window].cursor;
         let first = self.buffer().line_content(pos.line).expect("cursor line");
@@ -195,13 +172,7 @@ impl Editor {
             if byte > pos.byte {
                 break;
             }
-            let (width, head) = cells(
-                &g,
-                first.raw_byte_at(byte).is_some(),
-                column,
-                columns,
-                ambiwidth,
-            );
+            let (width, head) = cells(&g, first.raw_byte_at(byte).is_some(), column, metrics);
             if byte == pos.byte && before {
                 column += head;
                 break;
@@ -225,7 +196,7 @@ impl Editor {
             if line >= old_count {
                 tail.push('\n');
                 let Some(repeated) =
-                    repeated_with_ambiwidth(row, width, count, true, columns, column, ambiwidth)
+                    repeated_with_metrics(row, width, count, true, column, metrics)
                 else {
                     self.message = Some("貼り付け結果のテキストが長すぎます".into());
                     break;
@@ -234,22 +205,16 @@ impl Editor {
                 tail.push_text(&repeated);
                 operation_end = Pos {
                     line,
-                    byte: (column + repeated.len() + padding(row, width, columns, ambiwidth))
+                    byte: (column + repeated.len() + padding(row, width, metrics))
                         .saturating_sub(1),
                 };
                 continue;
             }
             let content = self.buffer().line_content(line).unwrap();
-            let at = insertion(content, column, columns, ambiwidth);
-            let Some(repeated) = repeated_with_ambiwidth(
-                row,
-                width,
-                count,
-                at.short,
-                columns,
-                at.before + at.after,
-                ambiwidth,
-            ) else {
+            let at = insertion(content, column, metrics);
+            let Some(repeated) =
+                repeated_with_metrics(row, width, count, at.short, at.before + at.after, metrics)
+            else {
                 self.message = Some("貼り付け結果のテキストが長すぎます".into());
                 break;
             };
@@ -261,7 +226,7 @@ impl Editor {
                 byte: (at.byte
                     + text.len()
                     + if at.short {
-                        padding(row, width, columns, ambiwidth)
+                        padding(row, width, metrics)
                     } else {
                         0
                     })

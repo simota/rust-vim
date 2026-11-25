@@ -49,6 +49,7 @@ pub fn more_back(key: Key, rows: u16, waiting: bool) -> Option<usize> {
 pub struct HistoryBackground {
     pub(super) buffer: Buffer,
     pub(super) number_width: Option<u16>,
+    pub(super) tabstop: std::num::NonZeroUsize,
     cursor: (usize, usize),
     viewport: (usize, usize),
 }
@@ -57,6 +58,7 @@ impl HistoryBackground {
         Self {
             buffer: Buffer::from_snapshot(self.buffer.snapshot()),
             number_width: self.number_width,
+            tabstop: self.tabstop,
             cursor: self.cursor,
             viewport: self.viewport,
         }
@@ -69,12 +71,14 @@ impl HistoryBackground {
                 self.number_width,
             )),
             ambiwidth: editor.ambiwidth(),
+            tabstop: self.tabstop,
         }
     }
     pub(super) fn apply_to_global_preview(
         self,
         preview: &mut crate::readonly_warning::ReadonlyPreview,
     ) {
+        preview.tabstop = self.tabstop;
         preview.buffer = self.buffer;
         preview.cursor = self.cursor;
         preview.viewport = self.viewport;
@@ -86,6 +90,7 @@ impl HistoryBackground {
         Self {
             buffer: Buffer::from_snapshot(editor.presentation_buffer().snapshot()),
             number_width: editor.minimum_number_width(),
+            tabstop: editor.tabstop(),
             cursor: editor.cursor(),
             viewport: (window.topline(), window.top_screen_row()),
         }
@@ -1236,6 +1241,7 @@ impl HistoryOutput {
         let background = HistoryBackground {
             buffer: Buffer::from_snapshot(preview.buffer.snapshot()),
             number_width,
+            tabstop: preview.tabstop,
             cursor: preview.cursor,
             viewport: preview.viewport,
         };
@@ -1667,6 +1673,7 @@ impl Editor {
         self.use_ex_line_edit_background(HistoryBackground {
             buffer: background.buffer,
             number_width: self.minimum_number_width(),
+            tabstop: self.tabstop(),
             cursor: background.cursor,
             viewport: background.viewport,
         });
@@ -2464,6 +2471,7 @@ impl Editor {
         let background = HistoryBackground {
             buffer: preview.buffer,
             number_width: self.minimum_number_width(),
+            tabstop: self.tabstop(),
             cursor: preview.cursor,
             viewport: preview.viewport,
         };

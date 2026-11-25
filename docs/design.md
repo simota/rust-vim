@@ -769,7 +769,7 @@ pub struct OptionDef {
 
 Boolは名前だけで有効化、no接頭辞で無効化、inv接頭辞または!で反転、?で照会します。Intは代入・:代入・+=・^=・-=を扱い、^=は乗算です。負号、16進/2進、全桁が0〜7の先頭0付き8進数を受理し、それ以外の先頭0付き数値は10進として解釈します。入力の範囲外はi64端へ飽和し、演算はLinux 64bit基準の折り返しを再現します。設定済みの単語は、後の単語が失敗しても戻しません。minimumを下回ったIntはbelow_minimumの方針に従って下限または宣言した既定値へ補正し、エラーにして後続を止めます。
 
-現在のグローバル定義にはignorecase/ic、smartcase/scs、timeout/to、ttimeout（Bool）とtimeoutlen/tm、ttimeoutlen/ttm（Int）を含みます。timeoutは既定true、他のBoolはfalse、timeoutlenは1000/下限0、ttimeoutlenは-1/下限制限なしです。検索やマッピングでこれらの値を使う機能は、それぞれのM3実装へ接続します。number/nuはWindowのBool（既定false）、shiftwidth/swはBufferのIntで既定値は8です。グローバルの値は負数も設定でき、新規Bufferの初期値に引き継がれます。数値オプションを設定した後の現在のBufferでshiftwidthが負なら、通常のタブ幅8に戻してE487を報告します。`:set` でshiftwidthを指定した場合は補正後の値をグローバルにも保存します。`:set all&` 系の一括リセットは対象スコープの既定値を設定します。その他のローカルオプションはM4へ残します。ambiwidth/ambwはGlobalの文字列でsingle/doubleだけを受け付け、不正な値は以前の値を保持してエラーにします。
+現在のグローバル定義にはignorecase/ic、smartcase/scs、timeout/to、ttimeout（Bool）とtimeoutlen/tm、ttimeoutlen/ttm（Int）を含みます。timeoutは既定true、他のBoolはfalse、timeoutlenは1000/下限0、ttimeoutlenは-1/下限制限なしです。検索やマッピングでこれらの値を使う機能は、それぞれのM3実装へ接続します。number/nuはWindowのBool（既定false）、shiftwidth/swはBufferのIntで既定値は8です。グローバルの値は負数も設定でき、新規Bufferの初期値に引き継がれます。数値オプションを設定した後の現在のBufferでshiftwidthが負なら、そのBufferのtabstopの設定値に戻してE487を報告します。`:set` でshiftwidthを指定した場合は補正後の値をグローバルにも保存します。`:set all&` 系の一括リセットは対象スコープの既定値を設定します。その他のローカルオプションはM4へ残します。ambiwidth/ambwはGlobalの文字列でsingle/doubleだけを受け付け、不正な値は以前の値を保持してエラーにします。
 
 通常のshell展開が起動失敗または非ゼロ終了し、新規名を許す場合は元の名前へ戻します。バッククォートの同じ失敗は現在のファイル操作を省略し、`Event::FilenameExpansionSkipped`を要求ID付きで返して後続Exを再開します。取消・期限切れ・pipe等のI/O失敗はこの省略と区別し、従来どおり後続を中断します。照合済みの省略通知も一度だけ消費し、Ctrl-C後や古い要求の通知では再開しません。
 
@@ -1235,7 +1235,9 @@ binaryの自動読込は変換せず、空fencを`Encoding::Internal`で表す�
 
 tempfile shellでは明示binary/codec/ffを読込・保存に適用し、readの明示binaryを保持する。pipeは明示++設定を無視し、buffer-local binaryが有効なときだけ末尾CRを本文へ残す。pipeの改行欠落は同じ行記録へ伝える。tempfile入力は行末記録を要求snapshotへ移して消費するため、shell起動失敗でも古い行記録を残さない。pipe writeは消費しない。
 
-バッファローカルの `expandtab`/`et` は既定でfalse。挿入モードの通常Tabは、本文の仮想列から次の既定8列境界までの空白を挿入する。繰り返しは元のTabキーを現在の列と設定で再評価する。Ctrl-V/Ctrl-Qで引用したTabと数値のTabはそのまま挿入する。
+バッファローカルの `tabstop`/`ts` は既定で8。本文のタブと挿入時の `expandtab` は、本文の仮想列から次のタブ境界までを同じ幅で計算する。縦移動・描画・行索引・`:print`・矩形貼り付け・置換確認もこの幅を使う。不正なローカル値は8に戻してE487を報告する。グローバル設定だけを変更した場合は現在のバッファの幅を保つ。負の `shiftwidth` の補正には現在の `tabstop` の設定値を使う。
+
+バッファローカルの `expandtab`/`et` は既定でfalse。有効にしたときの挿入モードの通常Tabは、次のタブ境界までの空白を挿入する。繰り返しは元のTabキーを現在の列と設定で再評価する。Ctrl-V/Ctrl-Qで引用したTabと数値のTabはそのまま挿入する。
 
 binaryを有効にするとexpandtabを退避して無効化し、解除時に復元する。Bothでは変更前のローカルbinaryを基準にlocalとglobalのexpandtabへ適用する。setglobal binはbinaryの既定値だけを更新する。明示++bin/++nobinは読込先に同じ退避・復元を適用する。退避値は新規バッファへ継承しない。
 

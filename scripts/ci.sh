@@ -79,6 +79,8 @@ python3 scripts/differential-modifiable-option.py
 python3 scripts/pty-modifiable-option.py
 python3 scripts/pty-expandtab.py
 python3 scripts/differential-expandtab.py
+python3 scripts/pty-tabstop.py
+python3 scripts/differential-tabstop.py
 python3 scripts/differential-insert-wrap.py
 python3 scripts/differential-modeline.py
 python3 scripts/differential-file-readonly.py

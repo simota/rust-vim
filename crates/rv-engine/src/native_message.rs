@@ -25,10 +25,11 @@ pub(super) fn decode_native_character(bytes: &[u8]) -> (u32, usize) {
 
 pub(super) fn format_print_line(
     mut source: &[u8],
-    ambiwidth: crate::Ambiwidth,
+    metrics: crate::TextMetrics,
     list: bool,
     mac: bool,
 ) -> MessageLine {
+    let ambiwidth = metrics.ambiwidth;
     let mut bytes = Vec::new();
     let mut display = String::new();
     let mut column = 0;
@@ -52,7 +53,7 @@ pub(super) fn format_print_line(
         let original = &source[..end];
         source = &source[end..];
         if length == 1 && value == u32::from(b'\t') && !list {
-            let spaces = crate::cells::tab_padding(column);
+            let spaces = metrics.tab_padding(column);
             bytes.resize(bytes.len() + spaces, b' ');
             display.extend(std::iter::repeat_n(' ', spaces));
             display.push_str(&marks);

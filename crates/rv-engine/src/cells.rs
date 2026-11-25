@@ -1,4 +1,5 @@
 use rv_core::Line;
+use std::num::NonZeroUsize;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 mod ambiguous;
 
@@ -39,15 +40,25 @@ pub fn native_cursor_uncertain(code: u32) -> bool {
         })
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) const DEFAULT_TABSTOP: NonZeroUsize = NonZeroUsize::new(8).unwrap();
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextMetrics {
     pub columns: u16,
     pub ambiwidth: Ambiwidth,
+    pub tabstop: NonZeroUsize,
 }
 
-pub(super) fn tab_padding(column: usize) -> usize {
-    8 - column % 8
+impl Default for TextMetrics {
+    fn default() -> Self {
+        Self {
+            columns: 0,
+            ambiwidth: Ambiwidth::Single,
+            tabstop: DEFAULT_TABSTOP,
+        }
+    }
 }
+
 impl From<u16> for TextMetrics {
     fn from(columns: u16) -> Self {
         Self {
@@ -57,6 +68,10 @@ impl From<u16> for TextMetrics {
     }
 }
 impl TextMetrics {
+    pub fn tab_padding(self, column: usize) -> usize {
+        let stop = self.tabstop.get();
+        stop - column % stop
+    }
     pub fn cells(self, line: Line<'_>, byte: usize, text: &str, column: usize) -> TextCells {
         text_cells_with_metrics(line, byte, text, column, self)
     }
@@ -109,7 +124,7 @@ fn text_cells_with_metrics(
                 .max(1),
         }
     } else if text == "\t" {
-        tab_padding(column)
+        metrics.tab_padding(column)
     } else if raw.is_some() {
         4
     } else if text.chars().next().is_some_and(|c| c.is_ascii_control()) {

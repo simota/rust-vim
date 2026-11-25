@@ -104,7 +104,7 @@ impl Editor {
             wrap.last_prefix_len = prefix.len();
             prefix_width = prefix.chars().fold(0, |col, c| {
                 col + if c == '\t' {
-                    crate::cells::tab_padding(col)
+                    metrics.tab_padding(col)
                 } else {
                     1
                 }

@@ -352,6 +352,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(0),
         },
         OptionDef {
+            name: "tabstop",
+            short: Some("ts"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(crate::cells::DEFAULT_TABSTOP.get() as i64),
+        },
+        OptionDef {
             name: "shiftwidth",
             short: Some("sw"),
             scope: OptionScope::Buffer,
@@ -883,10 +892,20 @@ impl super::Editor {
         self.options.ambiwidth_was_set = false;
         self.request_terminal_redraw();
     }
+    pub fn tabstop(&self) -> std::num::NonZeroUsize {
+        let Some(OptionValue::Int(stop)) = self.option("tabstop") else {
+            unreachable!("tabstop type");
+        };
+        usize::try_from(*stop as i32)
+            .ok()
+            .and_then(std::num::NonZeroUsize::new)
+            .unwrap_or(crate::cells::DEFAULT_TABSTOP)
+    }
     pub fn text_metrics(&self) -> crate::TextMetrics {
         crate::TextMetrics {
             columns: self.cols.saturating_sub(self.number_gutter_width()),
             ambiwidth: self.ambiwidth(),
+            tabstop: self.tabstop(),
         }
     }
     pub(super) fn minimum_number_width(&self) -> Option<u16> {
@@ -922,6 +941,10 @@ impl super::Editor {
                 .cols
                 .saturating_sub(self.presentation_number_gutter_width()),
             ambiwidth: self.ambiwidth(),
+            tabstop: self
+                .history_output
+                .as_ref()
+                .map_or_else(|| self.tabstop(), |output| output.background.tabstop),
         }
     }
     pub fn message_paging_enabled(&self) -> bool {
@@ -1015,11 +1038,8 @@ impl super::Editor {
                 OptionTarget::Local
             };
             let def_shiftwidth = option_definition("shiftwidth").expect("declared shiftwidth");
-            self.assign_option(
-                def_shiftwidth,
-                def_shiftwidth.default.clone(),
-                shiftwidth_target,
-            )?;
+            let fallback = self.option("ts").expect("declared tabstop").clone();
+            self.assign_option(def_shiftwidth, fallback, shiftwidth_target)?;
             return result.and(Err("E487: Argument must be positive".into()));
         }
         result
@@ -1165,6 +1185,13 @@ impl super::Editor {
             self.assign_option(def, OptionValue::Int(10000), target)?;
             return Err("historyは10000以下にしてください".into());
         }
+        if def.name == "tabstop"
+            && target != OptionTarget::Global
+            && matches!(value, OptionValue::Int(..=0))
+        {
+            self.assign_option(def, def.default.clone(), target)?;
+            return Err("E487: Argument must be positive".into());
+        }
         if def.name == "numberwidth"
             && target != OptionTarget::Global
             && let OptionValue::Int(width) = value
@@ -1226,6 +1253,9 @@ impl super::Editor {
         let setting_ambiwidth = def.name == "ambiwidth";
         let changed_width = setting_ambiwidth && self.option(def.name) != Some(&value);
         self.options.ambiwidth_was_set |= setting_ambiwidth;
+        let changed_tabstop = def.name == "tabstop"
+            && target != OptionTarget::Global
+            && self.option(def.name) != Some(&value);
         let old_status_rows = (def.name == "laststatus").then(|| self.status_line_rows());
         match (def.name, &value) {
             ("timeoutlen", OptionValue::Int(value)) => {
@@ -1289,10 +1319,13 @@ impl super::Editor {
         }
         let changed_number_gutter =
             old_number_gutter.is_some_and(|width| width != self.number_gutter_width());
-        if (def.name == "number" && target != OptionTarget::Global) || changed_number_gutter {
+        if (def.name == "number" && target != OptionTarget::Global)
+            || changed_number_gutter
+            || changed_tabstop
+        {
             self.windows[self.active_window].top_screen_row = 0;
         }
-        if matches!(def.name, "number" | "ambiwidth") || changed_number_gutter {
+        if matches!(def.name, "number" | "ambiwidth") || changed_number_gutter || changed_tabstop {
             let window = &mut self.windows[self.active_window];
             if !matches!(window.desired_column, Some(crate::motion::Column::End)) {
                 window.desired_column = None;

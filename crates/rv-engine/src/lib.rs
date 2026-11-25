@@ -409,6 +409,7 @@ pub enum Effect {
         rows: u16,
         up: bool,
         ambiwidth: Ambiwidth,
+        tabstop: std::num::NonZeroUsize,
     },
     SearchHighlights(SearchHighlightRequest),
     CancelSearchHighlights,

@@ -432,7 +432,7 @@ impl Editor {
                 let column = crate::motion::column_of(line, pos.byte, metrics);
                 (
                     native..native,
-                    " ".repeat(crate::cells::tab_padding(column)).into(),
+                    " ".repeat(metrics.tab_padding(column)).into(),
                 )
             }
             Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c') => {

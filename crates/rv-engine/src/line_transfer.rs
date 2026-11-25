@@ -319,7 +319,7 @@ impl Editor {
         let text = buffer.byte_text(start..start + line.len_bytes());
         let message = crate::native_message::format_print_line(
             &text.to_bytes(),
-            self.ambiwidth(),
+            self.text_metrics(),
             list,
             self.file_options().format == crate::FileFormat::Mac,
         );

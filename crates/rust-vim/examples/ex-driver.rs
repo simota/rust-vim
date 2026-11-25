@@ -306,15 +306,20 @@ impl Driver {
                     rows,
                     up,
                     ambiwidth,
+                    tabstop,
                 } => {
                     let (topline, top_screen_row) =
-                        rv_view::scroll_substitute_confirmation_with_ambiwidth(
+                        rv_view::scroll_substitute_confirmation_with_metrics(
                             &snapshot,
                             cursor,
                             (topline, top_screen_row),
                             (cols, rows),
                             up,
-                            ambiwidth,
+                            rv_engine::TextMetrics {
+                                columns: cols,
+                                ambiwidth,
+                                tabstop,
+                            },
                         );
                     Event::SubstituteConfirmationScrolled {
                         request,

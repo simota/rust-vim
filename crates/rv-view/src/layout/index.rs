@@ -33,7 +33,7 @@ impl Point {
                 cells.total()
             };
         if grapheme == "\t" {
-            let spaces = 8 - self.logical_col % 8;
+            let spaces = metrics.tab_padding(self.logical_col);
             self.advance_expansion(spaces, cols);
         } else {
             let width = metrics

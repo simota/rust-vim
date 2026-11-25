@@ -264,6 +264,7 @@ impl Editor {
                 rows: self.rows,
                 up: key == Key::Char('\x05'),
                 ambiwidth: self.ambiwidth(),
+                tabstop: self.tabstop(),
             };
             self.pending_substitute = Some(task);
             return vec![effect];
@@ -323,6 +324,7 @@ impl Editor {
         let _ = self.cancel_substitute_confirmation();
         (
             crate::readonly_warning::ReadonlyPreview {
+                tabstop: self.tabstop(),
                 buffer: preview,
                 highlight,
                 cursor,
@@ -340,6 +342,7 @@ impl Editor {
     ) -> Vec<Effect> {
         task.warning_background =
             (!cooked_startup).then(|| crate::readonly_warning::ReadonlyPreview {
+                tabstop: self.tabstop(),
                 buffer: task.preview.as_ref().map_or_else(
                     || Buffer::from_snapshot(self.buffers[task.buffer].snapshot()),
                     |preview| Buffer::from_snapshot(preview.snapshot()),

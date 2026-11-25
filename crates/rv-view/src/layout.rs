@@ -10,7 +10,7 @@ use index::{Index, Point};
 pub(super) use ruler::render_ruler;
 use rv_core::Line;
 use rv_engine::{Editor, HighlightMap, SearchPreviewMatch};
-use std::borrow::Cow;
+use std::{borrow::Cow, num::NonZeroUsize};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -19,6 +19,7 @@ struct Painter<'a> {
     cols: u16,
     left: u16,
     ambiwidth: rv_engine::Ambiwidth,
+    tabstop: NonZeroUsize,
     height: usize,
     skip: usize,
     logical_cursor: Option<(u16, usize)>,
@@ -84,6 +85,33 @@ impl Painter<'_> {
         self.row += 1;
         self.col = 0;
     }
+    fn paint_tab(&mut self, width: usize) {
+        let cols = usize::from(self.cols);
+        let end = usize::from(self.col).saturating_add(width) - 1;
+        let end_row = self.row.saturating_add(end / cols);
+        let end_col = (end % cols + 1) as u16;
+        let start_row = self.row;
+        let start_col = self.col;
+        let visible = self.height.min(usize::from(self.frame.dimensions().1));
+        let first = start_row.max(self.skip);
+        let limit = end_row
+            .saturating_add(1)
+            .min(self.skip.saturating_add(visible));
+        for row in first..limit {
+            self.row = row;
+            let from = if row == start_row { start_col } else { 0 };
+            let to = if row == end_row { end_col } else { self.cols };
+            for col in from..to {
+                self.put(col, Cell::new(" ", 1));
+            }
+            if row < end_row {
+                self.wrap();
+            }
+        }
+        self.row = end_row;
+        self.col = end_col;
+    }
+
     fn put(&mut self, col: u16, mut cell: Cell) {
         if self.style != Style::Normal {
             cell.style = self.style;
@@ -253,6 +281,7 @@ fn render_buffer_at(
         cols,
         left,
         ambiwidth: editor.ambiwidth(),
+        tabstop: editor.presentation_text_metrics().tabstop,
         height,
         skip: top_screen_row,
         logical_cursor: None,
@@ -345,11 +374,18 @@ fn render_buffer_at(
             if painter.wraps.is_some() {
                 painter.frame.overflow_rows = first_row as u16..height as u16;
             }
+            let overflow_column = if editor.cpoptions_contains(b'n') {
+                0
+            } else {
+                painter.left
+            };
             for row in first_row..height {
                 for col in 0..cols + left {
                     painter.frame.set_cell(col, row as u16, Cell::new(" ", 1));
                 }
-                painter.frame.set_cell(0, row as u16, Cell::new("@", 1));
+                painter
+                    .frame
+                    .set_cell(overflow_column, row as u16, Cell::new("@", 1));
             }
         } else {
             visible_end = line + 1;
@@ -527,11 +563,12 @@ fn draw_line_from(
         } else {
             Style::Normal
         };
-        let cells = rv_engine::TextMetrics {
+        let metrics = rv_engine::TextMetrics {
             columns: painter.cols,
             ambiwidth: painter.ambiwidth,
-        }
-        .cells(text, byte, &grapheme, native_col);
+            tabstop: painter.tabstop,
+        };
+        let cells = metrics.cells(text, byte, &grapheme, native_col);
         if cursor_byte == Some(byte) {
             let offset = if grapheme == "\t" && painter.tab_end {
                 cells.width - 1
@@ -564,11 +601,8 @@ fn draw_line_from(
             };
         if painter.row < painter.skip + painter.height {
             if grapheme == "\t" {
-                let spaces = 8 - logical_col % 8;
-                for _ in 0..spaces {
-                    painter.prepare(1);
-                    painter.paint(" ", 1);
-                }
+                let spaces = metrics.tab_padding(logical_col);
+                painter.paint_tab(spaces);
                 logical_col += spaces;
             } else {
                 let expanded = expansion(text, byte, &grapheme);
@@ -739,6 +773,7 @@ fn measure_line(
         cols,
         left: 0,
         ambiwidth: metrics.ambiwidth,
+        tabstop: metrics.tabstop,
         height: usize::MAX,
         skip: 0,
         row: 0,
@@ -914,7 +949,7 @@ fn resize_viewport(
                 .expect("history cursor line"),
             rv_engine::TextMetrics {
                 columns: old.0,
-                ambiwidth: editor.ambiwidth(),
+                ..editor.presentation_text_metrics()
             },
             at,
             tab_end(editor),
@@ -1170,6 +1205,28 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
     up: bool,
     ambiwidth: rv_engine::Ambiwidth,
 ) -> (usize, usize) {
+    scroll_substitute_confirmation_with_metrics(
+        snapshot,
+        cursor,
+        viewport,
+        dimensions,
+        up,
+        rv_engine::TextMetrics {
+            columns: dimensions.0,
+            ambiwidth,
+            ..Default::default()
+        },
+    )
+}
+
+pub fn scroll_substitute_confirmation_with_metrics(
+    snapshot: &rv_core::Snapshot,
+    cursor: rv_core::Pos,
+    viewport: (usize, usize),
+    dimensions: (u16, u16),
+    up: bool,
+    metrics: rv_engine::TextMetrics,
+) -> (usize, usize) {
     let buffer = rv_core::Buffer::from_snapshot(snapshot.clone());
     let (cols, rows) = dimensions;
     let viewport = ensure_geometry(
@@ -1177,17 +1234,7 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
         (cursor.line, cursor.byte),
         viewport,
         false,
-        |line, at| {
-            measure(
-                buffer.line_content(line).unwrap(),
-                rv_engine::TextMetrics {
-                    columns: cols,
-                    ambiwidth,
-                },
-                at,
-                true,
-            )
-        },
+        |line, at| measure(buffer.line_content(line).unwrap(), metrics, at, true),
     );
     let (top, _skip) = viewport;
     if cols == 0 || rows <= 1 {
@@ -1205,16 +1252,7 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
     }
     let mut height = 0;
     for line in top - 1..=cursor.line {
-        height += measure(
-            buffer.line_content(line).unwrap(),
-            rv_engine::TextMetrics {
-                columns: cols,
-                ambiwidth,
-            },
-            None,
-            true,
-        )
-        .0;
+        height += measure(buffer.line_content(line).unwrap(), metrics, None, true).0;
         if height > usize::from(rows - 1) {
             return viewport;
         }
@@ -1233,7 +1271,7 @@ pub struct Renderer {
     completion_page: acknowledgement::Screen,
     message_background: acknowledgement::Background,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
-    command_echo_viewport: Option<(rv_engine::BufferId, (usize, usize))>,
+    command_echo_viewport: Option<(rv_engine::BufferId, (usize, usize), NonZeroUsize)>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
     prepared_dimensions: Option<(u16, u16)>,
     prepared_status_rows: u16,
@@ -1315,14 +1353,23 @@ impl Renderer {
             .expect("active window")
             .buffer_id();
         let viewport = editor.presentation_viewport();
+        let tabstop = editor.presentation_text_metrics().tabstop;
         if screen_valid && status_changed {
-            self.command_echo_viewport = Some((buffer, viewport));
+            self.command_echo_viewport = Some((buffer, viewport, tabstop));
         } else if screen_valid
             && editor.history_output().is_none()
             && !editor.readonly_messages_active()
             && self
                 .command_echo_viewport
-                .is_some_and(|(previous, old)| previous == buffer && old != viewport)
+                .is_some_and(|(previous, old, previous_tabstop)| {
+                    // Changing tabstop can invalidate whole rows without
+                    // scrolling the terminal. Scrolling within a wrapped
+                    // top line still redraws the command row.
+                    previous == buffer
+                        && old != viewport
+                        && (previous_tabstop == tabstop
+                            || viewport.1 != 0 && viewport.1 != old.1 && status_rows == 0)
+                })
         {
             editor.clear_completed_command_line_echo();
         }
@@ -1380,7 +1427,11 @@ impl Renderer {
         self.message_cache
             .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
-        self.command_echo_viewport = Some((buffer, editor.presentation_viewport()));
+        self.command_echo_viewport = Some((
+            buffer,
+            editor.presentation_viewport(),
+            editor.presentation_text_metrics().tabstop,
+        ));
         self.message_background.paint(editor, frame, background);
         let listing_heading = self.status_menu.before_command(editor, frame);
         super::render_history_output(editor, frame);
