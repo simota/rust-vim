@@ -34,7 +34,9 @@ pub(super) fn complete(
 ) -> Context {
     let arguments = &original.as_str()[start..];
     let shell = is_shell_context(command, force, arguments);
-    if matches!(command, "edit" | "read" | "write" | "wq") {
+    if command == "!" {
+        start += arguments.len() - arguments.trim_start_matches([' ', '\t']).len();
+    } else if matches!(command, "edit" | "read" | "write" | "wq") {
         start += arguments.len() - skip_initial_option(arguments).len();
     }
     let mut text = original.slice(start..original.len());

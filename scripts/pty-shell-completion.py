@@ -32,6 +32,9 @@ for command in [
     b':w! ! rv-',
     b':w !>rv-',
     b':!!rv-',
+    b':!  rv-',
+    b':! !rv-',
+    b':!!  rv-',
     b':!++ignored rv-',
 ]:
     cases.append(dict(cases[0], name=command.decode(), command=list(command)))
@@ -74,4 +77,4 @@ with tempfile.TemporaryDirectory(prefix='rv-shell-completion-fixture-') as direc
         for side in ['native','rust']:
             assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
             assert row[side]['exit'] == 0 and row[side]['restored']
-    assert len(rows) == 33 and not any(row['differences'] for row in rows)
+    assert len(rows) == 36 and not any(row['differences'] for row in rows)

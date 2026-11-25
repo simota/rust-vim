@@ -608,6 +608,17 @@ fn write_cell_attributes(
     Ok(())
 }
 
+pub fn write_special_key(
+    out: &mut impl Write,
+    text: &str,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let attrs = cell_attributes(Style::SpecialKey, output.color_count);
+    write_cell_attributes(out, &attrs, output)?;
+    out.write_all(text.as_bytes())?;
+    finish_style(out, &attrs, output.reset_attributes)
+}
+
 pub fn move_cursor(
     out: &mut impl Write,
     col: u16,

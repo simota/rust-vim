@@ -91,6 +91,7 @@ fn shell_completion_keeps_ex_prefixes_outside_the_command_word() {
         ("w !>al", ">al", true),
         ("!!al", "al", true),
         ("! !al", "!al", true),
+        ("!  al", "al", true),
         ("!++option", "++option", true),
         ("!++option al", "al", false),
     ] {

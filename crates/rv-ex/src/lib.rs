@@ -885,7 +885,9 @@ fn parse_next_with_mode<'a>(
     if force {
         cursor.take();
     }
-    cursor.spaces();
+    if command.name != "!" {
+        cursor.spaces();
+    }
     let arguments = &input[cursor.at..];
     let read_shell = command.name == "read" && force;
     let (end, next) = if read_shell {

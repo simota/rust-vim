@@ -4,6 +4,12 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+`:!` はコマンド直後の空白をシェル引数と履歴に保持する。実行直前の表示に `shellquote` を反映し、タブ・Esc・CR・LFを可視化して端末のSpecialKeyスタイルを適用する。固定Vim 8.2.3995との実端末12対で表示、該当セルの属性、子に渡すスクリプトの原バイト、後続の移動、保存、端末復元が一致した。旧版は同じ12対のうち8対で差が出た。証跡は `/tmp/rv-shell-echo.NRfLVI/` の `echo-verified.json` と `regression-final-red.json`。
+
+Tab補完は `:!  rv-`、`:! !rv-`、`:!!  rv-` を含む実端末36対で一致した。既存のシェル起動25対、画面切り替え6対、argvとcwdの比較17対も一致した。全機能のビルド、整形、全ターゲット・全機能のClippy、Rustテスト2,858件が通過した。空白を保持する変更による補完の回帰をRustテストで検出し、補完時の引数位置を修正した。別の全体実行で既存の保存復元テストにロック競合が1回出た。単独再検証と同じ全体コマンドの再実行は通過した。証跡は同ディレクトリの `completion.json`、`legacy.json`、`screen.json`、`argv.json`、`workspace-verified.log`、`workspace-final.log`、`save-isolated.log`、`workspace-final-retry.log`。
+
+外部コマンドの残件として、設定した `shell` が空のときに固定Vimが出すE91を通常・`silent` 付き `:!` と読み書きのフィルターで確認した。一時ファイルを使う読込と範囲フィルターではE485とEnter待ちも観測した。固定Vimの非対話24条件では `noshelltemp` の範囲フィルターが `silent!` を含めて対象行を削除した。外部コマンドによるファイル作成は24条件ともなかった。旧版との実端末の比較は `/tmp/rv-shell-echo.NRfLVI/red.json`、固定Vimの非対話24条件は同ディレクトリの `native-empty-cases/observations.json` にある。
+
 末尾に `/`・`/.` を含む保存先やリンク先を、その表記のまま解決する。開けないパスにはE212、開けないシンボリックリンクにはE166を出す。通常・強制・追記、`:wq`、`silent[!]`、逆順範囲、原バイトのパスと先行出力を実端末で照合した。先行版は比較できた22対中21対に差があり、17対で意図しないファイルを作った。修正後は28対の画面、後続Ex、保存先の保持、終了と端末復元が一致した。書き込み段階に入らないことを検証するRustの回帰は25条件を含み、修正前の `TempCreated` 到達を再現した。証跡は `/tmp/rv-write-separator.1JBPLm/` の `red-full.json`、`candidate.json`、`red-rust.log` と `targeted.log`。
 
 全機能の実行ファイルのビルド、整形、全ターゲット・全機能のClippy、保存障害注入9件を含むRustテスト2,857件が通った。既存の `silent` 付き保存と自動保存は、初回の並行実行では保存完了待ちがタイムアウトした。リンク完了後に同じ条件で実行し、34対と21対がそれぞれ一致した。証跡は同じディレクトリの `workspace.log`、`silent.log`、`autowrite.log`、`silent-retry.log` と `autowrite-retry.log`。

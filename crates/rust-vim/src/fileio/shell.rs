@@ -380,14 +380,18 @@ pub fn prepare_shell_command(
     script: &OsStr,
     cwd: &Path,
 ) -> Result<Command, IoError> {
-    let quoted = [
+    let quoted = quote_shell_script(shellquote, script);
+    let wrapped = wrap_shell_script(&quoted, shell.xquote, shell.xescape);
+    command_from_script(shell, OsStr::from_bytes(&wrapped), cwd, None)
+}
+
+pub(crate) fn quote_shell_script(shellquote: &OsStr, script: &OsStr) -> Vec<u8> {
+    [
         shellquote.as_bytes(),
         script.as_bytes(),
         shellquote.as_bytes(),
     ]
-    .concat();
-    let wrapped = wrap_shell_script(&quoted, shell.xquote, shell.xescape);
-    command_from_script(shell, OsStr::from_bytes(&wrapped), cwd, None)
+    .concat()
 }
 
 fn command_from_script(

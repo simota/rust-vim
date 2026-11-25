@@ -18,6 +18,27 @@ fn request(e: &mut Editor, text: &str) -> RequestId {
 }
 
 #[test]
+fn bang_history_retains_whitespace_at_the_start_of_the_command() {
+    let mut editor = editor();
+    for (text, expected) in [("!  printf hi", "  printf hi"), ("!! -l", "  printf hi -l")] {
+        let effects = editor.execute_ex(text);
+        let [
+            Effect::RunShell {
+                request, command, ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("{effects:?}");
+        };
+        assert_eq!(command, expected);
+        editor.handle(Event::ShellDone {
+            request: *request,
+            result: Ok(status(0)),
+        });
+    }
+}
+
+#[test]
 fn shell_newline_continues_ex_after_the_matching_request() {
     let mut e = editor();
     let effects = e.execute_ex("!printf A\\\nprintf B\n\nset number");

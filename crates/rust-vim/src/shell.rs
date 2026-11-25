@@ -90,7 +90,8 @@ pub(crate) struct ShellDisplay<'a> {
     pub warn_modified: bool,
     pub save_error: Option<&'a str>,
     pub screen: rv_tui::CookedScreen<'a>,
-    pub cursor_address: Option<&'a [u8]>,
+    pub output: rv_tui::TerminalOutput<'a>,
+    pub mac: bool,
 }
 
 pub(crate) fn run_interactive_with_display<K>(
@@ -108,7 +109,6 @@ pub(crate) fn run_interactive_with_display<K>(
         .save_error
         .filter(|_| display.silence != rv_engine::ExSilence::MessagesAndErrors);
     if !quiet || save_error.is_some() {
-        use std::os::unix::ffi::OsStrExt;
         let mut out = io::stdout();
         let (_, rows) = rv_tui::size()?;
         write!(out, "\x1b[{};1H", rows.max(1))?;
@@ -118,7 +118,20 @@ pub(crate) fn run_interactive_with_display<K>(
         }
         if !quiet {
             out.write_all(b":!")?;
-            out.write_all(script.as_bytes())?;
+            let quoted = crate::fileio::quote_shell_script(shellquote, script);
+            let line = rv_engine::format_highlighted_message(&quoted, display.mac);
+            let bytes = line.display().as_bytes();
+            let mut start = 0;
+            for highlight in line.highlights() {
+                out.write_all(&bytes[start..highlight.display.start])?;
+                rv_tui::write_special_key(
+                    &mut out,
+                    &line.display()[highlight.display.clone()],
+                    display.output,
+                )?;
+                start = highlight.display.end;
+            }
+            out.write_all(&bytes[start..])?;
             out.write_all(b"\x1b[K\r")?;
         }
         out.flush()?;
@@ -128,7 +141,12 @@ pub(crate) fn run_interactive_with_display<K>(
         if !quiet || save_error.is_some() {
             if display.screen.enter == Some(&[]) {
                 let (_, rows) = rv_tui::size()?;
-                rv_tui::move_cursor(&mut out, 0, rows.saturating_sub(1), display.cursor_address)?;
+                rv_tui::move_cursor(
+                    &mut out,
+                    0,
+                    rows.saturating_sub(1),
+                    display.output.cursor_address,
+                )?;
             }
             out.write_all(b"\n")?;
             if display.warn_modified {

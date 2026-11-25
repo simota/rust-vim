@@ -793,7 +793,12 @@ pub fn run(
         {
             let leave_screen = editor.output_terminal_override(*b"te").map(<[u8]>::to_vec);
             let enter_screen = editor.output_terminal_override(*b"ti").map(<[u8]>::to_vec);
-            let cursor_address = editor.output_terminal_override(*b"cm").map(<[u8]>::to_vec);
+            let terminal_output = terminal_output(editor);
+            let cursor_address = terminal_output.cursor_address.map(<[u8]>::to_vec);
+            let reset_attributes = terminal_output.reset_attributes.map(<[u8]>::to_vec);
+            let bold_attributes = terminal_output.bold_attributes.map(<[u8]>::to_vec);
+            let foreground_color = terminal_output.foreground_color.map(<[u8]>::to_vec);
+            let color_count = terminal_output.color_count;
             let original_size = rv_tui::size().unwrap_or_else(|_| editor.dimensions());
             let response = crate::shell::run_interactive_with_display(
                 &terminal,
@@ -813,7 +818,15 @@ pub fn run(
                         leave: leave_screen.as_deref(),
                         enter: enter_screen.as_deref(),
                     },
-                    cursor_address: cursor_address.as_deref(),
+                    output: rv_tui::TerminalOutput {
+                        cursor_address: cursor_address.as_deref(),
+                        reset_attributes: reset_attributes.as_deref(),
+                        bold_attributes: bold_attributes.as_deref(),
+                        color_count,
+                        foreground_color: foreground_color.as_deref(),
+                        ..rv_tui::TerminalOutput::default()
+                    },
+                    mac: editor.file_options().format == rv_engine::FileFormat::Mac,
                 },
                 || {
                     let mut input = input.borrow_mut();
