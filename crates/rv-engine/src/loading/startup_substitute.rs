@@ -207,6 +207,7 @@ impl Editor {
         self.initialize_recovery_modified(pending.buffer);
         self.message = warning;
         self.apply_file_modelines(modelines);
+        self.report_script_hook(crate::ScriptEvent::BufRead);
         if task.confirmation.is_some() && task.options.shows_reports() {
             self.startup_confirmation_read_report = report.map(|report| {
                 if is_new_file {

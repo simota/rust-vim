@@ -865,6 +865,20 @@ Luaはメインスレッドで同期実行し、バッファの変更は通常�
 
 Neovim向けLuaプラグインとの互換は目標にしません。APIが大きく、追従がこのプロジェクトの主目的を圧迫するからです。
 
+`cargo build -p rust-vim --features lua` でLua 5.4を組み込みます。`RUST_VIM_LUA` にUTF-8のLuaファイルを指定します。ファイルはフック名をキーにした表を返します。フックには `event`、`mode`、`bytes`、`cursor_line`、`cursor_byte`、`path` が渡ります。`read(start, finish)` はUTF-8バイト単位の半開範囲を読みます。`{start, finish, text}` の表の配列を返すと、前の編集を適用した後の座標として順に検証し、まとめて適用します。
+
+```lua
+return {
+    BufWrite = function(ctx)
+        if ctx.bytes == 0 then
+            return {{start = 0, finish = 0, text = "empty"}}
+        end
+    end
+}
+```
+
+`BufWrite` は全体の保存前に呼び、変更済みのSnapshotを保存します。他のフックの編集を同じイベントで再帰実行しません。Luaの初期化と各フックは100,000命令を上限とし、ファイル・プロセスI/Oや上限エラーを握りつぶす機能はフックに公開しません。
+
 ## Vim互換性方針
 
 基準はCIで固定したVim 8.2.3995（追加ディストリビューションパッチなし、big機能セット）です。Arabic結合を使うため、参照には+arabicを必須とします。「互換」とは、同じ初期バッファとキー列から、この基準と同じバッファ内容とカーソル位置になることを指します。一致させない挙動は、下の表と既知の差異リストに必ず記録します。

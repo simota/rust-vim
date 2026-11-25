@@ -2212,6 +2212,7 @@ impl Editor {
                 if !self.apply_file_modelines(modelines) {
                     succeeded = self.keep_load_command_after_modeline_error(request);
                 }
+                self.report_script_hook(crate::ScriptEvent::BufRead);
                 if self.startup_prints.is_some() {
                     self.startup_edit_snapshot = pending
                         .edit

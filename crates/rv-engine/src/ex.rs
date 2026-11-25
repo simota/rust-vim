@@ -466,7 +466,11 @@ impl Editor {
         self.execute_ex_text(&command.into())
     }
     pub fn execute_ex_text(&mut self, command: &rv_core::ByteText) -> Vec<Effect> {
-        self.with_journal_effects(|editor| editor.execute_ex_text_inner(command, false, Vec::new()))
+        self.with_journal_effects(|editor| {
+            editor.with_script_events(|editor| {
+                editor.execute_ex_text_inner(command, false, Vec::new())
+            })
+        })
     }
     pub(super) fn execute_ex_text_retaining_output(
         &mut self,

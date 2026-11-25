@@ -1,17 +1,12 @@
 //! Run Lua plugin callbacks synchronously with a bounded interpreter.
 
 use mlua::{Function, HookTriggers, Lua, LuaOptions, StdLib, Table, Value, chunk::ChunkMode};
-use std::ops::Range;
+pub use rv_engine::ScriptEdit;
+use rv_engine::{ScriptContext, ScriptHook};
 
 const INSTRUCTION_LIMIT: u32 = 100_000;
 const MEMORY_LIMIT: usize = 8 * 1024 * 1024;
 const EDIT_LIMIT: usize = 1024;
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct ScriptEdit {
-    pub range: Range<usize>,
-    pub text: String,
-}
 
 pub struct Plugin {
     lua: Lua,
@@ -63,11 +58,17 @@ impl Plugin {
     }
 
     pub fn invoke(&self, event: &str, bytes: usize, mode: &str) -> Result<Vec<ScriptEdit>, String> {
-        self.invoke_lua(event, bytes, mode)
+        self.invoke_lua(event, bytes, mode, |_| Ok(()))
             .map_err(|error| error.to_string())
     }
 
-    fn invoke_lua(&self, event: &str, bytes: usize, mode: &str) -> mlua::Result<Vec<ScriptEdit>> {
+    fn invoke_lua(
+        &self,
+        event: &str,
+        bytes: usize,
+        mode: &str,
+        augment_context: impl FnOnce(&Table) -> mlua::Result<()>,
+    ) -> mlua::Result<Vec<ScriptEdit>> {
         let Some(callback) = self.hooks.raw_get::<Option<Function>>(event)? else {
             return Ok(Vec::new());
         };
@@ -75,6 +76,7 @@ impl Plugin {
         context.raw_set("event", event)?;
         context.raw_set("bytes", bytes)?;
         context.raw_set("mode", mode)?;
+        augment_context(&context)?;
         match limited(&self.lua, callback, context)? {
             Value::Nil => Ok(Vec::new()),
             Value::Table(result) if result.raw_len() <= EDIT_LIMIT => result
@@ -92,6 +94,46 @@ impl Plugin {
                 "Luaのフックは編集の配列を返してください".into(),
             )),
         }
+    }
+}
+
+impl ScriptHook for Plugin {
+    fn run(&self, context: ScriptContext<'_>) -> Result<Vec<ScriptEdit>, String> {
+        self.lua
+            .scope(|scope| {
+                self.invoke_lua(
+                    context.event.name(),
+                    context.snapshot.len_bytes(),
+                    context.mode,
+                    |table| {
+                        table.raw_set("cursor_line", context.cursor.line)?;
+                        table.raw_set("cursor_byte", context.cursor.byte)?;
+                        if let Some(path) = context.path {
+                            table.raw_set(
+                                "path",
+                                self.lua
+                                    .create_string(path.as_os_str().as_encoded_bytes())?,
+                            )?;
+                        }
+                        table.raw_set(
+                            "read",
+                            scope.create_function(|lua, (start, finish): (usize, usize)| {
+                                if finish < start || finish - start > 1024 * 1024 {
+                                    return Err(mlua::Error::RuntimeError(
+                                        "Luaの読込範囲が長すぎます".into(),
+                                    ));
+                                }
+                                let text = context.snapshot.text_range(start..finish).ok_or_else(
+                                    || mlua::Error::RuntimeError("無効なLuaの読込範囲です".into()),
+                                )?;
+                                lua.create_string(text.as_str())
+                            })?,
+                        )?;
+                        Ok(())
+                    },
+                )
+            })
+            .map_err(|error| error.to_string())
     }
 }
 

@@ -84,8 +84,10 @@ mod repeat;
 mod substitute;
 pub use substitute::{FilenameSubstitution, SubstituteOptions};
 mod lsp;
+mod script_hook;
 mod search;
 mod search_highlights;
+pub use script_hook::{ScriptContext, ScriptEdit, ScriptEvent, ScriptHook};
 mod syntax_highlights;
 pub use search_highlights::{
     IncSearchRequest, SearchHighlightRequest, SearchHighlightResult, SearchPreviewMatch,
@@ -651,6 +653,9 @@ pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
+    script_hook: Option<std::rc::Rc<dyn ScriptHook>>,
+    script_event_active: bool,
+    script_file_event: bool,
     lsp: lsp::LspState,
     syntax_requests: std::collections::HashMap<BufferId, SyntaxRequest>,
     syntax_highlights:
@@ -849,6 +854,9 @@ impl Default for Editor {
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
+            script_hook: None,
+            script_event_active: false,
+            script_file_event: false,
             lsp: Default::default(),
             syntax_requests: std::collections::HashMap::new(),
             syntax_highlights: std::collections::HashMap::new(),
@@ -1079,7 +1087,9 @@ impl Editor {
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
-        self.with_journal_effects(|editor| editor.handle_input_event(event))
+        self.with_journal_effects(|editor| {
+            editor.with_script_events(|editor| editor.handle_input_event(event))
+        })
     }
 
     fn handle_input_event(&mut self, event: Event) -> Vec<Effect> {

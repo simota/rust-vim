@@ -464,10 +464,10 @@
 ### Luaプラグイン
 
 - [x] `rv-script`: `mlua` の組み込み
-- [ ] `rv-engine`: `ScriptHook` traitの定義と、実行ファイルからの注入
-- [ ] メインスレッドで同期実行し、変更は `Transaction` を通す
+- [x] `rv-engine`: `ScriptHook` traitの定義と、実行ファイルからの注入
+- [x] メインスレッドで同期実行し、変更は `Transaction` を通す
 - [x] 無限ループを命令フックで検出して打ち切る
-- [ ] フック地点 `BufRead`, `BufWrite`, `ModeChanged`, `TextChanged`
+- [x] フック地点 `BufRead`, `BufWrite`, `ModeChanged`, `TextChanged`
 
 ### 通過条件
 

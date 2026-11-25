@@ -38,6 +38,7 @@ python3 scripts/pty-focus-file-stat.py
 python3 scripts/pty-edit-journal.py
 python3 scripts/pty-syntax.py
 python3 scripts/pty-lsp.py
+python3 scripts/pty-lua.py
 python3 scripts/pty-edit-workflows.py
 python3 scripts/pty-substitute-confirm.py
 python3 scripts/pty-substitute-confirm-cursor.py

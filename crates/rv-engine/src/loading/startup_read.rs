@@ -269,6 +269,7 @@ impl Editor {
         self.sync_file_option_values(target);
         self.record_saved_file_options(target);
         self.initialize_recovery_modified(target);
+        self.report_script_hook(crate::ScriptEvent::BufRead);
         let retain_read_name = self.short_message(b'F');
         self.apply_file_modelines(modelines);
         read.pending.startup_read_done = Some(StartupReadDone {

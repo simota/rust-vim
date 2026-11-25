@@ -635,13 +635,11 @@ impl Editor {
             return Err(self.write_refusal("E749: empty buffer", silence));
         }
         let count = self.buffer().line_count();
-        let lines = lines.unwrap_or(0..count);
+        let mut lines = lines.unwrap_or(0..count);
         let whole = lines == (0..count);
-        let snapshot = self
-            .buffer()
-            .snapshot()
-            .select_lines(lines.clone())
-            .ok_or("行番号が範囲外です")?;
+        if lines.is_empty() || lines.end > count {
+            return Err("行番号が範囲外です".into());
+        }
         let file = self.file_state();
         let path = path.or_else(|| {
             self.buffer_names
@@ -693,6 +691,15 @@ impl Editor {
         if options.binary {
             options.format.format = rv_core::FileFormat::Unix;
         }
+        if whole && !append {
+            self.run_script_hook(crate::ScriptEvent::BufWrite)?;
+            lines.end = self.buffer().line_count();
+        }
+        let snapshot = self
+            .buffer()
+            .snapshot()
+            .select_lines(lines.clone())
+            .ok_or("行番号が範囲外です")?;
         self.next_request = self
             .next_request
             .checked_add(1)

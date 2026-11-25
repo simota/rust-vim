@@ -19,6 +19,9 @@
 | 入力端末コードの復元失敗で表示する名前 | `zz` が未登録の端末で `:set t_zz&<CR>` | E436の名前をコードの2バイトに限る。固定Vim 8.2.3995は終端のNULがない2バイト配列を文字列として診断へ渡し、名前の後ろに範囲外の文字が混ざることがある。実端末比較はこの範囲外の文字だけを除き、診断、確認待ち、保存内容、端末復元を照合する |
 | 旧内容のバックアップを作れない宛先への追記 | 別ユーザー所有で自分には書き込み権限だけがある既存ファイルを宛先にして `:w >> target \| set number<CR>` または `:w! >> target \| set number<CR>` | 固定Vimは追記し、後続の設定も実行する。rust-vimは旧内容を同期して復元できる場合に追記するため、この条件では保存エラーを出し、旧内容・inode・モードを保持する |
 | 強制終了後の未保存編集 | ファイルを開いて `iX<Esc>` を入力し、復元用の記録を同期した状態で強制終了した後、同じファイルを開く | Vimはスワップファイルを使う。rust-vimは設計のファイルI/O節に従い、独自形式の編集ジャーナルを読み、`:recover` によるバッファへの復元を案内する。詳細は[復元手順](recovery.md) |
+| LSPホバー | LSPサーバを設定したビルドで、名前付きバッファを開き `:lsphover<CR>` | rust-vimは設計のLSP拡張としてカーソル位置の情報をサーバへ要求する。Vim 8.2の組み込みにはこのコマンドがない |
+| Luaフック | Luaプラグインの `BufWrite` を設定して `:w<CR>` | rust-vimは設計に従いLua 5.4のフックを実行する。Vim 8.2の自動コマンドとはプラグインAPIが異なる |
+| 構文規則 | `syntax` featureのビルドで `source.rs` を開く | rust-vimはRustのtree-sitter文法を使う。VimLのsyntaxファイルには依存しない |
 
 上記は仕様であり、未実装機能を許容するリストではない。
 
@@ -29,4 +32,3 @@ Latin1の差は`scripts/differential-substitute-case-bytes.py`で、元入力、
 単一行置換の境界は `scripts/differential-replacement-history.py` で検証する。固定Vimの数値終端と件数、rust-vimの診断、別名保存の期待byte、元ファイルの保持を12条件で照合する。`scripts/probe-substitute-bytes.py` は元44件の保存byteの厳密比較を続ける。[境界調査と再現条件](native-substitute-boundary.md)
 
 追加codecの保存差分では、上記の表現不可拒否・単独原byteの1byte対応・変換失敗時のtarget保持をそれぞれ独立した期待値として検証する。Nativeの元byte、error、本文/設定を全件保持し、他の条件の不一致をこの分類へ含めない。
-| LSPホバー | LSPサーバを設定したビルドで、名前付きバッファを開き `:lsphover<CR>` | rust-vimは設計のLSP拡張としてカーソル位置の情報をサーバへ要求する。Vim 8.2の組み込みにはこのコマンドがない |
