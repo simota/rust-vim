@@ -1040,7 +1040,9 @@ rv-tuiの`Terminal::with_cooked_mode`は一時的に起動前の端末へ戻し�
 
 フィルターでも空の `shell` では子を起動しない。一時ファイルを使う読込と置換はE91の後に出力ファイルのE485を表示し、本文とカーソルを保持する。パイプの読込は変更済みを記録し、置換は範囲を空の出力で置き換える。操作マークとundoは通常のフィルター処理を通す。`silent!` の場合はこれらの診断を抑えて後続Exを実行する。
 
-RootのMainは入力を同一スレッドのRawInputから読み、cooked callbackの間は通常の読み取りを行いません。Enter待ちも同じRawInput/InputStateを使います。従来のTerminalInputGate APIは既存caller向けに残します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。端末復帰後は全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
+RootのMainは入力を同一スレッドのRawInputから読み、cooked callbackの間は通常の読み取りを行いません。Enter待ちも同じRawInput/InputStateを使います。従来のTerminalInputGate APIは既存caller向けに残します。子はstdin/stdout/stderrを継承します。親のSIGINT/SIGQUITは実行スコープ内だけ無視し、子のpre_execでは既定の動作へ戻します。終了後は端末を直接rawにして物理応答を待ち、Enter/Escape/Spaceを消費し、他のキーはShellDone後の編集へ渡します。通常の編集へ戻るときに全画面を描き直します。headless差分driverは同じargvを実行し、出力を捕捉して終了状態を通知します。
+
+既定の代替画面への復帰時に、Enter待ちから `:`・`/`・`?` が入力された場合は空の画面の最下行に入力を開く。複数行出力はその背景を維持して確認を待ち、単行のエラーは最下行に表示する。通常編集へ戻った時点で本文を描画し、インクリメンタル検索ではプレビューに入った時点で本文を描画する。
 
 `:!` の子の終了時に端末寸法が実行前と異なれば、終了診断に続いて表示属性を戻し、`t_cl` の出力後にEnter待ちを表示する。`t_cl` の空値は画面消去を抑止する。`t_ti` が空なら、子を起動する前とEnter待ちを描く前に、その時点の画面の最下行へ移動する。Enter待ち中に端末寸法が変わった場合は、その画面を保って応答を待ち、編集へ復帰するときに最新の寸法を適用する。
 

@@ -4,6 +4,12 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+全機能ビルド、整形、Clippy、Rustテスト2,859件が通過した。既存の画面切り替え6対、応答キー32条件、空のシェルの実端末7対も一致した。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `workspace.log`、`screen.log`、`termcode.log` と `empty.log`。
+
+範囲なしの外部コマンドで既定の代替画面に戻るとき、Enter待ちから `:`・`/`・`?` を選ぶと空の画面で入力を続ける。検索の折り返し警告と単行のエラーを保ち、複数行出力の応答後は本文を描画する。インクリメンタル検索のプレビュー開始と、入力取消後に同じバッチ内で新しいExを開く場合も検証した。固定Vim 8.2.3995との実端末16対が一致し、旧版は同じ16対ですべて差が出た。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `verified.json` と `red-final.json`。
+
+代替画面への切り替えを `t_ti=`・`t_te=` で抑止した場合のシェル出力保持と、検索失敗の表示後に続けてExを入力した場合の描画は、外部コマンドの通過条件に残る。再現は同ディレクトリの `extra-final.json`。
+
 全機能ビルド、整形、Clippyと、全機能のRustテスト2,859件が通過した。最終版の全Rust試験は `/tmp/rv-latin1-open.Bw1E3Y/workspace-append.log` にある。
 
 Latin-1で表現不能な文字がある場合は保存先も検査し、親の不在・権限不足、解決できないリンク先、ディレクトリの診断を優先する。新規保存先へ強制追記する場合も、実効権限を検査する。読み取り専用保存の差分比較はExコマンドの出力からページャーの診断も取得し、E45とE212の種類を検査する。固定Vim 8.2.3995との52条件がすべて通った。親ディレクトリの権限とリンクの通常保存8条件・追記2条件、既存28対にLatin-1の6対を加えた実端末34対、保存を開始しないことを調べるRustの回帰テストも通った。変換できない文字の新規保存と既存ファイルへの上書きは従来どおり拒否する。証跡は `/tmp/rv-latin1-open.Bw1E3Y/` の `readonly-append.json`、`permission-verified.json`、`append-permission-verified.json`、`pty-append.json`、`red.log`、`red-permission.log`、`red-append.log` と `targeted-append.log`。新しい独立クローンの全CIの記録先は `/tmp/rust-vim-full-ci-latin1-open.hOnBDA/`。

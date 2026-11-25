@@ -435,6 +435,9 @@ impl Editor {
         if result.is_ok() && input.forward && input.ex_line_context.is_some_and(|line| line < 0) {
             wrapped = Some(true);
         }
+        if result.is_err() {
+            self.mark_shell_ack_command_failed();
+        }
         let scrolled_output = (input.on_scrolled_screen
             && (result.is_ok() || wrapped_diagnostic.is_some()))
         .then(|| {

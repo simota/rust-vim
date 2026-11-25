@@ -540,6 +540,7 @@ impl Editor {
             match result {
                 Ok(effects) => effects,
                 Err(message) => {
+                    self.mark_shell_ack_command_failed();
                     self.fail_global();
                     if self.startup_write_error.is_some() {
                         kept_file_report = None;

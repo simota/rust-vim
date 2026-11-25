@@ -3,6 +3,13 @@ use rv_core::ByteText;
 use std::borrow::Cow;
 use unicode_segmentation::UnicodeSegmentation;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ShellAckCommand {
+    Ex,
+    Search,
+    Error,
+}
+
 #[derive(Clone, PartialEq, Eq)]
 pub struct CommandLineEchoCell {
     pub column: usize,
@@ -853,6 +860,37 @@ impl Editor {
             self.command_line_echo = None;
         }
     }
+
+    pub fn begin_command_after_shell_ack(&mut self) {
+        self.shell_ack_command = Some(if self.search_input.is_some() {
+            ShellAckCommand::Search
+        } else {
+            ShellAckCommand::Ex
+        });
+    }
+
+    pub(super) fn mark_shell_ack_command_failed(&mut self) {
+        if let Some(command) = &mut self.shell_ack_command {
+            *command = ShellAckCommand::Error;
+        }
+    }
+
+    pub fn cancel_shell_ack_presentation(&mut self) {
+        self.shell_ack_command = None;
+    }
+
+    pub fn finish_command_after_shell_ack(&mut self) -> bool {
+        self.clear_completed_command_line_echo();
+        let command = self.shell_ack_command.take();
+        if command == Some(ShellAckCommand::Ex)
+            && self.history_output.is_none()
+            && !self.command_is_pending()
+        {
+            self.clear_message();
+        }
+        command == Some(ShellAckCommand::Error)
+    }
+
     /// Ex output on an already-scrolled screen needs acknowledgement even if it fits the footer.
     pub fn finish_command_on_scrolled_screen(&mut self) {
         self.clear_completed_command_line_echo();

@@ -696,6 +696,7 @@ pub fn run(
     let search = crate::search::SearchService::new(sender.clone());
     let expansions = crate::fileio::ExpansionRegistry::default();
     let deferred_shell_ack = Cell::new(false);
+    let shell_ack_input = Cell::new(None);
     let prepared = crate::shell::PreparedFilters::default();
     let preparations = RefCell::new(crate::preparation::PreparationTasks::default());
     let submit = |effect, editor: &mut Editor, wait_after_shell: bool| {
@@ -868,6 +869,11 @@ pub fn run(
                 && (!wait_after_shell || (cols, rows) != editor.dimensions())
             {
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
+            }
+            if enter_screen.is_none() && leave_screen.is_none() {
+                shell_ack_input.set(next_key.as_ref().and_then(|key| {
+                    decoded_key(key.clone()).filter(|key| matches!(key, Key::Char(':' | '/' | '?')))
+                }));
             }
             input.borrow_mut().resume_after_shell(next_key);
             false
@@ -1074,6 +1080,13 @@ pub fn run(
             let lookahead = input.borrow().has_terminal_lookahead(&event);
             let previous_mode = editor.mode();
             let command_was_open = editor.command_line().is_some();
+            let shell_ack_command = match &event {
+                Event::Key(key) | Event::TerminalInput { key, .. } => {
+                    mode_message.dismiss_shell_command_error();
+                    shell_ack_input.take() == Some(*key)
+                }
+                _ => false,
+            };
             let displayed_output = mode_message.displays_output(&editor);
             let previous_body = (narrow_columns.is_some()
                 && previous_mode == rv_engine::Mode::Normal)
@@ -1081,10 +1094,12 @@ pub fn run(
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
             if command_was_open {
                 mode_message.finish_command(&mut editor);
+            } else if shell_ack_command && editor.command_line().is_some() {
+                mode_message.begin_command_after_shell_ack(&mut editor);
             } else if displayed_output {
                 mode_message.continue_from_output(&mut editor, previous.as_ref());
             }
-            mode_message.show_search_preview(&editor);
+            mode_message.show_search_preview(&mut editor);
             if previous_mode != rv_engine::Mode::Insert && editor.mode() == rv_engine::Mode::Insert
             {
                 let opened_line = previous_body.is_some_and(|(id, count)| {

@@ -21,6 +21,7 @@ pub(super) struct ModeMessage {
     pending_restore: Option<(ModeScrollback, Frame)>,
     retained_body: Option<RetainedBody>,
     skip_redraw: bool,
+    shell_command_error: bool,
 }
 
 struct CommandBody {
@@ -28,6 +29,7 @@ struct CommandBody {
     logical: Option<Frame>,
     first_draw: bool,
     wraps: usize,
+    after_shell_ack: bool,
 }
 
 impl CommandBody {
@@ -94,8 +96,33 @@ struct OpenedLine {
 }
 
 impl ModeMessage {
-    pub(super) fn finish_command(&self, editor: &mut Editor) {
-        if self.command_body.is_some() && editor.command_line().is_none() {
+    pub(super) fn begin_command_after_shell_ack(&mut self, editor: &mut Editor) {
+        let (cols, rows) = editor.dimensions();
+        self.command_body = Some(CommandBody {
+            screen: Frame::new(cols, rows),
+            logical: None,
+            first_draw: true,
+            wraps: 0,
+            after_shell_ack: true,
+        });
+        editor.begin_command_after_shell_ack();
+    }
+
+    pub(super) fn dismiss_shell_command_error(&mut self) {
+        self.shell_command_error = false;
+    }
+
+    pub(super) fn finish_command(&mut self, editor: &mut Editor) {
+        if let Some(body) = &self.command_body
+            && editor.command_line().is_none()
+        {
+            if body.after_shell_ack {
+                self.shell_command_error = editor.finish_command_after_shell_ack();
+                if editor.history_output().is_none() {
+                    self.command_body = None;
+                }
+                return;
+            }
             editor.finish_command_on_scrolled_screen();
             if editor.history_output().is_some()
                 && rv_tui::narrow_physical_columns(editor.dimensions().0).is_some()
@@ -126,6 +153,7 @@ impl ModeMessage {
                 logical: None,
                 first_draw: false,
                 wraps: 0,
+                after_shell_ack: false,
             });
             editor.keep_scrolled_screen_for_search();
         }
@@ -135,8 +163,15 @@ impl ModeMessage {
         self.displayed_output = Weak::new();
     }
 
-    pub(super) fn show_search_preview(&mut self, editor: &Editor) {
+    pub(super) fn show_search_preview(&mut self, editor: &mut Editor) {
         if self.command_body.is_some() && editor.search_preview_started() {
+            if self
+                .command_body
+                .as_ref()
+                .is_some_and(|body| body.after_shell_ack)
+            {
+                editor.cancel_shell_ack_presentation();
+            }
             self.command_body = None;
             self.scrolled = None;
         }
@@ -284,7 +319,9 @@ impl ModeMessage {
             if let Some(history) = editor.history_output() {
                 self.displayed_output = history.display_identity();
             }
-            if body.screen.dimensions() == (cols, rows) && previous.is_some() {
+            if body.screen.dimensions() == (cols, rows)
+                && (previous.is_some() || body.first_draw && body.after_shell_ack)
+            {
                 if editor.command_line().is_some() {
                     let mut command = body.screen.clone();
                     if body.first_draw {
@@ -347,6 +384,20 @@ impl ModeMessage {
             }
             self.command_body = None;
             self.scrolled = None;
+        }
+        if self.shell_command_error
+            && editor.history_output().is_none()
+            && let Some(message) = editor.presentation_message()
+        {
+            let mut blank = Frame::new(cols, rows);
+            let row = rows.saturating_sub(1);
+            copy_row(&mut blank, row, frame, row);
+            let col = editor
+                .ambiwidth()
+                .width(message)
+                .min(usize::from(cols.saturating_sub(1)));
+            blank.set_cursor(Some((col as u16, row)));
+            *frame = blank;
         }
         let updates_body = self.pager.is_some() && previous.as_ref() != Some(frame);
         let mut scroll = scrolling_message(editor).filter(|text| {
@@ -548,6 +599,7 @@ impl ModeMessage {
                         logical: None,
                         first_draw: true,
                         wraps: 0,
+                        after_shell_ack: false,
                     });
                 } else {
                     self.pending_restore = Some((history, frame.clone()));
@@ -561,6 +613,7 @@ impl ModeMessage {
                     logical: Some(frame.clone()),
                     first_draw: true,
                     wraps: 0,
+                    after_shell_ack: false,
                 });
             }
             Ok(PagerResponse::Quit { command_line })
