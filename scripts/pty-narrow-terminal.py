@@ -143,6 +143,21 @@ def narrow_wildmenu_cases():
                 yield width, label, differences
 
 
+def candidate_wrap_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-candidate-") as directory:
+        config = Path(directory) / "settings.vim"
+        for option in ("nowildmenu", "wildmenu"):
+            config.write_text(f"set {option}\n")
+            for width in (8, 10, 11):
+                label = f"候補入力中の折り返し {option}"
+                keys = [b"\t", b"\t", b"\t", b"\x1b[Z", b"\x1b\x0c"]
+                differences = mode_differences(
+                    width, label, b"", b":set n", keys,
+                    b"", saved=WRAPPED, startup_config=config,
+                )
+                yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -227,6 +242,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in narrow_wildmenu_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in candidate_wrap_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

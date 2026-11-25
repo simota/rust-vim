@@ -127,7 +127,8 @@ impl NarrowCommand {
         if completion_changed
             && let Some((before, old_rows, opens_menu)) = editor.completion_input()
             && usize::from(reserved)
-                == ((before.len() + 3) / usize::from(cols) + 1).max(usize::from(old_rows))
+                == ((before.len() + 3).max(command.len()) / usize::from(cols) + 1)
+                    .max(usize::from(old_rows))
         {
             let painted_menu = matches!(self, Self::Painted { menu: true, .. });
             if menu

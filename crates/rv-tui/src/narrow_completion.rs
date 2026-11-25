@@ -83,6 +83,7 @@ impl MenuRedraw<'_> {
     fn draw(
         self,
         out: &mut impl Write,
+        paint_row: u16,
         output: TerminalOutput<'_>,
     ) -> io::Result<Option<(u16, u16)>> {
         let cols = self.frame.dimensions().0;
@@ -102,10 +103,10 @@ impl MenuRedraw<'_> {
         // extending into it. An untouched trailing space must remain untouched.
         let extend = before.cell(last, row).is_some_and(|cell| cell.text != " ");
         let range = start..(last + 1 + u16::from(extend)).min(cols);
-        move_cursor(out, range.start, self.row, output.cursor_address)?;
+        move_cursor(out, range.start, paint_row, output.cursor_address)?;
         let end = range.end;
         write_menu_cells(out, self.frame, self.row, range, false, output)?;
-        Ok(Some((end, self.row)))
+        Ok(Some((end, paint_row)))
     }
 }
 
@@ -148,11 +149,10 @@ fn draw_completion(
     menu: Option<MenuRedraw<'_>>,
 ) -> io::Result<()> {
     let width = usize::from(cols);
-    let first = rows - new_rows;
     let old_first = rows - old_rows;
     let mut line = CommandPaint {
         cols,
-        first,
+        first: old_first,
         cells: old.bytes().chain(b"...".iter().copied()).collect(),
         cursor: Some((
             (old.len() % width) as u16,
@@ -160,23 +160,15 @@ fn draw_completion(
         )),
         output,
     };
-    let mut placeholder_first = old_first;
     for position in old.len()..line.cells.len() {
-        let col = (position % width) as u16;
-        let mut row = placeholder_first + (position / width) as u16;
-        if row == rows - 1 && col == cols - 1 {
-            out.write_all(b"\r\n")?;
-            placeholder_first -= 1;
-            row -= 1;
-            line.cursor = None;
-        }
+        let (col, row) = line.position_for_write(out, position, rows)?;
         line.move_to(out, col, row)?;
         out.write_all(b".")?;
         line.cursor = Some((col + 1, row));
     }
 
     if let Some(menu) = menu
-        && let Some(cursor) = menu.draw(out, output)?
+        && let Some(cursor) = menu.draw(out, line.first - 1, output)?
     {
         line.cursor = Some(cursor);
     }
@@ -187,8 +179,8 @@ fn draw_completion(
         queue!(out, Hide)?;
     }
     for (position, byte) in new.bytes().enumerate() {
+        let (col, row) = line.position_for_write(out, position, rows)?;
         if line.cells.get(position).copied().unwrap_or(b' ') != byte {
-            let (col, row) = line.position(position);
             line.move_to(out, col, row)?;
             out.write_all(&[byte])?;
             line.cursor = Some((col + 1, row));
@@ -198,10 +190,11 @@ fn draw_completion(
             line.cells[position] = byte;
         }
     }
+    debug_assert_eq!(line.first, rows - new_rows);
     let (col, row) = line.position(new.len());
     for erase in row..rows {
         let first_cell = if erase == row { col } else { 0 };
-        let from = usize::from(erase - first) * width + usize::from(first_cell);
+        let from = usize::from(erase - line.first) * width + usize::from(first_cell);
         if line.cells.get(from..).is_some_and(|rest| {
             rest.iter()
                 .take(width - usize::from(first_cell))
@@ -233,6 +226,22 @@ impl CommandPaint<'_> {
     fn position(&self, index: usize) -> (u16, u16) {
         let cols = usize::from(self.cols);
         ((index % cols) as u16, self.first + (index / cols) as u16)
+    }
+
+    fn position_for_write(
+        &mut self,
+        out: &mut impl Write,
+        index: usize,
+        rows: u16,
+    ) -> io::Result<(u16, u16)> {
+        let (col, row) = self.position(index);
+        if row == rows - 1 && col == self.cols - 1 {
+            out.write_all(b"\r\n")?;
+            self.first -= 1;
+            self.cursor = None;
+            return Ok((col, row - 1));
+        }
+        Ok((col, row))
     }
 
     fn move_to(&self, out: &mut impl Write, col: u16, row: u16) -> io::Result<()> {
