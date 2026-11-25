@@ -63,6 +63,11 @@ impl ByteText {
         }
         value
     }
+    /// Byte offsets of the raw-byte markers in the internal UTF-8 string.
+    pub fn raw_offsets(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+        self.raw.iter().copied()
+    }
+
     pub fn to_bytes(&self) -> Vec<u8> {
         if self.raw.is_empty() {
             return self.utf8.as_bytes().to_vec();

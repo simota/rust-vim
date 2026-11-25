@@ -146,6 +146,9 @@ fn submit(
         Effect::SearchHighlights(request) => search.submit(request),
         Effect::CancelSearchHighlights => search.cancel(),
         Effect::Quit => return true,
+        Effect::AppendJournal { .. } | Effect::ResetJournal { .. } => {
+            unreachable!("journal effects are handled by the application loop")
+        }
         Effect::ScrollSubstituteConfirmation {
             request,
             snapshot,
@@ -665,14 +668,23 @@ pub fn run(
         _ => crate::config::Startup::new(config, Vec::new(), file),
     };
     let (sender, receiver) = mpsc::channel::<Message>();
+    let journals = crate::journal::JournalService::new(sender.clone());
+    editor.enable_journaling();
     editor.set_startup_print_buffering(true);
-    let startup_output =
-        crate::startup_terminal::poll(&mut startup, &mut editor, cols, rows, &sender, &receiver)?;
+    let startup_output = crate::startup_terminal::poll(
+        &mut startup,
+        &mut editor,
+        cols,
+        rows,
+        (&sender, &receiver),
+        &journals,
+    )?;
     editor.set_startup_print_buffering(false);
     let startup_effects = startup_output.effects;
     let printed_stdout = startup.take_printed_stdout();
     let finish = |terminal: Option<Terminal>| {
         use io::Write;
+        journals.finish();
         let entered_screen = terminal.is_some();
         drop(terminal);
         if printed_stdout.is_empty() {
@@ -719,6 +731,13 @@ pub fn run(
     let prepared = crate::shell::PreparedFilters::default();
     let preparations = RefCell::new(crate::preparation::PreparationTasks::default());
     let submit = |effect, editor: &mut Editor, wait_after_shell: bool| {
+        if matches!(
+            effect,
+            Effect::AppendJournal { .. } | Effect::ResetJournal { .. }
+        ) {
+            journals.submit(effect);
+            return false;
+        }
         let startup_load = match &effect {
             Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
                 editor.is_startup_argument_load(*request)

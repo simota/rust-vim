@@ -674,6 +674,7 @@ impl Editor {
         let text = &mut self.buffers[buffer];
         text.unload_text();
         self.saved_versions.insert(buffer, text.state_version());
+        self.reset_journal(buffer);
     }
 
     pub fn tab_line_rows(&self) -> u16 {

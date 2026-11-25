@@ -939,6 +939,14 @@ impl Buffer {
             self.set_change_mark(Pos { line, byte: 0 });
         }
         self.empty = empty;
+        if let Some(entry) = self
+            .journal_notices
+            .as_mut()
+            .and_then(|entries| entries.last_mut())
+            && entry.notice.version_after == notice.version_after
+        {
+            entry.empty = empty;
+        }
         if let Some(linewise) = saved_visual_linewise {
             self.visual_linewise = linewise;
             self.undo.nodes[index].saved_visual_linewise = original_visual_linewise;

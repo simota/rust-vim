@@ -144,7 +144,7 @@ impl LineChanges {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChangeNotice {
     pub version_before: u64,
     pub version_after: u64,
@@ -152,6 +152,14 @@ pub struct ChangeNotice {
     pub inverse: Vec<Edit>,
     pub cursor_before: Pos,
     pub cursor_after: Pos,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct JournalNotice {
+    /// The state before the first edit in this batch.
+    pub baseline: Option<Snapshot>,
+    pub notice: ChangeNotice,
+    pub empty: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,6 +172,10 @@ pub struct Snapshot {
 }
 
 impl Snapshot {
+    pub fn raw_offsets(&self) -> impl ExactSizeIterator<Item = usize> + '_ {
+        self.raw.iter().copied()
+    }
+
     pub fn next_line_start(&self, byte: usize) -> Option<usize> {
         if byte > self.len_bytes() {
             return None;
@@ -290,6 +302,7 @@ pub struct Buffer {
     marks: BTreeMap<char, Pos>,
     jump_positions: Vec<NativePos>,
     view_positions: Vec<ViewPosition>,
+    journal_notices: Option<Vec<JournalNotice>>,
     rope: Rope,
     version: u64,
 }
@@ -341,6 +354,22 @@ impl Buffer {
             .map(|(_, from)| *from)
     }
     /// Window所有の前位置も、名前付きマークと同じ編集規則で追従させる。
+    /// Enable capture of editing transactions for a document journal.
+    pub fn set_journal_recording(&mut self, enabled: bool) {
+        if enabled {
+            self.journal_notices.get_or_insert_with(Vec::new);
+        } else {
+            self.journal_notices = None;
+        }
+    }
+
+    /// Drain edits in application order without disabling subsequent capture.
+    pub fn take_journal_notices(&mut self) -> Vec<JournalNotice> {
+        self.journal_notices
+            .as_mut()
+            .map_or_else(Vec::new, std::mem::take)
+    }
+
     pub fn with_tracked_positions<T>(
         &mut self,
         jumps: &mut Vec<NativePos>,
@@ -457,6 +486,7 @@ impl Buffer {
             marks: BTreeMap::new(),
             jump_positions: Vec::new(),
             view_positions: Vec::new(),
+            journal_notices: None,
             rope: Rope::from_str(&text.utf8),
             version: 0,
         }

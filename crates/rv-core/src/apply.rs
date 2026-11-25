@@ -113,6 +113,9 @@ impl Buffer {
                 "nonempty reload marked empty"
             );
         }
+        let record_journal = !matches!(tx.mark_policy, MarkPolicy::Reload { .. });
+        let baseline = (record_journal && self.journal_notices.as_ref().is_some_and(Vec::is_empty))
+            .then(|| self.snapshot());
         let mut lines = Vec::new();
         let version_after = self
             .version
@@ -633,6 +636,13 @@ impl Buffer {
         self.c1_controls = Arc::new(c1_controls);
         self.line_views.take();
         self.version = version_after;
+        if record_journal && let Some(journal) = &mut self.journal_notices {
+            journal.push(JournalNotice {
+                baseline,
+                notice: notice.clone(),
+                empty,
+            });
+        }
         (notice, lines)
     }
 }

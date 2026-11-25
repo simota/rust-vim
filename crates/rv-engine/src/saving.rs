@@ -1004,6 +1004,12 @@ impl Editor {
                         },
                     );
                     self.unloaded_file_options.remove(&pending.buffer);
+                    if pending.whole
+                        && !pending.append
+                        && self.buffers[pending.buffer].version() == pending.version
+                    {
+                        self.reset_journal(pending.buffer);
+                    }
                 }
                 if let Some(report) = &report {
                     if wrapped_report || self.file_message_needs_confirmation(report) {

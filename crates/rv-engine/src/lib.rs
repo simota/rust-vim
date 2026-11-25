@@ -110,6 +110,7 @@ pub use parser::{
     TextObject,
 };
 pub use readonly_warning::READONLY_WARNING;
+mod journal;
 mod loading;
 mod saving;
 pub use saving::{FileCommand, StartupWriteError};
@@ -380,6 +381,7 @@ pub enum Event {
         request: RequestId,
         format: rv_core::FileFormat,
     },
+    JournalWriteFailed(String),
     FileWriteInitialized {
         request: RequestId,
     },
@@ -387,6 +389,14 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    AppendJournal {
+        buffer: BufferId,
+        path: Option<std::path::PathBuf>,
+        notices: Vec<rv_core::JournalNotice>,
+    },
+    ResetJournal {
+        buffer: BufferId,
+    },
     PrepareFilter {
         request: RequestId,
         filter: Box<Effect>,
@@ -532,6 +542,9 @@ struct TextCursorMessage {
 }
 
 pub struct Editor {
+    journal_enabled: bool,
+    journal_in_event: bool,
+    journal_resets: Vec<BufferId>,
     screen_redraw_generation: u64,
     command_line_redraw_generation: u64,
     completion_draw_generation: u64,
@@ -718,6 +731,9 @@ impl Default for Editor {
         let mut windows = SlotMap::with_key();
         let active_window = windows.insert(Window::new(buffer, &options, rows));
         Self {
+            journal_enabled: false,
+            journal_in_event: false,
+            journal_resets: Vec::new(),
             screen_redraw_generation: 0,
             command_line_redraw_generation: 0,
             completion_draw_generation: 0,
@@ -1015,6 +1031,10 @@ impl Editor {
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
+        self.with_journal_effects(|editor| editor.handle_input_event(event))
+    }
+
+    fn handle_input_event(&mut self, event: Event) -> Vec<Effect> {
         self.sync_undo_time();
         if matches!(
             event,
@@ -1056,6 +1076,12 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::JournalWriteFailed(error) => {
+                self.message = Some(format!(
+                    "編集ジャーナルへの書き込みに失敗しました ({error})"
+                ));
+                Vec::new()
+            }
             Event::TerminalCursorPosition { row, column } => {
                 if row == 2 {
                     self.apply_terminal_ambiwidth(column);

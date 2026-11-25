@@ -32,16 +32,21 @@ impl std::fmt::Debug for StartupOutput {
     }
 }
 
+type RuntimeChannel<'a> = (
+    &'a std::sync::mpsc::Sender<io::Result<Event>>,
+    &'a std::sync::mpsc::Receiver<io::Result<Event>>,
+);
+
 /// The initial question owns its cooked input line before the normal reader starts.
 pub(crate) fn poll(
     startup: &mut Startup,
     editor: &mut Editor,
     cols: u16,
     rows: u16,
-    sender: &std::sync::mpsc::Sender<io::Result<Event>>,
-    receiver: &std::sync::mpsc::Receiver<io::Result<Event>>,
+    channel: RuntimeChannel<'_>,
+    journals: &crate::journal::JournalService,
 ) -> io::Result<StartupOutput> {
-    poll_with_input(startup, editor, cols, rows, sender, receiver, None)
+    poll_with_input(startup, editor, cols, rows, channel, journals, None)
 }
 
 fn poll_with_input(
@@ -49,8 +54,8 @@ fn poll_with_input(
     editor: &mut Editor,
     mut cols: u16,
     mut rows: u16,
-    sender: &std::sync::mpsc::Sender<io::Result<Event>>,
-    receiver: &std::sync::mpsc::Receiver<io::Result<Event>>,
+    (sender, receiver): RuntimeChannel<'_>,
+    journals: &crate::journal::JournalService,
     mut input: Option<RawInput>,
 ) -> io::Result<StartupOutput> {
     let mut signals = crate::message_signals::MessageSignals::default();
@@ -68,6 +73,12 @@ fn poll_with_input(
     loop {
         if !editor.substitution_is_waiting() && signals.take() {
             effects.extend(startup.handle(editor, Event::Interrupt));
+        }
+        while matches!(
+            effects.first(),
+            Some(Effect::AppendJournal { .. } | Effect::ResetJournal { .. })
+        ) {
+            journals.submit(effects.remove(0));
         }
         let Some(prompt) = editor.startup_substitution_prompt() else {
             if let Some(Effect::WarnReadonly { request }) = effects.first()
@@ -1176,7 +1187,15 @@ mod tests {
             None,
         );
         let (sender, receiver) = std::sync::mpsc::channel();
-        super::poll(&mut startup, &mut editor, 80, 24, &sender, &receiver).unwrap();
+        super::poll(
+            &mut startup,
+            &mut editor,
+            80,
+            24,
+            (&sender, &receiver),
+            &crate::journal::JournalService::new(sender.clone()),
+        )
+        .unwrap();
         interrupter.join().unwrap();
         assert!(startup.is_complete());
         assert_eq!(editor.buffer().text(), "abc");
@@ -1307,8 +1326,8 @@ mod io_interrupt_tests {
             &mut editor,
             80,
             24,
-            &sender,
-            &receiver,
+            (&sender, &receiver),
+            &crate::journal::JournalService::new(sender.clone()),
             Some(input),
         )
         .unwrap();
@@ -1388,8 +1407,8 @@ mod eof_tests {
             &mut editor,
             80,
             24,
-            &sender,
-            &receiver,
+            (&sender, &receiver),
+            &crate::journal::JournalService::new(sender.clone()),
             Some(input),
         )
         .unwrap_err();

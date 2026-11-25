@@ -416,7 +416,7 @@
 
 ### クラッシュ復旧
 
-- [ ] `ChangeNotice` を `Effect::AppendJournal` で追記専用のジャーナルへ書き出す (仮)
+- [x] `ChangeNotice` を `Effect::AppendJournal` で追記専用のジャーナルへ書き出す
 - [ ] 起動時に残ったジャーナルから復元を提案する
 
 ### 描画と端末

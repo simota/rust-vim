@@ -312,6 +312,7 @@ impl Editor {
     }
     pub(super) fn new_buffer(&mut self, text: String) -> BufferId {
         let id = self.buffers.insert(rv_core::Buffer::new(text));
+        self.buffers[id].set_journal_recording(self.journal_enabled);
         self.next_buffer_number = self
             .next_buffer_number
             .checked_add(1)
