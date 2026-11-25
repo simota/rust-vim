@@ -1039,7 +1039,7 @@ M3が終わると、検索と置換を含めて日常の編集に使える最初
 EditorはAmbiwidthと端末列数をTextMetricsとして供給し、通常/Visual移動、Visualの繰返し幅、矩形貼付、:print相当のタブ展開とViewの本文描画で共有します。既存text_cells APIはsingleの互換入口です。行末に置けない2セル文字の前の`>`と折返しも同じ計算を使います。長い行のIndexは列数とambiwidthをキャッシュキーに含めます。幅変更では古い折返し内のskipを取り消して表示位置を再計算し、コマンド行のechoと診断ページャーの折返しも更新します。確認付き置換のスクロールEffectは発行時のambiwidthを所有値でRootへ渡します。
 
 
-### 外部シェルの境界（通常実行を接続、残構文は後続）
+### 外部シェルの境界
 
 `:!`の実行引数はRootの`prepare_shell_command`で組み立てます。既存ExpansionShellのshell/shcf/sxq/sxeを使い、外部コマンド用のshellquote/shqでまずcommandを囲み、その結果をsxq/sxeで囲みます。Unixのshellオプションの単語分解とshcfの分割は、ファイル名展開と同じ関数を使います。scriptと各オプションはOsStrで受け、raw bytesを失いません。この関数は実行せずCommandを返し、stdin/stdout/stderrの所有は呼出側へ残します。ファイル名展開の呼出側は従来どおりstdinを閉じます。
 

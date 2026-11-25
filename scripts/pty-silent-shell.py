@@ -70,6 +70,10 @@ results = []
 
 
 def ready_for(screen, case, saved):
+    if case == 'shell-autowrite':
+        return not any(screen['rows'])
+    if case == 'range-exec-bang':
+        return not screen['rows'][-1] and screen['cursor'][1] < 3
     if case in ('range-exec', 'shell-autowrite-error', 'shell-autowrite-error-nowarn'):
         return 'Press ENTER or type command to continue' in screen['rows']
     if case.startswith('range-') and case not in (
