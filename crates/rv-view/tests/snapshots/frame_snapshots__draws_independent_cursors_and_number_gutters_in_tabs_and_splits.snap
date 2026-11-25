@@ -1,0 +1,13 @@
+---
+source: crates/rv-view/tests/frame_snapshots.rs
+expression: describe(&editor)
+---
+dimensions: 17x7
+cursor: Some((4, 2))
+row 0: " "/1:StatusLine "2"/1:StatusLine " "/1:StatusLine "["/1:StatusLine "N"/1:StatusLine "o"/1:StatusLine " "/1:StatusLine "N"/1:StatusLine "a"/1:StatusLine "m"/1:StatusLine "e"/1:StatusLine "]"/1:StatusLine " "/1:StatusLine " "/1:Normal "["/1:Normal "N"/1:Normal "X"/1:Normal
+row 1: " "/1:LineNumber " "/1:LineNumber "1"/1:LineNumber " "/1:LineNumber "甲"/2:Normal ""/0:Normal "乙"/2:Normal ""/0:Normal "|"/1:Normal " "/1:CursorLineNumber " "/1:CursorLineNumber "1"/1:CursorLineNumber " "/1:CursorLineNumber "甲"/2:CursorLine ""/0:CursorLine "乙"/2:CursorLine ""/0:CursorLine
+row 2: " "/1:CursorLineNumber " "/1:CursorLineNumber "2"/1:CursorLineNumber " "/1:CursorLineNumber "a"/1:CursorLine "l"/1:CursorLine "p"/1:CursorLine "h"/1:CursorLine "|"/1:Normal " "/1:LineNumber " "/1:LineNumber "2"/1:LineNumber " "/1:LineNumber "a"/1:Normal "l"/1:Normal "p"/1:Normal "h"/1:Normal
+row 3: " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal "a"/1:CursorLine " "/1:CursorLine " "/1:CursorLine " "/1:CursorLine "|"/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal "a"/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 4: " "/1:LineNumber " "/1:LineNumber "3"/1:LineNumber " "/1:LineNumber "l"/1:Normal "a"/1:Normal "s"/1:Normal "t"/1:Normal "|"/1:Normal " "/1:LineNumber " "/1:LineNumber "3"/1:LineNumber " "/1:LineNumber "l"/1:Normal "a"/1:Normal "s"/1:Normal "t"/1:Normal
+row 5: "["/1:StatusLine "N"/1:StatusLine "o"/1:StatusLine " "/1:StatusLine "N"/1:StatusLine "a"/1:StatusLine "m"/1:StatusLine "e"/1:StatusLine " "/1:StatusLine "["/1:Normal "N"/1:Normal "o"/1:Normal " "/1:Normal "N"/1:Normal "a"/1:Normal "m"/1:Normal "e"/1:Normal
+row 6: " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal

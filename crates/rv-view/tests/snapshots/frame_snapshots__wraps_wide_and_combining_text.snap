@@ -1,0 +1,11 @@
+---
+source: crates/rv-view/tests/frame_snapshots.rs
+expression: describe(&editor)
+---
+dimensions: 5x5
+cursor: Some((0, 0))
+row 0: "a"/1:Normal "b"/1:Normal "日"/2:Normal ""/0:Normal "e\u{301}"/1:Normal
+row 1: "語"/2:Normal ""/0:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 2: "x"/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 3: "~"/1:EndOfBuffer " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 4: " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal

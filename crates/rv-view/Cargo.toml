@@ -8,3 +8,6 @@ rv-core = { path = "../rv-core" }
 rv-engine = { path = "../rv-engine" }
 unicode-width = "=0.2.3"
 unicode-segmentation = "=1.13.3"
+
+[dev-dependencies]
+insta = { version = "=1.49.0", default-features = false }

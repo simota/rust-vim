@@ -1,0 +1,11 @@
+---
+source: crates/rv-view/tests/frame_snapshots.rs
+expression: describe(&editor)
+---
+dimensions: 11x5
+cursor: Some((0, 4))
+row 0: "β"/1:Normal "e"/1:Normal "t"/1:Normal "a"/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 1: "~"/1:EndOfBuffer " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 2: "~"/1:EndOfBuffer " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 3: ":"/1:Normal "s"/1:Normal "e"/1:Normal "t"/1:Normal " "/1:Normal "n"/1:Normal "u"/1:Normal "m"/1:Normal "b"/1:Normal "e"/1:Normal "r"/1:Normal
+row 4: " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal

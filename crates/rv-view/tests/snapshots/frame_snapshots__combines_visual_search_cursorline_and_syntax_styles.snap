@@ -1,0 +1,11 @@
+---
+source: crates/rv-view/tests/frame_snapshots.rs
+expression: describe(&editor)
+---
+dimensions: 10x5
+cursor: Some((0, 0))
+row 0: "f"/1:Visual "o"/1:Search "o"/1:Search " "/1:CursorLine "x"/1:CursorLine " "/1:CursorLine " "/1:CursorLine " "/1:CursorLine " "/1:CursorLine " "/1:CursorLine
+row 1: "f"/1:Search "o"/1:Search "o"/1:Search " "/1:Syntax(Keyword) "y"/1:Syntax(Keyword) " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 2: "~"/1:EndOfBuffer " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 3: "~"/1:EndOfBuffer " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal " "/1:Normal
+row 4: "-"/1:Normal "-"/1:Normal " "/1:Normal "V"/1:Normal "I"/1:Normal "S"/1:Normal "U"/1:Normal "A"/1:Normal "L"/1:Normal " "/1:Normal
