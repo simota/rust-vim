@@ -38,6 +38,7 @@ cases += [
     ('keep-undo', remove_marks, 'silent keepmarks 2,3!cat', ':silent undo\r'),
 ]
 fields = ('text', 'cursor', 'marks', 'registers')
+fixed = json.loads(Path(__file__).with_name('filter-marks-native.json').read_text(encoding='utf-8'))
 rows = []
 for label, setup, command, after in cases:
     prelude = ':set noro\r' + marks + setup
@@ -49,6 +50,9 @@ for label, setup, command, after in cases:
         native = {key: native[key] for key in fields}
         assert not error, (label, error)
         source = root / 'source'
+        expected = fixed.pop(label)
+        expected['registers']['%'][0] = str(root / expected['registers']['%'][0])
+        assert native == expected, ('fixed Vim filter marks', label, expected, native)
         original = body.encode() + b'\n'
         assert source.read_bytes() == original
         key_file = root / 'keys'
@@ -64,3 +68,4 @@ for label, setup, command, after in cases:
     output.write_text(json.dumps(rows, ensure_ascii=False))
     print(label, differences, flush=True)
 assert len(rows) == len(cases) and not any(row['differences'] for row in rows)
+assert not fixed, ('unused fixed filter cases', list(fixed))
