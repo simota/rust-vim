@@ -6,10 +6,10 @@
 | VimL式による置換 | `a` が2行あるファイルの先頭で `:s/a/\=toupper(submatch(0))/<CR>`、または `:%s/a/\=toupper(submatch(0))/<CR>` | Vimは式を評価して対象行の `a` を `A` にする。rust-vimは式置換の診断を表示し、本文を保持する。設計でVimLを対象外としているため |
 | fileencodingsの既定値 | `:set fileencodings?<CR>`、`:set fencs&<CR>` | 設計のファイルI/O節に従い`utf-8,cp932,euc-jp,latin1`を使う。固定Vimのcompiled defaultは`ucs-bom,utf-8,default,latin1`で、各々の`&`/`&vi`/`&vim`は自身の既定へ戻る。日本語のCP932/EUC-JP候補を既定で選ぶという設計判断を守るため。判定アルゴリズムの差分比較では両側へ同じ候補列を明示する |
 | 矩形選択 | `Ctrl-V` | 1.0の対象外（ユーザー決定）。Blockwise貼り付けは対象 |
-| 起動設定の不正UTF-8 | `printf '0r raw\377.txt\n' > init.vim` で設定を作り、同じ元バイトの名前 `raw\xff.txt` を用意して `-u init.vim` で起動 | 固定Vimはそのファイルを読み込む。rust-vimは設定ファイルをUTF-8に限定する設計に従い、その行を診断して次の行へ進む |
+| 起動設定の不正UTF-8 | `printf '0r raw\377.txt\nset number\n' > init.vim` と `printf 'found\n' > "$(printf 'raw\377.txt')"` を実行し、本文が1行以上の `input` を同じディレクトリに置いて `-u init.vim input` で起動 | 固定Vimはファイル名に元バイト `ff` を含むファイルを読み込む。rust-vimは設定ファイルをUTF-8に限定する設計に従い、その行を診断して次の行の `set number` を実行する |
 | 国旗の削除 | `🇯🇵` の先頭で `x` | 拡張書記素全体を削除。Vimは前半のみ。UAX #29を採用 |
 | ZWJ絵文字の削除 | `👨‍👩` の先頭で `x` | 拡張書記素全体を削除。Vimは先頭絵文字のみ。UAX #29を採用 |
-| Latin1で表現できない文字の保存 | 元byteが`ff 61 0a`のファイルで`:%s/\(.\)/\U\1/g<CR>:w!<CR>`（`\u`も同様） | 変換後の本文は双方`ŸA`。固定Vimは`bf 41 0a`を書き、本実装は元byteを保って保存を拒否する。設計のファイルI/O節が、`:w!`でも表現不可の場合は元ファイルを変更しないと定めているため |
+| Latin1で表現できない文字の保存 | 元byteが`ff 61 0a`のファイルをLatin1として開き、`:%s/\(.\)/\U\1/g<CR>:w!<CR>`（`\u`も同様） | 変換後の本文は双方`ŸA`。固定Vimは`bf 41 0a`を書き、本実装は元byteを保って保存を拒否する。設計のファイルI/O節が、`:w!`でも表現不可の場合は元ファイルを変更しないと定めているため |
 | 大小無視の単一行置換で行末外や文字途中に達する一致 | `k` の行で `:%s/K/X/gi<CR>:w!<CR>`。`s` の行に `ſ` を使う場合や、`kKX` の行で `&` または `\0` を使う場合も該当する | 固定Vimのリテラル探索はパターン側の文字幅から終端を報告し、置換後の保存に行の入力範囲外のバイトが混ざる場合がある。rust-vimは対象行を編集の上限にし、不正な終端の一致全体を捕捉として使うとE43を返す。単一行の置換を実在する入力バイトの範囲に収めるため |
 | UCS-2で表現できない文字の保存 | UTF-8の`😀`を開き`:w! ++enc=ucs-2 output<CR>`（`ucs-2le`も同様） | 固定Vimは下位16bitの`f6 00`を書き、CONVERSION ERRORを表示する。本実装は表現不可を拒否して既存targetを保つ。設計の全codec共通の表現不可拒否を適用するため |
 | Latin1保存での未完UTF8の原byte | `41 c0`を`:e ++enc=utf-8 ++bad=keep source<CR>:w! ++enc=latin1 output<CR>` | 固定Vimは検査passの残留列とin-place変換で`c0 c0`を書く。本実装は本文のASCII `41`と未復号単独byte `c0`を対応する1byteずつ書き、`41 c0`を保つ。設計のByteText由来とLatin1の1byte対応を守るため。`41 f0 80 80`でも固定Vimは`f0 80 80 00`となるが本実装は原列を保つ |
@@ -22,6 +22,7 @@
 | LSPホバー | LSPサーバを設定したビルドで、名前付きバッファを開き `:lsphover<CR>` | rust-vimは設計のLSP拡張としてカーソル位置の情報をサーバへ要求する。Vim 8.2の組み込みにはこのコマンドがない |
 | Luaフック | Luaプラグインの `BufWrite` を設定して `:w<CR>` | rust-vimは設計に従いLua 5.4のフックを実行する。Vim 8.2の自動コマンドとはプラグインAPIが異なる |
 | 構文規則 | `syntax` featureのビルドで `source.rs` を開く | rust-vimはRustのtree-sitter文法を使う。VimLのsyntaxファイルには依存しない |
+| Vi互換モード | `:set compatible<CR>` | 固定VimはVi互換モードに切り替わる。rust-vimはE518を返す。設計でVi互換モードを対象外としているため |
 
 上記は仕様であり、未実装機能を許容するリストではない。
 
