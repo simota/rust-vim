@@ -678,6 +678,10 @@ impl ModeMessage {
         Ok(())
     }
 
+    pub(super) fn tracks_completion_page(&self) -> bool {
+        self.completion_page.is_some()
+    }
+
     fn draw_narrow_completion_list(
         &mut self,
         out: &mut impl Write,
@@ -972,14 +976,68 @@ impl ModeMessage {
             return Ok(false);
         }
         let changes = history.screen_changes();
-        let (start, seen) = if let Some(page) = page {
-            if !page.identity.ptr_eq(&identity) || page.candidates > candidates.len() {
+        let (start, seen, cursor) = if let Some(page) = page {
+            if !page.identity.ptr_eq(&identity) {
                 return Ok(false);
             }
             let Some(changes_since_draw) = changes.get(page.changes..) else {
                 return Ok(false);
             };
-            if !CompletionPage::can_continue(changes_since_draw) {
+            if let [
+                HistoryScreenChange::Backward {
+                    lines,
+                    highlights,
+                    chunks,
+                    insert,
+                    moved,
+                    ..
+                },
+            ] = changes_since_draw
+            {
+                if *moved {
+                    if *insert {
+                        rv_tui::restore_mode_scroll_rows(out, rows, 1, false, output)?;
+                    }
+                    let ambiwidth = editor.ambiwidth();
+                    let count = if *insert { 1 } else { lines.len() };
+                    let positioned = message_cells(lines, highlights, cols, ambiwidth)
+                        .take(count)
+                        .enumerate()
+                        .map(|(index, cells)| {
+                            chunks.get(&index).map_or_else(
+                                || vec![(0, cells)],
+                                |chunks| {
+                                    chunks
+                                        .iter()
+                                        .map(|(column, text)| {
+                                            let column = *column as u16;
+                                            let cells = rv_view::history_line_cells(
+                                                text,
+                                                cols.saturating_sub(column),
+                                                ambiwidth,
+                                                &[],
+                                            )
+                                            .collect();
+                                            (column, cells)
+                                        })
+                                        .collect()
+                                },
+                            )
+                        });
+                    rv_tui::replay_positioned_messages(out, cols, positioned, !insert, output)?;
+                }
+                rv_tui::draw_mode_pager_prompt(out, shape, Some((prompt, 0)), None, output)?;
+                self.completion_page = Some(CompletionPage {
+                    identity,
+                    candidates: candidates.len(),
+                    prompt,
+                    changes: changes.len(),
+                });
+                return Ok(true);
+            }
+            if page.candidates > candidates.len()
+                || !CompletionPage::can_continue(changes_since_draw)
+            {
                 return Ok(false);
             }
             if history.more()
@@ -1010,8 +1068,24 @@ impl ModeMessage {
                 });
                 return Ok(true);
             }
-            rv_tui::draw_mode_pager_prompt(out, shape, None, None, output)?;
-            (rows - 1, page.candidates)
+            let replayed = match changes_since_draw {
+                [HistoryScreenChange::Forward { replayed, .. }] => *replayed,
+                _ => 0,
+            };
+            let seen = (page.candidates + replayed).min(candidates.len());
+            let cursor = if replayed == 0 {
+                rv_tui::draw_mode_pager_prompt(out, shape, None, None, output)?;
+                Some((0, rows - 1))
+            } else {
+                let lines = candidates[page.candidates..seen].iter().map(|line| {
+                    vec![(
+                        0,
+                        rv_view::history_line_cells(line, cols, editor.ambiwidth(), &[]).collect(),
+                    )]
+                });
+                rv_tui::replay_scrolled_messages(out, cols, rows, lines, output)?
+            };
+            (rows - 1, seen, cursor)
         } else {
             let Some(old) = old else {
                 return Ok(false);
@@ -1033,10 +1107,9 @@ impl ModeMessage {
                     output,
                 )?;
             }
-            (
-                rv_tui::begin_narrow_listing(out, shape, (&input, command_rows), false, output)?,
-                0,
-            )
+            let start =
+                rv_tui::begin_narrow_listing(out, shape, (&input, command_rows), false, output)?;
+            (start, 0, Some((0, start)))
         };
         if seen < candidates.len() {
             let lines = candidates[seen..].iter().map(|line| {
@@ -1046,7 +1119,7 @@ impl ModeMessage {
                 out,
                 shape,
                 start,
-                Some((0, start)),
+                cursor,
                 lines.chain(std::iter::once(Vec::new())),
                 output,
             )?;

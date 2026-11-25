@@ -423,6 +423,27 @@ def resize_narrow_completion_pager_cases():
                     yield width, label, differences
 
 
+def backtrack_narrow_completion_pager_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-pager-back-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set more wildmenu ttimeoutlen=20\n")
+        body = b"alpha\nnext\nlast\n"
+        for index in range(22):
+            (root / f"entry-long-{index:02}").write_bytes(body)
+        for width in (8, 10, 12):
+            for command in (b":edit ent", b":edit entry-"):
+                for steps in ([b" ", b"b", b"j", b"q"], [b" ", b"k", b"q"],
+                              [b" ", b" ", b"b", b"G"],
+                              [b" ", b"b", (12, 11), b"j", b"q"]):
+                    label = f"候補一覧のページ戻り {command.decode()} {steps}"
+                    differences = mode_differences(
+                        width, label, b"", command, [b"\x04", *steps, b"\x1b", b"\x0c"],
+                        b"", saved=body, cwd=root, body=body, startup_config=config, height=12,
+                    )
+                    yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -571,6 +592,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in resize_narrow_completion_pager_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in backtrack_narrow_completion_pager_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

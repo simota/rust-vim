@@ -704,7 +704,7 @@ impl HistoryOutput {
                     .min(self.shown);
                 self.shown = self.lines.len().min(self.page_end);
             }
-            if revealed || !self.is_completion_listing() || !self.screen_changes.is_empty() {
+            if revealed || !self.is_completion_listing() || self.tracks_screen_changes() {
                 let first = self.shown.saturating_sub(page);
                 let moved = before != self.shown;
                 if moved
@@ -1348,6 +1348,13 @@ impl Editor {
                     self.rows,
                 );
             }
+        }
+    }
+
+    /// Record backtracking when the terminal paints the completion pager directly.
+    pub fn track_completion_page_changes(&mut self) {
+        if let Some(output) = self.command_completion_output.as_mut() {
+            output.track_screen_changes = true;
         }
     }
 

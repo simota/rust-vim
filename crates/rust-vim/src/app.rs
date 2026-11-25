@@ -1100,6 +1100,9 @@ pub fn run(
                 _ => None,
             };
             let displayed_output = mode_message.displays_output(&editor);
+            if mode_message.tracks_completion_page() {
+                editor.track_completion_page_changes();
+            }
             let previous_body = (narrow_columns.is_some()
                 && previous_mode == rv_engine::Mode::Normal)
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
