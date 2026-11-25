@@ -57,7 +57,6 @@ impl NarrowCommand {
             || length >= usize::from(cols) * usize::from(rows)
             || editor.command_line_cursor_column() != length
             || editor.command_line_echo().is_some()
-            || editor.command_completion_output().is_some()
             || editor.history_output().is_some()
             || editor.search_preview().is_some()
         {
@@ -121,11 +120,13 @@ impl NarrowCommand {
         &self,
         out: &mut impl Write,
         editor: &Editor,
-        old: Option<&Frame>,
-        frame: &Frame,
+        (old, frame): (Option<&Frame>, &Frame),
         output: TerminalOutput<'_>,
-        completion_changed: bool,
+        (completion_changed, from_listing): (bool, bool),
     ) -> io::Result<Option<Self>> {
+        if !from_listing && editor.command_completion_output().is_some() {
+            return Ok(None);
+        }
         let Some(command) = Self::plain(editor) else {
             return Ok(None);
         };
@@ -137,8 +138,11 @@ impl NarrowCommand {
             _ => None,
         };
         let painted_menu = previous_menu.is_some();
-        let opens_status =
-            menu && !painted_menu && reserved == 1 && editor.completion_body_scroll() == 0;
+        let opens_status = menu
+            && !painted_menu
+            && !from_listing
+            && reserved == 1
+            && editor.completion_body_scroll() == 0;
         let next_menu = menu.then(|| {
             previous_menu.unwrap_or_else(|| {
                 if !opens_status {
@@ -185,6 +189,8 @@ impl NarrowCommand {
             if menu {
                 let before_menu = if painted_menu {
                     WildmenuBefore::Menu(old)
+                } else if from_listing {
+                    WildmenuBefore::Listing
                 } else if matches!(next_menu, Some(NarrowMenu::Status)) {
                     WildmenuBefore::Status(old)
                 } else {
@@ -586,7 +592,7 @@ impl ModeMessage {
         previous: &mut Option<Frame>,
         frame: &Frame,
         output: TerminalOutput<'_>,
-        command: &NarrowCommand,
+        (command, completion_changed): (&mut NarrowCommand, bool),
     ) -> io::Result<bool> {
         let (cols, rows) = frame.dimensions();
         let streamed = self.streamed_completion.take();
@@ -606,6 +612,19 @@ impl ModeMessage {
             Some(list) if list.identity.ptr_eq(&identity) => {
                 if old == frame {
                     self.streamed_completion = Some(list);
+                    self.narrow_command = std::mem::take(command);
+                    return Ok(true);
+                }
+                if let Some(painted) = command.try_draw(
+                    out,
+                    editor,
+                    (Some(old), frame),
+                    output,
+                    (completion_changed, true),
+                )? {
+                    self.streamed_completion = Some(list);
+                    self.narrow_command = painted;
+                    *previous = Some(frame.clone());
                     return Ok(true);
                 }
                 return Ok(false);
@@ -666,6 +685,11 @@ impl ModeMessage {
             identity,
             heading: heading.to_owned(),
         });
+        self.narrow_command = NarrowCommand::Painted {
+            command: heading.to_owned(),
+            rows: 1,
+            menu: None,
+        };
         *previous = Some(frame.clone());
         Ok(true)
     }
@@ -683,7 +707,7 @@ impl ModeMessage {
         let generation = editor.completion_generation();
         let previous_generation = std::mem::replace(&mut self.completion_generation, generation);
         let completion_changed = generation.is_some() && generation != previous_generation;
-        let narrow_command = std::mem::replace(
+        let mut narrow_command = std::mem::replace(
             &mut self.narrow_command,
             if editor.command_line().is_some() {
                 NarrowCommand::Other
@@ -710,7 +734,7 @@ impl ModeMessage {
             previous,
             frame,
             output,
-            &narrow_command,
+            (&mut narrow_command, completion_changed),
         )? {
             return Ok(());
         }
@@ -926,10 +950,9 @@ impl ModeMessage {
             && let Some(painted) = narrow_command.try_draw(
                 out,
                 editor,
-                previous.as_ref(),
-                frame,
+                (previous.as_ref(), frame),
                 output,
-                completion_changed,
+                (completion_changed, false),
             )?
         {
             self.narrow_command = painted;

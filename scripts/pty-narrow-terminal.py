@@ -291,6 +291,26 @@ def narrow_completion_list_cases():
                     yield width, interrupted, differences
 
 
+def tab_after_completion_list_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-list-tab-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        body = b"alpha\nnext\nlast\n"
+        for suffix in ("one", "two", "three"):
+            (root / ("prefix-long-" + suffix)).write_bytes(body)
+        for option in ("wildmenu", "nowildmenu"):
+            config.write_text(f"set {option} ttimeoutlen=20\n")
+            for width in (8, 10, 11, 12):
+                for command in (b":se", b":edit pre"):
+                    label = f"候補一覧からTab {option} {command.decode()}"
+                    differences = mode_differences(
+                        width, label, b"", command,
+                        [b"\x04", b"\t", b"\t", b"\x1b", b"\x0c"],
+                        b"", saved=body, cwd=root, body=body, startup_config=config,
+                    )
+                    yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -399,6 +419,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in narrow_completion_list_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in tab_after_completion_list_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

@@ -32,6 +32,7 @@ pub fn draw_narrow_completion(
 /// What occupied the menu row before processing this completion.
 pub enum WildmenuBefore<'a> {
     New,
+    Listing,
     Status(&'a Frame),
     Menu(&'a Frame),
 }
@@ -65,7 +66,13 @@ pub fn draw_narrow_wildmenu(
             output,
         )?;
         if reverse_rows == 1 {
-            if let WildmenuBefore::Status(old) = previous {
+            if matches!(previous, WildmenuBefore::Listing) {
+                out.write_all(b"\r\n")?;
+                move_cursor(out, 0, row, output.cursor_address)?;
+                write_menu_cells(out, frame, row, 0..cols, true, output)?;
+                move_cursor(out, 0, rows - 1, output.cursor_address)?;
+                starting_cursor = Some((0, rows - 1));
+            } else if let WildmenuBefore::Status(old) = previous {
                 starting_cursor = MenuRedraw {
                     frame,
                     previous: Some((old, row)),
