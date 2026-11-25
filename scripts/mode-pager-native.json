@@ -1,0 +1,1968 @@
+[
+  {
+    "label": "escape",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [12, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More -- S"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "quit",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "interrupt",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "ex",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "line",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "page",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ":"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "half page",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ":"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "last page",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ":"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "back at first page",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ":"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "first page",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ":"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "larger page",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [12, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More -- S"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "long burst",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [1, 5], "rows": ["111111111111", "111111111111", "111111111111", "111111111111", "11111111last", ":"]},
+      {"cursor": [7, 4], "rows": ["111111111111", "111111111111", "111111111111", "111111111111", "11111111last", ""]}
+    ]
+  },
+  {
+    "label": "narrow terminal",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "12last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["alpha", "mno", "last", "12last", "-- INSERT", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "resize taller",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [12, 7], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --", "", "           S"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --", "", ""]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", "~", "~", ":"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "resize wider",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [16, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More -- SPACE"]},
+      {"cursor": [1, 2], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [2, 2], "rows": ["alpha", "abcdefghijklmno", "12last", "~", "~", "-- INSERT --"]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijklmno", "12last", "~", "~", ":"]},
+      {"cursor": [1, 2], "rows": ["alpha", "abcdefghijklmno", "12last", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "back from second page (k, 6 rows)",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "12last", "~", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "127last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "127last", "~", ":"]},
+      {"cursor": [2, 3], "rows": ["alpha", "abcdefghijkl", "mno", "127last", "~", ""]}
+    ]
+  },
+  {
+    "label": "back from second page (k, 8 rows)",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "mno", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [7, 3], "rows": ["abcdefghijkl", "mno", "1234567last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ":"]},
+      {"cursor": [6, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "back from second page (g, 6 rows)",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "127last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "127last", "~", ":"]},
+      {"cursor": [2, 3], "rows": ["alpha", "abcdefghijkl", "mno", "127last", "~", ""]}
+    ]
+  },
+  {
+    "label": "back from second page (g, 8 rows)",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [12, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More -- S"]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "123456last", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "123456last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "back from second page (b, 6 rows)",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "127last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "127last", "~", ":"]},
+      {"cursor": [2, 3], "rows": ["alpha", "abcdefghijkl", "mno", "127last", "~", ""]}
+    ]
+  },
+  {
+    "label": "back from second page (b, 8 rows)",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [12, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More -- S"]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "123456last", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "123456last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "back and forward one line",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "mno", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [7, 3], "rows": ["abcdefghijkl", "mno", "1234567last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ":"]},
+      {"cursor": [6, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "back twice",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "abcdefghijkl", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [7, 3], "rows": ["abcdefghijkl", "mno", "1234567last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ":"]},
+      {"cursor": [6, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay a full page in parts",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [7, 3], "rows": ["abcdefghijkl", "mno", "1234567last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ":"]},
+      {"cursor": [6, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "resize taller while scrolled back",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [12, 8], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --", "           S"]},
+      {"cursor": [10, 8], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --", "-- INSERT --", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [7, 3], "rows": ["abcdefghijkl", "mno", "1234567last", "~", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 8], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", "~", ":"]},
+      {"cursor": [6, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234567last", "~", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "resize wider while scrolled back",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [16, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More -- SPACE"]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [6, 2], "rows": ["alpha", "abcdefghijklmno", "123456last", "~", "~", "~", "~", "-- INSERT --"]},
+      {"cursor": [7, 2], "rows": ["alpha", "abcdefghijklmno", "1234567last", "~", "~", "~", "~", "-- INSERT --"]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijklmno", "1234567last", "~", "~", "~", "~", ":"]},
+      {"cursor": [6, 2], "rows": ["alpha", "abcdefghijklmno", "1234567last", "~", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "scroll back on a narrow terminal",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "12last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["-- INSERT", "--o", "last", "12last", "-- INSERT", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["mno", "12last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [3, 3], "rows": ["mno", "12last", "~ 7last", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 5], "rows": ["alpha", "mno", "12last", "~ 7last", "-- INSERT", ":"]},
+      {"cursor": [2, 3], "rows": ["alpha", "abcdefghij", "mno", "127last", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon during the first redraw",
+    "geometry": [7, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 6], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon after a line advance",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon after a page advance",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon after an even half-page advance",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ":"]},
+      {"cursor": [2, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ":x"]},
+      {"cursor": [3, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "line advance completes the interrupted redraw",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [12, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", "-- More -- S"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ":"]},
+      {"cursor": [2, 5], "rows": ["abcdefghijkl", "mno", "12last", "~", "-- INSERT --", ":x"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12last", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon after scrolling to the previous page",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon after scrolling back one line",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "-- INSERT --", "abcdefghijkl", "12345last", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "quit after scrolling back one line",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [5, 3], "rows": ["alpha", "-- INSERT --", "abcdefghijkl", "mno", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "123456last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "leave insert after a partial body redraw",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "mno", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijkl", "mno", "mno", "~", "~", "~", ":"]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "123456last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "command line keeps the previous page visible",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", ":"]},
+      {"cursor": [2, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", ":x"]},
+      {"cursor": [2, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", ":x"]},
+      {"cursor": [3, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "command line after replaying one line",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ":"]},
+      {"cursor": [2, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ":x"]},
+      {"cursor": [2, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ":x"]},
+      {"cursor": [3, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon after a resize while scrolled back",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --"]},
+      {"cursor": [12, 8], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --", "           S"]},
+      {"cursor": [6, 3], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- More --", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon during the first redraw on a narrow terminal",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "12last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["mno", "last", "12last", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "mno", "last", "1last", "-- INSERT", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "colon discards trailing input in the same packet",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [4, 3], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["abcdefghijkl", "mno", "12345last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [6, 3], "rows": ["abcdefghijkl", "mno", "123456last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", ""]},
+      {"cursor": [5, 3], "rows": ["alpha", "abcdefghijkl", "mno", "12345last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "number from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [4, 3], "rows": ["  1 alpha", "  2 abcdefgh", "    ijklmno", "  3 1last", "~", ""]},
+      {"cursor": [4, 3], "rows": ["  1 alpha", "  2 abcdefgh", "    ijklmno", "  3 1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "number from a previous page",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", ":"]},
+      {"cursor": [7, 3], "rows": ["  1 alpha", "  2 abcdefgh", "    ijklmno", "  3 1234last", "~", "~", "~", ""]},
+      {"cursor": [7, 3], "rows": ["  1 alpha", "  2 abcdefgh", "    ijklmno", "  3 1234last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "number from normal mode",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", ":"]},
+      {"cursor": [4, 3], "rows": ["  1 alpha", "  2 abcdefgh", "    ijklmno", "  3 last", "~", ":set number"]},
+      {"cursor": [4, 3], "rows": ["  1 alpha", "  2 abcdefgh", "    ijklmno", "  3 last", "~", ""]}
+    ]
+  },
+  {
+    "label": "number query from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "nonumber", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "number query from a previous page",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", "-- INSERT --", ":"]},
+      {"cursor": [3, 7], "rows": ["-- INSERT --", "-- INSERT --", "-- INSERT --", "nonumber", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [3, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ""]},
+      {"cursor": [3, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "invalid option from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["n option: ba", "dopt", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "short query from normal mode",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [1, 5], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "nonumber"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", ""]}
+    ]
+  },
+  {
+    "label": "short query from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [8, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":set nu?"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "nonumber", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "short query from scrollback",
+    "geometry": [8, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "~", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijkl", "mno", "1last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [2, 3], "rows": ["abcdefghijkl", "mno", "12last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [3, 3], "rows": ["abcdefghijkl", "mno", "123last", "~", "~", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "1234last", "~", "~", "~", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["-- INSERT --", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ":"]},
+      {"cursor": [3, 7], "rows": ["~", "~", "~", "nonumber", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [3, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ""]},
+      {"cursor": [3, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1234last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "silent query from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "print one line from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "print several lines from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["mno", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "ruler from the pager",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "      3,1"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "      3,1"]}
+    ]
+  },
+  {
+    "label": "query and acknowledgement in a single packet",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "query and normal edit in a single packet",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", ""]}
+    ]
+  },
+  {
+    "label": "command from print acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "query from print acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", ":"]},
+      {"cursor": [3, 5], "rows": ["and to conti", "nonumber", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "second query from repeated acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", ":"]},
+      {"cursor": [3, 5], "rows": ["and to conti", "nonumber", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["and to conti", "nonumber", "Press ENTER", "or type comm", "and to conti", ":"]},
+      {"cursor": [3, 5], "rows": ["and to conti", "nonumber", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "search from print acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "/"]},
+      {"cursor": [3, 5], "rows": ["or type comm", "and to conti", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "backward search from print acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "?"]},
+      {"cursor": [3, 5], "rows": ["or type comm", "and to conti", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 0], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 0], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "cancel command from print acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", ":"]},
+      {"cursor": [11, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", ":set number"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "cancel search from print acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "/"]},
+      {"cursor": [6, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "/alpha"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "command from acknowledgement in one packet",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "wrap warning from acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "/"]},
+      {"cursor": [3, 5], "rows": ["OTTOM, conti", "nuing at TOP", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 0], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 0], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "search failure from acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "/"]},
+      {"cursor": [10, 5], "rows": ["search hit B", "OTTOM, conti", "nuing at TOP", "E486: Patter", "n not found:", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["n not found:", " absent", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "command after resizing an acknowledgement",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue", "", ""]},
+      {"cursor": [1, 7], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "~", "~", ":"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "~", "~", "nonumber"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "~", "~", "nonumber"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "search preview clears the acknowledgement screen",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "/"]},
+      {"cursor": [6, 5], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "/alpha"]},
+      {"cursor": [0, 0], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "sear... TOP"]},
+      {"cursor": [0, 1], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "sear... TOP"]},
+      {"cursor": [0, 1], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "search preview clears the acknowledgement screen without a match",
+    "geometry": [6, 12],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "last", "~", "<e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijkl", "mno", "last", "~", "-- INSERT --", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijkl", "mno", "1last", "~", "-- INSERT --", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [1, 5], "rows": ["-- INSERT --", "1last", "Press ENTER", "or type comm", "and to conti", "/"]},
+      {"cursor": [7, 5], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", "/absent"]},
+      {"cursor": [3, 5], "rows": ["n not found:", " absent", "Press ENTER", "or type comm", "and to conti", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijkl", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "nu acknowledgement at 9x6",
+    "geometry": [6, 9],
+    "phases": [
+      {"cursor": [0, 2], "rows": ["alpha", "middle", "last", "~", "~", ""]},
+      {"cursor": [0, 2], "rows": ["last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 5], "rows": ["1last", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 5], "rows": ["1last", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [3, 5], "rows": ["ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [0, 2], "rows": ["alpha", "middle", "1last", "~", "~", ""]},
+      {"cursor": [0, 2], "rows": ["alpha", "middle", "1last", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "sw acknowledgement at 9x6",
+    "geometry": [6, 9],
+    "phases": [
+      {"cursor": [0, 2], "rows": ["alpha", "middle", "last", "~", "~", ""]},
+      {"cursor": [0, 2], "rows": ["last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 5], "rows": ["1last", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 5], "rows": ["1last", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [3, 5], "rows": ["ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [0, 2], "rows": ["alpha", "middle", "1last", "~", "~", ""]},
+      {"cursor": [0, 2], "rows": ["alpha", "middle", "1last", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "nu acknowledgement at 9x8",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "sw acknowledgement at 9x8",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [3, 7], "rows": ["=8", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "nu acknowledgement at 10x6",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "sw acknowledgement at 10x6",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "nu acknowledgement at 10x8",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "sw acknowledgement at 10x8",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 7], "rows": ["=8", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "nu acknowledgement at 11x6",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT -", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "sw acknowledgement at 11x6",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [3, 5], "rows": ["  shiftwidh", "=8", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "nu acknowledgement at 11x8",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [3, 7], "rows": ["~", "~", "-- INSERT -", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "sw acknowledgement at 11x8",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [3, 7], "rows": ["~", "-- INSERT -", "  shiftwidh", "=8", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "next query after a narrow acknowledgement",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "full option page on a narrow terminal",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "narrow search failure with pager navigation",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "/"]},
+      {"cursor": [10, 5], "rows": ["O        P", "E486: Patt", "e        r", "n not foun", "d        :", "-- More --"]},
+      {"cursor": [2, 5], "rows": ["E486: Patt", "e        r", "n not foun", "d        :", "-- More --", " S"]},
+      {"cursor": [10, 5], "rows": ["E486: Patt", "e        r", "n not foun", "d        :", "-- More --", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "narrow Unicode search failure",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "/"]},
+      {"cursor": [10, 5], "rows": ["O        P", "E486: Patt", "e        r", "n not foun", "d        :", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "widen a narrow acknowledgement",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 2], "rows": ["alpha", "abcdefghijklmno", "1last", "~", "~", ""]},
+      {"cursor": [0, 2], "rows": ["alpha", "abcdefghijklmno", "1last", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "resize while narrow output is waiting for More",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "/"]},
+      {"cursor": [10, 5], "rows": ["O        P", "E486: Patt", "e        r", "n not foun", "d        :", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["E486: Patt", "e        r", "n not foun", "d        :", "-- More --", "", "", "S"]},
+      {"cursor": [3, 7], "rows": [" absent", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay one row of narrow output",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay one page of narrow output",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay a right-edge row at 10 columns after 1 steps back",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["t        h", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "t        h", "=8", "nonumber", "  shiftwid", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["t        h", "=8", "nonumber", "  shiftwid", "  shiftwid", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay a right-edge row at 10 columns after 2 steps back",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "=8", "nonumber", "  shiftwid", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "=8", "nonumber", "  shiftwid", "  shiftwid", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay a right-edge row at 11 columns after 2 steps back",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "nonumber", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["  shiftwidh", "=8", "nonumber", "  shiftwidh", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidh", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidh", "=8", "nonumber", "  shiftwidt", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["=8", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "start a mixed query above the footer at 10 columns with 1 short results",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["  shiftwid", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwid", "t        h", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["  shiftwid", "thnumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["thnumber", "  shiftwid", "t        h", "=8", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "start a mixed query above the footer at 10 columns with 2 short results",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "  shiftwid", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "start a mixed query above the footer at 11 columns with 1 short results",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidt", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["  shiftwidt", "h8", "nonumber", "  shiftwidh", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["h8", "nonumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["=8", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "start a mixed query above the footer at 11 columns with 2 short results",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "  shiftwidt", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["  shiftwidh", "=8", "nonumber", "  shiftwidh", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidh", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["  shiftwidh", "=8", "nonumber", "  shiftwidh", "=8", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["=8", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "start a mixed query above the footer on a 9x8 terminal",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [1, 7], "rows": ["  shiftwi", "=8h", "nonumber", "  shiftwi", "dt      h", "=8", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "start a mixed query above the footer on a 10x8 terminal",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  shiftwid", "=8", "nonumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "start a mixed query above the footer on a 11x8 terminal",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "nonumber", "  shiftwidt", "=8", "nonumber", "  shiftwidh", "=8", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "  shiftwidh", "=8", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "keep the body above a short result at 11 columns after 3 settings",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT -", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "keep the body above a short result at 11 columns after 7 settings",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [3, 5], "rows": ["-- INSERT -", "nonumber", "Press ENTER", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "keep the body above a short result at 10 columns after 7 settings",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [3, 5], "rows": ["nonumber", "Press ENTE", "or type co", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay the first mixed option page with b at 10 columns",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["  shiftwid", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwid", "t        h", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["         ?", "nonumber", "=8shiftwid", "nonumber", "  shiftwid", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "=8", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay the first mixed option page with g at 10 columns",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["  shiftwid", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwid", "t        h", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["         ?", "nonumber", "=8shiftwid", "nonumber", "  shiftwid", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "=8", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay the first mixed option page with b at 11 columns",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidt", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["          ?", "nonumber", "=8shiftwidt", "nonumber", "  shiftwidt", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwidt", "=8", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["  shiftwidh", "=8", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay the first mixed option page with g at 11 columns",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidt", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["          ?", "nonumber", "=8shiftwidt", "nonumber", "  shiftwidt", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwidt", "=8", "nonumber", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["  shiftwidh", "=8", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay overlaid option text at 10 columns after 1 steps back",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "  shiftwid", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["t        h", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8shiftwid", "th       h", "=8", "nonumber", "  shiftwid", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["th       h", "=8", "nonumber", "  shiftwid", "  shiftwid", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay overlaid option text at 10 columns after 2 steps back",
+    "geometry": [6, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["mno", "last", "1last", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "  shiftwid", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8shiftwid", "thnumber", "=8", "nonumber", "  shiftwid", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8", "nonumber", "  shiftwid", "t        h", "=8", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay overlaid option text at 11 columns after 1 steps back",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "nonumber", "  shiftwidt", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidh", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8shiftwidt", "honumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["honumber", "  shiftwidh", "=8", "nonumber", "  shiftwidt", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["=8", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "replay overlaid option text at 11 columns after 2 steps back",
+    "geometry": [6, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 5], "rows": ["abcdefghijk", "mno", "1last", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "nonumber", "  shiftwidt", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["  shiftwidh", "=8", "nonumber", "  shiftwidh", "=8", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["nonumber", "  shiftwidh", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["=8shiftwidt", "honumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 5], "rows": ["  shiftwidt", "=8", "nonumber", "  shiftwidh", "=8", "-- More --"]},
+      {"cursor": [3, 5], "rows": ["=8", "nonumber", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "1last", "~", ""]}
+    ]
+  },
+  {
+    "label": "forward replay preserves physical wrap at 9 columns",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [1, 7], "rows": ["=8h", "nonumber", "  shiftwi", "dt      h", "=8", "nonumber", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["  shiftwi", "dt      h", "=8", "nonumber", "  shiftwi", "dt      h", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["=8shiftwi", "nonumber", "  shiftwi", "=8h", "nonumber", "  shiftwi", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["nonumber", "  shiftwi", "=8h", "nonumber", "  shiftwi", "=8h", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["=8", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "forward replay preserves physical wrap at 10 columns",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 7], "rows": ["  shiftwid", "=8", "nonumber", "  shiftwid", "t        h", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  shiftwid", "t        h", "=8", "nonumber", "  shiftwid", "t        h", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "=8shiftwid", "nonumber", "  shiftwid", "=8", "nonumber", "  shiftwid", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["=8", "nonumber", "  shiftwid", "=8", "nonumber", "  shiftwid", "=8", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["=8", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "forward replay preserves physical wrap at 11 columns",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  shiftwidt", "=8", "nonumber", "  shiftwidh", "=8", "nonumber", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["  shiftwidh", "=8", "nonumber", "  shiftwidh", "=8", "nonumber", "  shiftwidh", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "=8shiftwidt", "nonumber", "  shiftwidt", "=8", "nonumber", "  shiftwidt", "-- More --"]},
+      {"cursor": [10, 7], "rows": ["=8", "nonumber", "  shiftwidt", "=8", "nonumber", "  shiftwidt", "=8", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["=8", "nonumber", "  shiftwidh", "=8", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [1, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 3 shm queries at 9 columns",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [1, 7], "rows": ["nonumber", "  shortme", "ss      =", "filnxtToO", "S", "nonumber", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["S", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 7], "rows": ["Ss=", "nonumber", "filnxtToO", "Ss=", "nonumber", "  shortme", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["S", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 4 smd queries at 9 columns",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [1, 7], "rows": ["  showmod", "e", "nonumber", "  showmod", "e", "nonumber", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["e", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 7], "rows": ["  showmod", "e", "nonumber", "  showmod", "e", "nonumber", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["e", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 5 smd queries at 9 columns",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [1, 7], "rows": ["  showmod", "e", "nonumber", "  showmod", "e", "nonumber", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["e", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 7], "rows": ["  showmod", "e", "nonumber", "  showmod", "e", "nonumber", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["e", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 6 smd queries at 9 columns",
+    "geometry": [8, 9],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", " -      -", ""]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", "-"]},
+      {"cursor": [1, 7], "rows": ["last", "12last", "~", "~", "-- INSERT", " -      -", "-- More -", ":"]},
+      {"cursor": [1, 7], "rows": ["  showmod", "e", "nonumber", "  showmod", "e", "nonumber", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["e", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [1, 7], "rows": ["  showmod", "e", "nonumber", "  showmod", "e", "nonumber", "-- More -", "-"]},
+      {"cursor": [3, 7], "rows": ["e", "Press ENT", "ER", "or type c", "om      m", "and to co", "nt      i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghi", "mnol", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 3 shm queries at 10 columns",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 7], "rows": ["  shortmes", "filnxtToOS", "nonumber", "  shortmes", "s        =", "filnxtToOS", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["filnxtToOS", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "filnxtToOS", "nonumber", "  shortmes", "filnxtToOS", "nonumber", "  shortmes", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["filnxtToOS", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 4 smd queries at 10 columns",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["  showmode", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["  showmode", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 5 smd queries at 10 columns",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["  showmode", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["  showmode", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 6 smd queries at 10 columns",
+    "geometry": [8, 10],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["mno", "last", "~", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [1, 3], "rows": ["mno", "last", "1last", "~", "~", "-- INSERT", "-        -", ""]},
+      {"cursor": [10, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["mno", "last", "12last", "~", "~", "-- INSERT", "-        -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["  showmode", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber ?", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["  showmode", "Press ENTE", "R", "or type co", "m        m", "and to con", "t        i", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghij", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 3 shm queries at 11 columns",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  shortmess", "filnxtToOS", "nonumber", "  shortmes=", "filnxtToOS", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["filnxtToOS", "nonumber", "  shortmes=", "filnxtToOS", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "filnxtToOSs", "nonumber", "  shortmess", "filnxtToOS", "nonumber", "  shortmess", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["filnxtToOS", "nonumber", "  shortmess", "filnxtToOS", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 4 smd queries at 11 columns",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 5 smd queries at 11 columns",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  },
+  {
+    "label": "paging through 6 smd queries at 11 columns",
+    "geometry": [8, 11],
+    "phases": [
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "last", "~", "~", "~", " e\" 3L, 27B"]},
+      {"cursor": [0, 3], "rows": ["abcdefghijk", "mno", "last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [1, 3], "rows": ["abcdefghijk", "mno", "1last", "~", "~", "~", "-- INSERT -", ""]},
+      {"cursor": [10, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", "-- More --"]},
+      {"cursor": [1, 7], "rows": ["abcdefghijk", "mno", "12last", "~", "~", "~", "-- INSERT -", ":"]},
+      {"cursor": [10, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [10, 7], "rows": ["nonumber ?", "  showmode", "nonumber", "  showmode", "nonumber", "  showmode", "nonumber", "-- More --"]},
+      {"cursor": [3, 7], "rows": ["nonumber", "  showmode", "nonumber", "  showmode", "Press ENTE", "or type com", "and to coni", "nue"]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]},
+      {"cursor": [0, 3], "rows": ["alpha", "abcdefghijk", "mno", "12last", "~", "~", "~", ""]}
+    ]
+  }
+]

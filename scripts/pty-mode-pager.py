@@ -4,6 +4,8 @@ import importlib.util
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from pty_golden import check_frames, load_frames
+
 
 spec = importlib.util.spec_from_file_location(
     "report", Path(__file__).with_name("pty-global-read-report.py")
@@ -213,6 +215,8 @@ CASES = [
 
 
 def main():
+    # Fixed Vim 8.2.3995 screens, including the cursor at each input step.
+    golden = load_frames(Path(__file__).with_name("mode-pager-native.json"))
     failures = []
     for label, size, keys, prefix, *fixture in CASES:
         settings = fixture[0] if fixture else None
@@ -232,6 +236,13 @@ def main():
         saved = body.removesuffix(b"last\n") + prefix + b"last\n"
         assert bytes(native["saved"]) == saved, label
         assert len(native["following"]) == len(rust["following"]) == len(keys) + 1, label
+        case = (size, label)
+        check_frames(
+            case,
+            golden.pop(case),
+            [native["post"]] + [phase["screen"] for phase in native["following"]],
+            [rust["post"]] + [phase["screen"] for phase in rust["following"]],
+        )
         differences = [
             index for index, (reference, product) in enumerate(zip(native["following"], rust["following"]))
             if reference["screen"] != product["screen"]
@@ -241,6 +252,7 @@ def main():
         if differences or not writes_match:
             failures.append((label, differences, writes_match))
     assert not failures, failures
+    assert not golden, ("unused fixed screen cases", list(golden))
 
 
 if __name__ == "__main__":
