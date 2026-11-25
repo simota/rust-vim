@@ -143,6 +143,7 @@ impl Default for InputState {
         let mut decoder = InputDecoder::native_utf8();
         decoder.preserve_raw_termcodes();
         decoder.set_kitty_keyboard(true);
+        decoder.enable_focus_reporting();
         configure_paste(&mut decoder, &[]);
         for code in INTERRUPT_CODES {
             decoder
@@ -1014,5 +1015,17 @@ mod literal_protocol_tests {
                 b"\"q\x1b[97;5u"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod focus_reporting_tests {
+    #[test]
+    fn a_focus_return_is_delivered_to_the_editor_as_a_typed_event() {
+        let mut input = super::InputState::default();
+        input.push(b"\x1b[I\x1b[O\x1b[I");
+        assert_eq!(input.pop_event(), Some(rv_engine::Event::FocusGained));
+        assert_eq!(input.pop_event(), Some(rv_engine::Event::FocusGained));
+        assert_eq!(input.pop_event(), None);
     }
 }

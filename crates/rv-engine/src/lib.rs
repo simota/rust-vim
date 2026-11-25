@@ -239,6 +239,7 @@ pub struct TerminalInputPiece {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    FocusGained,
     Paste(rv_core::ByteText),
     FilenameCompletionWarned {
         request: RequestId,
@@ -1097,6 +1098,7 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::FocusGained => Vec::new(),
             Event::Paste(text) => self.paste_terminal_text(text),
             Event::EditJournalFound {
                 target,

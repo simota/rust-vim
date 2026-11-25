@@ -15,8 +15,8 @@ use std::io::{self, Write};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
-        DisableBracketedPaste, EnableBracketedPaste, KeyboardEnhancementFlags,
-        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+        DisableBracketedPaste, DisableFocusChange, EnableBracketedPaste, EnableFocusChange,
+        KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
     },
     execute, queue,
     style::{
@@ -69,7 +69,12 @@ impl Terminal {
             keyboard_pushed: std::cell::Cell::new(false),
         };
         let mut out = io::stdout().lock();
-        queue!(out, EnterAlternateScreen, EnableBracketedPaste)?;
+        queue!(
+            out,
+            EnterAlternateScreen,
+            EnableBracketedPaste,
+            EnableFocusChange
+        )?;
         terminal.push_keyboard(&mut out)?;
         execute!(out, Hide)?;
         Ok(terminal)
@@ -105,6 +110,7 @@ impl Terminal {
             queue!(
                 out,
                 DisableBracketedPaste,
+                DisableFocusChange,
                 SetAttribute(Attribute::NoReverse),
                 ResetColor,
                 Show
@@ -155,7 +161,7 @@ impl Terminal {
             terminal::disable_raw_mode()?;
             let mut out = io::stdout().lock();
             self.pop_keyboard(&mut out)?;
-            execute!(out, DisableBracketedPaste, Show)?;
+            execute!(out, DisableBracketedPaste, DisableFocusChange, Show)?;
         }
         resume.cooked = Some(match rustix::termios::tcgetattr(io::stdin()) {
             Ok(attributes) => attributes,
@@ -216,10 +222,10 @@ impl CookedResume<'_> {
                 queue!(out, EnterAlternateScreen)?;
             }
             self.terminal.push_keyboard(&mut out)?;
-            execute!(out, EnableBracketedPaste, Hide)?;
+            execute!(out, EnableBracketedPaste, EnableFocusChange, Hide)?;
         } else {
             self.terminal.push_keyboard(&mut out)?;
-            execute!(out, EnableBracketedPaste)?;
+            execute!(out, EnableBracketedPaste, EnableFocusChange)?;
         }
         Ok(())
     }

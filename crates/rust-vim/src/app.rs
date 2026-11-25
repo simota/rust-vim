@@ -1585,6 +1585,8 @@ pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
         }
         DecodedInput::Key(key) => normalize_key(key.code, key.modifiers)?,
         DecodedInput::KittyKey(key) => normalize_kitty_key(key)?,
+        DecodedInput::FocusGained => return Some(Event::FocusGained),
+        DecodedInput::FocusLost => return None,
         DecodedInput::InvalidByte(byte) => Key::Char(char::from(byte)),
         DecodedInput::NativeCodepoint(value) => Key::Native(rv_core::NativeCodepoint::new(value)?),
         DecodedInput::Termcode {

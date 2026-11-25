@@ -41,6 +41,8 @@ fn observe(input: DecodedInput) -> Value {
             return json!({"row": row, "column": column});
         }
         DecodedInput::InvalidByte(byte) => return json!({"raw":byte}),
+        DecodedInput::FocusGained => return json!({"focus":"gained"}),
+        DecodedInput::FocusLost => return json!({"focus":"lost"}),
         DecodedInput::Paste(bytes) => return json!({"paste":bytes}),
         DecodedInput::KittyKey(key) => {
             return json!({"code":format!("{:?}", key.code),"modifiers":key.modifiers.bits()});

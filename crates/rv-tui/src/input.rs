@@ -64,6 +64,8 @@ pub enum DecodedInput {
     },
     Key(KeyEvent),
     KittyKey(KeyEvent),
+    FocusGained,
+    FocusLost,
     Termcode {
         name: [u8; 2],
         modifiers: KeyModifiers,
@@ -99,6 +101,7 @@ pub struct InputDecoder {
     raw_lengths: Vec<usize>,
     startup_cursor_reports: u8,
     kitty_keyboard: bool,
+    focus_reporting: bool,
     paste_markers: (Vec<u8>, Vec<u8>),
     active_paste: Option<ActivePaste>,
 }
@@ -164,6 +167,7 @@ impl Default for InputDecoder {
             raw_lengths: Vec::new(),
             startup_cursor_reports: 0,
             kitty_keyboard: false,
+            focus_reporting: false,
             paste_markers: Default::default(),
             active_paste: None,
         }
@@ -187,6 +191,7 @@ impl InputDecoder {
             native_utf8: self.native_utf8,
             direct_read: true,
             kitty_keyboard: self.kitty_keyboard,
+            focus_reporting: self.focus_reporting,
             ..Self::default()
         }
     }
@@ -259,6 +264,10 @@ impl InputDecoder {
     pub fn preserve_raw_termcodes(&mut self) {
         self.preserve_raw = true;
     }
+    pub fn enable_focus_reporting(&mut self) {
+        self.focus_reporting = true;
+    }
+
     pub fn set_kitty_keyboard(&mut self, enabled: bool) {
         self.kitty_keyboard = enabled;
     }
@@ -399,6 +408,29 @@ impl InputDecoder {
                 self.needs_timeout = true;
                 break;
             }
+            if self.focus_reporting
+                && let Some(report) = bytes.strip_prefix(b"\x1b[")
+            {
+                match report.first() {
+                    Some(b'I' | b'O') => {
+                        output.push(if report[0] == b'I' {
+                            DecodedInput::FocusGained
+                        } else {
+                            DecodedInput::FocusLost
+                        });
+                        widths.push(0);
+                        raw_lengths.push(3);
+                        consumed += 3;
+                        expired = false;
+                        continue;
+                    }
+                    None if !expired => {
+                        self.needs_timeout = true;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
             let mut complete = None;
             let mut partial = false;
             for (index, (code, key)) in self.codes.iter().chain(&self.fallback_codes).enumerate() {
@@ -428,6 +460,8 @@ impl InputDecoder {
                             DecodedInput::InvalidByte(_)
                             | DecodedInput::Paste(_)
                             | DecodedInput::KittyKey(_)
+                            | DecodedInput::FocusGained
+                            | DecodedInput::FocusLost
                             | DecodedInput::NativeCodepoint(_)
                             | DecodedInput::RawTermcode { .. }
                             | DecodedInput::CursorPositionReport { .. } => {
@@ -496,6 +530,8 @@ impl InputDecoder {
                     DecodedInput::InvalidByte(_)
                     | DecodedInput::Paste(_)
                     | DecodedInput::KittyKey(_)
+                    | DecodedInput::FocusGained
+                    | DecodedInput::FocusLost
                     | DecodedInput::NativeCodepoint(_)
                     | DecodedInput::RawTermcode { .. }
                     | DecodedInput::CursorPositionReport { .. } => {
