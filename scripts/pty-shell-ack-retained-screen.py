@@ -41,13 +41,23 @@ cases = [
      [b'secon', b'd', b'\r', enter_if_waiting, b':set nu?\r']),
     ('incsearch-cancel', b':!printf "child-one\\nchild-two\\n"', b'/',
      [b'second', b'\x1b', b':set nu?\r']),
+    ('no-enter-query', b':!printf "child\\n"', b':',
+     [b'set nu?', b'\r', enter_if_waiting, b':set nu?\r']),
+    ('no-enter-search', b':!printf "child\\n"', b'/',
+     [b'second', b'\r', enter_if_waiting, b':set nu?\r']),
+    ('no-enter-error', b':!printf "child\\n"', b'?',
+     [b'absent', b'\r', enter_if_waiting, b':set nu?\r']),
+    ('no-enter-incsearch', b':!printf "child\\n"', b'/',
+     [b'secon', b'd', b'\r', enter_if_waiting, b':set nu?\r']),
 ]
 fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
 results = []
 output.parent.mkdir(parents=True, exist_ok=True)
 for name, command, key, following in cases:
-    preview_option = b' incsearch' if name.startswith('incsearch') else b''
-    case = (name, body, b':set t_ti= t_te=' + preview_option + b'\r', command + b'\r', False)
+    options = b't_ti=' if name.startswith('no-enter-') else b't_ti= t_te='
+    if 'incsearch' in name:
+        options += b' incsearch'
+    case = (name, body, b':set ' + options + b'\r', command + b'\r', False)
     record = {'name': name}
     for label, native in [('native', True), ('rust', False)]:
         result = observer.observe(case, b'', native, following=following,
@@ -64,4 +74,4 @@ for name, command, key, following in cases:
     output.write_text(json.dumps(results, ensure_ascii=False))
     print(name, differences, flush=True)
 
-assert len(results) == 14 and not any(record['differences'] for record in results)
+assert len(results) == 18 and not any(record['differences'] for record in results)

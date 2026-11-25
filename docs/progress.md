@@ -4,15 +4,19 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+`t_ti=` で画面に入るコードだけを抑止した場合は、シェル出力を残したままExや検索を開く。`t_te=` で画面を出るコードだけを抑止した場合は、既定の `t_ti` が作る空の代替画面で入力を開く。照会、順方向と逆方向の検索、エラー表示、インクリメンタル検索の追加7対は修正前の全対に差があり、修正後は固定Vim 8.2.3995と一致した。通常の代替画面を含む24対と、シェル出力を残す18対を検証した。証跡は `/tmp/rv-shell-asymmetric.t7UkyF/` の `alternate.json`、`retained.json`、`red-alternate.json`、`red-retained.json`。
+
+端末コード6対、シェル前後のリサイズ17対、応答キー16対と各途中画面、空のシェル7対も一致した。全機能ビルド、整形、ClippyとRustテスト2,840件が成功した。初回の全テストでは起動時読込をSIGINTで中断する1件が、テスト用の書き手が動く前に復帰する検査で失敗した。対象テスト単独と、続く全テストの再実行は成功した。証跡は同ディレクトリの `workspace.log`、`startup-interrupt-retry.log`、`workspace-final.log` と各実端末ログ。
+
+起動設定で明示 `:edit` の後に長い行を印字して確認置換へ入る既報の差も現行バイナリで再測定した。40・80・160列の12対は全対が一致し、過去に差があった4対も一致した。証跡は同ディレクトリの `startup-edit.json` と `startup-edit.log`。物理幅12列未満での補完表示には引き続き調査対象がある。
+
 シェル後の既定の代替画面では、短いE486・E492を最下行に約1秒表示してから、追加入力がなくても本文に戻る。その間に受け取った編集やEx入力は待機後に実行し、Ctrl-Cと端末サイズ変更では待機を切り上げる。固定Vim 8.2.3995との実端末21対が一致した。修正前は追加5対のうち、無入力での復帰、待機中の編集、検索確定と同時に届いたEx、端末サイズ変更の4対に差があった。既存の子出力を保持する14対、画面切り替え6対、応答キー16対と各途中画面、空のシェル7対も一致した。証跡は `/tmp/rv-shell-error-follow.R4Qcmr/` の `final.json`、`red-final.json` と各 `*-final.log`。
 
 全機能ビルド、整形、Clippy、Rustテスト2,840件が成功した。Rustの件数はCargoが直接実行した各テスト実行ファイルの最終結果から集計した。初回は再リンク直後に `direct_save` の3件が保存段階を待つ間にタイムアウトした。書き戻し待ちのメモリが約658 MiBまで下がった後に、同じ全テストを実行して通過した。証跡は同ディレクトリの `build-final.log`、`fmt-final.log`、`clippy-final.log`、`workspace.log`、`workspace-dirty.log` と `workspace-final.log`。
 
-次の外部コマンドの残件は、`t_ti=` または `t_te=` の片方だけを設定した場合のEnter待ちからの `:`・`/`・`?`。固定Vimでは `t_ti=` は子の出力上で入力を続け、`t_te=` は空の代替画面で入力を開く。Rustはどちらも本文を先に描画した。追試6対は同ディレクトリの `screen-asymmetric.json`。
-
 `t_ti=`・`t_te=` を両方指定したシェルのEnter待ちでは、`:`・`/`・`?` をシェル出力の残った画面で開く。入力の折り返し、Exの短い出力と複数行出力、検索の確認画面を同じ物理画面に描画する。固定Vim 8.2.3995との実端末14対が一致し、修正前は同じ14対すべてに差があった。子の出力を含む画面からインクリメンタル検索に入った場合も、プレビュー開始時に本文を描き直す。既定の代替画面16対、画面切り替え6対、応答キー32条件も通った。証跡は `/tmp/rv-shell-retained.XBIYsp/` の `verified.json`、`red-14.json`、`alternate-final.json`、`screen-final.json` と `termcode-final.log`。
 
-独立クローンの `4a5d0bc` 全CIでは、前回停止した `pty-ex.py` の119条件と、編集・置換確認・サイレントマッピングの実端末比較を通過して `pty-ex-history.py` に進んだ。証跡は `/tmp/rust-vim-full-ci-shell-ack.EeRZl5/` の `output.log` と `status.json`。
+独立クローンの `4a5d0bc` 全CIでは、前回停止した `pty-ex.py` の119条件に加え、編集・置換確認・サイレントマッピング・履歴・起動の実端末比較を通過し、オプションの差分比較に進んだ。証跡は `/tmp/rust-vim-full-ci-shell-ack.EeRZl5/` の `output.log` と `status.json`。
 
 今回の全機能ビルド、整形、Clippy、Rustテスト2,859件は通過した。証跡は `/tmp/rv-shell-retained.XBIYsp/` の `build-verified.log`、`fmt-workspace.log`、`clippy-workspace.log` と `workspace.log`。
 

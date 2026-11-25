@@ -871,8 +871,8 @@ pub fn run(
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
             }
             let shell_screen = match (enter_screen.as_deref(), leave_screen.as_deref()) {
-                (None, None) => Some(mode_message::ShellAckScreen::Alternate),
-                (Some([]), Some([])) => Some(mode_message::ShellAckScreen::Retained),
+                (None, None | Some([])) => Some(mode_message::ShellAckScreen::Alternate),
+                (Some([]), None | Some([])) => Some(mode_message::ShellAckScreen::Retained),
                 _ => None,
             };
             shell_ack_input.set(shell_screen.zip(next_key.as_ref().and_then(|key| {

@@ -41,6 +41,9 @@ cases = [
     ('no-match-buffered-ex', b'', b':!true', b'/', [b'absent', b'\r:set nu?\r', 1.1]),
     ('no-match-interrupt', b'', b':!true', b'/', [b'absent', b'\r', b'\x03']),
     ('no-match-resize', b'', b':!true', b'/', [b'absent', b'\r', (30, 95)]),
+    ('no-leave-query', b':set t_te=\r', b':!printf "child\\n"', b':', [b'set nu?', b'\r']),
+    ('no-leave-search', b':set t_te=\r', b':!printf "child\\n"', b'/', [b'second', b'\r']),
+    ('no-leave-error', b':set t_te=\r', b':!printf "child\\n"', b'?', [b'absent', b'\r', 1.1]),
     ('print-page', b'', b':!true', b':', [b'1,2print', b'\r', enter_if_waiting, b':set nu?\r']),
     ('wrapped', b'', b':!true', b':', [b'set' + b' ' * 78 + b'nu?', b'\r', enter_if_waiting, b':set nu?\r']),
 ]
@@ -65,4 +68,4 @@ for name, prelude, command, key, following in cases:
     output.write_text(json.dumps(results, ensure_ascii=False))
     print(name, differences, flush=True)
 
-assert len(results) == 21 and not any(record['differences'] for record in results)
+assert len(results) == 24 and not any(record['differences'] for record in results)
