@@ -1,3 +1,4 @@
+mod kitty;
 mod pattern;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use pattern::{CodeMatch, match_code};
@@ -62,6 +63,7 @@ pub enum DecodedInput {
         decoded: Box<DecodedInput>,
     },
     Key(KeyEvent),
+    KittyKey(KeyEvent),
     Termcode {
         name: [u8; 2],
         modifiers: KeyModifiers,
@@ -96,6 +98,7 @@ pub struct InputDecoder {
     native_widths: Vec<usize>,
     raw_lengths: Vec<usize>,
     startup_cursor_reports: u8,
+    kitty_keyboard: bool,
     paste_markers: (Vec<u8>, Vec<u8>),
     active_paste: Option<ActivePaste>,
 }
@@ -160,6 +163,7 @@ impl Default for InputDecoder {
             native_widths: Vec::new(),
             raw_lengths: Vec::new(),
             startup_cursor_reports: 0,
+            kitty_keyboard: false,
             paste_markers: Default::default(),
             active_paste: None,
         }
@@ -182,6 +186,7 @@ impl InputDecoder {
             fallback_codes: self.fallback_codes.clone(),
             native_utf8: self.native_utf8,
             direct_read: true,
+            kitty_keyboard: self.kitty_keyboard,
             ..Self::default()
         }
     }
@@ -254,6 +259,10 @@ impl InputDecoder {
     pub fn preserve_raw_termcodes(&mut self) {
         self.preserve_raw = true;
     }
+    pub fn set_kitty_keyboard(&mut self, enabled: bool) {
+        self.kitty_keyboard = enabled;
+    }
+
     pub fn configure_bracketed_paste(&mut self, begin: &[u8], end: &[u8]) {
         self.paste_markers.0 = if end.is_empty() {
             Vec::new()
@@ -418,6 +427,7 @@ impl InputDecoder {
                             } => *target |= modifiers,
                             DecodedInput::InvalidByte(_)
                             | DecodedInput::Paste(_)
+                            | DecodedInput::KittyKey(_)
                             | DecodedInput::NativeCodepoint(_)
                             | DecodedInput::RawTermcode { .. }
                             | DecodedInput::CursorPositionReport { .. } => {
@@ -443,6 +453,26 @@ impl InputDecoder {
                     CursorReport::None => {}
                 }
             }
+            if complete.is_none() && self.kitty_keyboard {
+                match kitty::parse(bytes) {
+                    kitty::Match::Key { length, event } => {
+                        widths.push(
+                            if event.kind == KeyEventKind::Release || event.code == KeyCode::Null {
+                                0
+                            } else {
+                                Self::native_bytes_len(&bytes[..length])
+                            },
+                        );
+                        output.push(DecodedInput::KittyKey(event));
+                        raw_lengths.push(length);
+                        consumed += length;
+                        expired = false;
+                        continue;
+                    }
+                    kitty::Match::Partial => partial = true,
+                    kitty::Match::None => {}
+                }
+            }
             if partial && !expired {
                 self.needs_timeout = true;
                 break;
@@ -465,6 +495,7 @@ impl InputDecoder {
                     }
                     DecodedInput::InvalidByte(_)
                     | DecodedInput::Paste(_)
+                    | DecodedInput::KittyKey(_)
                     | DecodedInput::NativeCodepoint(_)
                     | DecodedInput::RawTermcode { .. }
                     | DecodedInput::CursorPositionReport { .. } => {

@@ -42,6 +42,9 @@ fn observe(input: DecodedInput) -> Value {
         }
         DecodedInput::InvalidByte(byte) => return json!({"raw":byte}),
         DecodedInput::Paste(bytes) => return json!({"paste":bytes}),
+        DecodedInput::KittyKey(key) => {
+            return json!({"code":format!("{:?}", key.code),"modifiers":key.modifiers.bits()});
+        }
         DecodedInput::NativeCodepoint(value) => vec![value],
     };
     json!({"chars":chars})

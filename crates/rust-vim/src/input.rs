@@ -111,6 +111,7 @@ pub struct InputState {
     timer_dirty: bool,
     physical_ctrl_c_interrupts: bool,
     literal_terminal_input: bool,
+    raw_literal_terminal_input: bool,
     accepts_terminal_insert_quote: bool,
     timeout: Option<Duration>,
     direct_timeout: Option<Duration>,
@@ -141,6 +142,7 @@ impl Default for InputState {
     fn default() -> Self {
         let mut decoder = InputDecoder::native_utf8();
         decoder.preserve_raw_termcodes();
+        decoder.set_kitty_keyboard(true);
         configure_paste(&mut decoder, &[]);
         for code in INTERRUPT_CODES {
             decoder
@@ -172,6 +174,7 @@ impl Default for InputState {
             timer_dirty: false,
             physical_ctrl_c_interrupts: true,
             literal_terminal_input: false,
+            raw_literal_terminal_input: false,
             accepts_terminal_insert_quote: false,
             timeout: Some(Duration::from_millis(1000)),
             direct_timeout: None,
@@ -191,6 +194,9 @@ impl InputState {
         ));
         self.physical_ctrl_c_interrupts = editor.physical_ctrl_c_interrupts();
         self.literal_terminal_input = editor.literal_terminal_input_pending();
+        self.raw_literal_terminal_input = editor.raw_literal_terminal_input_pending();
+        self.decoder
+            .set_kitty_keyboard(!self.raw_literal_terminal_input);
         self.accepts_terminal_insert_quote = editor.accepts_terminal_insert_quote();
         if !editor.insert_escape_preview_allowed()
             && (self.escape_preview_timer.is_some() || self.escape_preview_visible)

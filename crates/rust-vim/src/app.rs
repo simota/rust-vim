@@ -586,6 +586,27 @@ fn normalize_key(code: KeyCode, modifiers: KeyModifiers) -> Option<Key> {
     Some(key)
 }
 
+fn normalize_kitty_key(key: rv_tui::KeyEvent) -> Option<Key> {
+    if key.kind == rv_tui::KeyEventKind::Release {
+        return None;
+    }
+    let modifiers = terminal_modifiers(key.modifiers);
+    if modifiers != 0 {
+        let character = match key.code {
+            KeyCode::Char(character) => Some(character),
+            KeyCode::Tab => Some('\t'),
+            KeyCode::Enter => Some('\r'),
+            KeyCode::Esc => Some('\x1b'),
+            KeyCode::Backspace => Some('\x7f'),
+            _ => None,
+        };
+        if let Some(character) = character {
+            return Some(Key::from_character(character, modifiers, false));
+        }
+    }
+    normalize_key(key.code, key.modifiers)
+}
+
 fn initial_shell(value: Option<std::ffi::OsString>) -> std::ffi::OsString {
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
     let value = value
@@ -1563,6 +1584,7 @@ pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
             return Some(Event::TerminalCursorPosition { row, column });
         }
         DecodedInput::Key(key) => normalize_key(key.code, key.modifiers)?,
+        DecodedInput::KittyKey(key) => normalize_kitty_key(key)?,
         DecodedInput::InvalidByte(byte) => Key::Char(char::from(byte)),
         DecodedInput::NativeCodepoint(value) => Key::Native(rv_core::NativeCodepoint::new(value)?),
         DecodedInput::Termcode {

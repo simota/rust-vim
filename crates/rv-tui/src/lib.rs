@@ -14,7 +14,10 @@ use std::io::{self, Write};
 
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
-    event::{DisableBracketedPaste, EnableBracketedPaste},
+    event::{
+        DisableBracketedPaste, EnableBracketedPaste, KeyboardEnhancementFlags,
+        PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    },
     execute, queue,
     style::{
         Attribute, Color, Colored, Print, ResetColor, SetAttribute, SetBackgroundColor,
@@ -49,7 +52,9 @@ pub fn narrow_physical_columns(logical: u16) -> Option<u16> {
         .filter(|&cols| cols < MIN_COLUMNS)
 }
 
-pub struct Terminal;
+pub struct Terminal {
+    keyboard_pushed: std::cell::Cell<bool>,
+}
 
 #[derive(Clone, Copy, Default)]
 pub struct CookedScreen<'a> {
@@ -60,16 +65,33 @@ pub struct CookedScreen<'a> {
 impl Terminal {
     pub fn enter() -> io::Result<Self> {
         terminal::enable_raw_mode()?;
-        if let Err(error) = execute!(
-            io::stdout(),
-            EnterAlternateScreen,
-            EnableBracketedPaste,
-            Hide
-        ) {
-            terminal::disable_raw_mode()?;
-            return Err(error);
+        let terminal = Self {
+            keyboard_pushed: std::cell::Cell::new(false),
+        };
+        let mut out = io::stdout().lock();
+        queue!(out, EnterAlternateScreen, EnableBracketedPaste)?;
+        terminal.push_keyboard(&mut out)?;
+        execute!(out, Hide)?;
+        Ok(terminal)
+    }
+
+    fn push_keyboard(&self, out: &mut impl Write) -> io::Result<()> {
+        if !self.keyboard_pushed.get() {
+            queue!(
+                out,
+                PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+            )?;
+            self.keyboard_pushed.set(true);
         }
-        Ok(Self)
+        Ok(())
+    }
+
+    fn pop_keyboard(&self, out: &mut impl Write) -> io::Result<()> {
+        if self.keyboard_pushed.get() {
+            queue!(out, PopKeyboardEnhancementFlags)?;
+            self.keyboard_pushed.set(false);
+        }
+        Ok(())
     }
 
     pub fn restore(&self) -> io::Result<()> {
@@ -79,6 +101,7 @@ impl Terminal {
     fn leave_screen(&self, code: Option<&[u8]>) -> io::Result<()> {
         let screen = (|| {
             let mut out = io::stdout().lock();
+            self.pop_keyboard(&mut out)?;
             queue!(
                 out,
                 DisableBracketedPaste,
@@ -120,6 +143,7 @@ impl Terminal {
         work: impl FnOnce() -> io::Result<T>,
     ) -> io::Result<T> {
         let mut resume = CookedResume {
+            terminal: self,
             cooked: None,
             tty: None,
             pending: true,
@@ -129,7 +153,9 @@ impl Terminal {
             self.leave_screen(screen.leave)?;
         } else {
             terminal::disable_raw_mode()?;
-            execute!(io::stdout(), DisableBracketedPaste, Show)?;
+            let mut out = io::stdout().lock();
+            self.pop_keyboard(&mut out)?;
+            execute!(out, DisableBracketedPaste, Show)?;
         }
         resume.cooked = Some(match rustix::termios::tcgetattr(io::stdin()) {
             Ok(attributes) => attributes,
@@ -161,6 +187,7 @@ impl Terminal {
 }
 
 struct CookedResume<'a> {
+    terminal: &'a Terminal,
     cooked: Option<rustix::termios::Termios>,
     tty: Option<std::fs::File>,
     pending: bool,
@@ -181,16 +208,18 @@ impl CookedResume<'_> {
             }
         }
         terminal::enable_raw_mode()?;
+        let mut out = io::stdout().lock();
         if let Some(screen) = self.screen {
-            let mut out = io::stdout().lock();
             if let Some(code) = screen.enter {
                 out.write_all(code)?;
             } else {
                 queue!(out, EnterAlternateScreen)?;
             }
+            self.terminal.push_keyboard(&mut out)?;
             execute!(out, EnableBracketedPaste, Hide)?;
         } else {
-            execute!(io::stdout(), EnableBracketedPaste)?;
+            self.terminal.push_keyboard(&mut out)?;
+            execute!(out, EnableBracketedPaste)?;
         }
         Ok(())
     }

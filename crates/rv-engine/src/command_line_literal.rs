@@ -196,6 +196,14 @@ impl Editor {
                 .is_some_and(|literal| !literal.no_reduce_keys)
     }
 
+    pub fn raw_literal_terminal_input_pending(&self) -> bool {
+        self.command_line_literal && self.command_line_literal_number.no_reduce_keys
+            || self
+                .insert_literal
+                .as_ref()
+                .is_some_and(|literal| literal.no_reduce_keys)
+    }
+
     pub fn accepts_terminal_insert_quote(&self) -> bool {
         self.mode == crate::Mode::Insert
             && self.insert_literal.is_none()

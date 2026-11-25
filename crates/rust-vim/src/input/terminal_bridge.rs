@@ -266,6 +266,11 @@ impl InputState {
         if self.ready.is_empty() && self.decoder.has_partial_startup_cursor_report() {
             return None;
         }
+        if self.raw_literal_terminal_input
+            && matches!(self.ready.front(), Some(DecodedInput::KittyKey(_)))
+        {
+            self.replay_terminal_bytes(self.raw_stream());
+        }
         if self.ready_raw.front().is_some_and(Vec::is_empty) {
             let (decoded, width) = self.pop_native().unwrap();
             return crate::app::decoded_event(decoded).map(|event| (event, width));

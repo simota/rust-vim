@@ -10,6 +10,9 @@ fn observed(input: DecodedInput) -> Value {
         }
         DecodedInput::InvalidByte(byte) => return json!({"raw": byte}),
         DecodedInput::Paste(bytes) => return json!({"paste":bytes}),
+        DecodedInput::KittyKey(key) => {
+            return json!({"code":format!("{:?}", key.code),"modifiers":key.modifiers.bits()});
+        }
         DecodedInput::NativeCodepoint(value) => return json!({"chars": [value]}),
         DecodedInput::Termcode { name, modifiers } => {
             return json!({"name":name,"modifiers":modifiers.bits()});
