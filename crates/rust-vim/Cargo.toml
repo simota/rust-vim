@@ -3,6 +3,9 @@ name = "rust-vim"
 version.workspace = true
 edition.workspace = true
 
+[features]
+syntax = ["dep:rv-syntax"]
+
 [dependencies]
 rv-core = { path = "../rv-core" }
 rv-regex = { path = "../rv-regex" }
@@ -10,7 +13,7 @@ rv-engine = { path = "../rv-engine" }
 rv-ex = { path = "../rv-ex" }
 rv-view = { path = "../rv-view" }
 rv-tui = { path = "../rv-tui" }
-rv-syntax = { path = "../rv-syntax" }
+rv-syntax = { path = "../rv-syntax", optional = true }
 rv-lsp = { path = "../rv-lsp" }
 rv-script = { path = "../rv-script" }
 encoding_rs = "=0.8.44"

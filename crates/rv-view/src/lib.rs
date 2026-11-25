@@ -105,6 +105,8 @@ pub struct Frame {
     wrapped_rows: Vec<bool>,
     ruler_viewport: Option<std::ops::Range<usize>>,
     ruler_virtual_column: Option<usize>,
+    collect_syntax_viewports: bool,
+    syntax_viewports: Vec<(rv_engine::BufferId, std::ops::Range<usize>)>,
 }
 
 impl Frame {
@@ -123,7 +125,23 @@ impl Frame {
             wrapped_rows: vec![false; usize::from(rows)],
             ruler_viewport: None,
             ruler_virtual_column: None,
+            collect_syntax_viewports: false,
+            syntax_viewports: Vec::new(),
         }
+    }
+
+    pub fn track_syntax_viewports(&mut self, enabled: bool) {
+        self.collect_syntax_viewports = enabled;
+    }
+
+    pub fn syntax_viewports(&self) -> &[(rv_engine::BufferId, std::ops::Range<usize>)] {
+        &self.syntax_viewports
+    }
+
+    fn reset_for_body(&mut self, cols: u16, rows: u16) {
+        let track = self.collect_syntax_viewports;
+        *self = Self::new(cols, rows);
+        self.collect_syntax_viewports = track;
     }
 
     pub fn terminal_scrolls(&self) -> &[i32] {
@@ -227,7 +245,7 @@ impl Frame {
 
 pub fn render(editor: &Editor, frame: &mut Frame) {
     let (cols, rows) = editor.dimensions();
-    *frame = Frame::new(cols, rows);
+    frame.reset_for_body(cols, rows);
     layout::render_buffer(editor, frame);
     render_status_before_output(editor, frame);
     render_history_output(editor, frame);

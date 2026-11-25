@@ -445,12 +445,12 @@
 
 ### 構文ハイライト
 
-- [ ] `rv-syntax`: tree-sitterのインクリメンタル解析をワーカーで実行
+- [x] `rv-syntax`: tree-sitterのインクリメンタル解析をワーカーで実行
 - [x] `Transaction` のバイト範囲を構文木の編集情報へ変換（UTF-8と複数行の順次編集を検証）
-- [ ] `Effect::ParseSyntax` と `Event::SyntaxReady`
-- [ ] ビューポートの範囲だけをハイライトへ変換し、古い `version` を捨てる
-- [ ] 文法がない言語はハイライトなしで表示する
-- [ ] `rv-view`: 構文のスタイル
+- [x] `Effect::ParseSyntax` と `Event::SyntaxReady`
+- [x] ビューポートの範囲だけをハイライトへ変換し、古い `version` を捨てる
+- [x] 文法がない言語はハイライトなしで表示する
+- [x] `rv-view`: 構文のスタイル
 
 ### LSP
 

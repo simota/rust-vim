@@ -64,7 +64,7 @@ pub enum Event {
     Paste(ByteText),
     FileLoaded { request: RequestId, result: Result<Loaded, IoError> },
     FileSaved { request: RequestId, result: Result<SavedMeta, IoError> },
-    SyntaxReady { buffer: BufferId, version: u64, highlights: Highlights },
+    SyntaxReady { buffer: BufferId, request: RequestId, highlights: Highlights },
     Lsp(LspMessage),
     Timer(TimerId),
     ShellDone { request: RequestId, status: ExitStatus },
@@ -77,7 +77,7 @@ pub enum Effect {
     ContinueInput,
     LoadFile { request: RequestId, path: PathBuf },
     SaveFile { request: RequestId, path: PathBuf, snapshot: Snapshot, options: WriteOptions },
-    ParseSyntax { buffer: BufferId, version: u64, snapshot: Snapshot, edits: Vec<Edit> },
+    ParseSyntax(SyntaxRequest),
     SetTimer { id: TimerId, after: Duration },
     SetClipboard(String),
     RunShell { request: RequestId, command: OsString },
@@ -839,6 +839,8 @@ Rootの起動controllerはEx行をScript入力として実行し、読込・保�
 ### 構文ハイライト
 
 tree-sitterでワーカー上のインクリメンタル解析を行います。`Transaction` が持つバイト範囲の変更をそのまま構文木の編集情報へ変換できます。結果はビューポートの範囲だけをハイライトへ変換し、`version` が古ければ捨てます。文法がない言語はハイライトなしで表示します。VimのsyntaxファイルはVimLに依存するため対応しません。
+
+実行ファイルの `syntax` featureを有効にすると、拡張子 `.rs` のRust文法を使います。描画フレームから分割ごとの可視バイト範囲を取り出し、同じバッファの範囲を一度に要求します。ワーカーはバッファごとに最後の成功した構文木を持ち、連続した編集を適用して再利用します。連続しない版は全文をチャンクから解析します。画面だけ変わった場合は構文木を再利用し、変更前の版と古い画面の応答は要求IDとSnapshotで照合して破棄します。
 
 ### LSP
 

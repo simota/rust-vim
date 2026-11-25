@@ -49,3 +49,6 @@ mod clock_tests {
 }
 
 mod startup_terminal;
+
+#[cfg(feature = "syntax")]
+mod syntax;

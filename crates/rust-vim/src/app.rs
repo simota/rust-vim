@@ -152,6 +152,7 @@ fn submit(
         }
 
         Effect::SearchHighlights(request) => search.submit(request),
+        Effect::ParseSyntax(_) => unreachable!("syntax effects are dispatched from the frame"),
         Effect::CancelSearchHighlights => search.cancel(),
         Effect::Quit => return true,
         Effect::AppendJournal { .. }
@@ -756,6 +757,8 @@ pub fn run(
     input.borrow_mut().message_signals.sync(true)?;
     let clipboard = crate::clipboard::ClipboardService::new(sender.clone());
     let search = crate::search::SearchService::new(sender.clone());
+    #[cfg(feature = "syntax")]
+    let syntax = crate::syntax::SyntaxService::new(sender.clone());
     let expansions = crate::fileio::ExpansionRegistry::default();
     let deferred_shell_ack = Cell::new(false);
     let shell_ack_input = Cell::new(None);
@@ -768,6 +771,8 @@ pub fn run(
                 | Effect::ResetJournal { .. }
                 | Effect::AcceptEditJournal { .. }
         ) {
+            #[cfg(feature = "syntax")]
+            syntax.observe(&effect);
             journals.submit(effect);
             return false;
         }
@@ -1080,7 +1085,11 @@ pub fn run(
     let mut mode_message = mode_message::ModeMessage::default();
     prepared.retain_pending(&editor);
     renderer.prepare_interactive(&mut editor);
+    #[cfg(feature = "syntax")]
+    frame.track_syntax_viewports(true);
     renderer.render(&editor, &mut frame);
+    #[cfg(feature = "syntax")]
+    syntax.refresh(&mut editor, &frame);
     let opening_name = editor.opening_file_report_name().map(|name| {
         rv_view::history_line_cells(name, cols, editor.ambiwidth(), &[]).collect::<Vec<_>>()
     });
@@ -1502,6 +1511,8 @@ pub fn run(
         // An intermediate frame in a long input burst is not a message-page update.
         let idle = handled < INPUT_BATCH_LIMIT || !input.borrow().has_buffered_terminal_input();
         mode_message.draw(&mut out, &editor, &mut previous, &mut frame, output, idle)?;
+        #[cfg(feature = "syntax")]
+        syntax.refresh(&mut editor, &frame);
         if mode_message.take_shell_command_error() {
             // Keep the error visible before the first body redraw. Ordinary
             // input remains queued, and a resize redraws at the new dimensions.

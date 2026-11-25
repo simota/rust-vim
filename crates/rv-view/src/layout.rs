@@ -10,7 +10,7 @@ use index::{Index, Point};
 pub(super) use ruler::render_ruler;
 use rv_core::Line;
 use rv_engine::{Editor, HighlightMap, SearchPreviewMatch};
-use std::{borrow::Cow, num::NonZeroUsize};
+use std::{borrow::Cow, num::NonZeroUsize, ops::Range};
 use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
@@ -31,6 +31,9 @@ struct Painter<'a> {
     col: u16,
     style: Style,
     wraps: Option<&'a mut [bool]>,
+    syntax_glyph: Option<Range<usize>>,
+    syntax_line: Option<Range<usize>>,
+    track_syntax: bool,
 }
 #[derive(Clone, Copy)]
 struct LinePaint<'a> {
@@ -150,6 +153,13 @@ impl Painter<'_> {
             // starts at a wrap that otherwise uses the entire screen width.
             if self.row != self.visible_from || x >= self.left {
                 self.frame.set_cell(x, (self.row - self.skip) as u16, cell);
+                if let Some(bytes) = &self.syntax_glyph {
+                    if let Some(line) = self.syntax_line.as_mut() {
+                        line.end = bytes.end;
+                    } else {
+                        self.syntax_line = Some(bytes.clone());
+                    }
+                }
             }
         }
     }
@@ -210,6 +220,7 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
         let window = editor.window(area.window).expect("layout window");
         let (columns, _) = frame.dimensions();
         let mut pane = Frame::new(area.cols, area.rows);
+        pane.track_syntax_viewports(frame.collect_syntax_viewports);
         render_buffer_at(
             editor,
             &mut pane,
@@ -219,6 +230,7 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
             None,
             Some(area),
         );
+        frame.syntax_viewports.append(&mut pane.syntax_viewports);
         for row in 0..area.rows {
             for col in 0..area.cols {
                 if let Some(cell) = pane.cell(col, row) {
@@ -523,9 +535,17 @@ fn render_buffer_at(
         col: 0,
         style: Style::Normal,
         wraps,
+        syntax_glyph: None,
+        syntax_line: None,
+        track_syntax: false,
     };
     let mut line = topline;
     let mut visible_end = topline;
+    let syntax_buffer = editor.window(window_id).expect("layout window").buffer_id();
+    let track_syntax = painter.frame.collect_syntax_viewports
+        && editor
+            .buffer_by_id(syntax_buffer)
+            .is_some_and(|actual| std::ptr::eq(actual, buffer));
     let highlights = startup_highlights
         .as_ref()
         .or_else(|| active.then(|| editor.search_highlights()).flatten());
@@ -593,11 +613,13 @@ fn render_buffer_at(
                 ))
             });
         let native_origin = painter.native_row;
+        painter.syntax_line = None;
         let base_style = if cursorline && cursor.0 == line {
             Style::CursorLine
         } else {
             Style::Normal
         };
+        painter.track_syntax = track_syntax;
         draw_line_from(
             &mut painter,
             text,
@@ -619,6 +641,7 @@ fn render_buffer_at(
                     .expect("painted line"),
             }),
         );
+        painter.syntax_glyph = None;
         if skip_columns.is_some() {
             painter.native_row = painter.row + 1;
         }
@@ -651,6 +674,15 @@ fn render_buffer_at(
             }
         } else {
             visible_end = line + 1;
+            if let Some(bytes) = painter.syntax_line.take() {
+                let offset = buffer
+                    .pos_to_byte(rv_core::Pos { line, byte: 0 })
+                    .expect("painted line");
+                painter
+                    .frame
+                    .syntax_viewports
+                    .push((syntax_buffer, offset + bytes.start..offset + bytes.end));
+            }
         }
         painter.style = Style::Normal;
         painter.row += 1;
@@ -823,6 +855,7 @@ fn draw_line_from(
         .graphemes_from(start.byte)
         .expect("checkpoint boundary")
     {
+        painter.syntax_glyph = painter.track_syntax.then(|| byte..byte + grapheme.len());
         let base_style = highlights.map_or(Style::Normal, |paint| {
             paint.style(byte..byte + grapheme.len(), true)
         });
@@ -915,6 +948,7 @@ fn draw_line_from(
             return;
         }
     }
+    painter.syntax_glyph = None;
     painter.native_row = native_origin
         + painter
             .metrics
@@ -1072,6 +1106,9 @@ fn measure_line(
         native_row: 0,
         tab_end,
         wraps: None,
+        syntax_glyph: None,
+        syntax_line: None,
+        track_syntax: false,
     };
     draw_line(&mut painter, text, cursor, cursor.is_some());
     (painter.native_row, painter.logical_cursor)
@@ -1793,7 +1830,7 @@ impl Renderer {
             editor.presentation_text_metrics(),
         );
         let (cols, rows) = editor.dimensions();
-        *frame = Frame::new(cols, rows);
+        frame.reset_for_body(cols, rows);
         if self.startup_command_line
             && editor.command_line().is_some()
             && editor.search_preview().is_none()

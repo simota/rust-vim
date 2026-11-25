@@ -34,6 +34,10 @@ impl SyntaxParser {
         })
     }
 
+    pub fn baseline(&self) -> Option<&Snapshot> {
+        Some(&self.state.as_ref()?.snapshot)
+    }
+
     /// Apply byte edits in order if their baseline is still cached.
     pub fn reparse(
         &mut self,

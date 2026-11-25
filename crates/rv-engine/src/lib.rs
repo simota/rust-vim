@@ -89,6 +89,7 @@ mod syntax_highlights;
 pub use search_highlights::{
     IncSearchRequest, SearchHighlightRequest, SearchHighlightResult, SearchPreviewMatch,
 };
+pub use syntax_highlights::SyntaxRequest;
 mod search_pattern;
 pub use search_pattern::{
     normalize_search_pattern, normalize_search_pattern_text,
@@ -240,6 +241,11 @@ pub struct TerminalInputPiece {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    SyntaxReady {
+        buffer: BufferId,
+        request: RequestId,
+        highlights: rv_core::Highlights,
+    },
     FocusGained,
     FileStat {
         request: RequestId,
@@ -406,6 +412,7 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    ParseSyntax(SyntaxRequest),
     StatFile {
         request: RequestId,
         path: std::path::PathBuf,
@@ -641,6 +648,7 @@ pub struct Editor {
     pending_load: Option<loading::PendingLoad>,
     pending_save: Option<saving::PendingSave>,
     saved_versions: std::collections::HashMap<BufferId, u64>,
+    syntax_requests: std::collections::HashMap<BufferId, SyntaxRequest>,
     syntax_highlights:
         std::collections::HashMap<BufferId, (rv_core::Snapshot, rv_core::Highlights)>,
     saved_file_options: std::collections::HashMap<BufferId, loading::SavedFileOptions>,
@@ -837,6 +845,7 @@ impl Default for Editor {
             pending_load: None,
             pending_save: None,
             saved_versions: std::collections::HashMap::new(),
+            syntax_requests: std::collections::HashMap::new(),
             syntax_highlights: std::collections::HashMap::new(),
             saved_file_options: [(
                 buffer,
@@ -1112,6 +1121,14 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::SyntaxReady {
+                buffer,
+                request,
+                highlights,
+            } => {
+                self.finish_syntax(buffer, request, highlights);
+                Vec::new()
+            }
             Event::FocusGained => self.request_file_stats(),
             Event::FileStat { request, result } => {
                 self.finish_file_stat(request, result);
