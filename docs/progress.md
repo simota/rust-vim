@@ -4,6 +4,10 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+全機能ビルド、整形、Clippyと、全機能のRustテスト2,859件が通過した。最終版の全Rust試験は `/tmp/rv-latin1-open.Bw1E3Y/workspace-append.log` にある。
+
+Latin-1で表現不能な文字がある場合は保存先も検査し、親の不在・権限不足、解決できないリンク先、ディレクトリの診断を優先する。新規保存先へ強制追記する場合も、実効権限を検査する。読み取り専用保存の差分比較はExコマンドの出力からページャーの診断も取得し、E45とE212の種類を検査する。固定Vim 8.2.3995との52条件がすべて通った。親ディレクトリの権限とリンクの通常保存8条件・追記2条件、既存28対にLatin-1の6対を加えた実端末34対、保存を開始しないことを調べるRustの回帰テストも通った。変換できない文字の新規保存と既存ファイルへの上書きは従来どおり拒否する。証跡は `/tmp/rv-latin1-open.Bw1E3Y/` の `readonly-append.json`、`permission-verified.json`、`append-permission-verified.json`、`pty-append.json`、`red.log`、`red-permission.log`、`red-append.log` と `targeted-append.log`。新しい独立クローンの全CIの記録先は `/tmp/rust-vim-full-ci-latin1-open.hOnBDA/`。
+
 全機能ビルド、整形、Clippy、Rustテスト2,858件が通過した。既存のパイプ起動失敗9条件、シェル改行54状態と実端末2対も一致した。証跡は `/tmp/rv-filter-empty.nrBJ6i/` の `workspace.log`、`pipe-exec.log` と `newlines.log`。
 
 空の `shell` で範囲フィルター、`:read !`、`:write !` を実行したときの診断、保存、undoを固定Vimに合わせた。一時ファイル方式では出力の読み込みが必要な場合にE91とE485を表示する。パイプ方式の読込・置換では空の出力を通常の処理に渡し、範囲・モードに応じて変更済み状態を更新する。直後、undo、undo後のredoを含む144条件と、画面・応答・保存バイト・端末復元の実端末32対が一致した。修正前は同じ144条件のうち109条件で差が出た。証跡は `/tmp/rv-filter-empty.nrBJ6i/` の `verified-144.json`、`pty-verified.json` と `red-144.json`。

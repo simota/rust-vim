@@ -220,6 +220,39 @@ fn write_target(
     Ok((target, original))
 }
 
+fn check_latin1_destination(
+    path: &Path,
+    options: &WriteOptions,
+    prepared: Option<&(PathBuf, Option<fs::Metadata>)>,
+) -> io::Result<()> {
+    let resolved;
+    let (target, original) = match prepared {
+        Some(target) => target,
+        None => {
+            resolved = write_target(path, options)?;
+            &resolved
+        }
+    };
+    if original.is_none() {
+        let parent = target.parent().expect("resolved parent");
+        let parent = std::ffi::CString::new(parent.as_os_str().as_bytes())
+            .expect("a canonical path cannot contain NUL");
+        // SAFETY: the canonical path remains live and NUL-terminated during the call.
+        let result = unsafe {
+            libc::faccessat(
+                libc::AT_FDCWD,
+                parent.as_ptr(),
+                libc::W_OK | libc::X_OK,
+                libc::AT_EACCESS,
+            )
+        };
+        if result != 0 {
+            return Err(opening_error(path, io::Error::last_os_error()));
+        }
+    }
+    Ok(())
+}
+
 fn write_report(
     text: &rv_core::ByteText,
     format: &rv_core::FileOptions,
@@ -293,7 +326,15 @@ pub fn save_file_with_hook(
         }
         let text = snapshot.byte_text();
         report = Some(write_report(&text, &format, options.binary, conversion));
-        let bytes = super::encode_output(text, format, options.binary).map_err(io::Error::other)?;
+        let latin1 = format.encoding == rv_core::Encoding::Latin1;
+        let bytes = super::encode_output(text, format, options.binary).or_else(|error| {
+            // Vim can substitute characters in Latin-1, so an unusable path
+            // takes precedence over our stricter conversion diagnostic.
+            if latin1 {
+                check_latin1_destination(path, options, append_target.as_ref())?;
+            }
+            Err(io::Error::other(error))
+        })?;
         let (target, original) = match append_target {
             Some(target) => target,
             None => write_target(path, options)?,

@@ -26,8 +26,18 @@ commands += ['write missing//', 'write! missing/.', 'write regular/', 'write mis
 cases = [(command, 80, False) for command in commands]
 cases += [('silent write! missing/', 40, False), ('silent wq! missing/', 40, False),
           ('2,1write! missing/', 80, True), ('2,1wq! missing/', 80, True)]
+cases = [(command, cols, reversed_range, original) for command, cols, reversed_range in cases]
+unicode_body = 'alpha😀\nnext\nlast\n'.encode()
+cases += [(command, 80, False, unicode_body) for command in (
+    'write ++enc=latin1 missing-parent/child',
+    'write! ++enc=latin1 missing-parent/child',
+    'write ++enc=latin1 regular/child',
+    'write! ++enc=latin1 dirlink',
+    'silent write! ++enc=latin1 missing-parent/child',
+    'silent! write! ++enc=latin1 missing-parent/child',
+)]
 rows = []
-for command, cols, reversed_range in cases:
+for command, cols, reversed_range, source in cases:
     row = {'command': command, 'cols': cols}
     for side, native in [('native', True), ('rust', False)]:
         with tempfile.TemporaryDirectory(prefix='rv-file-write-open-') as directory:
@@ -51,7 +61,7 @@ for command, cols, reversed_range in cases:
             def acknowledge(screen):
                 return b'\r' if 'Press ENTER' in screen['rows'][-1] else b''
             row[side] = report.observe(
-                (command, original, b'', b'gg0', False), b'', native,
+                (command, source, b'', b'gg0', False), b'', native,
                 following=[*steps, acknowledge, b':set nu?\r'], following_ready=guards,
                 settle_command_escape=False, initial_size=(24, cols), cwd=root,
             )
@@ -65,10 +75,10 @@ for command, cols, reversed_range in cases:
         if row['native'][field] != row['rust'][field]
     ]
     for side in ('native', 'rust'):
-        if not row[side]['targets_untouched'] or bytes(row[side]['saved']) != original:
+        if not row[side]['targets_untouched'] or bytes(row[side]['saved']) != source:
             row['differences'].append(side + '_file_contents')
     rows.append(row)
     output.write_text(json.dumps(rows))
     print(command, cols, row['differences'], flush=True)
 
-assert len(rows) == 28 and not any(row['differences'] for row in rows)
+assert len(rows) == 34 and not any(row['differences'] for row in rows)
