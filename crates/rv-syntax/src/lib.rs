@@ -1,1 +1,98 @@
-//! rv-syntax の境界。機能は各マイルストーンで実装する。
+//! Incremental syntax state, owned by the caller's parsing worker.
+
+use rv_core::Snapshot;
+use std::ops::ControlFlow;
+use tree_sitter::{LanguageError, ParseOptions, Parser, Tree};
+
+pub use tree_sitter::InputEdit;
+
+struct Parsed {
+    snapshot: Snapshot,
+    tree: Tree,
+}
+
+/// A parser and its last completed tree for one document.
+pub struct SyntaxParser {
+    parser: Parser,
+    state: Option<Parsed>,
+}
+
+impl SyntaxParser {
+    pub fn rust() -> Result<Self, LanguageError> {
+        let mut parser = Parser::new();
+        parser.set_language(&tree_sitter_rust::LANGUAGE.into())?;
+        Ok(Self {
+            parser,
+            state: None,
+        })
+    }
+
+    /// Apply byte edits in order if their baseline is still cached.
+    pub fn reparse(
+        &mut self,
+        snapshot: &Snapshot,
+        changes: Option<(&Snapshot, &[InputEdit])>,
+        cancelled: impl Fn() -> bool,
+    ) -> bool {
+        if cancelled() || u32::try_from(snapshot.len_bytes()).is_err() {
+            return false;
+        }
+        if self
+            .state
+            .as_ref()
+            .is_some_and(|state| same_text(&state.snapshot, snapshot))
+        {
+            return true;
+        }
+        let edited_tree = changes.and_then(|(baseline, edits)| {
+            let state = self.state.as_ref()?;
+            if !same_text(&state.snapshot, baseline) {
+                return None;
+            }
+            let mut tree = state.tree.clone();
+            for edit in edits {
+                tree.edit(edit);
+            }
+            Some(tree)
+        });
+
+        let mut read = |byte, _| {
+            if byte >= snapshot.len_bytes() {
+                return &[][..];
+            }
+            let (chunk, start) = snapshot.chunk_at_byte(byte).expect("byte in snapshot");
+            &chunk.as_bytes()[byte - start..]
+        };
+        let mut progress = |_: &tree_sitter::ParseState| {
+            if cancelled() {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        let parsed = self.parser.parse_with_options(
+            &mut read,
+            edited_tree.as_ref(),
+            Some(ParseOptions::new().progress_callback(&mut progress)),
+        );
+        if let Some(tree) = parsed
+            && !cancelled()
+        {
+            self.state = Some(Parsed {
+                snapshot: snapshot.clone(),
+                tree,
+            });
+            true
+        } else {
+            self.parser.reset();
+            false
+        }
+    }
+}
+
+fn same_text(left: &Snapshot, right: &Snapshot) -> bool {
+    left.version() == right.version() && left.shares_text(right)
+}
+
+#[cfg(test)]
+mod tests;
