@@ -2,6 +2,8 @@
 
 | 項目 | 再現キー列 | rust-vimの仕様と理由 |
 | --- | --- | --- |
+| 内部エンコーディング | `:set encoding=latin1<CR>` | Vimは内部エンコーディングを変更する。rust-vimはE518を返し、内部処理をUTF-8に固定する。文字コードの変換はファイルの読み書きで扱う |
+| VimL式による置換 | `a` が2行あるファイルの先頭で `:s/a/\=toupper(submatch(0))/<CR>`、または `:%s/a/\=toupper(submatch(0))/<CR>` | Vimは式を評価して対象行の `a` を `A` にする。rust-vimは式置換の診断を表示し、本文を保持する。設計でVimLを対象外としているため |
 | fileencodingsの既定値 | `:set fileencodings?<CR>`、`:set fencs&<CR>` | 設計のファイルI/O節に従い`utf-8,cp932,euc-jp,latin1`を使う。固定Vimのcompiled defaultは`ucs-bom,utf-8,default,latin1`で、各々の`&`/`&vi`/`&vim`は自身の既定へ戻る。日本語のCP932/EUC-JP候補を既定で選ぶという設計判断を守るため。判定アルゴリズムの差分比較では両側へ同じ候補列を明示する |
 | 矩形選択 | `Ctrl-V` | 1.0の対象外（ユーザー決定）。Blockwise貼り付けは対象 |
 | 起動設定の不正UTF-8 | `printf '0r raw\377.txt\n' > init.vim` で設定を作り、同じ元バイトの名前 `raw\xff.txt` を用意して `-u init.vim` で起動 | 固定Vimはそのファイルを読み込む。rust-vimは設定ファイルをUTF-8に限定する設計に従い、その行を診断して次の行へ進む |
