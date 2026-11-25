@@ -13,49 +13,66 @@ pub(super) struct Point {
     pub native_col: usize,
 }
 impl Point {
-    fn prepare(&mut self, width: u16, cols: u16) {
+    fn prepare(&mut self, width: u16, metrics: rv_engine::TextMetrics) {
+        let mut cols = metrics.columns_on_row(self.row);
         if self.col == cols {
             self.row += 1;
             self.col = 0;
+            cols = metrics.columns_on_row(self.row);
         }
-        if width > cols - self.col && width <= cols {
+        if width > cols - self.col && width <= metrics.columns_on_row(self.row + 1) {
             self.row += 1;
             self.col = 0;
         }
     }
     fn advance(&mut self, text: Line<'_>, grapheme: &str, metrics: rv_engine::TextMetrics) {
-        let cols = metrics.columns;
         let cells = metrics.cells(text, self.byte, grapheme, self.native_col);
-        self.native_col +=
-            if cells.width > usize::from(cols) && !super::expansion(text, self.byte, grapheme) {
-                1
-            } else {
-                cells.total()
-            };
+
+        self.native_col += if !metrics.fits_on_screen_row(self.native_col + cells.head, cells.width)
+            && !super::expansion(text, self.byte, grapheme)
+        {
+            1
+        } else {
+            cells.total()
+        };
         if grapheme == "\t" {
             let spaces = metrics.tab_padding(self.logical_col);
-            self.advance_expansion(spaces, cols);
+            self.advance_expansion(spaces, metrics);
         } else {
             let width = metrics
                 .ambiwidth
                 .width(&display(text, self.byte, Cow::Borrowed(grapheme)))
                 .max(1) as u16;
             if super::expansion(text, self.byte, grapheme) {
-                self.advance_expansion(usize::from(width), cols);
+                self.advance_expansion(usize::from(width), metrics);
             } else {
-                let head =
-                    usize::from(width <= cols && width > cols - self.col && self.col != cols);
-                self.prepare(width, cols);
-                self.col += if width > cols { 1 } else { width };
+                let cols = metrics.columns_on_row(self.row);
+                let head = usize::from(
+                    width <= metrics.columns_on_row(self.row + 1)
+                        && width > cols - self.col
+                        && self.col != cols,
+                );
+                self.prepare(width, metrics);
+                self.col += if width > metrics.columns_on_row(self.row) {
+                    1
+                } else {
+                    width
+                };
                 self.logical_col += usize::from(width) + head;
             }
         }
         self.byte += grapheme.len();
     }
-    fn advance_expansion(&mut self, width: usize, cols: u16) {
+    fn advance_expansion(&mut self, width: usize, metrics: rv_engine::TextMetrics) {
         let cells = usize::from(self.col) + width;
-        self.row += (cells - 1) / usize::from(cols);
-        self.col = ((cells - 1) % usize::from(cols) + 1) as u16;
+        let cols = usize::from(metrics.columns_on_row(self.row));
+        if cells <= cols {
+            self.col = cells as u16;
+        } else {
+            let next = usize::from(metrics.columns_on_row(1));
+            self.row += 1 + (cells - cols - 1) / next;
+            self.col = ((cells - cols - 1) % next + 1) as u16;
+        }
         self.logical_col += width;
     }
 }
@@ -179,14 +196,31 @@ impl Index {
                         cells.head
                     }
                 });
-            let row = (point.native_col + offset) / usize::from(self.metrics.columns);
+            let row = self.metrics.screen_position(point.native_col + offset).0;
             (row + 1, row)
         } else {
             (
-                (point.native_col.saturating_sub(1) / usize::from(self.metrics.columns)) + 1,
+                self.metrics
+                    .screen_position(point.native_col.saturating_sub(1))
+                    .0
+                    + 1,
                 0,
             )
         }
+    }
+
+    pub fn start_before_column(&mut self, buffer: &Buffer, line: usize, column: usize) -> Point {
+        let text = buffer.line_content(line).expect("render line");
+        if text.len_bytes() < STRIDE {
+            return Point::default();
+        }
+        let index = self.lines.entry(line).or_default();
+        let row = self.metrics.screen_position(column).0;
+        index.extend(text, self.metrics, 0, row);
+        let point = index
+            .points
+            .partition_point(|point| point.native_col <= column);
+        index.points[point.saturating_sub(1)]
     }
 
     pub fn start(&mut self, buffer: &Buffer, line: usize, row: usize) -> Point {

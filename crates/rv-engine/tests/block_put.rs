@@ -99,3 +99,32 @@ fn oversized_block_put_preserves_text_and_matches_vims_cursor_and_modified_state
             .is_some_and(|message| message.contains("長すぎ"))
     );
 }
+
+#[test]
+fn block_put_uses_full_width_after_the_numbered_row_when_cpo_contains_n() {
+    let original = format!("{}界end\n012345678901234567890123456789", "a".repeat(19));
+    for (flag, second_line) in [
+        (false, "012345678901234567890Y123456789"),
+        (true, "0123456789012345678901Y23456789"),
+    ] {
+        let mut editor = Editor::with_text(original.clone());
+        editor.handle(Event::Resize { cols: 12, rows: 24 });
+        editor
+            .set_option("number", rv_engine::OptionValue::Bool(true))
+            .unwrap();
+        if flag {
+            editor
+                .set_option("cpoptions", rv_engine::OptionValue::Str("n".into()))
+                .unwrap();
+        }
+        block(&mut editor, "X\nY", 1);
+        keys(&mut editor, "19l\"ap");
+        assert_eq!(
+            editor.buffer().text(),
+            format!("{}界Xend\n{second_line}", "a".repeat(19))
+        );
+        assert_eq!(editor.cursor(), (0, 22));
+        keys(&mut editor, "u");
+        assert_eq!(editor.buffer().text(), original);
+    }
+}

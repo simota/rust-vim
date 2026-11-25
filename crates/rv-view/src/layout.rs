@@ -16,13 +16,13 @@ use unicode_width::UnicodeWidthStr;
 
 struct Painter<'a> {
     frame: &'a mut Frame,
-    cols: u16,
+    metrics: rv_engine::TextMetrics,
     left: u16,
-    ambiwidth: rv_engine::Ambiwidth,
-    tabstop: NonZeroUsize,
+    line_start: usize,
     height: usize,
     skip: usize,
     visible_from: usize,
+    column_clip: Option<(usize, usize)>,
     logical_cursor: Option<(u16, usize)>,
     virtual_cursor_column: Option<usize>,
     native_row: usize,
@@ -60,11 +60,23 @@ impl SearchPaint<'_> {
     }
 }
 impl Painter<'_> {
+    fn columns(&self) -> u16 {
+        self.metrics.columns_on_row(self.row - self.line_start)
+    }
+    fn gutter(&self, row: usize) -> u16 {
+        if row != 0 && self.metrics.continuation_columns != 0 {
+            0
+        } else {
+            self.left
+        }
+    }
     fn prepare(&mut self, width: u16) {
-        if self.col == self.cols {
+        if self.col == self.columns() {
             self.wrap();
         }
-        if width > self.cols - self.col && width <= self.cols {
+        if width > self.columns() - self.col
+            && width <= self.metrics.columns_on_row(self.row - self.line_start + 1)
+        {
             self.put(self.col, Cell::new(">", 1));
             self.wrap();
         }
@@ -83,10 +95,17 @@ impl Painter<'_> {
         self.col = 0;
     }
     fn paint_tab(&mut self, width: usize) {
-        let cols = usize::from(self.cols);
         let end = usize::from(self.col).saturating_add(width) - 1;
-        let end_row = self.row.saturating_add(end / cols);
-        let end_col = (end % cols + 1) as u16;
+        let cols = usize::from(self.columns());
+        let (end_row, end_col) = if end < cols {
+            (self.row, end as u16 + 1)
+        } else {
+            let next = usize::from(self.metrics.columns_on_row(1));
+            (
+                self.row.saturating_add(1 + (end - cols) / next),
+                ((end - cols) % next + 1) as u16,
+            )
+        };
         let start_row = self.row;
         let start_col = self.col;
         let visible = self.height.min(usize::from(self.frame.dimensions().1));
@@ -97,7 +116,11 @@ impl Painter<'_> {
         for row in first..limit {
             self.row = row;
             let from = if row == start_row { start_col } else { 0 };
-            let to = if row == end_row { end_col } else { self.cols };
+            let to = if row == end_row {
+                end_col
+            } else {
+                self.columns()
+            };
             for col in from..to {
                 self.put(col, Cell::new(" ", 1));
             }
@@ -114,15 +137,19 @@ impl Painter<'_> {
             cell.style = self.style;
         }
         if self.row >= self.visible_from && self.row - self.skip < self.height {
-            self.frame
-                .set_cell(col + self.left, (self.row - self.skip) as u16, cell);
+            let x = col + self.gutter(self.row - self.line_start);
+            // The first visible row retains its number gutter even when it
+            // starts at a wrap that otherwise uses the entire screen width.
+            if self.row != self.visible_from || x >= self.left {
+                self.frame.set_cell(x, (self.row - self.skip) as u16, cell);
+            }
         }
     }
-    fn cursor(&mut self, col: u16, row: usize, base_style: Style) {
+    fn cursor(&mut self, col: u16, row: usize, line_row: usize, base_style: Style) {
         self.logical_cursor = Some((col, row));
         if row >= self.visible_from && row - self.skip < self.height {
-            self.frame
-                .set_cursor(Some((col + self.left, (row - self.skip) as u16)));
+            let x = col + self.gutter(line_row);
+            self.frame.set_cursor(Some((x, (row - self.skip) as u16)));
             self.frame.set_cursor_base_style(base_style);
         }
     }
@@ -133,7 +160,7 @@ impl Painter<'_> {
         if self.row >= self.skip + self.height {
             return;
         }
-        if width > self.cols {
+        if width > self.columns() {
             self.put(self.col, Cell::new(">", 1));
             self.col += 1;
         } else {
@@ -175,7 +202,7 @@ pub(super) fn render_startup_body_at(
     viewport: (usize, usize),
 ) {
     frame.startup_viewport = Some(viewport);
-    render_buffer_at(editor, frame, None, viewport, Some(wraps));
+    render_buffer_at(editor, frame, None, viewport, None, Some(wraps));
 }
 
 pub(super) fn startup_edit_fits_viewport(editor: &Editor, viewport: (usize, usize)) -> bool {
@@ -235,13 +262,21 @@ pub(super) fn startup_rows_revealed(editor: &Editor) -> u16 {
         .unwrap_or(0)
 }
 fn render_buffer_with(editor: &Editor, frame: &mut Frame, index: Option<&mut Index>) {
-    render_buffer_at(editor, frame, index, editor.presentation_viewport(), None);
+    render_buffer_at(
+        editor,
+        frame,
+        index,
+        editor.presentation_viewport(),
+        None,
+        None,
+    );
 }
 fn render_buffer_at(
     editor: &Editor,
     frame: &mut Frame,
     mut index: Option<&mut Index>,
     viewport: (usize, usize),
+    skip_columns: Option<usize>,
     wraps: Option<&mut [bool]>,
 ) {
     let (cols, rows) = frame.dimensions();
@@ -273,15 +308,20 @@ fn render_buffer_at(
     let startup_highlights = wraps.as_ref().and_then(|_| {
         editor.startup_substitute_highlights(topline..topline.saturating_add(height))
     });
+    let physical_skip = if skip_columns.is_some() {
+        0
+    } else {
+        top_screen_row
+    };
     let mut painter = Painter {
         frame,
-        cols,
+        metrics: editor.presentation_text_metrics(),
         left,
-        ambiwidth: editor.ambiwidth(),
-        tabstop: editor.presentation_text_metrics().tabstop,
+        line_start: 0,
         height,
-        skip: top_screen_row,
-        visible_from: top_screen_row,
+        skip: physical_skip,
+        visible_from: physical_skip,
+        column_clip: skip_columns.map(|columns| (columns, top_screen_row)),
         logical_cursor: None,
         virtual_cursor_column: None,
         native_row: 0,
@@ -304,15 +344,19 @@ fn render_buffer_at(
         let first_row = painter.row;
         // Vim's skipcol also clips later lines while the viewport starts
         // within a wrapped line.
-        let clipped = if line == topline { 0 } else { top_screen_row };
+        let clipped = if line == topline { 0 } else { physical_skip };
         painter.skip += clipped;
         painter.visible_from = painter.skip.max(first_row + clipped);
         let start = index.as_deref_mut().map_or_else(Point::default, |index| {
-            index.start(
-                editor.presentation_buffer(),
-                line,
-                painter.visible_from.saturating_sub(first_row),
-            )
+            if let Some(columns) = skip_columns {
+                index.start_before_column(editor.presentation_buffer(), line, columns)
+            } else {
+                index.start(
+                    editor.presentation_buffer(),
+                    line,
+                    painter.visible_from.saturating_sub(first_row),
+                )
+            }
         });
         if left > 0 {
             let row = (painter.visible_from - painter.skip) as u16;
@@ -368,6 +412,9 @@ fn render_buffer_at(
                     .expect("painted line"),
             }),
         );
+        if skip_columns.is_some() {
+            painter.native_row = painter.row + 1;
+        }
         if clipped != 0 {
             painter.row = painter.row.max(painter.visible_from) - clipped;
             painter.native_row = painter
@@ -414,7 +461,7 @@ fn render_buffer_at(
                 Some(cursor.1),
                 tab_end(editor),
             ) {
-                painter.cursor(column, painter.row + offset, Style::EndOfBuffer);
+                painter.cursor(column, painter.row + offset, offset, Style::EndOfBuffer);
             }
         }
         let mut cell = Cell::new("~", 1);
@@ -542,8 +589,15 @@ fn draw_line_from(
     highlights: Option<SearchPaint<'_>>,
 ) {
     let cursor_byte = cursor_byte.map(|byte| text.display_boundary(byte));
-    painter.row += start.row;
-    painter.col = start.col;
+    let clip = painter.column_clip;
+    painter.line_start = painter.row;
+    if clip.is_some() {
+        painter.col = 0;
+    } else {
+        painter.row += start.row;
+        painter.col = start.col;
+    }
+    let skipped_rows = clip.map_or(0, |(_, rows)| rows);
     let mut logical_col = start.logical_col;
     let native_origin = painter.native_row;
     let mut native_col = start.native_col;
@@ -571,11 +625,7 @@ fn draw_line_from(
         } else {
             Style::Normal
         };
-        let metrics = rv_engine::TextMetrics {
-            columns: painter.cols,
-            ambiwidth: painter.ambiwidth,
-            tabstop: painter.tabstop,
-        };
+        let metrics = painter.metrics;
         let cells = metrics.cells(text, byte, &grapheme, native_col);
         if cursor_byte == Some(byte) {
             let offset = if grapheme == "\t" && painter.tab_end {
@@ -589,11 +639,10 @@ fn draw_line_from(
                 native_col + offset
             };
             painter.virtual_cursor_column = Some(target);
-            painter.cursor(
-                (target % usize::from(painter.cols)) as u16,
-                native_origin + target / usize::from(painter.cols),
-                base_style,
-            );
+            let (row, col) = metrics.screen_position(target);
+            if row >= skipped_rows {
+                painter.cursor(col, native_origin + row - skipped_rows, row, base_style);
+            }
             if stop_at_cursor {
                 return;
             }
@@ -601,12 +650,24 @@ fn draw_line_from(
         if cells.width == 0 {
             continue;
         }
-        native_col +=
-            if cells.width > usize::from(painter.cols) && !expansion(text, byte, &grapheme) {
-                1
-            } else {
-                cells.total()
-            };
+
+        let native_start = native_col;
+        native_col += if !metrics.fits_on_screen_row(native_col + cells.head, cells.width)
+            && !expansion(text, byte, &grapheme)
+        {
+            1
+        } else {
+            cells.total()
+        };
+        if let Some((columns, _)) = clip
+            && native_start < columns
+        {
+            logical_col = native_col;
+            if native_col > columns {
+                painter.paint_tab(native_col - columns);
+            }
+            continue;
+        }
         if painter.row < painter.skip + painter.height {
             if grapheme == "\t" {
                 let spaces = metrics.tab_padding(logical_col);
@@ -615,9 +676,9 @@ fn draw_line_from(
             } else {
                 let expanded = expansion(text, byte, &grapheme);
                 let display = display(text, byte, grapheme);
-                let width = painter.ambiwidth.width(&display).max(1) as u16;
+                let width = metrics.ambiwidth.width(&display).max(1) as u16;
                 if expanded
-                    && (text.raw_utf8_at(byte).is_some() || width > painter.cols - painter.col)
+                    && (text.raw_utf8_at(byte).is_some() || width > painter.columns() - painter.col)
                 {
                     for character in display.graphemes(true) {
                         painter.prepare(1);
@@ -626,9 +687,9 @@ fn draw_line_from(
                     logical_col += usize::from(width);
                 } else {
                     let head = usize::from(
-                        width <= painter.cols
-                            && width > painter.cols - painter.col
-                            && painter.col != painter.cols,
+                        width <= metrics.columns_on_row(painter.row - painter.line_start + 1)
+                            && width > painter.columns() - painter.col
+                            && painter.col != painter.columns(),
                     );
                     painter.prepare(width);
                     let native = text
@@ -646,20 +707,24 @@ fn draw_line_from(
             return;
         }
     }
-    painter.native_row =
-        native_origin + native_col.saturating_sub(1) / usize::from(painter.cols) + 1;
+    painter.native_row = native_origin
+        + painter
+            .metrics
+            .screen_position(native_col.saturating_sub(1))
+            .0
+        + 1;
     if cursor_byte == Some(text.len_bytes()) {
         painter.virtual_cursor_column = Some(native_col);
+        let (row, col) = painter.metrics.screen_position(native_col);
         painter.cursor(
-            (native_col % usize::from(painter.cols)) as u16,
-            native_origin + native_col / usize::from(painter.cols),
+            col,
+            native_origin + row.saturating_sub(skipped_rows),
+            row,
             highlights.map_or(Style::Normal, |paint| {
                 paint.style(text.len_bytes()..text.len_bytes() + 1)
             }),
         );
-        painter.native_row = painter
-            .native_row
-            .max(native_origin + native_col / usize::from(painter.cols) + 1);
+        painter.native_row = painter.native_row.max(native_origin + row + 1);
     }
     if painter.row >= painter.skip + painter.height {
         return;
@@ -670,7 +735,7 @@ fn draw_line_from(
     {
         painter.style = Style::Visual;
         if full {
-            while painter.col < painter.cols {
+            while painter.col < painter.columns() {
                 painter.paint(" ", 1);
             }
         } else {
@@ -778,13 +843,13 @@ fn measure_line(
     let mut frame = Frame::new(0, 0);
     let mut painter = Painter {
         frame: &mut frame,
-        cols,
+        metrics,
         left: 0,
-        ambiwidth: metrics.ambiwidth,
-        tabstop: metrics.tabstop,
+        line_start: 0,
         height: usize::MAX,
         skip: 0,
         visible_from: 0,
+        column_clip: None,
         row: 0,
         col: 0,
         style: Style::Normal,
@@ -1269,6 +1334,21 @@ pub fn scroll_substitute_confirmation_with_metrics(
     (top - 1, 0)
 }
 
+#[derive(Clone, Copy)]
+struct RenderedViewport {
+    buffer: rv_engine::BufferId,
+    viewport: (usize, usize),
+    tabstop: NonZeroUsize,
+    wrap_columns: u16,
+}
+
+#[derive(Clone, Copy)]
+struct ResizedViewport {
+    buffer: rv_engine::BufferId,
+    viewport: (usize, usize),
+    columns: usize,
+}
+
 /// 同一セッションの表示位置索引。Frameの複製には含めない。
 #[derive(Default)]
 pub struct Renderer {
@@ -1280,10 +1360,12 @@ pub struct Renderer {
     completion_page: acknowledgement::Screen,
     message_background: acknowledgement::Background,
     rendered_lines: Option<(rv_engine::BufferId, usize)>,
-    command_echo_viewport: Option<(rv_engine::BufferId, (usize, usize), NonZeroUsize)>,
+    command_echo_viewport: Option<RenderedViewport>,
     cleared_filter_message: Option<(rv_engine::BufferId, u64)>,
     prepared_dimensions: Option<(u16, u16)>,
     prepared_status_rows: u16,
+    prepared_wrap_columns: u16,
+    resized_viewport: Option<ResizedViewport>,
     startup_command_line: bool,
     history_viewport_identity: std::rc::Weak<()>,
 }
@@ -1304,14 +1386,47 @@ impl Renderer {
         let status_rows = editor.status_line_rows();
         let old_status_rows = std::mem::replace(&mut self.prepared_status_rows, status_rows);
         let status_changed = old_status_rows != status_rows;
+        let continued = editor.presentation_text_metrics().columns_on_row(1);
+        let previous_continued = std::mem::replace(&mut self.prepared_wrap_columns, continued);
+        let wrap_columns_changed = previous_continued != continued;
         if let Some(old) = self.prepared_dimensions.replace(dimensions)
             && screen_valid
-            && (old != dimensions || status_changed)
+            && (old != dimensions || status_changed || wrap_columns_changed)
         {
             let window = editor
                 .window(editor.active_window_id())
                 .expect("active window");
             let current_viewport = (window.topline(), window.top_screen_row());
+            let id = window.buffer_id();
+            if wrap_columns_changed
+                && old.1 == dimensions.1
+                && !status_changed
+                && editor.history_output().is_none()
+                && current_viewport.1 != 0
+                && previous_continued > 0
+                && continued > 0
+            {
+                let columns = self
+                    .resized_viewport
+                    .filter(|clip| clip.buffer == id && clip.viewport == current_viewport)
+                    .map_or_else(
+                        || {
+                            current_viewport
+                                .1
+                                .saturating_mul(usize::from(previous_continued))
+                        },
+                        |clip| clip.columns,
+                    );
+                let viewport = (current_viewport.0, columns / usize::from(continued));
+                editor.set_viewport(viewport.0, viewport.1);
+                self.resized_viewport = Some(ResizedViewport {
+                    buffer: id,
+                    viewport,
+                    columns,
+                });
+            } else if old != dimensions {
+                self.resized_viewport = None;
+            }
             let old_body = (old.0, old.1.saturating_sub(old_status_rows));
             let body = (dimensions.0, dimensions.1.saturating_sub(status_rows));
             if old != dimensions
@@ -1348,11 +1463,9 @@ impl Renderer {
             let (top, skip) = editor.presentation_viewport();
             let body_rows = dimensions.1.saturating_sub(1 + status_rows);
             if skip != 0
-                && self
-                    .command_echo_viewport
-                    .is_some_and(|(old_buffer, _, old_tabstop)| {
-                        old_buffer == buffer && old_tabstop != tabstop
-                    })
+                && self.command_echo_viewport.is_some_and(|previous| {
+                    previous.buffer == buffer && previous.tabstop != tabstop
+                })
                 && (top != editor.presentation_cursor().0
                     || self
                         .index
@@ -1380,21 +1493,30 @@ impl Renderer {
             });
         }
         let viewport = editor.presentation_viewport();
+        self.resized_viewport = self.resized_viewport.filter(|clip| {
+            clip.buffer == buffer && clip.viewport == viewport && editor.history_output().is_none()
+        });
         if screen_valid && status_changed {
-            self.command_echo_viewport = Some((buffer, viewport, tabstop));
+            self.command_echo_viewport = Some(RenderedViewport {
+                buffer,
+                viewport,
+                tabstop,
+                wrap_columns: continued,
+            });
         } else if screen_valid
             && editor.history_output().is_none()
             && !editor.readonly_messages_active()
-            && self
-                .command_echo_viewport
-                .is_some_and(|(previous, old, previous_tabstop)| {
-                    // Changing tabstop can invalidate whole rows without
-                    // scrolling the terminal. Scrolling within a wrapped
-                    // top line still redraws the command row.
-                    previous == buffer
-                        && old != viewport
-                        && (previous_tabstop == tabstop || viewport.1 != 0 && viewport.1 != old.1)
-                })
+            && self.command_echo_viewport.is_some_and(|previous| {
+                // Repeated preparation can project the same cell clip
+                // before the screen containing that viewport is drawn.
+                let retained_clip =
+                    previous.wrap_columns != continued && self.resized_viewport.is_some();
+                previous.buffer == buffer
+                    && previous.viewport != viewport
+                    && !retained_clip
+                    && (previous.tabstop == tabstop
+                        || viewport.1 != 0 && viewport.1 != previous.viewport.1)
+            })
         {
             editor.clear_completed_command_line_echo();
         }
@@ -1426,7 +1548,14 @@ impl Renderer {
             return;
         }
         self.startup_command_line = false;
-        render_buffer_with(editor, frame, Some(&mut self.index));
+        render_buffer_at(
+            editor,
+            frame,
+            Some(&mut self.index),
+            editor.presentation_viewport(),
+            self.resized_viewport.map(|clip| clip.columns),
+            None,
+        );
         self.screen_cache.paint(editor, frame);
         if editor.command_line().is_some() {
             self.message_background.remember(frame);
@@ -1452,11 +1581,13 @@ impl Renderer {
         self.message_cache
             .paint(editor, frame, self.screen_cache.redraws_command_line());
         self.rendered_lines = Some((buffer, lines));
-        self.command_echo_viewport = Some((
+        let metrics = editor.presentation_text_metrics();
+        self.command_echo_viewport = Some(RenderedViewport {
             buffer,
-            editor.presentation_viewport(),
-            editor.presentation_text_metrics().tabstop,
-        ));
+            viewport: editor.presentation_viewport(),
+            tabstop: metrics.tabstop,
+            wrap_columns: metrics.columns_on_row(1),
+        });
         self.message_background.paint(editor, frame, background);
         let listing_heading = self.status_menu.before_command(editor, frame);
         super::render_history_output(editor, frame);

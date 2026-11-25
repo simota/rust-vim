@@ -902,10 +902,22 @@ impl super::Editor {
             .unwrap_or(crate::cells::DEFAULT_TABSTOP)
     }
     pub fn text_metrics(&self) -> crate::TextMetrics {
+        self.text_metrics_with_gutter(self.number_gutter_width(), self.tabstop())
+    }
+    pub(super) fn text_metrics_with_gutter(
+        &self,
+        gutter: u16,
+        tabstop: std::num::NonZeroUsize,
+    ) -> crate::TextMetrics {
         crate::TextMetrics {
-            columns: self.cols.saturating_sub(self.number_gutter_width()),
+            columns: self.cols.saturating_sub(gutter),
+            continuation_columns: if self.cpoptions_contains(b'n') {
+                self.cols
+            } else {
+                0
+            },
             ambiwidth: self.ambiwidth(),
-            tabstop: self.tabstop(),
+            tabstop,
         }
     }
     pub(super) fn minimum_number_width(&self) -> Option<u16> {
@@ -936,16 +948,12 @@ impl super::Editor {
         Self::gutter_for_lines(self.presentation_buffer().line_count(), width)
     }
     pub fn presentation_text_metrics(&self) -> crate::TextMetrics {
-        crate::TextMetrics {
-            columns: self
-                .cols
-                .saturating_sub(self.presentation_number_gutter_width()),
-            ambiwidth: self.ambiwidth(),
-            tabstop: self
-                .history_output
+        self.text_metrics_with_gutter(
+            self.presentation_number_gutter_width(),
+            self.history_output
                 .as_ref()
                 .map_or_else(|| self.tabstop(), |output| output.background.tabstop),
-        }
+        )
     }
     pub fn message_paging_enabled(&self) -> bool {
         matches!(self.option("more"), Some(OptionValue::Bool(true)))

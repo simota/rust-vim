@@ -80,6 +80,7 @@ python3 scripts/pty-modifiable-option.py
 python3 scripts/pty-expandtab.py
 python3 scripts/differential-expandtab.py
 python3 scripts/pty-tabstop.py
+python3 scripts/pty-number-continuation.py
 python3 scripts/differential-tabstop.py
 python3 scripts/differential-insert-wrap.py
 python3 scripts/differential-modeline.py

@@ -114,15 +114,14 @@ impl Editor {
 
     fn half_page_line_height(&self, line: usize, limit: usize) -> usize {
         let metrics = self.text_metrics();
-        let columns = usize::from(metrics.columns).max(1);
         let text = self.buffer().line_content(line).expect("visible line");
         let mut cells = 0usize;
         for (byte, grapheme) in text.graphemes() {
             cells = cells.saturating_add(metrics.cells(text, byte, &grapheme, cells).total());
-            if cells >= columns * limit {
+            if metrics.screen_position(cells).0 >= limit {
                 return limit;
             }
         }
-        cells.max(1).div_ceil(columns)
+        metrics.screen_position(cells.saturating_sub(1)).0 + 1
     }
 }

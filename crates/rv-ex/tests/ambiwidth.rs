@@ -55,7 +55,10 @@ fn confirmation_scroll_effect_carries_the_selected_ambiguous_width() {
     assert!(effects.iter().any(|effect| matches!(
         effect,
         rv_engine::Effect::ScrollSubstituteConfirmation {
-            ambiwidth: rv_engine::Ambiwidth::Double,
+            metrics: rv_engine::TextMetrics {
+                ambiwidth: rv_engine::Ambiwidth::Double,
+                ..
+            },
             ..
         }
     )));

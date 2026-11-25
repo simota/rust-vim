@@ -65,14 +65,10 @@ impl HistoryBackground {
     }
 
     pub(super) fn text_metrics(&self, editor: &Editor) -> crate::TextMetrics {
-        crate::TextMetrics {
-            columns: editor.cols.saturating_sub(Editor::gutter_for_lines(
-                self.buffer.line_count(),
-                self.number_width,
-            )),
-            ambiwidth: editor.ambiwidth(),
-            tabstop: self.tabstop,
-        }
+        editor.text_metrics_with_gutter(
+            Editor::gutter_for_lines(self.buffer.line_count(), self.number_width),
+            self.tabstop,
+        )
     }
     pub(super) fn apply_to_global_preview(
         self,

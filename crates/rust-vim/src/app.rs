@@ -152,23 +152,17 @@ fn submit(
             cursor,
             topline,
             top_screen_row,
-            cols,
             rows,
             up,
-            ambiwidth,
-            tabstop,
+            metrics,
         } => {
             let (topline, top_screen_row) = rv_view::scroll_substitute_confirmation_with_metrics(
                 &snapshot,
                 cursor,
                 (topline, top_screen_row),
-                (cols, rows),
+                (metrics.columns, rows),
                 up,
-                rv_engine::TextMetrics {
-                    columns: cols,
-                    ambiwidth,
-                    tabstop,
-                },
+                metrics,
             );
             let _ = sender.send(Ok(Event::SubstituteConfirmationScrolled {
                 request,

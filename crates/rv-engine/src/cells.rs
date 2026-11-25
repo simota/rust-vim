@@ -45,6 +45,8 @@ pub(super) const DEFAULT_TABSTOP: NonZeroUsize = NonZeroUsize::new(8).unwrap();
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TextMetrics {
     pub columns: u16,
+    /// Width after the first row, or zero when all rows have the same width.
+    pub continuation_columns: u16,
     pub ambiwidth: Ambiwidth,
     pub tabstop: NonZeroUsize,
 }
@@ -53,6 +55,7 @@ impl Default for TextMetrics {
     fn default() -> Self {
         Self {
             columns: 0,
+            continuation_columns: 0,
             ambiwidth: Ambiwidth::Single,
             tabstop: DEFAULT_TABSTOP,
         }
@@ -68,6 +71,36 @@ impl From<u16> for TextMetrics {
     }
 }
 impl TextMetrics {
+    pub fn columns_on_row(self, row: usize) -> u16 {
+        if row == 0 || self.continuation_columns == 0 {
+            self.columns
+        } else {
+            self.continuation_columns
+        }
+    }
+    pub fn screen_position(self, column: usize) -> (usize, u16) {
+        let first = usize::from(self.columns).max(1);
+        if self.continuation_columns == 0 {
+            return (column / first, (column % first) as u16);
+        }
+        if column < first {
+            return (0, column as u16);
+        }
+        let remaining = column - first;
+        let width = usize::from(self.columns_on_row(1)).max(1);
+        (1 + remaining / width, (remaining % width) as u16)
+    }
+    pub fn fits_on_screen_row(self, column: usize, width: usize) -> bool {
+        let columns = usize::from(self.columns);
+        let continued = usize::from(self.columns_on_row(1));
+        if width <= columns.min(continued) {
+            return true;
+        }
+        if width > columns.max(continued) {
+            return false;
+        }
+        width <= usize::from(self.columns_on_row(self.screen_position(column).0))
+    }
     pub fn tab_padding(self, column: usize) -> usize {
         let stop = self.tabstop.get();
         stop - column % stop
@@ -105,7 +138,6 @@ fn text_cells_with_metrics(
     column: usize,
     metrics: TextMetrics,
 ) -> TextCells {
-    let columns = metrics.columns;
     let alias = line.raw_utf8_at(byte).map(|(value, _)| value);
     let raw = line.raw_byte_at(byte);
     let shaped = crate::arabic_display(line, byte, &line.decoded_grapheme(byte, text.into()));
@@ -145,12 +177,12 @@ fn text_cells_with_metrics(
     };
     let multibyte =
         alias.is_some() || (raw.is_none() && text.chars().next().is_some_and(|c| c.len_utf8() > 1));
-    let head = usize::from(
-        columns > 1
-            && width == 2
-            && multibyte
-            && column % usize::from(columns) == usize::from(columns) - 1,
-    );
+    let head = if metrics.columns != 0 && width == 2 && multibyte {
+        let (row, col) = metrics.screen_position(column);
+        usize::from(metrics.columns_on_row(row + 1) > 1 && col + 1 == metrics.columns_on_row(row))
+    } else {
+        0
+    };
     TextCells { width, head }
 }
 

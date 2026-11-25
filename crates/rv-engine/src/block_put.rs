@@ -1,8 +1,12 @@
 use crate::{Editor, Register, TextMetrics};
 use rv_core::{ByteText, Edit, Line, MarkPolicy, Pos, Transaction};
 
-fn head(width: usize, multibyte: bool, column: usize, columns: usize) -> usize {
-    usize::from(width == 2 && multibyte && columns > 0 && column % columns == columns - 1)
+fn head(width: usize, multibyte: bool, column: usize, metrics: TextMetrics) -> usize {
+    if width != 2 || !multibyte || metrics.columns == 0 {
+        return 0;
+    }
+    let (row, col) = metrics.screen_position(column);
+    usize::from(col + 1 == metrics.columns_on_row(row))
 }
 fn cells(text: &str, raw: bool, column: usize, metrics: TextMetrics) -> (usize, usize) {
     let width = if raw {
@@ -16,7 +20,7 @@ fn cells(text: &str, raw: bool, column: usize, metrics: TextMetrics) -> (usize, 
     } else {
         metrics.ambiwidth.width(text).max(1)
     };
-    let head = head(width, text.len() > 1, column, usize::from(metrics.columns));
+    let head = head(width, text.len() > 1, column, metrics);
     (width + head, head)
 }
 // Vim 8.2のdo_putは補完幅だけをUTF-8バイトごとに数える。
@@ -38,7 +42,7 @@ fn padding(text: &ByteText, width: usize, metrics: TextMetrics) -> usize {
                 4
             } else {
                 let width = metrics.ambiwidth.width(c.encode_utf8(&mut [0; 4])).max(1);
-                width + head(width, true, 0, usize::from(metrics.columns))
+                width + head(width, true, 0, metrics)
             };
             first + (c.len_utf8() - 1) * 4
         };
