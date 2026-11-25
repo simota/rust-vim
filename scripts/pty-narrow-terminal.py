@@ -259,6 +259,77 @@ def body_redraw_cases():
             yield 8, label, differences
 
 
+def number_gutter_redraw_cases():
+    lines = [f"row-{line:02}\n".encode() for line in range(1, 37)]
+    body = b"".join(lines)
+    short_body = b"".join(lines[:3])
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-number-redraw-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set shortmess+=F ttimeoutlen=20\n")
+        for width in (8, 9, 10, 11, 12):
+            for label, command, following in (
+                ("行番号設定とEnterを分けて送信", b":", [b"set number", b"\r"]),
+                ("行番号設定の続きをEnterと送信", b":", [b"set number\r"]),
+                ("行番号設定とEnterを一括送信", b":set number\r", []),
+            ):
+                yield width, label, mode_differences(
+                    width, label, b"", command, following + [b"\x0c"], b"",
+                    saved=body, startup_config=config, cwd=root, body=body,
+                )
+        for width in (8, 10, 12):
+            for label, command, content in (
+                ("短い本文に行番号を付ける", b"set number", short_body),
+                ("短縮名で行番号を切り替える", b"set nu!", body),
+            ):
+                yield width, label, mode_differences(
+                    width, label, b"", b":", [command, b"\r", b"\x0c"], b"",
+                    saved=content, startup_config=config, cwd=root, body=content,
+                )
+
+
+def wrapped_option_redraw_cases():
+    body = b"".join(f"row-{line:02}\n".encode() for line in range(1, 37))
+    with tempfile.TemporaryDirectory(prefix="rv-wrapped-option-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set shortmess+=F ttimeoutlen=20 number\n")
+        for width in (8, 9, 10, 11, 12):
+            for label, command, response in (
+                ("行番号欄を広げる", b"set numberwidth=6", b"\r"),
+                ("行番号欄の幅を維持", b"set numberwidth=4", b"\r"),
+                ("本文を変えない設定", b"set shiftwidth=6", b"\r"),
+                ("折り返す設定入力を取り消す", b"set numberwidth=6", b"\x1b"),
+            ):
+                yield width, label, mode_differences(
+                    width, label, b"\x0c", b":", [command, response, b"\x0c"], b"",
+                    saved=body, startup_config=config, cwd=root, body=body,
+                )
+
+
+def short_number_width_cases():
+    body = b"".join(f"row-{line:02}\n".encode() for line in range(1, 37))
+    with tempfile.TemporaryDirectory(prefix="rv-short-number-width-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        for width in (8, 9, 10, 11, 12):
+            for old_width, new_width in ((4, 6), (6, 4)):
+                config.write_text(
+                    f"set shortmess+=F ttimeoutlen=20 number numberwidth={old_width}\n"
+                )
+                command = f"se nuw={new_width}".encode()
+                for entered, following, input_label in (
+                    (b":", [command, b"\r"], "Enterのみ"),
+                    (b":", [command + b"\r"], "文字とEnter"),
+                    (b":" + command + b"\r", [], "一括入力"),
+                ):
+                    label = f"行番号欄を{old_width}列から{new_width}列に変更 {input_label}"
+                    yield width, label, mode_differences(
+                        width, label, b"\x0c", entered, following + [b"\x0c"], b"",
+                        saved=body, startup_config=config, cwd=root, body=body,
+                    )
+
+
 def narrow_completion_list_cases():
     with tempfile.TemporaryDirectory(prefix="rv-narrow-list-") as directory:
         root = Path(directory)
@@ -588,6 +659,18 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in body_redraw_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in number_gutter_redraw_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in wrapped_option_redraw_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in short_number_width_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

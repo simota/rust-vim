@@ -1134,6 +1134,9 @@ pub fn run(
                     true,
                 )?;
             }
+            let pending_numbered_redraw = (enters_command && narrow_columns.is_some())
+                .then(|| mode_message.command_before_numbered_redraw(&editor))
+                .flatten();
             let narrow_edit = if enters_command {
                 mode_message.narrow_edit_command(&editor)
             } else {
@@ -1155,6 +1158,8 @@ pub fn run(
                 && previous_mode == rv_engine::Mode::Normal)
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
+            let numbered_redraw =
+                mode_message.begin_numbered_redraw(&editor, pending_numbered_redraw);
             if let Some(command) = narrow_edit {
                 mode_message.begin_narrow_edit(&editor, command);
             }
@@ -1332,6 +1337,7 @@ pub fn run(
                 || dismissed_listing.is_some()
                 || waited_for_diagnostic
                 || completed_narrow_edit
+                || numbered_redraw
                 || redraw_completion
                 || mode_message.shell_command_error()
                 || editor.normal_interrupt_hint_visible()

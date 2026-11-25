@@ -1036,7 +1036,15 @@ pub fn draw_body_after_opening_file_confirmation(
         move_cursor(out, 0, 0, output.cursor_address)?;
         write!(out, "\x1b[{scrolled}L")?;
     }
-    draw_terminal_output(out, None, frame, output, None, true, |_, _| false)
+    draw_terminal_output(
+        out,
+        None,
+        frame,
+        output,
+        None,
+        BodyDraw::OpeningConfirmation,
+        |_, _| false,
+    )
 }
 
 /// Move from the displayed command to the first candidate of a listing.
@@ -1141,7 +1149,15 @@ pub fn draw_with_terminal_output(
     frame: &Frame,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
-    draw_terminal_output(out, previous, frame, output, None, false, |_, _| false)
+    draw_terminal_output(
+        out,
+        previous,
+        frame,
+        output,
+        None,
+        BodyDraw::Diff,
+        |_, _| false,
+    )
 }
 
 /// Append a single-cell command line to a narrower physical terminal.
@@ -1214,9 +1230,15 @@ pub fn redraw_body_after_edit_report(
     let changed: Vec<_> = (0..rows.saturating_sub(1))
         .map(|row| (0..cols).any(|col| previous.cell(col, row) != frame.cell(col, row)))
         .collect();
-    draw_terminal_output(out, Some(previous), frame, output, None, false, |_, row| {
-        changed.get(usize::from(row)).copied().unwrap_or_default()
-    })
+    draw_terminal_output(
+        out,
+        Some(previous),
+        frame,
+        output,
+        None,
+        BodyDraw::Diff,
+        |_, row| changed.get(usize::from(row)).copied().unwrap_or_default(),
+    )
 }
 
 /// Clear the command that Vim redraws while restoring a temporary status line.
@@ -1236,9 +1258,15 @@ pub fn erase_narrow_command_after_status(
     if wraps != 0 {
         restore_mode_scroll_rows(out, rows, wraps, false, output)?;
     }
-    draw_terminal_output(out, Some(frame), frame, output, None, false, |_, row| {
-        row < wraps
-    })
+    draw_terminal_output(
+        out,
+        Some(frame),
+        frame,
+        output,
+        None,
+        BodyDraw::Diff,
+        |_, row| row < wraps,
+    )
 }
 
 /// Draw the visible body and scroll a mode announcement off the last row.
@@ -1249,9 +1277,15 @@ pub fn draw_with_mode_scroll(
     text: &str,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
-    draw_terminal_output(out, previous, frame, output, Some(text), false, |_, _| {
-        false
-    })
+    draw_terminal_output(
+        out,
+        previous,
+        frame,
+        output,
+        Some(text),
+        BodyDraw::Diff,
+        |_, _| false,
+    )
 }
 
 pub fn draw_startup_update(
@@ -1267,9 +1301,61 @@ pub fn draw_startup_update(
         frame,
         output,
         None,
-        false,
+        BodyDraw::Diff,
         |col, row| update.writes_cell(col, row),
     )
+}
+
+pub fn draw_body_after_number_gutter_change(
+    out: &mut impl Write,
+    previous: &Frame,
+    frame: &Frame,
+    was_numbered: bool,
+    gutter: u16,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    out.write_all(b"\r")?;
+    let body_draw = if was_numbered {
+        BodyDraw::ChangedNumberWidth(gutter)
+    } else {
+        BodyDraw::NumberColumn
+    };
+    draw_terminal_output(
+        out,
+        Some(previous),
+        frame,
+        output,
+        None,
+        body_draw,
+        |_, _| false,
+    )
+}
+
+pub fn draw_after_scrolled_command(
+    out: &mut impl Write,
+    previous: &Frame,
+    frame: &Frame,
+    gutter: u16,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    draw_terminal_output(
+        out,
+        Some(previous),
+        frame,
+        output,
+        None,
+        BodyDraw::RestoredCommand(gutter),
+        |_, _| false,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BodyDraw {
+    Diff,
+    OpeningConfirmation,
+    NumberColumn,
+    ChangedNumberWidth(u16),
+    RestoredCommand(u16),
 }
 
 fn draw_terminal_output(
@@ -1278,7 +1364,7 @@ fn draw_terminal_output(
     frame: &Frame,
     output: TerminalOutput<'_>,
     scrolling_mode: Option<&str>,
-    retain_opening_rows: bool,
+    body_draw: BodyDraw,
     force: impl Fn(u16, u16) -> bool,
 ) -> io::Result<()> {
     let TerminalOutput {
@@ -1293,6 +1379,15 @@ fn draw_terminal_output(
     } = output;
     let (cols, rows) = frame.dimensions();
     let narrow = narrow_physical_columns(cols);
+    let retain_opening_rows = body_draw == BodyDraw::OpeningConfirmation;
+    let preserve_command_footer = matches!(
+        body_draw,
+        BodyDraw::NumberColumn | BodyDraw::ChangedNumberWidth(_)
+    );
+    let gutter_for_changed_run = match body_draw {
+        BodyDraw::RestoredCommand(gutter) | BodyDraw::ChangedNumberWidth(gutter) => Some(gutter),
+        _ => None,
+    };
     let mut adjusted = previous
         .filter(|old| {
             (frame.preserve_on_resize() && old.dimensions() != frame.dimensions())
@@ -1397,7 +1492,9 @@ fn draw_terminal_output(
     let mut previous_wrapped = false;
     for row in order.chain(0..if opening_report { footer_row } else { rows }) {
         let footer = row == rows.saturating_sub(1);
-        if footer && (scrolling_mode.is_some() || preserve_status_overflow) {
+        if footer
+            && (scrolling_mode.is_some() || preserve_status_overflow || preserve_command_footer)
+        {
             continue;
         }
         let skip_cleared_body = (custom_clear || narrow.is_some() && previous.is_none()) && !footer;
@@ -1451,8 +1548,20 @@ fn draw_terminal_output(
                         && old_cell.native_codepoint == cell.native_codepoint)
                     && display_style(old, col, row) == style
             });
+            let bridges_changed_cells = gutter_for_changed_run
+                .is_some_and(|gutter| col + 1 != gutter)
+                && !footer
+                && output_cursor == Some((col, row))
+                && cell.width == 1
+                && cell.text.is_ascii()
+                && cell.native_codepoint.is_none()
+                && previous.is_some_and(|old| {
+                    (col + 1..end.min(col.saturating_add(6)))
+                        .any(|next| old.cell(next, row) != frame.cell(next, row))
+                });
             if cell.width == 0
                 || !force(col, row)
+                    && !bridges_changed_cells
                     && !entering_command_line
                     && (col != 0 || !previous_wrapped)
                     && unchanged
@@ -1470,7 +1579,7 @@ fn draw_terminal_output(
             }
             if output_cursor != Some((col, row)) {
                 if narrow.is_some()
-                    && previous.is_none()
+                    && (previous.is_none() || body_draw == BodyDraw::NumberColumn)
                     && !footer
                     && col == 0
                     && let Some((_, y)) = output_cursor
@@ -1592,4 +1701,15 @@ pub fn has_status_above_blank_footer(frame: &Frame) -> bool {
     rows >= 2
         && frame.display_style(0, rows - 2) == Some(Style::StatusLine)
         && (0..cols).all(|col| frame.cell(col, rows - 1) == Some(&blank))
+}
+
+pub fn has_wrapped_body_above_blank_footer(frame: &Frame) -> bool {
+    let (cols, rows) = frame.dimensions();
+    let Some(physical) = narrow_physical_columns(cols) else {
+        return false;
+    };
+    let blank = Cell::default();
+    rows >= 2
+        && (0..cols).all(|col| frame.cell(col, rows - 1) == Some(&blank))
+        && (physical..cols).any(|col| frame.cell(col, rows - 2) != Some(&blank))
 }

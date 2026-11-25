@@ -28,9 +28,15 @@ pub(super) struct ModeMessage {
     skip_redraw: bool,
     shell_command_error: bool,
     narrow_command: NarrowCommand,
+    numbered_redraw: Option<NumberGutterCommand>,
     narrow_edit: Option<NarrowEdit>,
     opening_file_confirmation: Option<((u16, u16), u16)>,
     completion_generation: Option<u64>,
+}
+
+pub(super) struct NumberGutterCommand {
+    text: String,
+    old_width: u16,
 }
 
 struct NarrowEdit {
@@ -50,6 +56,12 @@ enum NarrowCommand {
         menu: Option<NarrowMenu>,
     },
     Other,
+}
+
+enum CommandBodyRestoration<'a> {
+    Unchanged,
+    Scrolled,
+    TemporaryStatus(&'a str),
 }
 
 #[derive(Clone, Copy)]
@@ -256,7 +268,8 @@ impl NarrowCommand {
                 (cols, rows),
                 prefix_len,
                 &command.as_bytes()[prefix_len..],
-                !rv_tui::has_status_above_blank_footer(old),
+                !(rv_tui::has_status_above_blank_footer(old)
+                    || rv_tui::has_wrapped_body_above_blank_footer(old)),
                 output,
             )?;
         } else {
@@ -269,30 +282,38 @@ impl NarrowCommand {
         }))
     }
 
-    fn restore_status_body(
+    fn restore_command_body(
         &self,
         out: &mut impl Write,
         editor: &Editor,
         old: &mut Frame,
         frame: &Frame,
         output: TerminalOutput<'_>,
-    ) -> io::Result<Option<&str>> {
+    ) -> io::Result<CommandBodyRestoration<'_>> {
         let (cols, rows) = frame.dimensions();
         let Self::Painted {
             command,
             rows: command_rows,
-            menu: Some(menu),
-            ..
+            menu,
         } = self
         else {
-            return Ok(None);
+            return Ok(CommandBodyRestoration::Unchanged);
         };
         if *command_rows <= 1
             || old.dimensions() != (cols, rows)
             || !frame.terminal_scrolls().is_empty()
         {
-            return Ok(None);
+            return Ok(CommandBodyRestoration::Unchanged);
         }
+        let Some(menu) = menu else {
+            let scroll = command_rows - 1;
+            if scroll <= rows.saturating_sub(5) {
+                rv_tui::restore_mode_scroll_rows(out, rows, scroll, false, output)?;
+                old.scroll_region(0..rows, -i32::from(scroll));
+                return Ok(CommandBodyRestoration::Scrolled);
+            }
+            return Ok(CommandBodyRestoration::Unchanged);
+        };
         if matches!(menu, NarrowMenu::Scrolled) {
             if *command_rows <= rows.saturating_sub(5)
                 && (*command_rows..rows - 1).all(|row| {
@@ -309,19 +330,19 @@ impl NarrowCommand {
                 old.scroll_region(0..rows, -i32::from(*command_rows));
                 clear_row(old, rows - 1);
             }
-            return Ok(None);
+            return Ok(CommandBodyRestoration::Unchanged);
         }
         if matches!(menu, NarrowMenu::Listed)
             || !(1..rows - self.rows())
                 .all(|row| (0..cols).all(|col| old.cell(col, row - 1) == frame.cell(col, row)))
         {
-            return Ok(None);
+            return Ok(CommandBodyRestoration::Unchanged);
         }
         // Vim restores the status line before repairing the scrolled body.
         // A temporary status line leaves no status cells to paint.
         if matches!(menu, NarrowMenu::Status) {
             if editor.status_line_rows() == 0 {
-                return Ok(None);
+                return Ok(CommandBodyRestoration::Unchanged);
             }
             let mut status = frame.clone();
             rv_view::render_status_row(editor, &mut status);
@@ -330,11 +351,11 @@ impl NarrowCommand {
             for row in rows - 2..rows {
                 copy_row(old, row, frame, row);
             }
-            return Ok(None);
+            return Ok(CommandBodyRestoration::Unchanged);
         }
         rv_tui::restore_mode_scroll(out, rows, false, output)?;
         old.scroll_region(0..rows, -1);
-        Ok(Some(command))
+        Ok(CommandBodyRestoration::TemporaryStatus(command))
     }
 }
 
@@ -449,6 +470,49 @@ impl ModeMessage {
     pub(super) fn displaying_opening_file_confirmation(&self) -> bool {
         self.opening_file_confirmation.is_some()
     }
+    pub(super) fn command_before_numbered_redraw(
+        &self,
+        editor: &Editor,
+    ) -> Option<NumberGutterCommand> {
+        if editor.status_line_rows() != 0
+            || editor.ruler_enabled()
+            || self.command_body.is_some()
+            || self.scrolled.is_some()
+            || self.skip_redraw
+            || self.displaying_opening_file_confirmation()
+            || editor.command_completion_output().is_some()
+        {
+            return None;
+        }
+        let command = NarrowCommand::plain(editor)?;
+        let (cols, _) = editor.dimensions();
+        (command.starts_with(':') && self.narrow_command.can_append(&command, cols, 1)).then_some(
+            NumberGutterCommand {
+                text: command,
+                old_width: editor.presentation_number_gutter_width(),
+            },
+        )
+    }
+
+    pub(super) fn begin_numbered_redraw(
+        &mut self,
+        editor: &Editor,
+        command: Option<NumberGutterCommand>,
+    ) -> bool {
+        let width = editor.presentation_number_gutter_width();
+        self.numbered_redraw = command.filter(|command| {
+            width != 0
+                && width != command.old_width
+                && editor.status_line_rows() == 0
+                && !editor.ruler_enabled()
+                && editor.mode() == Mode::Normal
+                && editor.command_line().is_none()
+                && editor.presentation_message().is_none()
+                && editor.history_output().is_none()
+        });
+        self.numbered_redraw.is_some()
+    }
+
     pub(super) fn narrow_edit_command(&self, editor: &Editor) -> Option<String> {
         let (cols, _) = editor.dimensions();
         rv_tui::narrow_physical_columns(cols)?;
@@ -1290,6 +1354,32 @@ impl ModeMessage {
                 NarrowCommand::Closed
             },
         );
+        if let Some(command) = self.numbered_redraw.take()
+            && let Some(old) = previous
+                .as_ref()
+                .filter(|old| old.dimensions() == (cols, rows))
+            && frame.terminal_scrolls().is_empty()
+        {
+            let prefix = narrow_command.len();
+            rv_tui::append_narrow_command_line(
+                out,
+                (cols, rows),
+                prefix,
+                &command.text.as_bytes()[prefix..],
+                !rv_tui::has_wrapped_body_above_blank_footer(old),
+                output,
+            )?;
+            rv_tui::draw_body_after_number_gutter_change(
+                out,
+                old,
+                frame,
+                command.old_width != 0,
+                editor.presentation_number_gutter_width(),
+                output,
+            )?;
+            *previous = Some(frame.clone());
+            return Ok(());
+        }
         if std::mem::take(&mut self.skip_redraw) {
             return Ok(());
         }
@@ -1542,13 +1632,23 @@ impl ModeMessage {
                 && editor.history_output().is_none()
                 && let Some(old) = previous.as_mut()
             {
-                narrow_command.restore_status_body(out, editor, old, frame, output)?
+                narrow_command.restore_command_body(out, editor, old, frame, output)?
             } else {
-                None
+                CommandBodyRestoration::Unchanged
             };
-            rv_tui::draw_with_terminal_output(out, previous.as_ref(), frame, output)?;
-            if let Some(command) = restore_command {
-                rv_tui::erase_narrow_command_after_status(out, frame, command, output)?;
+            if matches!(restore_command, CommandBodyRestoration::Scrolled) {
+                rv_tui::draw_after_scrolled_command(
+                    out,
+                    previous.as_ref().unwrap(),
+                    frame,
+                    editor.presentation_number_gutter_width(),
+                    output,
+                )?;
+            } else {
+                rv_tui::draw_with_terminal_output(out, previous.as_ref(), frame, output)?;
+                if let CommandBodyRestoration::TemporaryStatus(command) = restore_command {
+                    rv_tui::erase_narrow_command_after_status(out, frame, command, output)?;
+                }
             }
             if editor.command_line().is_some() && previous.as_ref() == Some(frame) {
                 // Waiting for a pending Escape can update the cursor without
