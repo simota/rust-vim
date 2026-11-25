@@ -95,6 +95,14 @@ impl Editor {
                 },
                 None,
             ),
+            Key::Special { .. } if key.horizontal_word().is_some() => {
+                let (forward, _) = key.horizontal_word().expect("horizontal word key");
+                let key = if forward { 'w' } else { 'b' };
+                (
+                    crate::word::visual_destination(self.buffer(), pos, key, 1).0,
+                    None,
+                )
+            }
             Key::Special { .. } if key.line_edge().is_some() => {
                 let edge = key.line_edge().expect("line-edge key");
                 let line = if edge.control {
@@ -243,7 +251,9 @@ impl Editor {
     }
 
     fn insert_resolved_key(&mut self, key: Key, quoted: bool, literal_prefix: Option<&ByteText>) {
-        if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down) || key.line_edge().is_some()
+        if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
+            || key.line_edge().is_some()
+            || key.horizontal_word().is_some()
         {
             self.insert_arrow(key);
             return;

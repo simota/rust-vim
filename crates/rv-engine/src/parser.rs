@@ -27,6 +27,7 @@ pub enum Motion {
     WordForward,
     WordForwardBig,
     WordBack,
+    WordBackBig,
     WordEnd,
     Mark { name: char, linewise: bool },
     SearchRepeat { reverse: bool },
@@ -294,6 +295,14 @@ impl Parser {
                 }));
             }
             Key::Special { .. } if matches!(self.prefix, Prefix::None) => {
+                if let Some((forward, big)) = key.horizontal_word() {
+                    return self.target(Target::Motion(match (forward, big) {
+                        (false, false) => Motion::WordBack,
+                        (false, true) => Motion::WordBackBig,
+                        (true, false) => Motion::WordForward,
+                        (true, true) => Motion::WordForwardBig,
+                    }));
+                }
                 let Some(edge) = key.line_edge() else {
                     return Parse::Invalid;
                 };
@@ -569,6 +578,7 @@ impl Parser {
             'w' => Some(Motion::WordForward),
             'W' => Some(Motion::WordForwardBig),
             'b' => Some(Motion::WordBack),
+            'B' => Some(Motion::WordBackBig),
             'e' => Some(Motion::WordEnd),
             'n' | 'N' => Some(Motion::SearchRepeat { reverse: c == 'N' }),
             _ => None,

@@ -341,11 +341,16 @@ impl Editor {
             Motion::WordForward => 'w',
             Motion::WordForwardBig => 'W',
             Motion::WordBack => 'b',
+            Motion::WordBackBig => 'B',
             Motion::WordEnd => 'e',
         };
         if matches!(
             motion,
-            Motion::WordForward | Motion::WordForwardBig | Motion::WordBack | Motion::WordEnd
+            Motion::WordForward
+                | Motion::WordForwardBig
+                | Motion::WordBack
+                | Motion::WordBackBig
+                | Motion::WordEnd
         ) {
             let destination = if matches!(self.mode, crate::Mode::Visual { .. }) {
                 crate::word::visual_destination

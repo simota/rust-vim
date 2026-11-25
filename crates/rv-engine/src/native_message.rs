@@ -2,7 +2,7 @@ mod arabic;
 
 use crate::{ByteText, MessageLine};
 
-fn option_character(bytes: &[u8]) -> (u32, usize) {
+pub(super) fn decode_native_character(bytes: &[u8]) -> (u32, usize) {
     let first = bytes[0];
     let length = match first {
         0xc0..=0xdf => 2,
@@ -35,13 +35,13 @@ pub(super) fn format_print_line(
     let mut previous_raw_c1 = false;
     let mut print_controls = Vec::new();
     while !source.is_empty() {
-        let (value, length) = option_character(source);
+        let (value, length) = decode_native_character(source);
         let mut end = length;
         let mut marks = String::new();
         let invalid = length == 1 && value >= 128;
         if !invalid {
             while end < source.len() {
-                let (mark, size) = option_character(&source[end..]);
+                let (mark, size) = decode_native_character(&source[end..]);
                 let Some(mark) = char::from_u32(mark).filter(|&c| crate::is_composing(c)) else {
                     break;
                 };
@@ -154,18 +154,18 @@ fn format_message(value: &[u8], mac: bool, highlight_escapes: bool) -> MessageLi
     let mut first = true;
     let mut previous_invalid = false;
     let leading = !bytes.is_empty()
-        && char::from_u32(option_character(bytes).0).is_some_and(crate::is_composing);
+        && char::from_u32(decode_native_character(bytes).0).is_some_and(crate::is_composing);
     if leading {
         output.push(' ');
         logical.push(b' ');
     }
     while !bytes.is_empty() {
-        let (c, length) = option_character(bytes);
+        let (c, length) = decode_native_character(bytes);
         let mut end = length;
         if length > 1 || bytes[0] < 0x80 {
             let mut previous = c;
             while end < bytes.len() {
-                let (next, size) = option_character(&bytes[end..]);
+                let (next, size) = decode_native_character(&bytes[end..]);
                 if !(char::from_u32(next).is_some_and(crate::is_composing)
                     || (previous == 0x644 && matches!(next, 0x622 | 0x623 | 0x625 | 0x627)))
                 {
@@ -200,7 +200,7 @@ fn format_message(value: &[u8], mac: bool, highlight_escapes: bool) -> MessageLi
         } else {
             let mut at = 0;
             while at < end {
-                let (value, size) = option_character(&bytes[at..end]);
+                let (value, size) = decode_native_character(&bytes[at..end]);
                 if let Some(c) = char::from_u32(value) {
                     output.push(c);
                 } else if value < 0x200000 {
@@ -247,7 +247,7 @@ pub fn format_native_error(error: &str, argument: &ByteText, mac: bool) -> Messa
     let mut at = 0;
     let mut room = SIZE - bytes.len();
     while at < bytes.len() {
-        let (code, length) = option_character(&bytes[at..]);
+        let (code, length) = decode_native_character(&bytes[at..]);
         if length > 1 {
             at += length;
             continue;
@@ -330,7 +330,7 @@ pub(crate) fn native_screen_text(value: &[u8]) -> ByteText {
     let mut source = value;
     let mut units = Vec::new();
     while !source.is_empty() {
-        let (base, length) = option_character(source);
+        let (base, length) = decode_native_character(source);
         let invalid = length == 1 && source[0] >= 128;
         let printable = !(invalid
             || base < 32
@@ -340,7 +340,7 @@ pub(crate) fn native_screen_text(value: &[u8]) -> ByteText {
         let mut marks = Vec::new();
         if !invalid {
             while end < source.len() {
-                let (mark, size) = option_character(&source[end..]);
+                let (mark, size) = decode_native_character(&source[end..]);
                 if (size == 1 && source[end] >= 128)
                     || !(char::from_u32(mark).is_some_and(crate::is_composing)
                         || (end == length
@@ -405,7 +405,7 @@ fn native_file_units(value: &[u8], ambiwidth: crate::Ambiwidth) -> Vec<(usize, u
     let mut units = Vec::new();
     let mut at = 0;
     while at < value.len() {
-        let (code, length) = option_character(&value[at..]);
+        let (code, length) = decode_native_character(&value[at..]);
         let invalid = length == 1 && value[at] >= 128;
         let width = if invalid || (length > 1 && code == 0) || (128..160).contains(&code) {
             4
@@ -419,7 +419,7 @@ fn native_file_units(value: &[u8], ambiwidth: crate::Ambiwidth) -> Vec<(usize, u
         let mut end = at + length;
         if !invalid {
             while end < value.len() {
-                let (next, size) = option_character(&value[end..]);
+                let (next, size) = decode_native_character(&value[end..]);
                 if (size == 1 && value[end] >= 128)
                     || !(char::from_u32(next).is_some_and(crate::is_composing)
                         || (code == 0x644
@@ -472,7 +472,7 @@ pub fn truncate_native_message(value: &[u8], room: usize, ambiwidth: crate::Ambi
     let mut units = Vec::new();
     let mut at = 0;
     while at < value.len() {
-        let (code, length) = option_character(&value[at..]);
+        let (code, length) = decode_native_character(&value[at..]);
         let invalid = length == 1 && value[at] >= 128;
         let width = if invalid || (length > 1 && code == 0) || (128..160).contains(&code) {
             4
@@ -487,7 +487,7 @@ pub fn truncate_native_message(value: &[u8], room: usize, ambiwidth: crate::Ambi
         if !invalid {
             let mut previous = code;
             while end < value.len() {
-                let (next, size) = option_character(&value[end..]);
+                let (next, size) = decode_native_character(&value[end..]);
                 if (size == 1 && value[end] >= 128)
                     || !(char::from_u32(next).is_some_and(crate::is_composing)
                         || (previous == 0x644 && matches!(next, 0x622 | 0x623 | 0x625 | 0x627)))

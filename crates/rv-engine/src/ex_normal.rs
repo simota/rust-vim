@@ -46,6 +46,55 @@ pub(super) fn native_characters(
         Some(rv_core::NativeCodepoint::new(value).expect("Native UTF8"))
     })
 }
+
+fn normal_keys(command: &rv_core::ByteText) -> impl Iterator<Item = Key> {
+    let bytes = command.to_bytes();
+    let mut offset = 0;
+    let mut modifiers = 0;
+    std::iter::from_fn(move || {
+        let (value, modifiers) = loop {
+            match &bytes[offset..] {
+                [] => return None,
+                [0x80, 0xfc, mask, ..] => {
+                    modifiers = *mask;
+                    offset += 3;
+                }
+                // The escaped K_SPECIAL encodes a literal byte, not a terminal key.
+                [0x80, 0xfe, _, ..] => {
+                    offset += 3;
+                    break (0x80, std::mem::take(&mut modifiers));
+                }
+                [0x80, first, second, ..] => {
+                    offset += 3;
+                    let name = [*first, *second];
+                    let modifiers = std::mem::take(&mut modifiers);
+                    // Keep a modifier prefix distinct from an already encoded modified key
+                    // while the mapping table matches the original key sequence.
+                    return Some(if modifiers == 0 {
+                        Key::from_terminal_code(name, 0)
+                    } else {
+                        Key::Special { name, modifiers }
+                    });
+                }
+                input => {
+                    let (value, length) = crate::native_message::decode_native_character(input);
+                    offset += length;
+                    break (value, std::mem::take(&mut modifiers));
+                }
+            }
+        };
+        Some(match (value, modifiers) {
+            (10 | 13, 0) => Key::Enter,
+            (27, 0) => Key::Escape,
+            (value, modifiers) => char::from_u32(value)
+                .map(|character| Key::received_character(character, modifiers))
+                .unwrap_or_else(|| {
+                    Key::Native(rv_core::NativeCodepoint::new(value).expect("Native UTF8"))
+                }),
+        })
+    })
+}
+
 impl Editor {
     pub fn execute_normal(
         &mut self,
@@ -95,18 +144,13 @@ impl Editor {
             return Err("normalの再帰が深すぎます".into());
         }
         let buffer = self.windows[self.active_window].buffer;
-        let mut body = Vec::new();
-        for value in native_characters(command) {
-            body.push(QueuedKey {
-                key: match value.value() {
-                    27 => Key::Escape,
-                    10 | 13 => Key::Enter,
-                    _ => Key::from_native(value),
-                },
+        let body = normal_keys(command)
+            .map(|key| QueuedKey {
+                key,
                 source: KeySource::Script,
                 remap,
-            });
-        }
+            })
+            .collect();
         let silence = silence.with_parent(self.ex_silence());
         let global_echo = (self.global.is_some() && silence != ExSilence::Inherit)
             .then(|| self.completed_command_line_echo().cloned())

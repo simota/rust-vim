@@ -95,6 +95,41 @@ fn raw_normal_input_decodes_native_characters_for_insert_and_replace() {
         }
     }
 }
+
+#[test]
+fn normal_decodes_encoded_special_keys_in_the_body() {
+    for (command, first_line) in [
+        (b"normal! A1\x80kl2".as_slice(), "alpha21"),
+        (b"normal! i1\x80kr2".as_slice(), "1a2lpha"),
+        (b"normal! A1\x80kb2".as_slice(), "alpha2"),
+        (b"normal! $\x80klx".as_slice(), "alpa"),
+        (b"normal! A\x80\xfeX".as_slice(), "alpha\u{80}"),
+        (b"normal! A\xc4\x80".as_slice(), "alphaĀ"),
+    ] {
+        let mut e = editor();
+        let effects = run(&mut e, command);
+        assert!(drain(&mut e, effects).is_empty());
+        assert_eq!(
+            e.buffer().text().split('\n').next(),
+            Some(first_line),
+            "{command:?}"
+        );
+    }
+}
+
+#[test]
+fn normal_applies_mappings_to_encoded_keys_unless_forced() {
+    let mut e = editor();
+    let effects = run(&mut e, b"nnoremap <Left> x");
+    assert!(drain(&mut e, effects).is_empty());
+    let effects = run(&mut e, b"normal! $\x80kl");
+    assert!(drain(&mut e, effects).is_empty());
+    assert_eq!(e.cursor(), (0, 3));
+    let effects = run(&mut e, b"normal \x80kl");
+    assert!(drain(&mut e, effects).is_empty());
+    assert_eq!(e.buffer().text(), "alpa\nnext\nlast");
+}
+
 #[test]
 fn reversed_range_confirmation_keeps_the_original_raw_tail() {
     let mut e = editor();

@@ -132,7 +132,7 @@ impl Editor {
             )
         }) else {
             self.cancel_change();
-            if motion == crate::Motion::WordBack {
+            if matches!(motion, crate::Motion::WordBack | crate::Motion::WordBackBig) {
                 self.execute_motion(motion, count);
             }
             return;

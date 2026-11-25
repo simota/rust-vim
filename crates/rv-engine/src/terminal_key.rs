@@ -259,6 +259,21 @@ pub(super) struct LineEdge {
     pub(super) modifiers: u8,
 }
 impl Key {
+    pub(super) fn horizontal_word(self) -> Option<(bool, bool)> {
+        let Self::Special { name, modifiers } = self else {
+            return None;
+        };
+        match &name {
+            b"kl" if modifiers & 6 != 0 => Some((false, modifiers & 4 != 0)),
+            b"kr" if modifiers & 6 != 0 => Some((true, modifiers & 4 != 0)),
+            b"#4" => Some((false, false)),
+            b"%i" => Some((true, false)),
+            [253, 85] => Some((false, true)),
+            [253, 86] => Some((true, true)),
+            _ => None,
+        }
+    }
+
     pub(super) fn line_edge(self) -> Option<LineEdge> {
         let Self::Special { name, modifiers } = self else {
             return None;

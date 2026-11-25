@@ -91,12 +91,17 @@ pub(super) fn resolve_operator_motion_with_metrics(
                 kind = MotionKind::Inclusive;
             }
         }
-        Motion::WordBack => {
+        Motion::WordBack | Motion::WordBackBig => {
             for _ in 0..repeats {
                 if next == Pos::default() {
                     return None;
                 }
-                let end = crate::word::destination(buffer, next, 'b');
+                let key = if motion == Motion::WordBackBig {
+                    'B'
+                } else {
+                    'b'
+                };
+                let end = crate::word::destination(buffer, next, key);
                 if end == next {
                     break;
                 }

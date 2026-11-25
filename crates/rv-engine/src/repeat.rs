@@ -379,6 +379,7 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                     Motion::WordForward => "w",
                     Motion::WordForwardBig => "W",
                     Motion::WordBack => "b",
+                    Motion::WordBackBig => "B",
                     Motion::WordEnd => "e",
                 }),
                 Target::TextObject(object) => text.push_str(match object {

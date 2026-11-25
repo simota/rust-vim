@@ -78,7 +78,7 @@ impl<'a> Walker<'a> {
 
 pub(super) fn destination(buffer: &Buffer, pos: Pos, key: char) -> Pos {
     let mut walker = Walker::new(buffer, pos);
-    walker.big = key == 'W';
+    walker.big = matches!(key, 'W' | 'B');
     match key {
         'w' | 'W' => {
             let class = walker.class();
@@ -98,7 +98,7 @@ pub(super) fn destination(buffer: &Buffer, pos: Pos, key: char) -> Pos {
                 }
             }
         }
-        'b' => {
+        'b' | 'B' => {
             if !walker.step(false) {
                 return walker.pos();
             }
@@ -225,13 +225,13 @@ pub(super) fn operator_destination(
 
 pub(super) fn visual_destination(buffer: &Buffer, pos: Pos, key: char, count: u32) -> (Pos, bool) {
     let mut walker = Walker::at_operator(buffer, pos);
-    walker.big = key == 'W';
+    walker.big = matches!(key, 'W' | 'B');
     let success = normal_words(&mut walker, key, count);
     (walker.pos(), success)
 }
 pub(super) fn normal_destination(buffer: &Buffer, pos: Pos, key: char, count: u32) -> (Pos, bool) {
     let mut walker = Walker::at_operator(buffer, pos);
-    walker.big = key == 'W';
+    walker.big = matches!(key, 'W' | 'B');
     let success = normal_words(&mut walker, key, count);
     let mut pos = walker.pos();
     let line = buffer
@@ -271,7 +271,7 @@ fn normal_words(walker: &mut Walker<'_>, key: char, count: u32) -> bool {
                     }
                 }
             }
-            'b' => {
+            'b' | 'B' => {
                 if !walker.step(false) {
                     return false;
                 }
