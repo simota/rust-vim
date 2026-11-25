@@ -700,8 +700,10 @@ impl Editor {
                 } else {
                     self.show_completion_candidates(&cycle.matches);
                 }
-                if !full_stage
-                    && let Some((input, _)) = &completion_input
+                if let Some(output) = self.command_completion_output.as_mut() {
+                    output.completion_selects_match = full_stage && !stage.longest;
+                }
+                if let Some((input, _)) = &completion_input
                     && input.len() == self.command_line_prompt().len() + cycle.end
                     && let Some(preview) = initial_match
                     && !preview.has_raw_bytes()

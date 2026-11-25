@@ -291,7 +291,8 @@ def narrow_completion_list_cases():
                     yield width, interrupted, differences
 
 
-def completion_list_continuation_cases(label_start, settings, keys):
+def completion_list_continuation_cases(label_start, settings, keys,
+                                       commands=(b":se", b":edit pre")):
     with tempfile.TemporaryDirectory(prefix="rv-list-continuation-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -301,7 +302,7 @@ def completion_list_continuation_cases(label_start, settings, keys):
         for option in ("wildmenu", "nowildmenu"):
             config.write_text(f"set {option}{settings} ttimeoutlen=20\n")
             for width in (8, 10, 11, 12):
-                for command in (b":se", b":edit pre"):
+                for command in commands:
                     label = f"{label_start} {option} {command.decode()}"
                     differences = mode_differences(
                         width, label, b"", command, keys,
@@ -319,6 +320,28 @@ def tab_after_completion_list_cases():
 def staged_completion_list_cases():
     return completion_list_continuation_cases(
         "wildmode=list,full", " wildmode=list,full", [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
+    )
+
+
+def same_stage_completion_list_cases():
+    return completion_list_continuation_cases(
+        "wildmode=list:full", " wildmode=list:full", [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
+        commands=(b":se", b":edit pre", b":edit prefix-"),
+    )
+
+
+def longest_then_list_cases():
+    return completion_list_continuation_cases(
+        "wildmode=longest,list,full", " wildmode=longest,list,full",
+        [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
+    )
+
+
+def longest_then_select_from_list_cases():
+    return completion_list_continuation_cases(
+        "wildmode=longest,list:full", " wildmode=longest,list:full",
+        [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
+        commands=(b":se", b":edit pre", b":edit prefix-"),
     )
 
 
@@ -473,6 +496,18 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in narrow_completion_pager_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in same_stage_completion_list_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in longest_then_list_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in longest_then_select_from_list_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

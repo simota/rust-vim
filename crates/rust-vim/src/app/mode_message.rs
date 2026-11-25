@@ -676,7 +676,26 @@ impl ModeMessage {
         };
         let width = usize::from(cols);
         let command_rows = editor.command_line_display_rows() as u16;
-        if candidates.is_empty() || heading != &input[..input.len().min(width)] {
+        let selects_after_listing =
+            !repeated && completion_changed && history.completion_selects_match();
+        let opens_menu = selects_after_listing && editor.command_completion_menu().is_some();
+        let (listed_input, listed_rows) = if selects_after_listing {
+            let Some((before, before_rows, false)) = editor.completion_input() else {
+                return Ok(false);
+            };
+            let placeholder_rows = ((before.len() + 3) / width + 1).max(usize::from(before_rows));
+            let replay_rows =
+                (placeholder_rows - usize::from(opens_menu)).max(input.len() / width + 1);
+            if replay_rows != usize::from(command_rows)
+                || usize::from(rows) < replay_rows + usize::from(opens_menu)
+            {
+                return Ok(false);
+            }
+            (before, before_rows)
+        } else {
+            (input.as_str(), command_rows)
+        };
+        if candidates.is_empty() || heading != &listed_input[..listed_input.len().min(width)] {
             return Ok(false);
         }
         let start = if repeated {
@@ -699,34 +718,39 @@ impl ModeMessage {
                 output,
             )?
         } else {
-            if command_rows != 1
-                || !command.can_append(heading, cols, 1)
-                || !u16::try_from(history.shown() + 1).is_ok_and(|reserved| {
+            if !command.can_append(listed_input, cols, listed_rows)
+                || !u16::try_from(
+                    history.shown() + usize::from(command_rows) + usize::from(opens_menu),
+                )
+                .is_ok_and(|reserved| {
                     reserved <= rows && command.preserves_body(reserved, false, old, frame)
                 })
             {
                 return Ok(false);
             }
             let prefix = command.len();
-            if prefix < heading.len() {
+            if prefix < listed_input.len() {
                 rv_tui::append_narrow_command_line(
                     out,
                     (cols, rows),
                     prefix,
-                    &heading.as_bytes()[prefix..],
+                    &listed_input.as_bytes()[prefix..],
                     !rv_tui::has_status_above_blank_footer(old),
                     output,
                 )?;
             }
-            let mut start = rows - 1;
+            let mut painted_rows = listed_rows;
             if let Some(preview) = history.completion_preview() {
-                let preview_rows = preview.len().max(heading.len() + 3) / width + 1;
+                let preview_rows = (preview.len().max(listed_input.len() + 3) / width + 1)
+                    .max(usize::from(listed_rows));
                 let restored_rows = preview_rows.max((preview.len() + 3) / width + 1);
-                if restored_rows <= history.shown() + 1 && restored_rows <= usize::from(rows) {
+                if restored_rows <= history.shown() + usize::from(listed_rows)
+                    && restored_rows <= usize::from(rows)
+                {
                     rv_tui::draw_narrow_completion(
                         out,
                         (cols, rows),
-                        (heading, 1),
+                        (listed_input, listed_rows),
                         (preview, preview_rows as u16),
                         output,
                     )?;
@@ -734,17 +758,23 @@ impl ModeMessage {
                         out,
                         (cols, rows),
                         (preview, preview_rows as u16),
-                        (heading, restored_rows as u16),
+                        (listed_input, restored_rows as u16),
                         output,
                     )?;
-                    start = rows - restored_rows as u16;
+                    painted_rows = restored_rows as u16;
                 }
             }
-            start
+            rv_tui::begin_narrow_listing(
+                out,
+                (cols, rows),
+                (listed_input, painted_rows),
+                false,
+                output,
+            )?
         };
         // Write the latest candidates below the heading, then repeat the input.
         let ambiwidth = editor.ambiwidth();
-        let last = if command_rows == 1 { &input } else { "" };
+        let last = if listed_rows == 1 { listed_input } else { "" };
         let lines = candidates
             .iter()
             .map(String::as_str)
@@ -755,16 +785,34 @@ impl ModeMessage {
             (cols, rows),
             start,
             Some((0, start)),
-            (!repeated).then(Vec::new).into_iter().chain(lines),
+            lines,
             output,
         )?;
-        if command_rows > 1 {
+        if listed_rows > 1 {
             rv_tui::append_narrow_command_line(
                 out,
                 (cols, rows),
                 0,
-                input.as_bytes(),
+                listed_input.as_bytes(),
                 false,
+                output,
+            )?;
+        }
+        if opens_menu {
+            rv_tui::draw_narrow_wildmenu(
+                out,
+                frame,
+                WildmenuBefore::ListedStage,
+                (listed_input, listed_rows),
+                (&input, command_rows),
+                output,
+            )?;
+        } else if selects_after_listing {
+            rv_tui::draw_narrow_completion(
+                out,
+                (cols, rows),
+                (listed_input, listed_rows),
+                (&input, command_rows),
                 output,
             )?;
         }
@@ -772,7 +820,7 @@ impl ModeMessage {
         self.narrow_command = NarrowCommand::Painted {
             command: input,
             rows: command_rows,
-            menu: None,
+            menu: opens_menu.then_some(NarrowMenu::Scrolled),
         };
         *previous = Some(frame.clone());
         Ok(true)
