@@ -4,6 +4,18 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+狭幅端末の `nowildmenu` では、補完直前のコマンドと使用行数を保持し、すでに描画した入力に続けて未描画の文字を出してから補完結果を描く。幅8・10・11列で、コマンド全体と最初のTabをまとめて送る条件と、コマンドの後半とTabをまとめて送る条件の6対が、固定Vim 8.2.3995と一致した。修正前は同じ6対すべてに差があった。証跡は `/tmp/rv-first-completion.gsvyi7/` の `red.log` と `green.log`。
+
+`wildchar=<F2>` を設定し、コマンドとF2をまとめて送った幅8・10・11列の追加3対も、修正前の画面差が解消した。非同期のファイル名補完についても、`:edit pre` と最初のTabをまとめて送った3対で補完・巡回・取消が一致した。証跡は同ディレクトリの `custom-key.json`、`custom-key-baseline.json`、`filename-batch.json`。
+
+次の狭幅の残件は複数候補の横長メニュー。Vimの初回補完は、最初の候補を描いて元の入力へ戻し、メニューを描いてから候補を再選択する。端末出力でもこの順序を確認済みで、Rustは現在のメニューと候補を同じフレームに描く。証跡は `/tmp/rv-narrow-cycle.gElHBY/trace.json`。
+
+狭幅端末85対、ファイル名補完51対、コマンド補完32対が一致した。初回のファイル名・コマンド補完は、Cargoの再リンク中に画面比較用 `command-screen` が見つからず停止した。比較用バイナリを一時ディレクトリに固定した再実行で成功した。証跡は今回の `narrow.log`、`filename-final.log`、`command-final.log`、`pty-status.log`、`pty-retry-status.log`。
+
+全機能ビルド、整形、Clippy、Rustテスト2,840件も通過した。証跡は今回の `build.log`、`fmt.log`、`clippy.log`、`workspace.log`。
+
+独立クローンの `4a5d0bc` 全CIは読み取り専用ファイル履歴の96件目で `ex-driver` が10秒の制限に達して終了した。直前の95件はすべて一致した。同じ実行ファイルと制限で当該条件を含む94〜98件目を再実行し、5件とも全状態・保存バイトが一致した。元の全CI記録を保存し、同じ独立クローンで停止した比較140件から後のコマンドを再開した。証跡は今回の `ci-readonly-95.json`、`ci-readonly-replay.log`、`ci-suffix-status.json`、`ci-suffix.log`。
+
 狭幅端末の `nowildmenu` では、描画済みのASCIIコマンド行から補完候補を巡回する際に、`...` と候補の上書きをVimと同じ順で出力する。一時表示が論理右端に達した時点で端末を送り、変更されたセルだけを論理座標へ書く。幅8・10・11列で、Tab・Shift-Tab・Ctrl-P・Ctrl-N、連続Tabを含む恒久3対を検証した。修正前の同じ入力は3対すべてに差があった。証跡は `/tmp/rv-narrow-cycle.gElHBY/` の `red-final.log`、`narrow-final.log` と `extended.json`。
 
 既報の調査用16対では、差が6対から3対に減り、残りは横長メニューを開く条件だった。`nowildmenu` の幅6・7・9列の追加3対も一致した。幅4列では巡回中は一致し、取消後の再描画に修正前からの差がある。コマンド文字列と最初のTabを一度に送った場合は、幅8・10・11列でまだ最初の描画に差が出る。証跡は同ディレクトリの `final-matrix.json`、`more-widths.json`、`four-baseline.json`、`batched-input.json`。

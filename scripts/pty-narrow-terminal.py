@@ -110,6 +110,22 @@ def narrow_completion_cycle_cases():
             yield width, label, differences
 
 
+def batched_completion_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-batch-") as directory:
+        config = Path(directory) / "settings.vim"
+        config.write_text("set nowildmenu\n")
+        for width in (8, 10, 11):
+            for label, command, keys in (
+                ("Ex入力と初回Tabを一括送信", b":set wild\t", [b"\t\t", b"\x1b[Z"]),
+                ("Ex入力の続きをTabと一括送信", b":set ", [b"wild\t", b"\t"]),
+            ):
+                differences = mode_differences(
+                    width, label, b"", command, keys + [b"\x1b\x0c"],
+                    b"", saved=WRAPPED, startup_config=config,
+                )
+                yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -186,6 +202,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in narrow_completion_cycle_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in batched_completion_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

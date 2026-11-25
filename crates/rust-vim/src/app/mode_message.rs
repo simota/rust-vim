@@ -117,18 +117,29 @@ impl NarrowCommand {
         if !old.is_some_and(|old| self.preserves_body(reserved, old, frame)) {
             return Ok(None);
         }
-        let placeholder_rows = (self.len() + 3) / usize::from(cols) + 1;
         if completion_changed
-            && let Self::Painted {
-                command: before,
-                rows: old_rows,
-            } = self
-            && usize::from(reserved) == placeholder_rows.max(usize::from(*old_rows))
+            && let Some((before, old_rows)) = editor.plain_completion_input()
+            && usize::from(reserved)
+                == ((before.len() + 3) / usize::from(cols) + 1).max(usize::from(old_rows))
         {
+            if !matches!(self, Self::Painted { command, rows } if command == before && *rows == old_rows)
+            {
+                if !self.can_append(before, cols, old_rows) {
+                    return Ok(None);
+                }
+                let prefix_len = self.len();
+                rv_tui::append_narrow_command_line(
+                    out,
+                    (cols, rows),
+                    prefix_len,
+                    &before.as_bytes()[prefix_len..],
+                    output,
+                )?;
+            }
             rv_tui::draw_narrow_completion(
                 out,
                 (cols, rows),
-                (before, *old_rows),
+                (before, old_rows),
                 (&command, reserved),
                 output,
             )?;

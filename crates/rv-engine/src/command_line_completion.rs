@@ -739,6 +739,7 @@ impl Editor {
     }
 
     pub(super) fn discard_command_completion(&mut self) {
+        self.plain_completion_input = None;
         if let Some(cycle) = self.command_completion.take()
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
         {
@@ -792,9 +793,26 @@ impl Editor {
     }
 
     fn replace_completion(&mut self, cycle: &mut Cycle, replacement: &ByteText) {
+        let input = self.command_line.as_ref().and_then(|command| {
+            let text = command.as_str();
+            (cycle.matches.len() > 1
+                && !cycle.menu
+                && self.command_line_echo.is_none()
+                && !command.has_raw_bytes()
+                && text.bytes().all(|byte| matches!(byte, b' '..=b'~'))
+                && self.command_line_cursor_column() == text.len() + 1
+                && text.len() + 1 < usize::from(self.cols) * usize::from(self.rows))
+            .then(|| {
+                (
+                    [self.command_line_prompt(), text].concat(),
+                    self.command_line_display_rows() as u16,
+                )
+            })
+        });
         self.scroll_for_completion_placeholder();
         if self.replace_completion_span(cycle.start..cycle.end, replacement) {
             cycle.end = cycle.start + replacement.len();
+            self.plain_completion_input = input;
             self.completion_replacement_generation =
                 self.completion_replacement_generation.wrapping_add(1);
         }
@@ -805,6 +823,12 @@ impl Editor {
             .as_ref()
             .filter(|cycle| !cycle.menu)
             .map(|_| self.completion_replacement_generation)
+    }
+
+    pub fn plain_completion_input(&self) -> Option<(&str, u16)> {
+        self.plain_completion_input
+            .as_ref()
+            .map(|(command, rows)| (command.as_str(), *rows))
     }
 
     fn replace_completion_span(
