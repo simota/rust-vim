@@ -1128,6 +1128,16 @@ pub fn run(
             } else {
                 transition_hide = None;
             }
+            let dismissed_listing = editor.take_dismissed_completion_listing();
+            if let Some(listing) = dismissed_listing.as_ref() {
+                mode_message.finish_completion_listing(
+                    &mut out,
+                    &editor,
+                    &mut previous,
+                    listing,
+                    terminal_output(&editor),
+                )?;
+            }
             let mut waited_for_diagnostic = false;
             let redraw_requested = editor.screen_redraw_generation() != redraw
                 && editor.screen_geometry_generation() == geometry;
@@ -1256,6 +1266,7 @@ pub fn run(
             }
             handled += 1;
             if continuation
+                || dismissed_listing.is_some()
                 || waited_for_diagnostic
                 || redraw_completion
                 || mode_message.shell_command_error()

@@ -665,7 +665,7 @@ impl Editor {
         if self.command_line.is_some() {
             self.cancel_completion_input();
         }
-        if !self.completion_cancellation_pending() {
+        if !self.completion_cancellation_pending() && !self.completion_listing_dismissed() {
             self.command_completion_output = None;
         }
         let mut effects = self.cancel_ex_io();

@@ -35,12 +35,12 @@ WRAPPED_INPUT = [
 
 def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
                      startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None,
-                     startup_ready=None, cleanup=b""):
+                     startup_ready=None):
     case = (label, body, prelude, keys, False)
     native, rust = [
         report.observe(case, b"", side, following=following, initial_size=(height, width),
                        disable_viminfo=True, startup_config=startup_config, cwd=cwd,
-                       source_path=source_path, startup_ready=startup_ready, cleanup=cleanup)
+                       source_path=source_path, startup_ready=startup_ready)
         for side in (True, False)
     ]
     if saved is None:
@@ -267,21 +267,28 @@ def narrow_completion_list_cases():
         body = b"alpha\nnext\nlast\n"
         for suffix in ("one", "two", "three"):
             (root / ("prefix-long-" + suffix)).write_bytes(body)
-        for width in (7, 8, 10, 11, 12):
+        for width in (7, 8, 10, 11, 12, 80):
             for label, command in (("コマンド候補の一覧", b":se"),
                                    ("ファイル名候補の一覧", b":edit pre")):
                 differences = mode_differences(
-                    width, label, b"", command, [b"\x04", b"\x04"], b"", saved=body,
-                    startup_config=config, cwd=root, body=body, cleanup=b"\x1b\x0c",
+                    width, label, b"", command, [b"\x04", b"\x04", b"\x1b", b"\x0c"],
+                    b"", saved=body, startup_config=config, cwd=root, body=body,
                 )
                 yield width, label, differences
                 if width in (7, 8, 11):
                     batched = label + "とCtrl-Dを一括入力"
                     differences = mode_differences(
-                        width, batched, b"", command + b"\x04", [b"\x04"], b"", saved=body,
-                        startup_config=config, cwd=root, body=body, cleanup=b"\x1b\x0c",
+                        width, batched, b"", command + b"\x04", [b"\x1b", b"\x0c"],
+                        b"", saved=body, startup_config=config, cwd=root, body=body,
                     )
                     yield width, batched, differences
+                if width in (8, 12, 80):
+                    interrupted = label + "をCtrl-Cで閉じる"
+                    differences = mode_differences(
+                        width, interrupted, b"", command, [b"\x04", b"\x03", b"j", b"\x0c"],
+                        b"", saved=body, cwd=root, body=body, startup_config=config,
+                    )
+                    yield width, interrupted, differences
 
 
 def main():

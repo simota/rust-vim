@@ -213,6 +213,7 @@ enum CompletionInputOutput {
     Overlay,
     History,
     Cancelled,
+    ListingDismissed,
     Acknowledgement,
     Continuation,
 }
@@ -1762,14 +1763,27 @@ impl Editor {
             return;
         }
         let rows = self.command_line_display_rows();
-        if let Some(output) = self
-            .command_completion_output
-            .as_mut()
-            .filter(|output| output.completion_input == Some(CompletionInputOutput::History))
-        {
-            output.command_line_scroll = output.shown + rows.saturating_sub(1);
-            output.completion_input = Some(CompletionInputOutput::Cancelled);
+        if let Some(output) = self.command_completion_output.as_mut() {
+            if output.is_completion_listing() && !output.more() {
+                output.command_line_scroll = output.shown + rows.saturating_sub(1);
+                output.completion_input = Some(CompletionInputOutput::ListingDismissed);
+            } else if output.completion_input == Some(CompletionInputOutput::History) {
+                output.command_line_scroll = output.shown + rows.saturating_sub(1);
+                output.completion_input = Some(CompletionInputOutput::Cancelled);
+            }
         }
+    }
+    pub(super) fn completion_listing_dismissed(&self) -> bool {
+        self.command_completion_output
+            .as_ref()
+            .is_some_and(|output| {
+                output.completion_input == Some(CompletionInputOutput::ListingDismissed)
+            })
+    }
+    pub fn take_dismissed_completion_listing(&mut self) -> Option<HistoryOutput> {
+        self.completion_listing_dismissed()
+            .then(|| self.command_completion_output.take())
+            .flatten()
     }
     pub fn completion_cancellation_pending(&self) -> bool {
         self.command_completion_output
@@ -2179,7 +2193,9 @@ impl Editor {
             .is_some_and(|output| output.is_completion_listing() && output.more())
     }
     pub fn command_completion_output(&self) -> Option<&HistoryOutput> {
-        self.command_completion_output.as_ref()
+        self.command_completion_output.as_ref().filter(|output| {
+            output.completion_input != Some(CompletionInputOutput::ListingDismissed)
+        })
     }
     pub fn history_output(&self) -> Option<&HistoryOutput> {
         self.history_output.as_ref()

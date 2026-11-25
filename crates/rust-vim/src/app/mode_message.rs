@@ -18,6 +18,7 @@ pub(super) struct ModeMessage {
     displayed_output: Weak<()>,
     streamed_output: Option<StreamedOutput>,
     streamed_completion: Option<StreamedCompletion>,
+    displayed_completion: Weak<()>,
     replayed_body: Option<Frame>,
     pending_restore: Option<(ModeScrollback, Frame)>,
     retained_body: Option<RetainedBody>,
@@ -423,6 +424,49 @@ impl ModeMessage {
         }
     }
 
+    pub(super) fn finish_completion_listing(
+        &mut self,
+        out: &mut impl Write,
+        editor: &Editor,
+        previous: &mut Option<Frame>,
+        listing: &HistoryOutput,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<()> {
+        if !self
+            .displayed_completion
+            .ptr_eq(&listing.display_identity())
+        {
+            return Ok(());
+        }
+        self.displayed_completion = Weak::new();
+        self.streamed_completion = None;
+        let (cols, rows) = editor.dimensions();
+        let scrolled = listing.minimum_scroll();
+        let command_rows = scrolled.saturating_sub(listing.shown()) + 1;
+        if scrolled == 0
+            || scrolled > usize::from(rows.saturating_sub(5))
+            || editor.command_line().is_some()
+            || editor.history_output().is_some()
+            || editor.presentation_message().is_some()
+            || previous
+                .as_ref()
+                .is_none_or(|old| old.dimensions() != (cols, rows))
+        {
+            *previous = None;
+        } else if let Some(old) = previous.as_mut() {
+            rv_tui::restore_completion_listing(
+                out,
+                rows,
+                rows - command_rows as u16,
+                scrolled as u16,
+                output,
+            )?;
+            old.scroll_region(0..rows, -(scrolled as i32));
+            clear_row(old, rows - 1);
+        }
+        Ok(())
+    }
+
     pub(super) fn displays_output(&self, editor: &Editor) -> bool {
         editor
             .history_output()
@@ -650,6 +694,16 @@ impl ModeMessage {
         if std::mem::take(&mut self.skip_redraw) {
             return Ok(());
         }
+        self.displayed_completion = editor
+            .command_completion_output()
+            .filter(|listing| {
+                listing.is_completion_listing()
+                    && !listing.more()
+                    && editor.command_line().is_some()
+                    && editor.history_output().is_none()
+            })
+            .map(|listing| listing.display_identity())
+            .unwrap_or_default();
         if self.draw_narrow_completion_list(
             out,
             editor,

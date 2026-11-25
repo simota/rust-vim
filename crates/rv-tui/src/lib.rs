@@ -781,6 +781,27 @@ pub fn restore_mode_scroll_rows(
     }
 }
 
+/// Remove the old command line and make room for the scrolled body.
+pub fn restore_completion_listing(
+    out: &mut impl Write,
+    rows: u16,
+    command_row: u16,
+    scrolled: u16,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if let Some(hide) = output.hide_cursor {
+        out.write_all(hide)?;
+    } else {
+        queue!(out, Hide)?;
+    }
+    let erase = output.clear_to_end_of_line.unwrap_or(b"\x1b[K");
+    move_cursor(out, 0, command_row, output.cursor_address)?;
+    out.write_all(erase)?;
+    restore_mode_scroll_rows(out, rows, scrolled, false, output)?;
+    move_cursor(out, 0, rows - 1, output.cursor_address)?;
+    out.write_all(erase)
+}
+
 /// Paint or clear the pager prompt on the last row of a scrolled mode message.
 pub fn draw_mode_pager_prompt(
     out: &mut impl Write,
