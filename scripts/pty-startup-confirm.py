@@ -312,16 +312,29 @@ READONLY_CONFIRMATIONS.update({
     'silent-confirm-extra-key': (b'silent s/^/Z/c\n', b'yG', b'Z\nnext\nlast\nend\n', False, False),
     'silent-confirm-two-questions': (b'silent s/^/Z/c\nsilent! 2s/^/Y/c\n', b'yy', b'Z\nYnext\nlast\nend\n', False, False),
 })
+for modifier in (b'silent', b'silent!'):
+    for prefix, opening in (('argument', b''), ('explicit', b'edit! @SOURCE@\n')):
+        for geometry in ('standard', 'narrow', 'raw-name'):
+            for interrupt in ('signal', 'byte'):
+                label = f'silent-confirm-interrupt-{prefix}-{modifier.decode()}-{geometry}-{interrupt}'
+                config = opening + modifier + b' s/^/Z/c\nnormal! iBAD\n'
+                READONLY_CONFIRMATIONS[label] = (config, b'', TEXT, False, False)
 CASES += [(label, config, answer, expected)
           for label, (config, answer, expected, _, _) in READONLY_CONFIRMATIONS.items()]
 observations = []
 PAUSED_READS = {'io-first', 'file-print-1025-160-edited', 'viewport-confirm-45-35-12-40', 'viewport-confirm-45-35-12-40-silent'}
 for label, config, answer, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
+    silent_interrupt = label.startswith('silent-confirm-interrupt-')
+    narrow_interrupt = silent_interrupt and '-narrow-' in label
+    raw_config_name = silent_interrupt and '-raw-name-' in label
+    interrupt_byte = label == 'signal-question-byte' or silent_interrupt and label.endswith('-byte')
     for who, binary, native in [('native', VIM, True), ('rust', BINARY, False)]:
         with tempfile.TemporaryDirectory(prefix='rv-startup-confirm-pty-') as directory:
             root = Path(directory)
             source, rc, saved = root / (os.fsdecode(b'input'+RAW_FILE_NAMES[label]) if label in RAW_FILE_NAMES else 'source'), root / 'init.vim', root / 'saved'
+            if raw_config_name:
+                rc = root / os.fsdecode(b'init\xff.vim')
             original, rows = VIEWPORT_CASES.get(label, (TEXT, 24))
             source.write_bytes(original)
             if label in READONLY_CONFIRMATIONS:
@@ -329,12 +342,14 @@ for label, config, answer, expected in CASES:
             rc.write_bytes(config.replace(b'@SOURCE@', os.fsencode(source)))
             master, slave = pty.openpty()
             cols = (
-                PRINT_BEFORE_CONFIRMATION[label][2] if label in PRINT_BEFORE_CONFIRMATION
+                40 if narrow_interrupt
+                else PRINT_BEFORE_CONFIRMATION[label][2] if label in PRINT_BEFORE_CONFIRMATION
                 else FILE_CONFIRM_WIDTHS.get(label, GENERATED_CONFIRM_WIDTHS.get(label, 80))
             )
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, cols, 0, 0))
             before = termios.tcgetattr(slave)
-            args = [binary, '-Nu', str(rc), '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', str(rc)]
+            config_name = rc.name if narrow_interrupt else str(rc)
+            args = [binary, '-Nu', config_name, '-N', '-n', '-i', 'NONE'] if native else [binary, '-u', config_name]
             if label not in GENERATED_PRINTS and label not in GENERATED_CONFIRM_WIDTHS:
                 args.append(str(source))
             term = 'xterm' if label in XTERM_CONFIRMATIONS else 'xterm-256color'
@@ -344,7 +359,9 @@ for label, config, answer, expected in CASES:
                 gate['ARMED'].touch()
                 env.update({f'RV_PAUSE_READ_{name}': str(path) for name, path in gate.items()})
                 env['LD_PRELOAD'] += f':{READ_GATE}'
-            process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env=env, preexec_fn=claim_terminal if label == 'signal-question-byte' else None)
+            process = subprocess.Popen(args, stdin=slave, stdout=slave, stderr=slave, env=env,
+                                       cwd=root if narrow_interrupt else None,
+                                       preexec_fn=claim_terminal if interrupt_byte else None)
             raw, events = bytearray(), []
             def pump(seconds):
                 end = time.monotonic() + seconds
@@ -352,7 +369,12 @@ for label, config, answer, expected in CASES:
                     if select.select([master], [], [], min(.01, max(0, end-time.monotonic())))[0]:
                         raw.extend(os.read(master, 65536))
             def screen():
-                data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, rows, cols]]]).encode(), timeout=10))
+                stream = raw
+                if silent_interrupt:
+                    # Mask the temporary directory before interpreting its line wraps.
+                    path_bytes = os.fsencode(directory)
+                    stream = raw.replace(path_bytes, b'/' + b'_' * (len(path_bytes) - 1))
+                data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(stream), [[0, rows, cols]]]).encode(), timeout=10))
                 return {'cursor': data['cursor'], 'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
             def question(frame):
                 if label.startswith('silent-confirm-'):
@@ -402,9 +424,9 @@ for label, config, answer, expected in CASES:
                 before_enter = screen()
                 terminator = b'\x04' if label.startswith('silent-confirm-') and label.endswith('-eof') else b'\r'
                 events.append({'input': list(terminator), 'raw_size': len(raw)})
-                if label.startswith('signal-question'):
+                if label.startswith('signal-question') or silent_interrupt:
                     events[-1] = {'signal': 'SIGINT', 'raw_size': len(raw)}
-                    if label == 'signal-question-byte':
+                    if interrupt_byte:
                         events[-1] = {'input': [3], 'controlling_terminal': True, 'raw_size': len(raw)}
                         os.write(master, b'\x03')
                     else:
@@ -412,6 +434,18 @@ for label, config, answer, expected in CASES:
                     pump(.15)
                     events.append({'input': [13], 'after_signal': True, 'raw_size': len(raw)})
                     os.write(master, b'\r')
+                    if silent_interrupt:
+                        deadline = time.monotonic() + 10
+                        channel = Path(f'/proc/{process.pid}/wchan')
+                        while (b'Interrupt: Press ENTER or type command to continue' not in raw
+                               or not any(wait in channel.read_text() for wait in ('select', 'poll'))):
+                            assert process.poll() is None and time.monotonic() < deadline, (label, who, screen())
+                            pump(.02)
+                        interrupted_frame = screen()
+                        config_path = os.fsencode(rc).replace(b'\xff', b'<ff>') if raw_config_name else os.fsencode(rc)
+                        assert b'Error detected while processing ' + config_path + b':' in raw, (label, who)
+                        events.append({'input': [13], 'after_interrupt_diagnostic': True, 'raw_size': len(raw)})
+                        os.write(master, b'\r')
                 else:
                     os.write(master, terminator)
                 pump(.3)
@@ -496,6 +530,8 @@ for label, config, answer, expected in CASES:
                 if label.startswith('silent-confirm-'):
                     assert b'replace with ' not in raw[:events[0]['raw_size']], (label, who)
                     assert b'Press ENTER' not in cooked and b'"~/source"' not in cooked, (label, who, cooked)
+                if silent_interrupt:
+                    row[who]['interrupted_frame'] = interrupted_frame
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['exit'] == 0 and row[who]['restored']
                 assert bytes(row[who]['source']) == original
@@ -512,6 +548,8 @@ for label, config, answer, expected in CASES:
                 os.close(master)
                 os.close(slave)
     row['differences'] = [key for key in ['initial', 'before_enter', 'canonical', 'echo', 'question_before_enter', 'ready', 'before_acknowledgement', 'acknowledgements', 'saved', 'source', 'exit', 'restored'] if row['native'][key] != row['rust'][key]]
+    if silent_interrupt and row['native']['interrupted_frame'] != row['rust']['interrupted_frame']:
+        row['differences'].append('interrupted_frame')
     if label in COOKED_BYTE_CONFIRMATIONS:
         native, rust = row['native'], row['rust']
         if native['raw'][:native['events'][0]['raw_size']] != rust['raw'][:rust['events'][0]['raw_size']]:

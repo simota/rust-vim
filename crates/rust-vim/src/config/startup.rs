@@ -114,7 +114,7 @@ impl Startup {
     }
     pub(crate) fn initial_confirmation_location(&self) -> (&std::path::Path, usize) {
         (
-            &self.path,
+            &self.source_path,
             self.active_line.expect("sourced confirmation line"),
         )
     }
@@ -146,7 +146,7 @@ impl Startup {
     pub fn is_complete(&self) -> bool {
         self.complete
     }
-    fn source_error_header(path: &std::path::Path) -> Vec<u8> {
+    pub(crate) fn source_error_header(path: &std::path::Path) -> Vec<u8> {
         let mut header = b"Error detected while processing ".to_vec();
         header.extend_from_slice(path.as_os_str().as_encoded_bytes());
         header.push(b':');

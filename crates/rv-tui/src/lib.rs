@@ -404,6 +404,27 @@ pub fn startup_interrupt(
     out.flush()
 }
 
+pub fn startup_silent_interrupt(
+    out: &mut impl Write,
+    source_header: &[u8],
+    line: usize,
+    errors_suppressed: bool,
+) -> io::Result<()> {
+    out.write_all(source_header)?;
+    queue!(out, Hide, Clear(ClearType::FromCursorDown), Print("\r\n"))?;
+    write_startup_output_line(out, format!("line {line:4}:").as_bytes())?;
+    write_startup_output_line(out, b"Interrupted")?;
+    if !errors_suppressed {
+        write_startup_output_line(out, b"Interrupted")?;
+    }
+    queue!(
+        out,
+        Print("Interrupt: Press ENTER or type command to continue"),
+        Show
+    )?;
+    out.flush()
+}
+
 /// Show an interrupted initial open before entering the alternate screen.
 pub fn startup_read_interrupt(
     out: &mut impl Write,

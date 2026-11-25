@@ -139,9 +139,12 @@ impl Editor {
         self.pending_substitute.is_some()
     }
     pub fn substitution_prompt_is_silent(&self) -> bool {
+        self.substitution_silence() != crate::ExSilence::Inherit
+    }
+    pub fn substitution_silence(&self) -> crate::ExSilence {
         self.pending_substitute
             .as_ref()
-            .is_some_and(|task| !task.options.shows_reports())
+            .map_or(crate::ExSilence::Inherit, |task| task.options.silence)
     }
     pub fn presentation_buffer(&self) -> &Buffer {
         self.pending_substitute

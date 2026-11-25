@@ -823,7 +823,24 @@ fn poll_with_input(
             response.clear();
             let (source, line) = startup.initial_confirmation_location();
             pending_input = Some(rv_tui::with_raw_input(|| {
-                rv_tui::startup_interrupt(&mut io::stdout(), source, line)?;
+                let mut out = io::stdout().lock();
+                match editor.substitution_silence() {
+                    rv_engine::ExSilence::Inherit => {
+                        rv_tui::startup_interrupt(&mut out, source, line)?
+                    }
+                    silence => {
+                        let header = rv_engine::format_native_message(
+                            &Startup::source_error_header(source),
+                            false,
+                        );
+                        rv_tui::startup_silent_interrupt(
+                            &mut out,
+                            header.bytes(),
+                            line,
+                            silence == rv_engine::ExSilence::MessagesAndErrors,
+                        )?;
+                    }
+                }
                 read_acknowledgement_key(&mut input, editor, &[])
             })?);
             signals.take();
