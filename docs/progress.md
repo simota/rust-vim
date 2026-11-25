@@ -4,11 +4,17 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+短い `:se` から一時ステータス行でメニューを開くときは、論理画面上の行位置を指定して未選択のメニューを描き、元のコマンド位置から一時表示を続ける。候補の折り返し後にEscで閉じると、固定Vimは上端に1行を挿入して本文を更新し、閉じる直前のコマンドを描いて消す。そのときの折り返しで論理スクロールが再発すれば、その行も上端に戻す。Escの判定中の描画で同じ画面が続く間も状態を保持する。幅8・10・11・12列と `laststatus=0`・`1` の恒久8対に、初回Tabの直後、長い候補を選んだ直後、Shift-Tabで短い候補へ戻った直後の単独Esc、Ctrl-L、保存を含めた。修正前は6対に差があり、修正後は8対すべて一致した。証跡は `/tmp/rv-status-wildmenu.JsDk63/` の `red-final.log`、`green-final.log`、`trace-after-scroll.json`、`trace-replayed.json`。
+
+補助検証では `laststatus=1` の高さ6・9行と幅8・10・11列の6対が一致した。両実装で同一の固定ファイルを開いて比較すると、常設ステータス行を使う `laststatus=2` の幅8・10列ではメニューを閉じる際とCtrl-L後に差が残り、幅11・12列では一致した。次は常設ステータス行の論理画面上の位置と、物理端末で折り返した部分の更新順を確認する。証跡は同ディレクトリの `geometry.json` と `geometry.log`。
+
+最終コードで整形、Clippy、全機能ビルド、Rustテスト2,840件、狭幅端末115対、横長メニュー43対、wildmode 145対、ファイル名補完51対が通った。証跡は同ディレクトリの `fmt-final.log`、`clippy-final.log`、`build-replay.log`、`workspace-final.log`、`pty-final-status.log`、`narrow-final.log`、`wildmenu-final.log`、`wildmode-final.log`、`filename-final.log`。
+
 狭幅端末の横長メニューは、仮の候補を元に戻した時点で使っている論理行を数え、選択前のメニューの直下からコマンド行を描き直す。仮候補の後ろに一時表示の `...` を書いて論理右端を越えた場合も、そのスクロールをメニューを開く位置へ反映する。幅8・10・11列で、候補が3論理行、4論理行、4論理行で仮候補の取消がさらに折り返す場合を比較し、9対が固定Vim 8.2.3995と一致した。証跡は `/tmp/rv-long-wildmenu.TzixZp/` の `red-final.log` と `green-final.log`。
 
 修正前は追加の9対すべてで表示差を再現した。修正後は狭幅端末107対、横長メニュー43対、ファイル名補完51対が一致し、整形、Clippy、全機能ビルド、Rustテスト2,840件も通った。証跡は同ディレクトリの `pty-status.log`、`narrow.log`、`wildmenu.log`、`filename.log`、`fmt.log`、`clippy.log`、`build-final.log`、`workspace.log`。旧コミット `4a5d0bc` のCI残りは、読み取り専用ファイルの履歴から再開し、`pty-silent-history.py` と `pty-silent-read.py` を通過して `pty-silent-shell-read.py` へ進んだ。最新修正を含む全CIは未検証。
 
-次は、短い `:se` でステータス行に横長メニューを開く経路を扱う。`laststatus=1` の幅8・10・11列では初回Tab、次の候補でのスクロール、Shift-Tab、単独Escの各時点で表示差が残る。12列では同一操作が一致し、全幅でCtrl-L後の画面と保存内容は一致した。証跡は同ディレクトリの `status-matrix.json` と `status-matrix.log`。
+前回の短い `:se` の検証では、`laststatus=1` の幅8・10・11列で初回Tab、次の候補でのスクロール、Shift-Tab、単独Escの表示差を再現した。12列では同一操作が一致し、全幅でCtrl-L後の画面と保存内容が一致した。証跡は同ディレクトリの `status-matrix.json` と `status-matrix.log`。
 
 狭幅端末の補完は、一時表示と選択候補のどちらを出力しているときも、論理右端に達した時点で画面を送る。横長メニューの選択色はその時点の行へ書き、選択候補が折り返した分だけメニューも移動させる。`:set n` の順方向と逆方向の巡回を `wildmenu` と `nowildmenu`、幅8・10・11列で比較し、6対が固定Vim 8.2.3995と一致した。修正前は4対に差があった。証跡は `/tmp/rv-wrap-candidate.ohjrVS/` の `red.log` と `green.log`。
 

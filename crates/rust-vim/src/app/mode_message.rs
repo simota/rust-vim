@@ -34,6 +34,7 @@ enum NarrowCommand {
         command: String,
         rows: u16,
         menu: bool,
+        temporary_status: bool,
     },
     Other,
 }
@@ -68,6 +69,7 @@ impl NarrowCommand {
                 command: previous,
                 rows,
                 menu: false,
+                ..
             } => usize::from(*rows) == previous.len() / width + 1 && command.starts_with(previous),
             _ => false,
         }
@@ -87,12 +89,18 @@ impl NarrowCommand {
         }
     }
 
-    fn preserves_body(&self, reserved: u16, old: &Frame, frame: &Frame) -> bool {
+    fn preserves_body(
+        &self,
+        reserved: u16,
+        opens_status: bool,
+        old: &Frame,
+        frame: &Frame,
+    ) -> bool {
         let (cols, rows) = frame.dimensions();
         if old.dimensions() != (cols, rows) || !frame.terminal_scrolls().is_empty() {
             return false;
         }
-        let Some(scroll) = reserved.checked_sub(self.rows()) else {
+        let Some(scroll) = (reserved - u16::from(opens_status)).checked_sub(self.rows()) else {
             return false;
         };
         // One input batch can both edit the buffer and open the command line.
@@ -116,12 +124,24 @@ impl NarrowCommand {
         let (cols, rows) = frame.dimensions();
         let reserved = editor.command_line_display_rows() as u16;
         let menu = editor.command_completion_menu().is_some();
+        let painted_menu = matches!(self, Self::Painted { menu: true, .. });
+        let opens_status =
+            menu && !painted_menu && reserved == 1 && editor.completion_body_scroll() == 0;
+        let temporary_status = menu
+            && (opens_status && !editor.completion_menu_uses_existing_status_line()
+                || matches!(
+                    self,
+                    Self::Painted {
+                        temporary_status: true,
+                        ..
+                    }
+                ));
         let Some(occupied) = reserved.checked_add(u16::from(menu)) else {
             return Ok(None);
         };
-        let Some(old) =
-            old.filter(|old| occupied <= rows && self.preserves_body(occupied, old, frame))
-        else {
+        let Some(old) = old.filter(|old| {
+            occupied <= rows && self.preserves_body(occupied, opens_status, old, frame)
+        }) else {
             return Ok(None);
         };
         if completion_changed
@@ -130,8 +150,7 @@ impl NarrowCommand {
                 == ((before.len() + 3).max(command.len()) / usize::from(cols) + 1)
                     .max(usize::from(old_rows))
         {
-            let painted_menu = matches!(self, Self::Painted { menu: true, .. });
-            if menu && !painted_menu && !(opens_menu && old_rows == 1 && reserved >= 2) {
+            if menu && !painted_menu && !(opens_menu && old_rows == 1) {
                 return Ok(None);
             }
             if !matches!(self, Self::Painted { command, rows, .. } if command == before && *rows == old_rows)
@@ -182,7 +201,40 @@ impl NarrowCommand {
             command,
             rows: reserved,
             menu,
+            temporary_status,
         }))
+    }
+
+    fn restore_status_body(
+        &self,
+        out: &mut impl Write,
+        old: &mut Frame,
+        frame: &Frame,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<Option<&str>> {
+        let (cols, rows) = frame.dimensions();
+        let Self::Painted {
+            command,
+            rows: command_rows,
+            temporary_status: true,
+            ..
+        } = self
+        else {
+            return Ok(None);
+        };
+        if *command_rows <= 1
+            || old.dimensions() != (cols, rows)
+            || !frame.terminal_scrolls().is_empty()
+            || !(1..rows - self.rows())
+                .all(|row| (0..cols).all(|col| old.cell(col, row - 1) == frame.cell(col, row)))
+        {
+            return Ok(None);
+        }
+        // Vim inserts the first body row when the temporary status line is
+        // removed after message scrolling. The other body rows stay cached.
+        rv_tui::restore_mode_scroll(out, rows, false, output)?;
+        old.scroll_region(0..rows, -1);
+        Ok(Some(command))
     }
 }
 
@@ -687,7 +739,26 @@ impl ModeMessage {
         {
             self.narrow_command = painted;
         } else {
+            let restore_command = if rv_tui::narrow_physical_columns(cols).is_some()
+                && editor.mode() == Mode::Normal
+                && editor.command_line().is_none()
+                && editor.presentation_message().is_none()
+                && editor.history_output().is_none()
+                && let Some(old) = previous.as_mut()
+            {
+                narrow_command.restore_status_body(out, old, frame, output)?
+            } else {
+                None
+            };
             rv_tui::draw_with_terminal_output(out, previous.as_ref(), frame, output)?;
+            if let Some(command) = restore_command {
+                rv_tui::erase_narrow_command_after_status(out, frame, command, output)?;
+            }
+            if editor.command_line().is_some() && previous.as_ref() == Some(frame) {
+                // Waiting for a pending Escape can update the cursor without
+                // replacing the command line or the temporary status line.
+                self.narrow_command = narrow_command;
+            }
         }
         if scroll.is_none() || editor.mode() != Mode::Insert || !editor.message_paging_enabled() {
             self.pager = None;

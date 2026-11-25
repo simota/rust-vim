@@ -1087,6 +1087,26 @@ pub fn append_narrow_command_line(
     out.flush()
 }
 
+/// Clear the command that Vim redraws while restoring a temporary status line.
+pub fn erase_narrow_command_after_status(
+    out: &mut impl Write,
+    frame: &Frame,
+    command: &str,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let (cols, rows) = frame.dimensions();
+    let wraps = (command.len() / usize::from(cols)) as u16;
+    append_narrow_command_line(out, (cols, rows), 0, command.as_bytes(), output)?;
+    for row in rows - wraps - 1..rows {
+        move_cursor(out, 0, row, output.cursor_address)?;
+        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    }
+    if wraps != 0 {
+        restore_mode_scroll_rows(out, rows, wraps, false, output)?;
+    }
+    draw_terminal_output(out, Some(frame), frame, output, None, |_, row| row < wraps)
+}
+
 /// Draw the visible body and scroll a mode announcement off the last row.
 pub fn draw_with_mode_scroll(
     out: &mut impl Write,

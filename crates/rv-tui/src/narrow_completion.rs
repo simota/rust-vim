@@ -56,18 +56,25 @@ pub fn draw_narrow_wildmenu(
             (before, reverse_rows),
             output,
         )?;
-        out.write_all(b"\r")?;
-        write_menu_cells(out, frame, row, 0..cols, true, output)?;
-        // Making room for the menu advances the command by one logical row.
-        let replay_rows = reverse_rows - 1;
-        append_narrow_command_line(
-            out,
-            (cols, rows - replay_rows + 1),
-            0,
-            before.as_bytes(),
-            output,
-        )?;
-        replay_rows
+        if reverse_rows == 1 {
+            move_cursor(out, 0, row, output.cursor_address)?;
+            write_menu_cells(out, frame, row, 0..cols, true, output)?;
+            move_cursor(out, before.len() as u16, rows - 1, output.cursor_address)?;
+            old_rows
+        } else {
+            out.write_all(b"\r")?;
+            write_menu_cells(out, frame, row, 0..cols, true, output)?;
+            // Making room for the scrolled menu advances the command by one logical row.
+            let replay_rows = reverse_rows - 1;
+            append_narrow_command_line(
+                out,
+                (cols, rows - replay_rows + 1),
+                0,
+                before.as_bytes(),
+                output,
+            )?;
+            replay_rows
+        }
     } else {
         old_rows
     };
