@@ -4,6 +4,8 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+独立クローンの `408bbe7` 全CIは、起動時に `SHELL=/bin/sh` を渡した結果、`pty-ex.py` の波括弧展開で固定Vim側の期待と異なり停止した。zshなら旧版の同じ条件が両実装で通る。テストはBashの展開ありと `+B` による展開なしを明示し、展開ありでは書込拒否と終了中断、展開なしではリテラル名への保存と終了を確かめる。継承する `SHELL` をshとzshに変えた8条件はすべて通った。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `ci-braces-replay.log` と `ci-braces-verified-final.log`。新しい独立クローンの全CIの記録先は `/tmp/rust-vim-full-ci-shell-ack.EeRZl5/`。
+
 全機能ビルド、整形、Clippy、Rustテスト2,859件が通過した。既存の画面切り替え6対、応答キー32条件、空のシェルの実端末7対も一致した。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `workspace.log`、`screen.log`、`termcode.log` と `empty.log`。
 
 範囲なしの外部コマンドで既定の代替画面に戻るとき、Enter待ちから `:`・`/`・`?` を選ぶと空の画面で入力を続ける。検索の折り返し警告と単行のエラーを保ち、複数行出力の応答後は本文を描画する。インクリメンタル検索のプレビュー開始と、入力取消後に同じバッチ内で新しいExを開く場合も検証した。固定Vim 8.2.3995との実端末16対が一致し、旧版は同じ16対ですべて差が出た。証跡は `/tmp/rv-shell-ack-ex.EDFjvn/` の `verified.json` と `red-final.json`。
