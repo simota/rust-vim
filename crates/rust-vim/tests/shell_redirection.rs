@@ -35,6 +35,34 @@ fn redirection_uses_native_placeholder_and_literal_percent_rules() {
         );
     }
 }
+
+#[test]
+fn shellquote_wraps_the_script_inside_temporary_file_redirection() {
+    for (mode, script, expected) in [
+        (ShellIoMode::Read, "", "('')>/tmp/output 2>&1"),
+        (ShellIoMode::Write, "cat", "('cat') < /tmp/input"),
+    ] {
+        let command = prepare_shell_io_command_configured(
+            ExpansionShell::from(Path::new("/bin/sh")),
+            OsStr::new("'"),
+            OsStr::new(script),
+            Path::new("/tmp/input"),
+            Path::new("/tmp/output"),
+            Path::new("/tmp"),
+            ShellIoConfig {
+                mode,
+                options: &ShellIoOptions::default(),
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            command.get_args().last(),
+            Some(OsStr::new(expected)),
+            "{mode:?}"
+        );
+    }
+}
+
 #[test]
 fn a_pipe_command_has_no_grouping_or_redirection() {
     let options = ShellIoOptions {

@@ -393,7 +393,9 @@ impl Editor {
         {
             return Err("前のコマンドの完了をお待ちください".into());
         }
-        if command.is_empty() {
+        if command.is_empty()
+            && matches!(self.option("shellquote"), Some(crate::OptionValue::Str(quote)) if quote.is_empty())
+        {
             self.last_shell_command = Some(std::ffi::OsString::new());
             return Ok(Vec::new());
         }
@@ -413,7 +415,7 @@ impl Editor {
         else {
             unreachable!("shell execution request")
         };
-        if command.is_empty() {
+        if command.is_empty() && shellquote.is_empty() {
             self.pending_shell = None;
             return Ok(Vec::new());
         }

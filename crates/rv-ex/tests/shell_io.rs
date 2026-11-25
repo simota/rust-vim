@@ -156,6 +156,42 @@ fn empty_shell_read_write_do_not_repeat_previous_command() {
         assert_eq!(e.buffer().undo_sequence(), 0);
     }
 }
+
+#[test]
+fn shellquote_makes_empty_filter_commands_executable() {
+    for (empty, repeat) in [("1!", "1!!"), ("0r !", "0r !!"), ("1w !", "1w !!")] {
+        for (command, use_history) in [(empty, false), (repeat, true)] {
+            let mut e = editor();
+            e.execute_ex("set shq=Z");
+            if use_history {
+                let effects = e.execute_ex("!");
+                let [
+                    Effect::RunShell {
+                        request, command, ..
+                    },
+                ] = effects.as_slice()
+                else {
+                    panic!("{effects:?}");
+                };
+                assert!(command.is_empty());
+                e.handle(Event::ShellDone {
+                    request: *request,
+                    result: Ok(std::process::ExitStatus::from_raw(0)),
+                });
+            }
+            let effects = e.execute_ex(command);
+            let effects = filter_protocol::complete(&mut e, effects);
+            assert!(
+                matches!(
+                    effects.as_slice(),
+                    [Effect::RunFilter { command, shellquote, .. }] if command.is_empty() && shellquote == "Z"
+                ),
+                "{command}: {effects:?}"
+            );
+        }
+    }
+}
+
 #[test]
 fn read_before_first_line_undo_uses_first_nonblank_in_each_version() {
     let mut e = editor();

@@ -1084,7 +1084,9 @@ Rootのprepare_filter_commandはUnixの既定tempfile filterを組み立てま�
 
 run_filter_commandはLinuxの/tmpに専用の0700ディレクトリを作り、受け取ったbyte列をinputへ書きます。子には通常のstdioを継承させ、script内のリダイレクトで子のstdin/stdout/stderrが通常ファイルになるようにします。stdout/stderrは同じ出力ファイルへ集めます。非ゼロ終了でも出力byteとExitStatusを返し、出力ファイルが存在しない場合は読み取りエラーとして返します。成功・失敗・読み取り後に一時ディレクトリを破棄します。
 
-範囲付き`:!`はExで行範囲を解決し、EngineがRunFilterへsnapshot/範囲/FileOptionsと所有したcommand/設定を渡します。filenameとbang履歴は通常実行と同じ順序で展開します。空に展開されたfilter commandは実行しません。FilterDoneは要求IDとfilter種別に加え、発行時のbuffer/window/versionも照合します。完了まで通常入力と生成入力を保留し、重複・古い応答を適用しません。
+範囲付き`:!`はExで行範囲を解決し、EngineがRunFilterへsnapshot/範囲/FileOptionsと所有したcommand/設定を渡します。filenameとbang履歴は通常実行と同じ順序で展開します。展開結果と `shellquote` がどちらも空ならfilter commandを実行しません。FilterDoneは要求IDとfilter種別に加え、発行時のbuffer/window/versionも照合します。完了まで通常入力と生成入力を保留し、重複・古い応答を適用しません。
+
+範囲付き`:!`とシェル経由の`:read`・`:write`では、`shellquote` でコマンド本体を囲んでから、一時ファイル方式のグループとリダイレクトを付けます。`shellxquote` と `shellxescape` は子に渡す引数の全体に適用します。パイプ方式ではグループとリダイレクトを付けません。
 
 Rootのrun_filter_snapshotは選択行を既定fixeol相当の末尾LF付きで符号化し、tempfileの空bufferだけは0 byteを渡します。出力は既存のfileencodings判定で復号します。0 byteの出力（ゼロ行）とLF一つ（空の1行）を区別し、bufferの元のFileOptionsは保持します。raw入力のFFが出力の再判定ではLatin1のÿになる境界もNativeで確認しました。追加のBOM/codec境界は後続です。
 

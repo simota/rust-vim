@@ -116,7 +116,9 @@ pub fn prepare_shell_io_command_configured(
         .expect("first shell word");
     let fish = first.rsplit(|b| *b == b'/').next() == Some(b"fish".as_slice());
     let mut command = OsString::from(if fish { "begin; " } else { "(" });
+    command.push(shellquote);
     command.push(script);
+    command.push(shellquote);
     command.push(if fish { "; end" } else { ")" });
     if mode != rv_engine::ShellIoMode::Read {
         command.push(" < ");
@@ -125,7 +127,7 @@ pub fn prepare_shell_io_command_configured(
     if mode != rv_engine::ShellIoMode::Write {
         command.push(redirection(&config.options.redirect, output));
     }
-    prepare_shell_command(settings, shellquote, &command, cwd)
+    prepare_shell_command(settings, OsStr::new(""), &command, cwd)
 }
 
 /// The caller owns terminal mode, signals and the eventual buffer transaction.

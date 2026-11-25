@@ -9,7 +9,7 @@ fn settings() -> ExpansionShell<'static> {
     }
 }
 #[test]
-fn filter_redirections_wrap_the_whole_command_before_shell_quotes() {
+fn filter_redirections_group_the_quoted_command() {
     let command = prepare_filter_command(
         settings(),
         OsStr::new(""),
@@ -40,7 +40,7 @@ fn filter_redirections_wrap_the_whole_command_before_shell_quotes() {
     .unwrap();
     assert_eq!(
         command.get_args().last(),
-        Some(OsStr::new("'(cat) < /tmp/input>/tmp/output 2>&1'"))
+        Some(OsStr::new("('cat') < /tmp/input>/tmp/output 2>&1"))
     );
 }
 #[test]
