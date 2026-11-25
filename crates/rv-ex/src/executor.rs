@@ -2,7 +2,7 @@ mod file_options;
 mod mapping;
 mod print;
 use rv_engine::ByteText;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rv_engine::{Editor, Effect, ExHandler, ExSilence, FileCommand};
 
@@ -1428,7 +1428,11 @@ impl Executor {
                     editor,
                     &crate::text_part(source, command.arguments),
                     &resolved,
-                    !candidates.is_empty(),
+                    |path| {
+                        !candidates.is_empty()
+                            && (editor.fileignorecase()
+                                || !editor.is_known_buffer_path(path, write))
+                    },
                     name == "read",
                 );
                 let path = match path {
@@ -1772,7 +1776,7 @@ fn filename(
     editor: &Editor,
     source: &ByteText,
     resolved: &[PathBuf],
-    match_alias: bool,
+    match_alias: impl Fn(&Path) -> bool,
     read: bool,
 ) -> Result<Filename, String> {
     use std::{
@@ -1957,7 +1961,7 @@ fn filename(
         }
     }
     let ready = |value: PathBuf, diagnostic, matched: Option<&PathBuf>| {
-        if match_alias && (editor.fileignorecase() || !editor.is_known_buffer_path(&value)) {
+        if match_alias(&value) {
             match matched {
                 Some(path) => Filename::Ready(Some(path.clone()), diagnostic),
                 None => Filename::Match(value),

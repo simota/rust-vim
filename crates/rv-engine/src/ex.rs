@@ -102,6 +102,7 @@ pub(super) struct PendingEx {
     option: Option<PendingOption>,
     filename_source: Option<std::path::PathBuf>,
     filename_messages: Vec<crate::MessageLine>,
+    filename_warning: Option<String>,
     suppress_filename_error: bool,
     resolved: Vec<std::path::PathBuf>,
     warning: Option<PendingWarning>,
@@ -642,6 +643,7 @@ impl Editor {
             option: None,
             filename_source: None,
             filename_messages: Vec::new(),
+            filename_warning: None,
             suppress_filename_error: false,
             resolved: Vec::new(),
             warning: None,
@@ -696,6 +698,7 @@ impl Editor {
             option: None,
             filename_source: None,
             filename_messages: Vec::new(),
+            filename_warning: None,
             suppress_filename_error: false,
             resolved: Vec::new(),
             warning: None,
@@ -776,6 +779,7 @@ impl Editor {
             option: None,
             filename_source: Some(path.clone()),
             filename_messages: Vec::new(),
+            filename_warning: None,
             suppress_filename_error: false,
             resolved,
             warning: None,
@@ -1125,6 +1129,7 @@ impl Editor {
         }
         let range_completion = self.range_confirmation_io == Some(request);
         let mut pending = self.pending_ex.take().expect("matching filename request");
+        let warning = pending.filename_warning.take().or(warning);
         self.current_input = pending.input;
         self.message = None;
         self.report_text_cursor_message_lines(std::mem::take(&mut pending.filename_messages));
@@ -1161,7 +1166,9 @@ impl Editor {
                         &pending.command,
                         pending.resolved,
                     )?;
-                    if self.report_ex_warning(warning, policy) {
+                    if let Some(next) = self.pending_ex.as_mut().filter(|next| next.filename) {
+                        next.filename_warning = Some(warning);
+                    } else if self.report_ex_warning(warning, policy) {
                         self.last_command = previous_command.clone();
                     }
                     Ok(effects)

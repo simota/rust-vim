@@ -36,7 +36,7 @@ for index, (initial, content, template) in enumerate(cases):
 print(f'Ex write range: {len(cases)} complete states matched Vim 8.2')
 
 
-def observe_alias_write(root, native, target, command, readonly):
+def observe_alias_write(root, native, target, command, readonly, known_target=None):
     source = root / 'source'
     source.write_bytes(b'first\nnext\n')
     (root / 'nested').mkdir()
@@ -45,7 +45,15 @@ def observe_alias_write(root, native, target, command, readonly):
     (root / 'other').write_bytes(b'other\n')
     destination = str(source) if target == 'absolute' else target
     original_inode = source.stat().st_ino
-    setup = ['normal! iZ'] + (['set readonly'] if readonly else [])
+    setup = []
+    if known_target is not None:
+        setup.extend(['edit other', 'edit source'])
+        if known_target in ('soft', 'hard'):
+            link = '-s ' if known_target == 'soft' else ''
+            setup.append(f'silent !/bin/rm other && /bin/ln {link}source other')
+    setup.append('normal! iZ')
+    if readonly:
+        setup.append('set readonly')
     write = f'{command} {destination} | set number'
     if native:
         script = root / 'observe.vim'
@@ -83,22 +91,27 @@ def observe_alias_write(root, native, target, command, readonly):
         'inode': source.stat().st_ino == original_inode,
         'symlink': (root / 'soft').is_symlink(),
         'hardlink': (root / 'hard').stat().st_ino == source.stat().st_ino,
+        'destination_link': (root / destination).is_symlink(),
+        'destination_inode': (root / destination).stat().st_ino == source.stat().st_ino,
     }
 
 
-alias_cases = [(target, command, False)
+alias_cases = [(target, command, False, None)
                for target in ['source', './source', 'absolute', 'nested/../source', 'soft', 'hard', 'other']
                for command in ['w', 'w!']]
-alias_cases += [(target, command, readonly)
+alias_cases += [(target, command, readonly, None)
                 for target in ['soft', 'hard']
                 for command, readonly in [('w', True), ('1w', False), ('1w!', False), ('w >>', False)]]
-for target, command, readonly in alias_cases:
+alias_cases += [('other', command, False, known_target)
+                for known_target in ['unrelated', 'soft', 'hard']
+                for command in ['w', 'w!']]
+for target, command, readonly, known_target in alias_cases:
     with tempfile.TemporaryDirectory(prefix='rv-write-alias-') as directory:
         root = Path(directory)
         sides = [root / 'native', root / 'rust']
         for side in sides:
             side.mkdir()
-        expected = observe_alias_write(sides[0], True, target, command, readonly)
-        actual = observe_alias_write(sides[1], False, target, command, readonly)
-    assert actual == expected, (target, command, readonly, expected, actual)
+        expected = observe_alias_write(sides[0], True, target, command, readonly, known_target)
+        actual = observe_alias_write(sides[1], False, target, command, readonly, known_target)
+    assert actual == expected, (target, command, readonly, known_target, expected, actual)
 print(f'Ex write aliases: {len(alias_cases)} states, target bytes and links matched Vim 8.2')

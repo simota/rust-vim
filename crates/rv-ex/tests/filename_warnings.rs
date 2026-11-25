@@ -283,3 +283,63 @@ fn edit_warning_acknowledgement_survives_following_save() {
     assert!(e.handle(Event::Key(Key::Enter)).is_empty());
     assert_eq!(e.cursor(), cursor);
 }
+
+#[test]
+fn warning_waits_for_a_file_alias_before_saving_and_stopping_the_tail() {
+    let mut e = editor();
+    e.set_working_directory("/workspace".into());
+    let effects = e.open_file("source".into());
+    let [Effect::LoadFile { request: load, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    e.handle(Event::FileLoaded {
+        request: *load,
+        result: Ok(Loaded {
+            readonly: false,
+            text: "XY".into(),
+            options: FileOptions::default(),
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    let expand = request(&e.execute_ex("w 'literal' | q!"));
+    let effects = e.handle(warned(expand));
+    let [
+        Effect::MatchFilename {
+            request: lookup,
+            path,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path, std::path::Path::new("'literal'"));
+    let effects = e.handle(Event::FilenameResolved {
+        request: *lookup,
+        result: Ok(rv_engine::ResolvedFilename {
+            value: path.clone(),
+            absolute: std::path::PathBuf::from("/workspace").join(path),
+        }),
+    });
+    let [
+        Effect::SaveFile {
+            request: save,
+            path,
+            snapshot,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path, std::path::Path::new("'literal'"));
+    assert_eq!(snapshot.text(), "XY");
+    assert!(e.handle(saved(*save, snapshot.version())).is_empty());
+    assert_eq!(e.message(), Some("shell warning"));
+    assert_eq!(
+        e.message_acknowledgement(),
+        Some(rv_engine::MessageAcknowledgement::Continue)
+    );
+}

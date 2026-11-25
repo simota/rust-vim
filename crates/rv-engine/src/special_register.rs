@@ -145,8 +145,9 @@ impl Editor {
                     .copied()
             })
     }
-    pub fn is_known_buffer_path(&self, path: &std::path::Path) -> bool {
-        self.find_named_buffer_by(path, false).is_some()
+    pub fn is_known_buffer_path(&self, path: &std::path::Path, current_only: bool) -> bool {
+        self.find_named_buffer_by(path, false)
+            .is_some_and(|id| !current_only || id == self.windows[self.active_window].buffer)
     }
 
     pub fn file_alias_candidates(&self, current_only: bool) -> Vec<PathBuf> {
