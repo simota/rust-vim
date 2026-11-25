@@ -94,6 +94,10 @@ pub enum Command {
         motion: Motion,
         count: Option<u32>,
     },
+    JumpHistory {
+        forward: bool,
+        count: Option<u32>,
+    },
     Operate {
         op: Operator,
         target: Target,
@@ -561,6 +565,12 @@ impl Parser {
                 forward: c == '/',
                 op: self.operator,
                 register: self.register,
+                count: self.count(),
+            });
+        }
+        if matches!(c, '\x0f' | '\t') && self.operator.is_none() {
+            return Parse::Done(Command::JumpHistory {
+                forward: c == '\t',
                 count: self.count(),
             });
         }

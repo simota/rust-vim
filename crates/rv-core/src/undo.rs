@@ -849,7 +849,7 @@ impl Buffer {
         let mut operation_start = self.line_count();
         let mut operation_end = 0;
         let mut last_changed_line = None;
-        for change in lines {
+        for change in &lines {
             last_changed_line = Some(change.at);
             if change.before != change.after {
                 if operation_start > change.at + change.before {
@@ -903,7 +903,10 @@ impl Buffer {
                 node.cursor_after
             },
         };
+        self.adjust_jump_lines(&lines);
+        let jumps = std::mem::take(&mut self.jump_positions);
         let notice = self.apply(crate::apply::unrecorded(tx));
+        self.jump_positions = jumps;
         let saved_cursor = self.native_mark_position(native_cursor_before);
         for pos in marks.values_mut() {
             pos.byte = crate::internal_column(&self.rope, &self.raw, pos.line, pos.byte);

@@ -281,6 +281,7 @@ pub struct Buffer {
     last_change: Option<(Snapshot, Pos)>,
     line_changes: Option<LineChanges>,
     marks: BTreeMap<char, Pos>,
+    jump_positions: Vec<NativePos>,
     rope: Rope,
     version: u64,
 }
@@ -332,6 +333,17 @@ impl Buffer {
             .map(|(_, from)| *from)
     }
     /// Window所有の前位置も、名前付きマークと同じ編集規則で追従させる。
+    pub fn with_jump_positions<T>(
+        &mut self,
+        positions: &mut Vec<NativePos>,
+        edit: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        std::mem::swap(&mut self.jump_positions, positions);
+        let result = edit(self);
+        std::mem::swap(&mut self.jump_positions, positions);
+        result
+    }
+
     pub fn with_context_marks<T>(
         &mut self,
         marks: &mut [Option<Pos>; 2],
@@ -432,6 +444,7 @@ impl Buffer {
             last_change: None,
             line_changes: None,
             marks: BTreeMap::new(),
+            jump_positions: Vec::new(),
             rope: Rope::from_str(&text.utf8),
             version: 0,
         }

@@ -108,6 +108,8 @@ fn open(e: &mut Editor, name: &str, text: &str) {
 #[test]
 fn file_marks_jump_between_loaded_buffers_and_are_unique_across_buffers() {
     let mut e = Editor::default();
+    e.set_option("hidden", rv_engine::OptionValue::Bool(true))
+        .unwrap();
     open(&mut e, "first", "abc def\n  second\nlast");
     let first = e.window(e.active_window_id()).unwrap().buffer_id();
     keys(&mut e, "jllmA");

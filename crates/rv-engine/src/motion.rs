@@ -320,7 +320,8 @@ impl Editor {
             return;
         }
         if let Motion::Mark { name, linewise } = motion {
-            self.jump_to_mark(name, linewise);
+            let effects = self.jump_to_mark(name, linewise);
+            debug_assert!(effects.is_empty(), "operator mark cannot change buffers");
             return;
         }
         let key = match motion {

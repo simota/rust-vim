@@ -78,13 +78,25 @@ impl Editor {
     }
 
     pub(super) fn scroll_height(&self) -> u16 {
-        self.rows.saturating_sub(1 + self.status_line_rows()).max(1)
+        self.window_areas()
+            .into_iter()
+            .find(|area| area.window == self.active_window)
+            .map_or(1, |area| area.rows.max(1))
+    }
+
+    pub(super) fn reset_active_tab_scroll(&mut self) {
+        self.reset_tab_scroll(self.active_tab);
+    }
+
+    fn reset_tab_scroll(&mut self, tab: usize) {
+        for area in self.tab_window_areas(tab) {
+            self.windows[area.window].scroll = default_scroll(area.rows);
+        }
     }
 
     pub(super) fn reset_scroll_for_height(&mut self) {
-        let scroll = default_scroll(self.scroll_height());
-        for window in self.windows.values_mut() {
-            window.scroll = scroll.clone();
+        for tab in 0..self.tabs.len() {
+            self.reset_tab_scroll(tab);
         }
     }
 

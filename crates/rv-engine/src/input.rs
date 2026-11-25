@@ -1530,7 +1530,19 @@ impl Editor {
             }
             Command::Move { motion, count } => {
                 self.last_motion_kind = motion.kind();
+                if let crate::Motion::Mark { name, linewise } = motion {
+                    let effects = self.jump_to_mark(name, linewise);
+                    self.check_pcmark();
+                    self.finish_change();
+                    return effects;
+                }
                 self.execute_motion(motion, count);
+            }
+            Command::JumpHistory { forward, count } => {
+                let effects = self.navigate_jumps(forward, count.unwrap_or(1));
+                self.check_pcmark();
+                self.finish_change();
+                return effects;
             }
             Command::DeleteChar { register, count } => {
                 self.delete_char(count.unwrap_or(1), register)

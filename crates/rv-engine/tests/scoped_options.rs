@@ -7,11 +7,16 @@ fn open(e: &mut Editor, path: &str) {
             force: true,
         })
         .unwrap();
-    let Effect::LoadFile { request, .. } = effects[0] else {
+    complete_load(e, &effects, path);
+}
+
+fn complete_load(e: &mut Editor, effects: &[Effect], expected: &str) {
+    let [Effect::LoadFile { request, path }] = effects else {
         panic!("load")
     };
+    assert_eq!(path, std::path::Path::new(expected));
     e.handle(Event::FileLoaded {
-        request,
+        request: *request,
         result: Ok(Loaded {
             readonly: false,
             text: "abc".into(),
@@ -127,9 +132,9 @@ fn file_mark_jumps_restore_the_window_values_for_the_target_buffer() {
     open(&mut e, "B");
     e.set_option("sw", OptionValue::Int(8)).unwrap();
     e.set_option("nu", OptionValue::Bool(false)).unwrap();
-    for key in ['`', 'A'] {
-        e.handle(Event::Key(rv_engine::Key::Char(key)));
-    }
+    e.handle(Event::Key(rv_engine::Key::Char('`')));
+    let effects = e.handle(Event::Key(rv_engine::Key::Char('A')));
+    complete_load(&mut e, &effects, "A");
     assert_eq!(e.option("sw"), Some(&OptionValue::Int(4)));
     assert_eq!(e.option("nu"), Some(&OptionValue::Bool(true)));
 }

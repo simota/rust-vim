@@ -1062,7 +1062,14 @@ impl super::Editor {
         Some((metrics, gutter))
     }
     pub fn global_option(&self, name: &str) -> Option<&OptionValue> {
-        self.options.values.get(option_definition(name)?.name)
+        let definition = option_definition(name)?;
+        if definition.scope == OptionScope::Window {
+            self.windows[self.active_window]
+                .option_defaults
+                .get(definition.name)
+        } else {
+            self.options.values.get(definition.name)
+        }
     }
     pub fn option_is_default(&self, name: &str, target: OptionTarget) -> bool {
         let Some(def) = option_definition(name) else {
@@ -1083,11 +1090,11 @@ impl super::Editor {
         window: crate::WindowId,
         buffer: crate::BufferId,
     ) {
-        let defaults = self.options.scope_values(OptionScope::Window);
-        self.windows[window]
+        let window = &mut self.windows[window];
+        window
             .options
             .entry(buffer)
-            .or_insert(defaults);
+            .or_insert_with(|| window.option_defaults.clone());
     }
     pub fn set_option(&mut self, name: &str, value: OptionValue) -> Result<(), String> {
         self.set_option_with_target(name, value, OptionTarget::Both)
@@ -1105,7 +1112,9 @@ impl super::Editor {
             self.windows[self.active_window].scroll = value.clone();
         }
         if target != OptionTarget::Local {
-            self.options.values.insert("scroll", value);
+            self.windows[self.active_window]
+                .option_defaults
+                .insert("scroll", value);
         }
         if invalid {
             return Err("E49: Invalid scroll size".into());
@@ -1348,7 +1357,7 @@ impl super::Editor {
         let changed_tabstop = def.name == "tabstop"
             && target != OptionTarget::Global
             && self.option(def.name) != Some(&value);
-        let old_status_rows = (def.name == "laststatus").then(|| self.status_line_rows());
+        let old_laststatus = (def.name == "laststatus").then(|| self.option(def.name).cloned());
         let old_tab_rows = (def.name == "showtabline").then(|| self.tab_line_rows());
         match (def.name, &value) {
             ("timeoutlen", OptionValue::Int(value)) => {
@@ -1360,13 +1369,19 @@ impl super::Editor {
             }
             _ => {}
         }
-        if def.scope == OptionScope::Global || target != OptionTarget::Local {
+        if def.scope == OptionScope::Window {
+            if target != OptionTarget::Local {
+                self.windows[self.active_window]
+                    .option_defaults
+                    .insert(def.name, value.clone());
+            }
+        } else if def.scope == OptionScope::Global || target != OptionTarget::Local {
             self.options.values.insert(def.name, value.clone());
         }
         if let Some(rows) = old_tab_rows {
             self.update_tab_line(rows);
         }
-        if old_status_rows.is_some_and(|rows| rows != self.status_line_rows()) {
+        if old_laststatus.is_some_and(|before| before.as_ref() != self.option(def.name)) {
             self.reset_scroll_for_height();
         }
         if target != OptionTarget::Global {

@@ -22,7 +22,10 @@ impl Editor {
         ))
     }
 
-    fn format_status_file_name(&self, path: Option<&std::path::Path>) -> std::ffi::OsString {
+    pub(super) fn format_status_file_name(
+        &self,
+        path: Option<&std::path::Path>,
+    ) -> std::ffi::OsString {
         let Some(path) = path else {
             return "[No Name]".into();
         };

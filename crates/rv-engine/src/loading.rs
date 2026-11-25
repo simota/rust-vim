@@ -56,7 +56,9 @@ pub(super) struct PendingLoad {
     edit_from_first_line: bool,
     discard_edit_changes: bool,
     split_file: bool,
+    record_departure: bool,
     buffer_switch: Option<BufferId>,
+    jump_position: Option<crate::jumplist::JumpDestination>,
     edit_scroll: usize,
     edit_echo: Option<crate::CommandLineEcho>,
     edit_command_end: Option<(usize, String)>,
@@ -869,7 +871,7 @@ impl Editor {
         }
         let window = self.split_window(direction, size)?;
         Ok(path.map_or_else(Vec::new, |path| {
-            self.open_in_new_window(window, path, silence)
+            self.open_in_new_window(window, path, silence, true)
         }))
     }
 
@@ -884,7 +886,7 @@ impl Editor {
         }
         let window = self.create_tab(position, path.is_none())?;
         Ok(path.map_or_else(Vec::new, |path| {
-            self.open_in_new_window(window, path, silence)
+            self.open_in_new_window(window, path, silence, false)
         }))
     }
 
@@ -893,6 +895,7 @@ impl Editor {
         window: WindowId,
         path: PathBuf,
         silence: ExSilence,
+        record_departure: bool,
     ) -> Vec<Effect> {
         let original = self.windows[window].buffer;
         if let Some(target) = self.find_named_buffer(&path) {
@@ -913,6 +916,9 @@ impl Editor {
                 let cursor = crate::motion::destination(buffer, position, '^', None, 1)
                     .expect("split target line")
                     .0;
+                if record_departure {
+                    self.record_window_jump(window);
+                }
                 self.ensure_window_options(window, target);
                 self.windows[window].buffer = target;
                 self.note_buffer_used(target);
@@ -926,6 +932,7 @@ impl Editor {
         let effects = self.start_load(path, true, None);
         let pending = self.pending_load.as_mut().expect("split load");
         pending.split_file = true;
+        pending.record_departure = record_departure;
         pending.silence = silence;
         if silence != ExSilence::Inherit {
             self.clear_message();
@@ -979,6 +986,15 @@ impl Editor {
         target: BufferId,
         silence: ExSilence,
     ) -> Result<Vec<Effect>, String> {
+        self.enter_buffer_at(target, silence, None)
+    }
+
+    pub(super) fn enter_buffer_at(
+        &mut self,
+        target: BufferId,
+        silence: ExSilence,
+        jump_position: Option<crate::jumplist::JumpDestination>,
+    ) -> Result<Vec<Effect>, String> {
         let window = self.active_window;
         let original = self.windows[window].buffer;
         let unload =
@@ -991,6 +1007,7 @@ impl Editor {
             let effects = self.start_load(path.to_path_buf(), true, None);
             let pending = self.pending_load.as_mut().expect("buffer load");
             pending.buffer_switch = Some(target);
+            pending.jump_position = jump_position;
             pending.silence = silence;
             if silence != ExSilence::Inherit {
                 self.clear_message();
@@ -998,10 +1015,17 @@ impl Editor {
             return Ok(effects);
         }
 
+        if jump_position.is_none() {
+            self.record_window_jump(window);
+        }
         self.remember_buffer_position(window, original);
-        let cursor = self
-            .buffer_switch_position(window, target)
-            .unwrap_or_default();
+        let cursor = jump_position.map_or_else(
+            || {
+                self.buffer_switch_position(window, target)
+                    .unwrap_or_default()
+            },
+            |jump| jump.resolve(&self.buffers[target]),
+        );
         self.ensure_window_options(window, target);
         let pane = &mut self.windows[window];
         pane.buffer = target;
@@ -1785,7 +1809,9 @@ impl Editor {
             edit_from_first_line: false,
             discard_edit_changes: false,
             split_file: false,
+            record_departure: true,
             buffer_switch: None,
+            jump_position: None,
             edit_scroll: 0,
             edit_echo: if edit && after.is_none() && self.short_message(b'F') {
                 self.completed_command_line_echo().cloned()
@@ -2016,6 +2042,9 @@ impl Editor {
                 if target != original
                     || (pending.edit && !self.buffer_names.contains_key(&original))
                 {
+                    if pending.edit && pending.record_departure && pending.jump_position.is_none() {
+                        self.record_window_jump(pending.window);
+                    }
                     self.remember_buffer_position(pending.window, original);
                     self.windows[pending.window].alternate = Some(original);
                 }
@@ -2056,7 +2085,9 @@ impl Editor {
                 self.sync_file_option_values(target);
                 self.record_saved_file_options(target);
                 self.initialize_recovery_modified(target);
-                let cursor = if let Some(cursor) = switched_cursor {
+                let cursor = if let Some(jump) = pending.jump_position {
+                    jump.resolve(&self.buffers[target])
+                } else if let Some(cursor) = switched_cursor {
                     self.buffers[target].editing_floor_pos(cursor)
                 } else if pending.edit {
                     let row = if pending.edit_from_first_line

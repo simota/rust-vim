@@ -378,11 +378,21 @@ impl Editor {
     }
 
     pub fn window_areas(&self) -> Vec<WindowArea> {
+        self.tab_window_areas(self.active_tab)
+    }
+
+    pub(super) fn tab_window_areas(&self, index: usize) -> Vec<WindowArea> {
+        let tab = &self.tabs[index];
+        let active = if index == self.active_tab {
+            self.active_window
+        } else {
+            tab.window
+        };
         let mut output = Vec::new();
-        self.layout().collect_areas(
+        tab.layout.collect_areas(
             self.layout_region(),
-            self.active_window,
-            self.last_window_status(self.layout().direction().is_some()),
+            active,
+            self.last_window_status(tab.layout.direction().is_some()),
             &mut output,
         );
         output
@@ -425,6 +435,7 @@ impl Editor {
             self.unload_buffer(buffer);
         }
         self.update_tab_line(previous_tab_line);
+        self.reset_active_tab_scroll();
         Vec::new()
     }
 
@@ -469,6 +480,7 @@ impl Editor {
             };
             tab.layout.resize_tab_line(previous, active, delta);
         }
+        self.reset_scroll_for_height();
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
     }
 
@@ -523,15 +535,28 @@ impl Editor {
         } else {
             self.windows[self.active_window].buffer
         };
-        let new = self
-            .windows
-            .insert(crate::Window::new(buffer, &self.options, self.rows));
-        self.tabs[self.active_tab].window = self.active_window;
+        let source = self.active_window;
+        let previous = &self.windows[source];
+        let mut pane = crate::Window::new(buffer, &self.options, self.rows);
+        pane.option_defaults = previous.option_defaults.clone();
+        pane.option_defaults.insert("scroll", OptionValue::Int(0));
+        let values = if empty {
+            pane.option_defaults.clone()
+        } else {
+            previous.options[&buffer].clone()
+        };
+        pane.options.insert(buffer, values);
+        pane.alternate = Some(previous.buffer);
+        pane.jumps = previous.jumps.clone();
+        let new = self.windows.insert(pane);
+        self.record_window_jump_from(new, source);
+        self.tabs[self.active_tab].window = source;
         let previous_tab_line = self.tab_line_rows();
         self.tabs.insert(position, TabPage::new(new));
         self.active_tab = position;
         self.active_window = new;
         self.update_tab_line(previous_tab_line);
+        self.reset_active_tab_scroll();
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         Ok(new)
     }
@@ -565,6 +590,10 @@ impl Editor {
             return Err("E36: Not enough room".into());
         }
         self.active_window = new;
+        self.windows[new]
+            .option_defaults
+            .insert("scroll", OptionValue::Int(0));
+        self.reset_active_tab_scroll();
         Ok(new)
     }
 }

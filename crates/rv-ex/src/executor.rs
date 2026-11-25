@@ -363,6 +363,7 @@ impl Executor {
                 && !create_window
                 && !tab_move
                 && !file_transition
+                && !matches!(name, "clearjumps" | "jumps")
                 && !history
                 && !shell
                 && !global
@@ -755,6 +756,31 @@ impl Executor {
                 && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
+            }
+            if matches!(name, "clearjumps" | "jumps") {
+                if !command.arguments.is_empty() {
+                    if silence == ExSilence::MessagesAndErrors {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    return Err(report_command_error(
+                        editor,
+                        &mut messages,
+                        "E488: Trailing characters".into(),
+                    ));
+                }
+                if name == "clearjumps" {
+                    editor.clear_jumps();
+                } else {
+                    editor.show_jumps(&mut messages, silence != ExSilence::Inherit);
+                    if editor.defer_paged_ex_text(&crate::text_part(source, remaining)) {
+                        return Ok(Vec::new());
+                    }
+                }
+                input = remaining;
+                resolved.clear();
+                continue;
             }
             if tab_move {
                 let arguments = command.arguments.trim();

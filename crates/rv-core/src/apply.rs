@@ -24,6 +24,21 @@ pub(super) fn unrecorded(mut tx: Transaction) -> Transaction {
 }
 
 impl Buffer {
+    pub(super) fn adjust_jump_lines(&mut self, changes: &[undo::LineChange]) {
+        for change in changes
+            .iter()
+            .filter(|change| change.before != change.after)
+        {
+            for position in &mut self.jump_positions {
+                if position.line >= change.at + change.before {
+                    position.line = position.line - change.before + change.after;
+                } else if position.line >= change.at {
+                    position.line = change.at;
+                }
+            }
+        }
+    }
+
     /// Release the text and undo nodes while retaining marks and undo sequence counters.
     pub fn unload_text(&mut self) {
         self.apply(Transaction {
@@ -160,6 +175,19 @@ impl Buffer {
                     "join must begin at the newline"
                 );
             }
+            if tx.mark_policy == MarkPolicy::Join {
+                for position in &mut self.jump_positions {
+                    if position.line == last {
+                        position.line = first;
+                        position.column = start_column
+                            + (position.column + edit.text.len() - edit.text.raw.len())
+                                .saturating_sub(end_column);
+                    } else if position.line > last {
+                        position.line -= 1;
+                    }
+                }
+            }
+
             marks.retain(|name, pos| {
                 if *name == '"' && *pos == Pos::default() {
                     return true;
@@ -460,19 +488,25 @@ impl Buffer {
             } else {
                 destination - count
             };
+            let move_line = |line| {
+                if (first..end).contains(&line) {
+                    target + line - first
+                } else if destination < first && (destination..first).contains(&line) {
+                    line + count
+                } else if destination > end && (end..destination).contains(&line) {
+                    line - count
+                } else {
+                    line
+                }
+            };
             for (name, pos) in &mut marks {
                 if *name == '"' && *pos == Pos::default() {
                     continue;
                 }
-                pos.line = if (first..end).contains(&pos.line) {
-                    target + pos.line - first
-                } else if destination < first && (destination..first).contains(&pos.line) {
-                    pos.line + count
-                } else if destination > end && (end..destination).contains(&pos.line) {
-                    pos.line - count
-                } else {
-                    pos.line
-                };
+                pos.line = move_line(pos.line);
+            }
+            for position in &mut self.jump_positions {
+                position.line = move_line(position.line);
             }
             lines.push(undo::LineChange {
                 at: destination,
@@ -489,6 +523,20 @@ impl Buffer {
         }
         for pos in marks.values_mut() {
             pos.byte = internal_column(&rope, &raw, pos.line, pos.byte);
+        }
+        match tx.mark_policy {
+            MarkPolicy::Reload { .. }
+            | MarkPolicy::Move { .. }
+            | MarkPolicy::MoveInsert { .. }
+            | MarkPolicy::Join => {}
+            MarkPolicy::SubstituteInsert { at, inserted } => {
+                for position in &mut self.jump_positions {
+                    if position.line > at {
+                        position.line += inserted;
+                    }
+                }
+            }
+            _ => self.adjust_jump_lines(&lines),
         }
         self.adjust_global_lines(tx.mark_policy, &lines);
         inverse.reverse();

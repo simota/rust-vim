@@ -177,6 +177,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("tabnext", "tabn", Split),
     command!("tabprevious", "tabp", Split),
     command!("tabNext", "tabN", Split),
+    command!("clearjumps", "cle", Split),
+    command!("jumps", "ju", Split),
     command!("recover", "rec", Split),
     command!("print", "p", Split),
     command!("list", "l", Split),

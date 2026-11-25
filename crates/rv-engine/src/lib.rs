@@ -126,6 +126,7 @@ pub use loading::{
 pub struct RequestId(pub u64);
 mod insert;
 mod insert_wrap;
+mod jumplist;
 mod marks;
 mod modeline;
 mod motion;
@@ -150,6 +151,7 @@ new_key_type! { pub struct BufferId; pub struct WindowId; }
 #[derive(Clone)]
 pub struct Window {
     options: std::collections::HashMap<BufferId, options::OptionValues>,
+    option_defaults: options::OptionValues,
     buffer: BufferId,
     alternate: Option<BufferId>,
     buffer_positions: std::collections::HashMap<BufferId, Pos>,
@@ -160,13 +162,16 @@ pub struct Window {
     desired_column: Option<motion::Column>,
     scroll: OptionValue,
     context_marks: [Option<Pos>; 2],
+    jumps: jumplist::JumpList,
 }
 impl Window {
     fn new(buffer: BufferId, options: &options::Options, rows: u16) -> Self {
+        let local = options.scope_values(OptionScope::Window);
+        let mut option_defaults = local.clone();
+        option_defaults.insert("scroll", OptionValue::Int(0));
         Self {
-            options: [(buffer, options.scope_values(OptionScope::Window))]
-                .into_iter()
-                .collect(),
+            options: [(buffer, local)].into_iter().collect(),
+            option_defaults,
             buffer,
             alternate: None,
             buffer_positions: std::collections::HashMap::new(),
@@ -177,6 +182,7 @@ impl Window {
             desired_column: None,
             scroll: half_page::default_scroll(rows.saturating_sub(1)),
             context_marks: [Some(Pos::default()), None],
+            jumps: jumplist::JumpList::default(),
         }
     }
     pub fn buffer_id(&self) -> BufferId {

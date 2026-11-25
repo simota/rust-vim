@@ -1,4 +1,4 @@
-use crate::{BufferId, Editor, Mode};
+use crate::{BufferId, Editor};
 use rv_core::{NativePos, Pos};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -70,13 +70,29 @@ impl Editor {
         &mut self,
         edit: impl FnOnce(&mut rv_core::Buffer) -> T,
     ) -> T {
-        let window = &mut self.windows[self.active_window];
-        self.buffers[window.buffer].with_context_marks(&mut window.context_marks, edit)
+        let buffer = self.windows[self.active_window].buffer;
+        let mut context = self.windows[self.active_window].context_marks;
+        let affected: Vec<_> = self
+            .windows
+            .values_mut()
+            .flat_map(|window| window.jumps.positions_in(buffer))
+            .collect();
+        let mut positions = affected.iter().map(|position| **position).collect();
+        let buffer = &mut self.buffers[buffer];
+        let result = buffer.with_jump_positions(&mut positions, |buffer| {
+            buffer.with_context_marks(&mut context, edit)
+        });
+        for (destination, position) in affected.into_iter().zip(positions) {
+            *destination = position;
+        }
+        self.windows[self.active_window].context_marks = context;
+        result
     }
     pub(super) fn set_pcmark(&mut self) {
         if self.global.is_some() {
             return;
         }
+        self.record_window_jump(self.active_window);
         let window = &mut self.windows[self.active_window];
         window.context_marks = [Some(window.cursor), window.context_marks[0]];
     }
@@ -92,14 +108,14 @@ impl Editor {
         }
     }
 
-    pub(super) fn jump_to_mark(&mut self, name: char, linewise: bool) {
+    pub(super) fn jump_to_mark(&mut self, name: char, linewise: bool) -> Vec<crate::Effect> {
         self.windows[self.active_window].desired_column = None;
         let current = self.windows[self.active_window].buffer;
         let target = match self.file_marks.get(&name).copied() {
             Some(FileMark::RemovedBuffer { number, .. }) => {
                 self.report_text_cursor_message(format!("E92: Buffer {number} not found"));
                 self.flush_generated_input();
-                return;
+                return Vec::new();
             }
             Some(FileMark::InBuffer(id)) => id,
             None => current,
@@ -107,26 +123,19 @@ impl Editor {
         let Some(pos) = self.mark(name) else {
             self.message = Some("マークが設定されていません".into());
             self.flush_generated_input();
-            return;
+            return Vec::new();
         };
         self.set_pcmark();
         if target != current {
-            if self.is_modified() {
-                self.message = Some("未保存の変更があります".into());
-                self.flush_generated_input();
-                return;
-            }
-            if matches!(self.mode, Mode::Visual { .. }) {
-                self.leave_visual();
-            }
-            let cursor = self.windows[self.active_window].cursor;
-            self.buffers[current].set_mark('"', cursor);
-            self.ensure_window_options(self.active_window, target);
-            let window = &mut self.windows[self.active_window];
-            window.alternate = Some(current);
-            window.buffer = target;
-            window.topline = 0;
-            window.top_screen_row = 0;
+            let buffer = &self.buffers[target];
+            let position = NativePos {
+                line: pos.line,
+                column: buffer.native_byte_column(pos).expect("file mark"),
+            };
+            return self.jump_to_file_position(
+                target,
+                crate::jumplist::JumpDestination { position, linewise },
+            );
         }
         let unaligned = !linewise
             && self
@@ -142,5 +151,6 @@ impl Editor {
                 self.windows[self.active_window].context_marks[1] = None;
             }
         }
+        Vec::new()
     }
 }
