@@ -1084,13 +1084,10 @@ pub fn run(
             let previous_mode = editor.mode();
             let command_was_open = editor.command_line().is_some();
             let shell_ack_command = match &event {
-                Event::Key(key) | Event::TerminalInput { key, .. } => {
-                    mode_message.dismiss_shell_command_error();
-                    shell_ack_input
-                        .take()
-                        .filter(|(_, queued)| queued == key)
-                        .map(|(screen, _)| screen)
-                }
+                Event::Key(key) | Event::TerminalInput { key, .. } => shell_ack_input
+                    .take()
+                    .filter(|(_, queued)| queued == key)
+                    .map(|(screen, _)| screen),
                 _ => None,
             };
             let displayed_output = mode_message.displays_output(&editor);
@@ -1256,6 +1253,7 @@ pub fn run(
             handled += 1;
             if continuation
                 || waited_for_diagnostic
+                || mode_message.shell_command_error()
                 || editor.normal_interrupt_hint_visible()
                 || handled == INPUT_BATCH_LIMIT
                 || (deferred_shell_ack.get() && !editor.global_is_active())
@@ -1311,6 +1309,26 @@ pub fn run(
         // An intermediate frame in a long input burst is not a message-page update.
         let idle = handled < INPUT_BATCH_LIMIT || !input.borrow().has_buffered_terminal_input();
         mode_message.draw(&mut out, &editor, &mut previous, &mut frame, output, idle)?;
+        if mode_message.take_shell_command_error() {
+            // Keep the error visible before the first body redraw. Ordinary
+            // input remains queued, and a resize redraws at the new dimensions.
+            input
+                .borrow_mut()
+                .wait_for_diagnostic_redraw_until(crate::resize_signals::pending)?;
+            editor.clear_message();
+            editor.request_terminal_redraw();
+            if !crate::resize_signals::pending() {
+                renderer.render(&editor, &mut frame);
+                mode_message.draw(
+                    &mut out,
+                    &editor,
+                    &mut previous,
+                    &mut frame,
+                    terminal_output(&editor),
+                    true,
+                )?;
+            }
+        }
     }
 }
 
@@ -1452,8 +1470,18 @@ impl InputReader {
         }
     }
     fn wait_for_diagnostic_redraw(&mut self) -> io::Result<()> {
+        self.wait_for_diagnostic_redraw_until(|| false)
+    }
+    fn wait_for_diagnostic_redraw_until(
+        &mut self,
+        should_resume: impl Fn() -> bool,
+    ) -> io::Result<()> {
         if self.prefetch_readonly_typeahead()?
-            || crate::readonly_warning::wait(&self.raw, Duration::from_millis(1006))?
+            || crate::readonly_warning::wait_until(
+                &self.raw,
+                Duration::from_millis(1006),
+                should_resume,
+            )?
         {
             self.interrupt_packet(true)?;
         }

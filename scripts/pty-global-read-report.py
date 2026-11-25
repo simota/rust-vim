@@ -171,6 +171,10 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
             acknowledged = screen()
             subsequent = []
             for keys in following:
+                if isinstance(keys, float):
+                    pump(keys)
+                    subsequent.append({'screen': screen()})
+                    continue
                 if isinstance(keys, tuple):
                     # 実変更のkernel通知と明示signalを重ねない。
                     changed = tuple(geometry[-1][1:]) != keys

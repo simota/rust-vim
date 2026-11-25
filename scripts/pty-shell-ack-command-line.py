@@ -36,6 +36,11 @@ cases = [
     ('incsearch-cancel', b':set incsearch\r', b':!true', b'/', [b'second', b'\x1b', b':set nu?\r']),
     ('no-match', b'', b':!true', b'/', [b'absent', b'\r']),
     ('bad-command', b'', b':!true', b':', [b'badcommand', b'\r']),
+    ('no-match-idle', b'', b':!true', b'/', [b'absent', b'\r', 1.1]),
+    ('bad-command-edit', b'', b':!true', b':', [b'badcommand', b'\r', b'jx', 1.1]),
+    ('no-match-buffered-ex', b'', b':!true', b'/', [b'absent', b'\r:set nu?\r', 1.1]),
+    ('no-match-interrupt', b'', b':!true', b'/', [b'absent', b'\r', b'\x03']),
+    ('no-match-resize', b'', b':!true', b'/', [b'absent', b'\r', (30, 95)]),
     ('print-page', b'', b':!true', b':', [b'1,2print', b'\r', enter_if_waiting, b':set nu?\r']),
     ('wrapped', b'', b':!true', b':', [b'set' + b' ' * 78 + b'nu?', b'\r', enter_if_waiting, b':set nu?\r']),
 ]
@@ -44,6 +49,7 @@ results = []
 output.parent.mkdir(parents=True, exist_ok=True)
 for name, prelude, command, key, following in cases:
     case = (name, body, prelude, command + b'\r', False)
+    saved = b'first\necond\nthird\n' if name == 'bad-command-edit' else body
     record = {'name': name}
     for label, native in [('native', True), ('rust', False)]:
         result = observer.observe(case, b'', native, following=following, acknowledgement=key,
@@ -52,11 +58,11 @@ for name, prelude, command, key, following in cases:
     native = record['native']
     assert prompt in native['post']['rows'], record
     assert native['acknowledged']['rows'] == [''] * 23 + [key.decode()], record
-    assert native['source'] == native['saved'] == list(body), record
+    assert native['source'] == list(body) and native['saved'] == list(saved), record
     assert native['exit'] == 0 and native['restored'], record
     differences = [field for field in fields if native[field] != record['rust'][field]]
     results.append({**record, 'differences': differences})
     output.write_text(json.dumps(results, ensure_ascii=False))
     print(name, differences, flush=True)
 
-assert len(results) == 16 and not any(record['differences'] for record in results)
+assert len(results) == 21 and not any(record['differences'] for record in results)

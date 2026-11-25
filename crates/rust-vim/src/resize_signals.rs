@@ -11,6 +11,9 @@ extern "C" fn resize(_: libc::c_int) {
 pub(crate) fn active() -> bool {
     ACTIVE.load(Ordering::Acquire)
 }
+pub(crate) fn pending() -> bool {
+    RESIZED.load(Ordering::Acquire)
+}
 pub(crate) fn take() -> bool {
     RESIZED.swap(false, Ordering::AcqRel)
 }

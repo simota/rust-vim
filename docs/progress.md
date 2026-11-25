@@ -4,9 +4,15 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+シェル後の既定の代替画面では、短いE486・E492を最下行に約1秒表示してから、追加入力がなくても本文に戻る。その間に受け取った編集やEx入力は待機後に実行し、Ctrl-Cと端末サイズ変更では待機を切り上げる。固定Vim 8.2.3995との実端末21対が一致した。修正前は追加5対のうち、無入力での復帰、待機中の編集、検索確定と同時に届いたEx、端末サイズ変更の4対に差があった。既存の子出力を保持する14対、画面切り替え6対、応答キー16対と各途中画面、空のシェル7対も一致した。証跡は `/tmp/rv-shell-error-follow.R4Qcmr/` の `final.json`、`red-final.json` と各 `*-final.log`。
+
+全機能ビルド、整形、Clippy、Rustテスト2,840件が成功した。Rustの件数はCargoが直接実行した各テスト実行ファイルの最終結果から集計した。初回は再リンク直後に `direct_save` の3件が保存段階を待つ間にタイムアウトした。書き戻し待ちのメモリが約658 MiBまで下がった後に、同じ全テストを実行して通過した。証跡は同ディレクトリの `build-final.log`、`fmt-final.log`、`clippy-final.log`、`workspace.log`、`workspace-dirty.log` と `workspace-final.log`。
+
+次の外部コマンドの残件は、`t_ti=` または `t_te=` の片方だけを設定した場合のEnter待ちからの `:`・`/`・`?`。固定Vimでは `t_ti=` は子の出力上で入力を続け、`t_te=` は空の代替画面で入力を開く。Rustはどちらも本文を先に描画した。追試6対は同ディレクトリの `screen-asymmetric.json`。
+
 `t_ti=`・`t_te=` を両方指定したシェルのEnter待ちでは、`:`・`/`・`?` をシェル出力の残った画面で開く。入力の折り返し、Exの短い出力と複数行出力、検索の確認画面を同じ物理画面に描画する。固定Vim 8.2.3995との実端末14対が一致し、修正前は同じ14対すべてに差があった。子の出力を含む画面からインクリメンタル検索に入った場合も、プレビュー開始時に本文を描き直す。既定の代替画面16対、画面切り替え6対、応答キー32条件も通った。証跡は `/tmp/rv-shell-retained.XBIYsp/` の `verified.json`、`red-14.json`、`alternate-final.json`、`screen-final.json` と `termcode-final.log`。
 
-独立クローンの `4a5d0bc` 全CIでは、前回停止した `pty-ex.py` の119条件を通過して `pty-edit-workflows.py` に進んだ。証跡は `/tmp/rust-vim-full-ci-shell-ack.EeRZl5/` の `output.log` と `status.json`。
+独立クローンの `4a5d0bc` 全CIでは、前回停止した `pty-ex.py` の119条件と、編集・置換確認・サイレントマッピングの実端末比較を通過して `pty-ex-history.py` に進んだ。証跡は `/tmp/rust-vim-full-ci-shell-ack.EeRZl5/` の `output.log` と `status.json`。
 
 今回の全機能ビルド、整形、Clippy、Rustテスト2,859件は通過した。証跡は `/tmp/rv-shell-retained.XBIYsp/` の `build-verified.log`、`fmt-workspace.log`、`clippy-workspace.log` と `workspace.log`。
 

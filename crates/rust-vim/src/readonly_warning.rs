@@ -76,6 +76,14 @@ impl Drop for SignalDisposition {
 
 /// Mainの入力readerを停止したまま呼び、待機中の通常入力は端末へ残す。
 pub(crate) fn wait(fd: impl AsFd, duration: Duration) -> io::Result<bool> {
+    wait_until(fd, duration, || false)
+}
+
+pub(crate) fn wait_until(
+    fd: impl AsFd,
+    duration: Duration,
+    should_resume: impl Fn() -> bool,
+) -> io::Result<bool> {
     use rustix::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
     let before = tcgetattr(&fd)?;
     let mut signals = SignalDisposition::install()?;
@@ -84,7 +92,7 @@ pub(crate) fn wait(fd: impl AsFd, duration: Duration) -> io::Result<bool> {
     tcsetattr(&fd, OptionalActions::Now, &sleeping)?;
     let deadline = Instant::now() + duration;
     // SIGINTはworkerへ届く場合もあるため、mainのsleepが中断されなくても検出する。
-    while !WOKEN.load(Ordering::Acquire) {
+    while !WOKEN.load(Ordering::Acquire) && !should_resume() {
         let Some(remaining) = deadline.checked_duration_since(Instant::now()) else {
             break;
         };

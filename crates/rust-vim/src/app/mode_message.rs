@@ -133,8 +133,12 @@ impl ModeMessage {
         }
     }
 
-    pub(super) fn dismiss_shell_command_error(&mut self) {
-        self.shell_command_error = false;
+    pub(super) fn shell_command_error(&self) -> bool {
+        self.shell_command_error
+    }
+
+    pub(super) fn take_shell_command_error(&mut self) -> bool {
+        std::mem::take(&mut self.shell_command_error)
     }
 
     pub(super) fn finish_command(&mut self, editor: &mut Editor, previous: &mut Option<Frame>) {
@@ -143,7 +147,9 @@ impl ModeMessage {
         {
             if let Some(shell_screen) = body.shell_screen {
                 let retained = shell_screen == ShellAckScreen::Retained;
-                self.shell_command_error = editor.finish_command_after_shell_ack(retained);
+                self.shell_command_error = editor.finish_command_after_shell_ack(retained)
+                    && editor.history_output().is_none()
+                    && editor.presentation_message().is_some();
                 if editor.history_output().is_none() {
                     self.command_body = None;
                     if retained {
