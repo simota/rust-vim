@@ -31,7 +31,48 @@ for commands,query in [
     (['nmap Q x'],'nmap R'),
 ]:cases.append({'commands':commands,'query':query})
 cases += [{'commands':['nmap <Char-128> x','nmap Q y'],'query':'nmap'},{'commands':['nmap <Char-128> x','nmap 日本 y'],'query':'nmap'}]
-assert len(cases)==90
+for digit in range(10):
+    function_key = '<F' + str(digit or 10) + '>'
+    cases.append({'commands': ['nmap #' + str(digit) + ' x'], 'query': 'nmap ' + function_key})
+for commands, query in [
+    (['nmap #1x y'], 'nmap <F1>x'),
+    (['nmap #10 y'], 'nmap <F1>0'),
+    (['nmap Q#1 y'], 'nmap Q#1'),
+    (['nmap Q #1'], 'nmap Q'),
+    (['nmap \x16#1 x'], 'nmap \x16#1'),
+    (['nmap # x'], 'nmap #'),
+    (['nmap <F2> x'], 'nmap #2'),
+    (['nmap <F1> x', 'nunmap #1'], 'nmap'),
+    (['nmap #1 x', 'nunmap <F1>'], 'nmap'),
+    (['map! #1 x'], 'imap <F1>'),
+    (['nmap <buffer> #1 x'], 'nmap <buffer> #1'),
+    (['set cpo+=<k', 'nmap #1 x'], 'nmap'),
+    (['set t_zz=ZZ', 'nmap ZZ x'], 'nmap <t_zz>'),
+    (['set t_zz=ZZ', 'nmap QZZ x'], 'nmap Q<t_zz>'),
+    (['set t_zz=ZZ', 'nmap ZZa x'], 'nmap ZZa'),
+    (['set t_zz=ZZ', 'nmap Q ZZ'], 'nmap Q'),
+    (['set t_zz=Z', 'nmap Z x'], 'nmap'),
+    (['set cpo+=k', 'set t_zz=ZZ', 'nmap ZZ x'], 'nmap ZZ'),
+    (['set cpo+=k', 'set t_zz=ZZ', 'nmap Q ZZ'], 'nmap Q'),
+    (['set cpo+=k', 'set t_zz=ZZ', 'nmap <t_zz> x'], 'nmap <t_zz>'),
+    (['set cpo+=<k', 'set t_zz=ZZ', 'nmap <special> ZZ x'], 'nmap ZZ'),
+    (['set t_zz=ZZ', 'nmap <t_zz> x', 'nunmap ZZ'], 'nmap'),
+    (['set t_zz=ZZ', 'nmap <t_zz> x', 'set cpo+=k', 'nunmap ZZ'], 'nmap'),
+    (['set t_zz=ZZ', 'nmap \x16ZZ x'], 'nmap'),
+    (['set cpo-=B', r'set t_zz=\Z', r'nmap \Z x'], 'nmap'),
+    (['set cpo-=B', 'set cpo+=k', r'set t_zz=\Z', r'nmap \Z x'], 'nmap'),
+    (['nmap <Leader>Q x'], 'nmap'),
+    (['nmap <LocalLeader>Q x'], 'nmap <Leader>Q'),
+    (['nmap Q <lEaDeR>x'], 'nmap Q'),
+    (['set cpo-=B', 'nmap <Leader>Q x'], 'nmap'),
+    (['nmap \x16<Leader>Q x'], 'nmap'),
+    (['set cpo+=<', 'nmap <Leader>Q x'], 'nmap'),
+    (['set cpo+=<', 'nmap <special> <LocalLeader>Q x'], 'nmap'),
+    (['nmap <Leader>Q x', 'nunmap <LocalLeader>Q'], 'nmap'),
+    (['set t_zz=<Leader>', 'nmap <Leader> x'], 'nmap'),
+]:
+    cases.append({'commands': commands, 'query': query})
+assert len(cases)==135
 output=Path(os.environ.get('RV_MAPPING_LIST_OBSERVATIONS','target/mapping-list-states.json'))
 rows=[]
 for index,case in enumerate(cases):

@@ -65,6 +65,15 @@ fixtures = [
     ('nmap Q x', [(b'i\x1b\x7f', 0), (b'\x1b', .16)], 'ÿabcdef\n'.encode()),
     ('nmap Q x', [(b'i\x1b\t', 0), (b'\x1b', .16)], '\u0089abcdef\n'.encode()),
 
+    ('nmap #1 xx', [(b'\x1bOP', 0)], b'cdef\n'),
+    ('nmap #0 xx', [(b'\x1b[21~', 0)], b'cdef\n'),
+    ('nmap #1Q xx', [(b'\x1bOPQ', 0)], b'cdef\n'),
+    ('nmap <F1> xx|nunmap #1|nmap <F1> x', [(b'\x1bOP', 0)], b'bcdef\n'),
+    ('nmap <Leader>Q xx', [(b'\\Q', 0)], b'cdef\n'),
+    ('imap <LocalLeader>Q Z', [(b'i\\Q', 0), (b'\x1b', .16)], b'Zabcdef\n'),
+    ('set t_zz=LL|nmap <t_zz> xx|nmap Q LL', [(b'Q', 0)], b'cdef\n'),
+    ('nmap LL x|set t_zz=LL|nmap <t_zz> xx|set cpo+=k|nmap Q LL', [(b'Q', 0)], b'bcdef\n'),
+    ('set t_zz=LL|nmap <t_zz> xx|set cpo+=k|nmap Q <t_zz>', [(b'Q', 0)], b'cdef\n'),
 ]
 
 
@@ -75,7 +84,7 @@ def run(index, setup, steps, native):
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         before = termios.tcgetattr(slave)
-        args = [shutil.which('vim'), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else ['target/debug/rust-vim']
+        args = [shutil.which('vim'), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else [os.environ.get('RV_BIN', 'target/debug/rust-vim')]
         if native:
             # ESC形式のAltを扱う端末設定をNativeへ明示する。
             for name, key, quoted in [('a', b'a', 'a'), ('x', b'x', 'x'), ('CR', b'\r', r'\r'), ('Char-127', b'\x7f', r'\x7f'), ('Tab', b'\t', r'\t')]:

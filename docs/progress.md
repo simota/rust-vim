@@ -4,6 +4,10 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+マッピングの定義・照会・解除で、左辺先頭の `#0`〜`#9` を対応するファンクションキーへ変換する。`cpoptions` の `k` を左右辺の端末コードのバイト照合へ適用し、`<Leader>` と `<LocalLeader>` を既定のバックスラッシュへ展開する。固定Vim 8.2.3995との先行比較では追加45ケース中29ケース、実打鍵の追加9対中7対で差があった。修正後は照会135ケースと実打鍵56対が一致した。証跡は `/tmp/rv-mapping-legacy-keys.fsWtYd/` の `baseline-final-list.json`、`baseline-final-pty.json`、`final-list.json` と `final-pty.json`。
+
+全機能の実行ファイルと関連例のビルド、整形、全ターゲット・全機能のClippyが通過した。最初の全Rust試験は保存障害注入の `BackupCreated` と `ReadySynced` で各2件が通知待ちの5秒を超えた。確認できた3件の読み取り可能な宛先と2件の退避は元の200,000バイトと一致し、書き込み専用の宛先は長さ・モード・リンク先のinodeを維持していた。同じ条件での再実行では保存障害注入9件を含むRustテスト2,856件が通った。証跡は同じディレクトリの `workspace.log`、`save-timeout-fixtures.txt` と `workspace-retry.log`。固定コミット `6a8548a` の全CIはファイル報告と `shortmess` の試験まで進んだ。
+
 `wildchar` と `wildcharm` の `<*t_xy>`・修飾付き端末コード指定を、入力コードの検索と端末プロファイルからの読込へ接続した。修飾が番号に畳み込めない場合でも、検索で読んだコードは保持する。`wildcharm` の対話時検索失敗は0の代入と同じ `:set` の残りを実行し、診断を保持して次のExを止める。`silent!` では次のExも実行する。先行版は追加の実端末8対中5対で差が出た。修正候補では追加8対に加え、環境展開を伴う通常・`silent`・`silent!` の3対と対照2対で画面、保存バイト、端末属性が一致した。証跡は `/tmp/rv-wildchar-termcap.TLHTLU/` の `native.json`、`red-rust.log`、`baseline.json`、`candidate-focused.json` と `async-match.log`。
 
 既存ケースを含む補完キーの実端末36対が一致した。全機能ビルド、整形、全ターゲット・全機能のClippyを通過した。最初の全Rust試験は保存障害注入4件で保存段階の通知が5秒以内に届かなかった。退避が残った3件で元の200,000バイトとSHA-256が一致した。残る `DirectCompleted` では宛先に元の200,000バイトと追記する300,000バイトの全体があった。同じ条件で再実行し、保存障害注入9件を含むRustテスト2,856件が通過した。証跡は同じディレクトリの `candidate.json`、`workspace.log`、`save-timeout-fixtures.txt` と `workspace-retry.log`。固定コミット `6a8548a` の全CIは履歴54対と起動設定11対を通過し、スコープ付きオプションの差分試験まで進んだ。

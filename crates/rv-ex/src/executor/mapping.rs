@@ -72,6 +72,7 @@ fn key(c: char) -> Key {
 struct MappingSyntax {
     quote_backslash: bool,
     special_keys: bool,
+    raw_keycodes: bool,
 }
 
 fn literal_key(source: &ByteText, character: char, chars: &mut std::str::Chars<'_>) -> Key {
@@ -90,22 +91,22 @@ fn keys(
     editor: &mut Editor,
     source: &ByteText,
     simplify: bool,
-    keep_trailing_quote: bool,
+    left_hand_side: bool,
     syntax: MappingSyntax,
 ) -> Result<Vec<Key>, String> {
     let mut out = Vec::new();
     let text = source.as_str();
     let original = source.has_raw_bytes().then(|| source.to_bytes());
     let mut chars = text.chars();
+    if left_hand_side
+        && let [b'#', digit, ..] = text.as_bytes()
+        && digit.is_ascii_digit()
+    {
+        let code = if *digit == b'0' { b';' } else { *digit };
+        out.push(Key::from_terminal_code([b'k', code], 0));
+        chars = text[2..].chars();
+    }
     while let Some(c) = chars.next() {
-        if c == '\x16' || (c == '\\' && syntax.quote_backslash) {
-            if let Some(quoted) = chars.next() {
-                out.push(literal_key(source, quoted, &mut chars));
-            } else if keep_trailing_quote {
-                out.push(key(c));
-            }
-            continue;
-        }
         let start = text.len() - chars.as_str().len() - c.len_utf8();
         let raw = original
             .as_deref()
@@ -194,10 +195,11 @@ fn keys(
                 }
             }
         }
-        if let Some((name, _)) = editor
-            .effective_terminal_codes()
-            .filter(|(_, bytes)| !bytes.is_empty() && *bytes == raw)
-            .min_by_key(|(name, _)| *name)
+        if syntax.raw_keycodes
+            && let Some((name, _)) = editor
+                .effective_terminal_codes()
+                .filter(|(_, bytes)| !bytes.is_empty() && *bytes == raw)
+                .min_by_key(|(name, _)| *name)
         {
             out.push(match &name {
                 b"kb" => Key::Backspace,
@@ -209,6 +211,28 @@ fn keys(
                 _ => Key::Special { name, modifiers: 0 },
             });
             break;
+        }
+        if c == '<'
+            && syntax.special_keys
+            && let Some(leader) =
+                [b"<Leader>".as_slice(), b"<LocalLeader>"]
+                    .into_iter()
+                    .find(|leader| {
+                        raw.get(..leader.len())
+                            .is_some_and(|prefix| prefix.eq_ignore_ascii_case(leader))
+                    })
+        {
+            out.push(Key::Char('\\'));
+            chars = text[start + leader.len()..].chars();
+            continue;
+        }
+        if c == '\x16' || (c == '\\' && syntax.quote_backslash) {
+            if let Some(quoted) = chars.next() {
+                out.push(literal_key(source, quoted, &mut chars));
+            } else if left_hand_side {
+                out.push(key(c));
+            }
+            continue;
         }
         out.push(literal_key(source, c, &mut chars));
     }
@@ -418,6 +442,7 @@ pub(super) fn execute(
     let mut syntax = MappingSyntax {
         quote_backslash: !editor.cpoptions_contains(b'B'),
         special_keys: !editor.cpoptions_contains(b'<'),
+        raw_keycodes: !editor.cpoptions_contains(b'k'),
     };
     loop {
         let rest = if let Some(rest) = text.strip_prefix("<buffer>") {
