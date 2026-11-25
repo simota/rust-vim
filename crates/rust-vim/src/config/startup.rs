@@ -29,6 +29,7 @@ pub struct Startup {
     initial_confirmation_needs_ack: bool,
     initial_confirmation_eof_report: Option<rv_engine::StartupConfirmationReadReport>,
     completed_confirmation_report: Option<rv_engine::StartupConfirmationReadReport>,
+    confirmed_readonly_warning: Option<rv_engine::MessageLine>,
     initial_confirmation_interrupted: bool,
     initial_command_line_generation: Option<u64>,
     read_report: Option<rv_engine::ByteText>,
@@ -70,6 +71,7 @@ impl Startup {
             initial_confirmation_needs_ack: false,
             initial_confirmation_eof_report: None,
             completed_confirmation_report: None,
+            confirmed_readonly_warning: None,
             initial_confirmation_interrupted: false,
             initial_command_line_generation: None,
             read_report: None,
@@ -185,14 +187,18 @@ impl Startup {
             self.source_diagnostic_line = Some(source_line);
             return;
         }
-        if matches!(kind, rv_engine::StartupReadonlyWarning::Substitute) {
+        if let rv_engine::StartupReadonlyWarning::Substitute { confirmed } = kind {
             if self.source_diagnostic_line.is_none() {
                 self.reports.push(rv_engine::format_native_message(
                     &self.source_error_header(),
                     false,
                 ));
             }
-            self.reports.push(line.into());
+            let warning = rv_engine::MessageLine::from(line);
+            if confirmed {
+                self.confirmed_readonly_warning = Some(warning.clone());
+            }
+            self.reports.push(warning);
             self.source_diagnostic_line = Some(source_line);
             return;
         }
@@ -283,6 +289,9 @@ impl Startup {
     }
     pub(crate) fn printed_after_confirmation(&self) -> bool {
         self.printed_after_confirmation
+    }
+    pub(crate) fn confirmed_readonly_warning(&self) -> Option<&rv_engine::MessageLine> {
+        self.confirmed_readonly_warning.as_ref()
     }
     pub(crate) fn take_reports_before_confirmation(&mut self) -> Vec<rv_engine::MessageLine> {
         if self.printed_stdout.is_empty() {

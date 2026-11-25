@@ -55,6 +55,12 @@ for count in (1, 1025):
             expected = printed + b'\nnext\nlast\nend\n'
         CASES.append((label, config, b'y', b'\r', expected))
         PRINT_CASES[label] = (order, count)
+READONLY_CASES = {
+    'readonly-answer-eof': b's/^/Z/c\n',
+    'readonly-write-eof': b's/^/Z/c\nwrite\n',
+}
+CASES += [(label, config, b'y', b'\r', b'Z\nnext\nlast\nend\n')
+          for label, config in READONLY_CASES.items()]
 observations = []
 for label, config, answer, continuation, expected in CASES:
     row = {'label': label, 'config': list(config), 'answer': list(answer), 'expected': list(expected)}
@@ -64,6 +70,8 @@ for label, config, answer, continuation, expected in CASES:
             source, rc, saved = root / 'source', root / 'init.vim', root / 'saved'
             if not label.startswith('missing-'):
                 source.write_bytes(TEXT)
+            if label in READONLY_CASES:
+                source.chmod(0o444)
             rc.write_bytes(config.replace(b'@SOURCE@', str(source).encode()))
             master, slave = pty.openpty()
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
@@ -160,6 +168,11 @@ for label, config, answer, continuation, expected in CASES:
                     output = bytes(raw).rpartition(b'\x1b[?1049l')[2]
                     output = re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', output)
                     assert output.lstrip(b'\r\n') == b'Z', (label, who, output)
+                if label in READONLY_CASES:
+                    during_warning = bytes(raw[events[0]['raw_size']:events[1]['raw_size']])
+                    assert b'W10: Warning: Changing a readonly file' in during_warning, (label, who)
+                    assert b'Press ENTER' not in during_warning and b'E45:' not in during_warning, (label, who)
+                    assert after_eof['canonical'] and after_eof['echo'], (label, who)
                 row[who] = {'initial': initial, 'after_eof': after_eof, 'before_enter': before_enter, 'canonical': canonical, 'echo': echo, 'question_before_enter': question(before_enter), 'ready': ready, 'before_acknowledgement': before_acknowledgement, 'acknowledgements': acknowledgements, 'saved': list(saved.read_bytes()) if saved.is_file() else None, 'source': list(source.read_bytes()) if source.is_file() else None, 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'events': events, 'raw': list(raw), 'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['source'] == (None if label.startswith('missing-') else list(TEXT))
@@ -180,6 +193,6 @@ for label, config, answer, continuation, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 16 + len(PRINT_CASES)
+assert len(observations) == 16 + len(PRINT_CASES) + len(READONLY_CASES)
 assert not any(row['differences'] for row in observations)
 print(f'Startup confirmations: {len(observations)} EOF Native/Main comparisons passed', flush=True)

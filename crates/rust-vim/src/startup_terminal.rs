@@ -243,7 +243,9 @@ fn poll_with_input(
                     response.make_contiguous()
                 };
                 if startup.is_complete()
-                    && (startup.stdout_overflowed() || startup.printed_after_confirmation())
+                    && (startup.stdout_overflowed()
+                        || startup.printed_after_confirmation()
+                        || startup.confirmed_readonly_warning().is_some())
                     && io::stdout().is_terminal()
                     && let Some(output) = editor.history_output()
                     && let Some(lines) = output.message_lines()
@@ -251,20 +253,46 @@ fn poll_with_input(
                     let report = confirmation_ack
                         .flatten()
                         .or_else(|| startup.take_completed_confirmation_report());
+                    let row = if previous_question.is_some() {
+                        rows.saturating_sub(1)
+                    } else {
+                        0
+                    };
+                    let start_output = |out: &mut io::StdoutLock<'_>| -> io::Result<()> {
+                        rv_tui::finish_startup_redraw(out, Some((0, row)), (0, row))?;
+                        if let Some(report) = &report {
+                            let line = confirmation_report_line(report);
+                            rv_tui::write_startup_output_line(out, line.bytes())?;
+                        }
+                        Ok(())
+                    };
+                    let warning = startup
+                        .confirmed_readonly_warning()
+                        .and_then(|warning| lines.iter().position(|line| line == warning));
+                    if let Some(index) = warning {
+                        {
+                            let mut out = io::stdout().lock();
+                            start_output(&mut out)?;
+                            write_startup_lines(&mut out, &lines[..index])?;
+                            out.write_all(lines[index].bytes())?;
+                            out.flush()?;
+                        }
+                        crate::readonly_warning::wait(
+                            io::stdin(),
+                            std::time::Duration::from_millis(1002),
+                        )?;
+                    }
                     pending_input = Some(rv_tui::with_raw_input(|| {
                         {
                             let mut out = io::stdout().lock();
-                            let row = if previous_question.is_some() {
-                                rows.saturating_sub(1)
+                            let remaining = if let Some(index) = warning {
+                                out.write_all(b"\r\n")?;
+                                &lines[index + 1..]
                             } else {
-                                0
+                                start_output(&mut out)?;
+                                lines
                             };
-                            rv_tui::finish_startup_redraw(&mut out, Some((0, row)), (0, row))?;
-                            if let Some(report) = &report {
-                                let line = confirmation_report_line(report);
-                                rv_tui::write_startup_output_line(&mut out, line.bytes())?;
-                            }
-                            write_startup_lines(&mut out, lines)?;
+                            write_startup_lines(&mut out, remaining)?;
                             out.write_all(output.prompt().as_bytes())?;
                             out.flush()?;
                         }

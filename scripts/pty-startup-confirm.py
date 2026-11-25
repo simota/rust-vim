@@ -285,6 +285,16 @@ for lines, target, rows, cols, highlights, wrapped_lines in [
         config = (b'set hlsearch\n' if highlights else b'') + modifier + b'edit! @SOURCE@\n'
         config += f'{target}s/ZZ/YY/c\n'.encode()
         CASES.append((label, config, b'y', expected))
+READONLY_CONFIRMATIONS = {
+    'readonly-confirm-yes': (b's/^/Z/c\n', b'y', b'Z\nnext\nlast\nend\n', True, False),
+    'readonly-confirm-no': (b's/^/Z/c\n', b'n', TEXT, False, False),
+    'readonly-confirm-all': (b's/^/Z/c\n', b'a', b'Z\nnext\nlast\nend\n', True, False),
+    'readonly-confirm-last': (b's/^/Z/c\n', b'l', b'Z\nnext\nlast\nend\n', True, False),
+    'readonly-confirm-write-next-line': (b's/^/Z/c\nwrite\n', b'y', b'Z\nnext\nlast\nend\n', True, True),
+    'readonly-confirm-write-same-line': (b's/^/Z/c | write\n', b'y', b'Z\nnext\nlast\nend\n', True, True),
+}
+CASES += [(label, config, answer, expected)
+          for label, (config, answer, expected, _, _) in READONLY_CONFIRMATIONS.items()]
 observations = []
 PAUSED_READS = {'io-first', 'file-print-1025-160-edited', 'viewport-confirm-45-35-12-40', 'viewport-confirm-45-35-12-40-silent'}
 for label, config, answer, expected in CASES:
@@ -295,6 +305,8 @@ for label, config, answer, expected in CASES:
             source, rc, saved = root / (os.fsdecode(b'input'+RAW_FILE_NAMES[label]) if label in RAW_FILE_NAMES else 'source'), root / 'init.vim', root / 'saved'
             original, rows = VIEWPORT_CASES.get(label, (TEXT, 24))
             source.write_bytes(original)
+            if label in READONLY_CONFIRMATIONS:
+                source.chmod(0o444)
             rc.write_bytes(config.replace(b'@SOURCE@', os.fsencode(source)))
             master, slave = pty.openpty()
             cols = (
@@ -384,6 +396,9 @@ for label, config, answer, expected in CASES:
                 deadline = time.monotonic() + 10
                 def after_response():
                     _, alternate, display = raw.partition(b'\x1b[?1049h')
+                    if label in READONLY_CONFIRMATIONS:
+                        # This fixture's canonical newline also acknowledges the cooked warning.
+                        return bool(alternate and b'\x1b[?25h' in display)
                     if label in CURSOR_SHOW_DISABLED:
                         if alternate and any(line.startswith('YZZ') for line in screen()['rows']):
                             return True
@@ -438,6 +453,21 @@ for label, config, answer, expected in CASES:
                 row[who] = {'initial': initial, 'before_enter': before_enter, 'canonical': canonical, 'echo': echo, 'question_before_enter': question(before_enter), 'ready': ready, 'before_acknowledgement': before_acknowledgement, 'acknowledgements': acknowledgements, 'saved': list(saved.read_bytes()), 'source': list(source.read_bytes()), 'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'events': events, 'raw': list(raw), 'binary_sha256': hashlib.sha256(Path(binary).read_bytes()).hexdigest()}
                 if label in PAUSED_READS:
                     row[who]['blocked_read'] = blocked_read
+                if label in READONLY_CONFIRMATIONS:
+                    _, _, _, warn, write_error = READONLY_CONFIRMATIONS[label]
+                    cooked, alternate, _ = bytes(raw[events[-1]['raw_size']:]).partition(b'\x1b[?1049h')
+                    markers = [b'W10: Warning: Changing a readonly file', b'E45:']
+                    position = [cooked.find(marker) for marker in markers]
+                    if alternate == b'' or [index >= 0 for index in position] != [warn, write_error]:
+                        row[who]['readonly_diagnostics'] = cooked.decode('utf-8', errors='replace')
+                    elif warn and (
+                        cooked.count(b'Error detected while processing ') != 1
+                        or (b'line    2:' in cooked) != label.endswith('next-line')
+                        or not 0 <= cooked.find(b'line    1:') < position[0]
+                        or write_error and not position[0] < position[1]
+                        or cooked.find(b'Press ENTER or type command to continue') <= max(position)
+                    ):
+                        row[who]['readonly_diagnostics'] = cooked.decode('utf-8', errors='replace')
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['exit'] == 0 and row[who]['restored']
                 assert bytes(row[who]['source']) == original
@@ -458,6 +488,9 @@ for label, config, answer, expected in CASES:
         native, rust = row['native'], row['rust']
         if native['raw'][:native['events'][0]['raw_size']] != rust['raw'][:rust['events'][0]['raw_size']]:
             row['differences'].append('buffered_startup_bytes')
+    for who in ('native', 'rust'):
+        if 'readonly_diagnostics' in row[who]:
+            row['differences'].append(f'{who}_readonly_diagnostics')
     if label == 'erase-confirm-empty-line':
         for who in ('native', 'rust'):
             data = row[who]
@@ -466,6 +499,6 @@ for label, config, answer, expected in CASES:
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
-assert len(observations) == 53 + len(PRINT_CONFIRMATIONS) + len(PRINT_BEFORE_CONFIRMATION) + len(FILE_CONFIRM_WIDTHS) + len(GENERATED_CONFIRM_WIDTHS)
+assert len(observations) == 53 + len(PRINT_CONFIRMATIONS) + len(PRINT_BEFORE_CONFIRMATION) + len(FILE_CONFIRM_WIDTHS) + len(GENERATED_CONFIRM_WIDTHS) + len(READONLY_CONFIRMATIONS)
 assert not any(row['differences'] for row in observations)
 print(f'Startup confirmations: {len(observations)} complete Native/Main comparisons passed', flush=True)

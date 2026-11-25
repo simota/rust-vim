@@ -168,10 +168,12 @@ impl Editor {
             pending.binary_override.is_some(),
         );
         self.set_buffer_readonly(pending.buffer, loaded.readonly);
-        if task.confirmation.is_none() && task.options.shows_reports() {
+        if task.options.shows_reports() {
             self.record_startup_readonly_warning(
                 pending.buffer,
-                StartupReadonlyWarning::Substitute,
+                StartupReadonlyWarning::Substitute {
+                    confirmed: task.confirmation.is_some(),
+                },
             );
         }
         self.buffer_names

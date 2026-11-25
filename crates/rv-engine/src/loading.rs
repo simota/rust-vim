@@ -20,7 +20,7 @@ pub enum StartupConfirmationReadReport {
 
 pub enum StartupReadonlyWarning {
     Insert,
-    Substitute,
+    Substitute { confirmed: bool },
     Read(ByteText),
     BeforeRead,
 }
