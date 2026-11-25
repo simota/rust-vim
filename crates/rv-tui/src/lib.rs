@@ -1000,8 +1000,8 @@ pub fn append_scrolled_messages(
     out.flush()
 }
 
-/// Move from the displayed command to the first candidate of another listing.
-pub fn begin_repeated_narrow_listing(
+/// Move from the displayed command to the first candidate of a listing.
+pub fn begin_narrow_listing(
     out: &mut impl Write,
     (cols, rows): (u16, u16),
     (command, command_rows): (&str, u16),

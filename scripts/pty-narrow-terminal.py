@@ -328,6 +328,27 @@ def repeat_selected_completion_list_cases():
     )
 
 
+def narrow_completion_pager_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-pager-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set more wildmenu ttimeoutlen=20\n")
+        body = b"alpha\nnext\nlast\n"
+        for index in range(22):
+            (root / f"entry-long-{index:02}").write_bytes(body)
+        for width in (8, 12):
+            for height in (8, 12):
+                for command in (b":edit ent", b":edit entry-"):
+                    for keys in ([b"q"], [b"G"], [b"j", b" ", b"q"], [b"?", b"q"], [b"\x03"]):
+                        label = f"候補一覧のページ送り {height} {command.decode()} {keys}"
+                        differences = mode_differences(
+                            width, label, b"", command, [b"\x04", *keys, b"\x1b", b"\x0c"],
+                            b"", saved=body, cwd=root, body=body, startup_config=config,
+                            height=height,
+                        )
+                        yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -448,6 +469,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in repeat_selected_completion_list_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in narrow_completion_pager_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

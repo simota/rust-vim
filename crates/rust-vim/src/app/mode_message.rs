@@ -18,6 +18,7 @@ pub(super) struct ModeMessage {
     displayed_output: Weak<()>,
     streamed_output: Option<StreamedOutput>,
     streamed_completion: Option<Weak<()>>,
+    completion_page: Option<CompletionPage>,
     displayed_completion: Weak<()>,
     replayed_body: Option<Frame>,
     pending_restore: Option<(ModeScrollback, Frame)>,
@@ -345,6 +346,12 @@ struct StreamedOutput {
     prompt: &'static str,
 }
 
+struct CompletionPage {
+    identity: Weak<()>,
+    candidates: usize,
+    prompt: &'static str,
+}
+
 struct RetainedBody {
     reference: Frame,
     displayed: Frame,
@@ -605,6 +612,7 @@ impl ModeMessage {
     ) -> io::Result<bool> {
         let (cols, rows) = frame.dimensions();
         let streamed = self.streamed_completion.take();
+        let page = self.completion_page.take();
         let Some((history, old)) = editor.command_completion_output().zip(previous.as_ref()) else {
             return Ok(false);
         };
@@ -612,11 +620,30 @@ impl ModeMessage {
             || old.dimensions() != (cols, rows)
             || self.command_body.is_some()
             || editor.history_output().is_some()
-            || history.more()
         {
             return Ok(false);
         }
         let identity = history.display_identity();
+        let was_paging = page.is_some();
+        if history.more() || was_paging {
+            if streamed.is_some() {
+                return Ok(false);
+            }
+            let drawn = self.draw_narrow_completion_page(
+                out,
+                editor,
+                (old, history),
+                output,
+                (command, page),
+            )?;
+            if drawn {
+                *previous = Some(frame.clone());
+            } else if was_paging {
+                // The logical frame cannot describe the physically wrapped page.
+                *previous = None;
+            }
+            return Ok(drawn);
+        }
         let repeated = match streamed {
             Some(list) if list.ptr_eq(&identity) => {
                 if old == frame || editor.filename_listing_pending() {
@@ -664,7 +691,7 @@ impl ModeMessage {
             if *painted != input || *painted_rows + u16::from(menu.is_some()) > rows {
                 return Ok(false);
             }
-            rv_tui::begin_repeated_narrow_listing(
+            rv_tui::begin_narrow_listing(
                 out,
                 (cols, rows),
                 (painted, *painted_rows),
@@ -748,6 +775,99 @@ impl ModeMessage {
             menu: None,
         };
         *previous = Some(frame.clone());
+        Ok(true)
+    }
+
+    fn draw_narrow_completion_page(
+        &mut self,
+        out: &mut impl Write,
+        editor: &Editor,
+        (old, history): (&Frame, &HistoryOutput),
+        output: TerminalOutput<'_>,
+        (command, page): (&NarrowCommand, Option<CompletionPage>),
+    ) -> io::Result<bool> {
+        let Some((heading, candidates)) = history.latest_completion_listing() else {
+            return Ok(false);
+        };
+        let Some(input) = NarrowCommand::plain(editor) else {
+            return Ok(false);
+        };
+        let (cols, rows) = old.dimensions();
+        let shape = (cols, rows);
+        let command_rows = editor.command_line_display_rows() as u16;
+        let identity = history.display_identity();
+        let prompt = history.prompt();
+        let prompt = &prompt[..prompt.len().min(usize::from(cols))];
+        if candidates.is_empty()
+            || heading != &input[..input.len().min(usize::from(cols))]
+            || !history.screen_changes().is_empty()
+            || history.completion_preview().is_some()
+        {
+            return Ok(false);
+        }
+        let (start, seen) = if let Some(page) = page {
+            if !page.identity.ptr_eq(&identity) || page.candidates > candidates.len() {
+                return Ok(false);
+            }
+            if page.candidates == candidates.len()
+                && let Some(suffix) = prompt.strip_prefix(page.prompt)
+            {
+                if !suffix.is_empty() {
+                    rv_tui::extend_mode_pager_prompt(out, suffix, output)?;
+                }
+                self.completion_page = Some(CompletionPage { prompt, ..page });
+                return Ok(true);
+            }
+            rv_tui::draw_mode_pager_prompt(out, shape, None, None, output)?;
+            (rows - 1, page.candidates)
+        } else {
+            if !history.more() || !command.can_append(&input, cols, command_rows) {
+                return Ok(false);
+            }
+            if command.len() < input.len() {
+                rv_tui::append_narrow_command_line(
+                    out,
+                    shape,
+                    command.len(),
+                    &input.as_bytes()[command.len()..],
+                    !rv_tui::has_status_above_blank_footer(old),
+                    output,
+                )?;
+            }
+            (
+                rv_tui::begin_narrow_listing(out, shape, (&input, command_rows), false, output)?,
+                0,
+            )
+        };
+        if seen < candidates.len() {
+            let lines = candidates[seen..].iter().map(|line| {
+                rv_view::history_line_cells(line, cols, editor.ambiwidth(), &[]).collect()
+            });
+            rv_tui::append_scrolled_messages(
+                out,
+                shape,
+                start,
+                Some((0, start)),
+                lines.chain(std::iter::once(Vec::new())),
+                output,
+            )?;
+        }
+        if history.more() {
+            rv_tui::draw_mode_pager_prompt(out, shape, Some((prompt, 0)), None, output)?;
+            self.completion_page = Some(CompletionPage {
+                identity,
+                candidates: candidates.len(),
+                prompt,
+            });
+        } else {
+            rv_tui::append_narrow_command_line(out, shape, 0, input.as_bytes(), false, output)?;
+            self.streamed_completion = Some(identity);
+            self.narrow_command = NarrowCommand::Painted {
+                command: input,
+                rows: command_rows,
+                menu: None,
+            };
+        }
         Ok(true)
     }
 
