@@ -407,7 +407,7 @@
 
 ### ウィンドウとバッファ
 
-- [ ] `rv-engine`: タブごとの `Layout` (N分木)
+- [x] `rv-engine`: タブごとの `Layout` (N分木)（通常起動の単一葉と、横・縦の入れ子、子順序と重みを2試験で検証。全Rust 2,865件が成功。）
 - [ ] `rv-engine`: 分割(`:sp`, `:vs`)
 - [ ] `rv-engine`: タブ(`:tabnew`)
 - [ ] `rv-engine`: 複数バッファ(`:b`)

@@ -145,6 +145,15 @@ use slotmap::{SlotMap, new_key_type};
 
 new_key_type! { pub struct BufferId; pub struct WindowId; }
 
+pub type Weight = std::num::NonZeroU32;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Layout {
+    Leaf(WindowId),
+    HSplit(Vec<(Layout, Weight)>),
+    VSplit(Vec<(Layout, Weight)>),
+}
+
 #[derive(Clone)]
 pub struct Window {
     options: std::collections::HashMap<BufferId, options::OptionValues>,
@@ -658,6 +667,8 @@ pub struct Editor {
     parser: Parser,
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
+    tabs: Vec<Layout>,
+    active_tab: usize,
     active_window: WindowId,
     registers: register::Registers,
     cols: u16,
@@ -863,6 +874,8 @@ impl Default for Editor {
             parser: Parser::default(),
             buffers,
             windows,
+            tabs: vec![Layout::Leaf(active_window)],
+            active_tab: 0,
             active_window,
             registers: register::Registers::default(),
             cols: 80,
@@ -918,6 +931,12 @@ impl Editor {
     }
     pub fn active_window_id(&self) -> WindowId {
         self.active_window
+    }
+    pub fn layout(&self) -> &Layout {
+        &self.tabs[self.active_tab]
+    }
+    pub fn tab_layout(&self, index: usize) -> Option<&Layout> {
+        self.tabs.get(index)
     }
     pub fn window(&self, id: WindowId) -> Option<&Window> {
         self.windows.get(id)
