@@ -98,6 +98,10 @@ pub enum Command {
         forward: bool,
         count: Option<u32>,
     },
+    FocusWindow {
+        focus: crate::WindowFocus,
+        count: Option<u32>,
+    },
     Operate {
         op: Operator,
         target: Target,
@@ -204,6 +208,7 @@ enum Prefix {
     SetMark,
     Replace,
     Bracket,
+    Window,
     G,
     Object(bool),
 }
@@ -246,6 +251,37 @@ impl Parser {
         }
         result
     }
+    fn window_key(&mut self, key: Key) -> Parse {
+        let focus = match key {
+            Key::Left => Some(crate::WindowFocus::Left),
+            Key::Right => Some(crate::WindowFocus::Right),
+            Key::Up => Some(crate::WindowFocus::Up),
+            Key::Down => Some(crate::WindowFocus::Down),
+            Key::Backspace => Some(crate::WindowFocus::Left),
+            Key::Char(c) if c.is_ascii_digit() && (c != '0' || self.after.is_some()) => {
+                self.after = Some(
+                    self.after
+                        .unwrap_or(0)
+                        .saturating_mul(10)
+                        .saturating_add(c.to_digit(10).unwrap())
+                        .min(999_999_999),
+                );
+                return Parse::NeedMore;
+            }
+            Key::Control(c) if c.is_ascii_alphabetic() => {
+                crate::WindowFocus::from_key((c as u8 & 31) as char)
+            }
+            Key::Char(c) => crate::WindowFocus::from_key(c),
+            _ => None,
+        };
+        focus.map_or(Parse::Invalid, |focus| {
+            Parse::Done(Command::FocusWindow {
+                focus,
+                count: self.count(),
+            })
+        })
+    }
+
     fn count(&self) -> Option<u32> {
         let factors = [self.register_count, self.before, self.after];
         if factors.iter().all(Option::is_none) {
@@ -277,6 +313,9 @@ impl Parser {
         }
     }
     fn advance(&mut self, key: Key, visual: bool) -> Parse {
+        if matches!(self.prefix, Prefix::Window) {
+            return self.window_key(key);
+        }
         if let Key::Native(replacement) = key {
             return if matches!(self.prefix, Prefix::Replace) {
                 self.prefix = Prefix::None;
@@ -333,12 +372,13 @@ impl Parser {
                 return self.target(Target::Motion(Motion::WordForwardBig));
             }
             Key::Enter => '\r',
+            Key::Control('w' | 'W') => '\x17',
             Key::Char(c) | Key::Control(c) | Key::Modified { character: c, .. } => c,
             Key::Alt(c) if !c.is_ascii() => c,
             _ => return Parse::Invalid,
         };
         match std::mem::take(&mut self.prefix) {
-            Prefix::Bracket => return Parse::Invalid,
+            Prefix::Bracket | Prefix::Window => return Parse::Invalid,
             Prefix::Replace => {
                 return Parse::Done(Command::Replace {
                     replacement: c.into(),
@@ -489,6 +529,10 @@ impl Parser {
                     count: self.count(),
                 })
             };
+        }
+        if c == '\x17' && self.operator.is_none() {
+            self.prefix = Prefix::Window;
+            return Parse::NeedMore;
         }
         if c == 'g' {
             self.prefix = Prefix::G;

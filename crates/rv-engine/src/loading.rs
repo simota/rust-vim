@@ -1980,6 +1980,22 @@ impl Editor {
                 let reload = pending.edit
                     && known.is_some()
                     && (self.files.contains_key(&target) || self.buffers[target].version() != 0);
+                let inactive_cursors: Vec<_> = self
+                    .windows
+                    .iter()
+                    .filter(|(id, pane)| *id != pending.window && pane.buffer == target)
+                    .map(|(id, pane)| {
+                        (
+                            id,
+                            rv_core::NativePos {
+                                line: pane.cursor.line,
+                                column: self.buffers[target]
+                                    .native_byte_column(pane.cursor)
+                                    .expect("inactive cursor"),
+                            },
+                        )
+                    })
+                    .collect();
                 let cursor = if reload && target == original {
                     self.buffers[target].set_mark('"', old_cursor);
                     old_cursor
@@ -2117,25 +2133,32 @@ impl Editor {
                     crate::motion::destination(&self.buffers[target], Pos::default(), '^', None, 1)
                         .unwrap()
                         .0;
-                for (_, window) in self
-                    .windows
-                    .iter_mut()
-                    .filter(|(_, window)| window.buffer == target)
-                {
-                    window.cursor = cursor;
+                let buffer = &self.buffers[target];
+                let last = buffer.line_count() - 1;
+                for (id, mut position) in inactive_cursors {
+                    let window = &mut self.windows[id];
+                    position.line = position.line.min(last);
+                    window.cursor = buffer.native_mark_position(position);
+                    if window.topline > last {
+                        window.topline = last;
+                        window.top_screen_row = 0;
+                    }
                     window.ex_line_context = None;
-                    window.context_marks = [
-                        Some(if pending.edit {
-                            Pos::default()
-                        } else {
-                            context
-                        }),
-                        Some(Pos::default()),
-                    ];
-                    window.topline = 0;
-                    window.top_screen_row = 0;
-                    window.desired_column = None;
                 }
+                let window = &mut self.windows[pending.window];
+                window.cursor = cursor;
+                window.ex_line_context = None;
+                window.context_marks = [
+                    Some(if pending.edit {
+                        Pos::default()
+                    } else {
+                        context
+                    }),
+                    Some(Pos::default()),
+                ];
+                window.topline = 0;
+                window.top_screen_row = 0;
+                window.desired_column = None;
                 self.mode = Mode::Normal;
                 self.insert_recording = None;
                 self.insert_count = 1;

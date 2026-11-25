@@ -86,6 +86,13 @@ pub struct Pos {
     pub byte: usize,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ViewPosition {
+    pub cursor: NativePos,
+    pub topline: usize,
+    pub topline_removed: bool,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Edit {
     pub range: Range<usize>,
@@ -282,6 +289,7 @@ pub struct Buffer {
     line_changes: Option<LineChanges>,
     marks: BTreeMap<char, Pos>,
     jump_positions: Vec<NativePos>,
+    view_positions: Vec<ViewPosition>,
     rope: Rope,
     version: u64,
 }
@@ -333,14 +341,17 @@ impl Buffer {
             .map(|(_, from)| *from)
     }
     /// Window所有の前位置も、名前付きマークと同じ編集規則で追従させる。
-    pub fn with_jump_positions<T>(
+    pub fn with_tracked_positions<T>(
         &mut self,
-        positions: &mut Vec<NativePos>,
+        jumps: &mut Vec<NativePos>,
+        views: &mut Vec<ViewPosition>,
         edit: impl FnOnce(&mut Self) -> T,
     ) -> T {
-        std::mem::swap(&mut self.jump_positions, positions);
+        std::mem::swap(&mut self.jump_positions, jumps);
+        std::mem::swap(&mut self.view_positions, views);
         let result = edit(self);
-        std::mem::swap(&mut self.jump_positions, positions);
+        std::mem::swap(&mut self.view_positions, views);
+        std::mem::swap(&mut self.jump_positions, jumps);
         result
     }
 
@@ -445,6 +456,7 @@ impl Buffer {
             line_changes: None,
             marks: BTreeMap::new(),
             jump_positions: Vec::new(),
+            view_positions: Vec::new(),
             rope: Rope::from_str(&text.utf8),
             version: 0,
         }

@@ -12,6 +12,8 @@ pub enum Layout {
 pub(super) struct TabPage {
     pub(super) layout: Layout,
     window: WindowId,
+    size_preference: WindowId,
+    previous: Option<WindowId>,
 }
 
 impl TabPage {
@@ -19,6 +21,8 @@ impl TabPage {
         Self {
             layout: Layout::Leaf(window),
             window,
+            size_preference: window,
+            previous: None,
         }
     }
 }
@@ -30,6 +34,36 @@ pub enum SplitDirection {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowFocus {
+    Next,
+    Reverse,
+    Previous,
+    First,
+    Last,
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl WindowFocus {
+    pub fn from_key(key: char) -> Option<Self> {
+        Some(match key {
+            'w' | '\x17' => Self::Next,
+            'W' => Self::Reverse,
+            'p' | '\x10' => Self::Previous,
+            't' | '\x14' => Self::First,
+            'b' | '\x02' => Self::Last,
+            'h' | '\x08' => Self::Left,
+            'l' | '\x0c' => Self::Right,
+            'k' | '\x0b' => Self::Up,
+            'j' | '\n' => Self::Down,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowArea {
     pub window: WindowId,
     pub col: u16,
@@ -37,6 +71,52 @@ pub struct WindowArea {
     pub cols: u16,
     pub rows: u16,
     pub status_row: Option<u16>,
+}
+
+impl WindowArea {
+    fn axis(self, vertical: bool) -> (u16, u16) {
+        if vertical {
+            (
+                self.row,
+                self.row
+                    .saturating_add(self.rows)
+                    .saturating_add(u16::from(self.status_row.is_some())),
+            )
+        } else {
+            (self.col, self.col.saturating_add(self.cols))
+        }
+    }
+
+    fn directional_neighbor(
+        self,
+        areas: &[Self],
+        vertical: bool,
+        reverse: bool,
+        orthogonal: u16,
+    ) -> Option<Self> {
+        let (start, end) = self.axis(vertical);
+        areas
+            .iter()
+            .copied()
+            .filter_map(|candidate| {
+                if candidate.window == self.window || candidate.rows == 0 || candidate.cols == 0 {
+                    return None;
+                }
+                let (other_start, other_end) = candidate.axis(vertical);
+                let distance = if reverse {
+                    start.checked_sub(other_end)?
+                } else {
+                    other_start.checked_sub(end)?
+                };
+                let (cross_start, cross_end) = candidate.axis(!vertical);
+                let cross_end = cross_end.saturating_add(u16::from(vertical));
+                (cross_start..cross_end)
+                    .contains(&orthogonal)
+                    .then_some((distance, candidate))
+            })
+            .min_by_key(|(distance, _)| *distance)
+            .map(|(_, area)| area)
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -244,6 +324,23 @@ impl Layout {
         }
     }
 
+    fn status_connection(&self, window: WindowId, inherited: bool) -> Option<bool> {
+        match self {
+            Self::Leaf(id) => (*id == window).then_some(inherited),
+            Self::HSplit(children) | Self::VSplit(children) => {
+                let vertical = matches!(self, Self::VSplit(_));
+                children.iter().enumerate().find_map(|(index, (child, _))| {
+                    let connected = if index + 1 == children.len() {
+                        inherited
+                    } else {
+                        vertical
+                    };
+                    child.status_connection(window, connected)
+                })
+            }
+        }
+    }
+
     fn direction(&self) -> Option<SplitDirection> {
         match self {
             Self::Leaf(_) => None,
@@ -252,7 +349,13 @@ impl Layout {
         }
     }
 
-    fn add_split(&mut self, split: Split, region: Region, bottom_status: bool) -> bool {
+    fn add_split(
+        &mut self,
+        split: Split,
+        region: Region,
+        bottom_status: bool,
+        size_preference: WindowId,
+    ) -> bool {
         let Some(direction) = self.direction() else {
             let Some((old_weight, new_weight)) = split.weights(region, bottom_status) else {
                 return false;
@@ -275,7 +378,7 @@ impl Layout {
             .iter()
             .position(|(child, _)| child.contains(split.current))
             .expect("active window belongs to the current tab");
-        let regions = regions(children, region, direction, split.current);
+        let regions = regions(children, region, direction, size_preference);
         let status = child_status(direction, index, children.len(), bottom_status);
         if direction == split.direction && children[index].0 == Self::Leaf(split.current) {
             let Some((old_weight, new_weight)) = split.weights(regions[index], status) else {
@@ -295,7 +398,9 @@ impl Layout {
             );
             true
         } else {
-            children[index].0.add_split(split, regions[index], status)
+            children[index]
+                .0
+                .add_split(split, regions[index], status, size_preference)
         }
     }
 
@@ -377,25 +482,139 @@ impl Editor {
             || (multiple && matches!(self.option("laststatus"), Some(OptionValue::Int(1))))
     }
 
+    pub fn window_status_connects_right(&self, window: WindowId) -> bool {
+        self.layout()
+            .status_connection(window, false)
+            .unwrap_or(false)
+    }
+
     pub fn window_areas(&self) -> Vec<WindowArea> {
         self.tab_window_areas(self.active_tab)
     }
 
     pub(super) fn tab_window_areas(&self, index: usize) -> Vec<WindowArea> {
         let tab = &self.tabs[index];
-        let active = if index == self.active_tab {
-            self.active_window
-        } else {
-            tab.window
-        };
         let mut output = Vec::new();
         tab.layout.collect_areas(
             self.layout_region(),
-            active,
+            tab.size_preference,
             self.last_window_status(tab.layout.direction().is_some()),
             &mut output,
         );
         output
+    }
+
+    pub fn focus_window(&mut self, focus: WindowFocus, count: Option<u32>) -> bool {
+        let areas = self.window_areas();
+        let current = areas
+            .iter()
+            .position(|area| area.window == self.active_window)
+            .expect("active window in layout");
+        let target = match focus {
+            WindowFocus::Next | WindowFocus::Reverse => {
+                if areas.len() == 1 && count != Some(1) {
+                    return false;
+                }
+                let index = if let Some(number) = count {
+                    (number.saturating_sub(1) as usize).min(areas.len() - 1)
+                } else if focus == WindowFocus::Next {
+                    (current + 1) % areas.len()
+                } else {
+                    (current + areas.len() - 1) % areas.len()
+                };
+                areas[index].window
+            }
+            WindowFocus::Previous => {
+                let Some(previous) = self.tabs[self.active_tab].previous else {
+                    return false;
+                };
+                previous
+            }
+            WindowFocus::First => areas[0].window,
+            WindowFocus::Last => areas[areas.len() - 1].window,
+            direction => {
+                let vertical = matches!(direction, WindowFocus::Up | WindowFocus::Down);
+                let reverse = matches!(direction, WindowFocus::Left | WindowFocus::Up);
+                let mut area = areas[current];
+                let (row, col) = self.window_cursor_cell(area);
+                let orthogonal = if vertical { col } else { row };
+                for _ in 0..(count.unwrap_or(1) as usize).min(areas.len()) {
+                    let Some(next) =
+                        area.directional_neighbor(&areas, vertical, reverse, orthogonal)
+                    else {
+                        break;
+                    };
+                    area = next;
+                }
+                area.window
+            }
+        };
+        if target == self.active_window {
+            return true;
+        }
+        if self.windows[target].buffer != self.windows[self.active_window].buffer
+            && matches!(self.mode, crate::Mode::Visual { .. })
+        {
+            self.leave_visual();
+        }
+        let tab = &mut self.tabs[self.active_tab];
+        tab.previous = Some(self.active_window);
+        tab.window = target;
+        self.active_window = target;
+        self.clamp_active_window_cursor();
+        self.note_buffer_used(self.windows[target].buffer);
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        true
+    }
+
+    fn clamp_active_window_cursor(&mut self) {
+        let pane = &mut self.windows[self.active_window];
+        let buffer = &self.buffers[pane.buffer];
+        let cursor = if self.mode == crate::Mode::Insert {
+            buffer.editing_floor_pos(pane.cursor)
+        } else {
+            crate::motion::mark_destination_at(buffer, pane.cursor, false).expect("cursor line")
+        };
+        if cursor != pane.cursor {
+            pane.cursor = cursor;
+            pane.desired_column = None;
+            pane.ex_line_context = None;
+        }
+    }
+
+    fn window_cursor_cell(&self, area: WindowArea) -> (u16, u16) {
+        let pane = &self.windows[area.window];
+        let buffer = &self.buffers[pane.buffer];
+        let (metrics, gutter) = self
+            .window_text_metrics(area.window, area.cols)
+            .expect("active window metrics");
+        let line = buffer.line_content(pane.cursor.line).expect("cursor line");
+        let cursor_column = crate::motion::cursor_column(line, pane.cursor.byte, metrics);
+        let (wrap_row, column) = metrics.screen_position(cursor_column);
+        let limit = usize::from(area.rows).saturating_add(pane.top_screen_row);
+        let mut row = 0usize;
+        for line in pane.topline..pane.cursor.line {
+            let text = buffer.line_content(line).expect("viewport line");
+            row = row.saturating_add(crate::half_page::line_height(
+                text,
+                metrics,
+                limit.saturating_sub(row).max(1),
+            ));
+            if row >= limit {
+                break;
+            }
+        }
+        let row = row
+            .saturating_add(wrap_row)
+            .saturating_sub(pane.top_screen_row)
+            .min(usize::from(area.rows.saturating_sub(1))) as u16;
+        let column = column
+            .saturating_add(gutter)
+            .min(area.cols.saturating_sub(1));
+        (
+            area.row.saturating_add(row),
+            area.col.saturating_add(column),
+        )
     }
 
     pub(super) fn current_buffer_is_shared(&self) -> bool {
@@ -425,9 +644,17 @@ impl Editor {
             return vec![crate::Effect::Quit];
         };
         let buffer = self.windows.remove(window).expect("closed window").buffer;
+        if self.tabs[self.active_tab].previous == Some(window) {
+            self.tabs[self.active_tab].previous = None;
+        }
         if self.active_window == window {
             self.active_window = next;
+            self.tabs[self.active_tab].window = next;
+            self.clamp_active_window_cursor();
             self.note_buffer_used(self.windows[next].buffer);
+        }
+        if self.tabs[self.active_tab].size_preference == window {
+            self.tabs[self.active_tab].size_preference = self.active_window;
         }
         if (force || !self.keep_hidden_buffers())
             && !self.windows.values().any(|pane| pane.buffer == buffer)
@@ -472,13 +699,9 @@ impl Editor {
             rows: self.rows.saturating_sub(1 + previous_rows),
         };
         let delta = previous_rows as i16 - rows as i16;
-        for (index, tab) in self.tabs.iter_mut().enumerate() {
-            let active = if index == self.active_tab {
-                self.active_window
-            } else {
-                tab.window
-            };
-            tab.layout.resize_tab_line(previous, active, delta);
+        for tab in &mut self.tabs {
+            tab.layout
+                .resize_tab_line(previous, tab.size_preference, delta);
         }
         self.reset_scroll_for_height();
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
@@ -513,6 +736,7 @@ impl Editor {
             self.tabs[self.active_tab].window = self.active_window;
             self.active_tab = index;
             self.active_window = window;
+            self.clamp_active_window_cursor();
             self.note_buffer_used(self.windows[window].buffer);
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
@@ -575,7 +799,8 @@ impl Editor {
         let new = self.windows.insert(self.windows[current].clone());
         let region = self.layout_region();
         let bottom_status = self.last_window_status(true);
-        if !self.tabs[self.active_tab].layout.add_split(
+        let tab = &mut self.tabs[self.active_tab];
+        if !tab.layout.add_split(
             Split {
                 current,
                 new,
@@ -585,10 +810,14 @@ impl Editor {
             },
             region,
             bottom_status,
+            tab.size_preference,
         ) {
             self.windows.remove(new);
             return Err("E36: Not enough room".into());
         }
+        tab.previous = Some(current);
+        tab.window = new;
+        tab.size_preference = new;
         self.active_window = new;
         self.windows[new]
             .option_defaults

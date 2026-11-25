@@ -70,22 +70,52 @@ impl Editor {
         &mut self,
         edit: impl FnOnce(&mut rv_core::Buffer) -> T,
     ) -> T {
-        let buffer = self.windows[self.active_window].buffer;
-        let mut context = self.windows[self.active_window].context_marks;
+        let active = self.active_window;
+        let id = self.windows[active].buffer;
+        let mut context = self.windows[active].context_marks;
+        let buffer = &mut self.buffers[id];
+        let (other_windows, mut views): (Vec<_>, Vec<_>) = self
+            .windows
+            .iter()
+            .filter(|(window, pane)| *window != active && pane.buffer == id)
+            .map(|(window, pane)| {
+                let cursor = NativePos {
+                    line: pane.cursor.line,
+                    column: buffer
+                        .native_byte_column(pane.cursor)
+                        .expect("window cursor"),
+                };
+                (
+                    window,
+                    rv_core::ViewPosition {
+                        cursor,
+                        topline: pane.topline,
+                        topline_removed: false,
+                    },
+                )
+            })
+            .unzip();
         let affected: Vec<_> = self
             .windows
             .values_mut()
-            .flat_map(|window| window.jumps.positions_in(buffer))
+            .flat_map(|window| window.jumps.positions_in(id))
             .collect();
         let mut positions = affected.iter().map(|position| **position).collect();
-        let buffer = &mut self.buffers[buffer];
-        let result = buffer.with_jump_positions(&mut positions, |buffer| {
+        let result = buffer.with_tracked_positions(&mut positions, &mut views, |buffer| {
             buffer.with_context_marks(&mut context, edit)
         });
         for (destination, position) in affected.into_iter().zip(positions) {
             *destination = position;
         }
-        self.windows[self.active_window].context_marks = context;
+        for (window, view) in other_windows.into_iter().zip(views) {
+            let pane = &mut self.windows[window];
+            pane.cursor = buffer.native_mark_position(view.cursor);
+            pane.topline = view.topline.min(buffer.line_count() - 1);
+            if view.topline_removed {
+                pane.top_screen_row = 0;
+            }
+        }
+        self.windows[active].context_marks = context;
         result
     }
     pub(super) fn set_pcmark(&mut self) {

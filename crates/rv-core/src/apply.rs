@@ -24,7 +24,7 @@ pub(super) fn unrecorded(mut tx: Transaction) -> Transaction {
 }
 
 impl Buffer {
-    pub(super) fn adjust_jump_lines(&mut self, changes: &[undo::LineChange]) {
+    pub(super) fn adjust_tracked_lines(&mut self, changes: &[undo::LineChange]) {
         for change in changes
             .iter()
             .filter(|change| change.before != change.after)
@@ -34,6 +34,24 @@ impl Buffer {
                     position.line = position.line - change.before + change.after;
                 } else if position.line >= change.at {
                     position.line = change.at;
+                }
+            }
+            for view in &mut self.view_positions {
+                let end = change.at + change.before;
+                let previous = change.at.saturating_sub(1);
+                if view.cursor.line >= end {
+                    view.cursor.line = view.cursor.line - change.before + change.after;
+                } else if view.cursor.line >= change.at {
+                    view.cursor = NativePos {
+                        line: previous,
+                        column: 0,
+                    };
+                }
+                if view.topline >= end {
+                    view.topline = view.topline - change.before + change.after;
+                } else if view.topline >= change.at {
+                    view.topline = previous;
+                    view.topline_removed = true;
                 }
             }
         }
@@ -176,7 +194,11 @@ impl Buffer {
                 );
             }
             if tx.mark_policy == MarkPolicy::Join {
-                for position in &mut self.jump_positions {
+                for position in self
+                    .jump_positions
+                    .iter_mut()
+                    .chain(self.view_positions.iter_mut().map(|view| &mut view.cursor))
+                {
                     if position.line == last {
                         position.line = first;
                         position.column = start_column
@@ -184,6 +206,12 @@ impl Buffer {
                                 .saturating_sub(end_column);
                     } else if position.line > last {
                         position.line -= 1;
+                    }
+                }
+                for view in &mut self.view_positions {
+                    if view.topline >= last {
+                        view.topline -= 1;
+                        view.topline_removed |= view.topline == first;
                     }
                 }
             }
@@ -508,6 +536,10 @@ impl Buffer {
             for position in &mut self.jump_positions {
                 position.line = move_line(position.line);
             }
+            for view in &mut self.view_positions {
+                view.cursor.line = move_line(view.cursor.line);
+                view.topline = move_line(view.topline);
+            }
             lines.push(undo::LineChange {
                 at: destination,
                 before: 0,
@@ -535,8 +567,16 @@ impl Buffer {
                         position.line += inserted;
                     }
                 }
+                for view in &mut self.view_positions {
+                    if view.cursor.line > at {
+                        view.cursor.line += inserted;
+                    }
+                    if view.topline > at {
+                        view.topline += inserted;
+                    }
+                }
             }
-            _ => self.adjust_jump_lines(&lines),
+            _ => self.adjust_tracked_lines(&lines),
         }
         self.adjust_global_lines(tx.mark_policy, &lines);
         inverse.reverse();

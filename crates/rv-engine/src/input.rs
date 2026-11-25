@@ -1538,6 +1538,11 @@ impl Editor {
                 }
                 self.execute_motion(motion, count);
             }
+            Command::FocusWindow { focus, count } => {
+                if !self.focus_window(focus, count) {
+                    self.flush_generated_input();
+                }
+            }
             Command::JumpHistory { forward, count } => {
                 let effects = self.navigate_jumps(forward, count.unwrap_or(1));
                 self.check_pcmark();

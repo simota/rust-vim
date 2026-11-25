@@ -903,9 +903,11 @@ impl Buffer {
                 node.cursor_after
             },
         };
-        self.adjust_jump_lines(&lines);
+        self.adjust_tracked_lines(&lines);
         let jumps = std::mem::take(&mut self.jump_positions);
+        let views = std::mem::take(&mut self.view_positions);
         let notice = self.apply(crate::apply::unrecorded(tx));
+        self.view_positions = views;
         self.jump_positions = jumps;
         let saved_cursor = self.native_mark_position(native_cursor_before);
         for pos in marks.values_mut() {

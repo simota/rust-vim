@@ -324,7 +324,15 @@ fn render_pane_status(editor: &Editor, frame: &mut Frame, area: rv_engine::Windo
         );
     }
     if right < frame.dimensions().0 {
-        frame.set_cell(right, row, Cell::new("|", 1));
+        let cell = if editor.window_status_connects_right(area.window) {
+            Cell {
+                style,
+                ..Cell::default()
+            }
+        } else {
+            Cell::new("|", 1)
+        };
+        frame.set_cell(right, row, cell);
     }
 }
 pub(super) fn render_startup_body(editor: &Editor, frame: &mut Frame, wraps: &mut [bool]) {

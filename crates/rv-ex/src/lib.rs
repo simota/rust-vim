@@ -122,6 +122,7 @@ impl CommandDef {
                     | "split"
                     | "vsplit"
                     | "tabnew"
+                    | "wincmd"
                     | "!"
             )
     }
@@ -173,6 +174,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("buffer", "b", Split),
     command!("split", "sp", Split),
     command!("vsplit", "vs", Split),
+    command!("wincmd", "winc", Split),
     command!("tabnew", "tabnew", Split),
     command!("tabnext", "tabn", Split),
     command!("tabprevious", "tabp", Split),

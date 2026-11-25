@@ -363,7 +363,7 @@ impl Executor {
                 && !create_window
                 && !tab_move
                 && !file_transition
-                && !matches!(name, "clearjumps" | "jumps")
+                && !matches!(name, "clearjumps" | "jumps" | "wincmd")
                 && !history
                 && !shell
                 && !global
@@ -424,6 +424,7 @@ impl Executor {
                             | "vsplit"
                             | "tabnew"
                             | "buffer"
+                            | "wincmd"
                             | "read"
                             | "write"
                             | "wq"
@@ -734,6 +735,7 @@ impl Executor {
                     name,
                     "read"
                         | "quit"
+                        | "wincmd"
                         | "!"
                         | "write"
                         | "wq"
@@ -756,6 +758,21 @@ impl Executor {
                 && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
+            }
+            if name == "wincmd" {
+                if let Err(error) = execute_window_focus(editor, &command)
+                    && silence != ExSilence::MessagesAndErrors
+                {
+                    return Err(report_source_command_error(
+                        editor,
+                        &mut messages,
+                        error.into(),
+                        &crate::text_part(source, input),
+                    ));
+                }
+                input = remaining;
+                resolved.clear();
+                continue;
             }
             if matches!(name, "clearjumps" | "jumps") {
                 if !command.arguments.is_empty() {
@@ -1885,6 +1902,49 @@ impl Executor {
             return Ok(effects);
         }
     }
+}
+
+fn execute_window_focus(
+    editor: &mut Editor,
+    command: &crate::ParsedCommand<'_>,
+) -> Result<(), &'static str> {
+    use rv_engine::WindowFocus;
+    let arguments = command.arguments.trim_end_matches([' ', '\t']);
+    let mut keys = arguments.chars();
+    let key = keys.next().ok_or("E471: Argument required")?;
+    if keys.next().is_some() {
+        return Err("E474: Invalid argument");
+    }
+    let focus = WindowFocus::from_key(key).ok_or("E474: Invalid argument")?;
+    let count = if command.range == RangeSpec::Default {
+        None
+    } else {
+        let numbered = matches!(focus, WindowFocus::Next | WindowFocus::Reverse);
+        let areas = editor.window_areas();
+        let (mut current, last) = if numbered {
+            let index = areas
+                .iter()
+                .position(|area| area.window == editor.active_window_id())
+                .expect("active window");
+            (index as i64 + 1, areas.len())
+        } else {
+            (editor.ex_current_line(), editor.buffer().line_count())
+        };
+        let range =
+            crate::range::evaluate_range_addresses(&command.range, &mut current, last, |_, _| {
+                Err("E16: Invalid range".into())
+            })
+            .map_err(|_| "E16: Invalid range")?;
+        if range.first > range.last {
+            return Err("E493: Backwards range given");
+        }
+        if range.first < 0 || (numbered && range.last > last as i64) {
+            return Err("E16: Invalid range");
+        }
+        Some(u32::try_from(range.last.max(1)).unwrap_or(u32::MAX))
+    };
+    editor.focus_window(focus, count);
+    Ok(())
 }
 
 fn silence_prefix(silence: ExSilence) -> &'static str {
