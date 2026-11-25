@@ -212,6 +212,7 @@ pub struct HistoryOutput {
 enum CompletionInputOutput {
     Overlay,
     History,
+    Cancelled,
     Acknowledgement,
     Continuation,
 }
@@ -1747,7 +1748,7 @@ impl Editor {
     }
     pub(super) fn cancel_completion_input(&mut self) {
         if self.completion_input_overlay() {
-            self.preserve_completion_input_overlay();
+            self.scroll_completion_input(CompletionInputOutput::Cancelled);
             return;
         }
         let rows = self.command_line_display_rows();
@@ -1757,9 +1758,25 @@ impl Editor {
             .filter(|output| output.completion_input == Some(CompletionInputOutput::History))
         {
             output.command_line_scroll = output.shown + rows.saturating_sub(1);
+            output.completion_input = Some(CompletionInputOutput::Cancelled);
+        }
+    }
+    pub fn completion_cancellation_pending(&self) -> bool {
+        self.command_completion_output
+            .as_ref()
+            .is_some_and(|output| output.completion_input == Some(CompletionInputOutput::Cancelled))
+    }
+    pub fn finish_completion_cancellation(&mut self) {
+        if self.completion_cancellation_pending() {
+            self.command_completion_output = None;
         }
     }
     fn scroll_completion_input(&mut self, input: CompletionInputOutput) {
+        let replaces_overlay = self.completion_input_overlay()
+            && matches!(
+                input,
+                CompletionInputOutput::Overlay | CompletionInputOutput::Cancelled
+            );
         let mut lines = self
             .command_completion_output
             .take()
@@ -1772,7 +1789,13 @@ impl Editor {
                 self.ambiwidth(),
             )
         });
-        lines.extend(echo.physical_rows(self.cols));
+        let mut rows = echo.physical_rows(self.cols).collect::<Vec<_>>();
+        if replaces_overlay && rows.len() > 1 {
+            // The footer is already below the start of the diagnostic, so
+            // the next message or cancellation overwrites it in place.
+            rows.pop();
+        }
+        lines.extend(rows);
         let mut output = HistoryOutput::new(
             lines,
             self.cols,

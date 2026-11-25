@@ -24,7 +24,7 @@ def shell_chain(command):
 
 original = b'alpha\nnext\nlast\n'
 rows = []
-for name, following, expected_isig in [
+for name, following, expected_isig, *geometry in [
     ('assignment', [b'\t', b'\r', after_delay], [False, True, False]),
     ('movement', [b'\t', b'\r', b'j', after_delay], [False, True, True, False]),
     ('interrupt', [b'\t', b'\r', b'\x03', after_delay], [False, True, False, False]),
@@ -52,12 +52,27 @@ for name, following, expected_isig in [
     ('silent-shell-coalesced', [b'\t' + shell_chain(b'silent !true') + b'j', after_delay], [True, False]),
     ('ordinary-shell-after-erasing-assignment', [b'\t', b'\x15!true\r', b'\r', after_delay], [False] * 4),
     ('silent-shell-after-two-diagnostics', [b'\t', b'\x04', b'\x15silent !true\r', after_delay, b'\x0c'], [False, False, True, False, False]),
+    ('cancel-idle', [b'\t', b'\x1b', after_delay, b':set sw?\r'], [False, True, False, False]),
+    ('cancel-query', [b'\t', b'\x1b', b':set sw?\r', after_delay], [False, True, True, False]),
+    ('cancel-motion', [b'\t', b'\x1b', b'j', after_delay], [False, True, True, False]),
+    ('cancel-interrupted', [b'\t', b'\x1b', b'\x03', b'j'], [False, True, False, False]),
+    ('cancel-ctrl-c', [b'\t', b'\x03', after_delay], [False, True, False]),
+    ('cancel-after-edit', [b'\t', b'x', b'\x1b', after_delay], [False, False, True, False]),
+    ('cancel-repeated', [b'\t', b'\t', b'\x1b', after_delay], [False, False, True, False]),
+    ('cancel-list', [b'\x04', b'\x1b', after_delay], [False, True, False]),
+    ('cancel-coalesced-motion', [b'\t\x1bj', after_delay], [True, False]),
+    ('cancel-coalesced-query', [b'\t\x1b:set sw?\r', after_delay], [True, False]),
+    ('cancel-interrupt-buffered-motion', [b'\t\x1bj', b'\x03', after_delay], [True, False, False]),
+    ('cancel-narrow', [b'\t', b'\x1b', b'j', after_delay], [False, True, True, False], (24, 12)),
+    ('cancel-wrapped-repeat', [b'\t', b'\t', b'\x1b', after_delay], [False, False, True, False], (24, 20)),
 ]:
     row = {'name': name}
+    prelude = b':set ttimeout ttimeoutlen=20\r' if name.startswith('cancel-') else b''
+    initial_size = geometry[0] if geometry else (24, 80)
     for side, native in [('native', True), ('rust', False)]:
-        result = report.observe((name, original, b'', b':set <t_zz>=', False), b'', native,
+        result = report.observe((name, original, prelude, b':set <t_zz>=', False), b'', native,
                                 following=following, following_local_modes=True,
-                                settle_command_escape=False)
+                                settle_command_escape=False, initial_size=initial_size)
         assert bytes(result['source']) == bytes(result['saved']) == original
         assert result['exit'] == 0 and result['restored']
         row[side] = result
@@ -70,4 +85,4 @@ for name, following, expected_isig in [
     output.write_text(json.dumps(rows))
     print(name, row['differences'], flush=True)
 
-assert len(rows) == 27 and not any(row['differences'] for row in rows)
+assert len(rows) == 40 and not any(row['differences'] for row in rows)

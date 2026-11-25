@@ -527,7 +527,7 @@ impl Editor {
                 break;
             }
             // Replayed Normal commands must see the restored body viewport.
-            if self.history_restore_needs_preparation() {
+            if self.history_restore_needs_preparation() || self.completion_cancellation_pending() {
                 break;
             }
             if input.source == KeySource::Typed
@@ -662,7 +662,12 @@ impl Editor {
         self.pending_clipboard = None;
         self.cancel_history_command();
         self.history_output = None;
-        self.command_completion_output = None;
+        if self.command_line.is_some() {
+            self.cancel_completion_input();
+        }
+        if !self.completion_cancellation_pending() {
+            self.command_completion_output = None;
+        }
         let mut effects = self.cancel_ex_io();
         effects.extend(self.cancel_filename_completion());
         self.macro_active = false;

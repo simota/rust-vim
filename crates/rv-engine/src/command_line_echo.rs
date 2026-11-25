@@ -710,7 +710,7 @@ impl Editor {
             CommandLineEcho::message_echo(&message.into(), "", self.cols, self.ambiwidth());
         echo.native.as_mut().expect("diagnostic echo").message = false;
         let width = usize::from(self.cols).max(1);
-        echo.input_overlay_origin = Some(echo.position / width * width);
+        echo.input_overlay_origin = Some(echo.rows(self.cols).saturating_sub(2) * width);
         let column = echo.input_column(self.command_line_cursor_column(), self.cols);
         echo.position = column;
         echo.move_cursor(column, self.cols);

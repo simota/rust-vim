@@ -698,7 +698,7 @@ pub fn run(
     let deferred_shell_ack = Cell::new(false);
     let prepared = crate::shell::PreparedFilters::default();
     let preparations = RefCell::new(crate::preparation::PreparationTasks::default());
-    let submit = |effect, editor: &mut Editor| {
+    let submit = |effect, editor: &mut Editor, wait_after_shell: bool| {
         let startup_load = match &effect {
             Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
                 editor.is_startup_argument_load(*request)
@@ -848,7 +848,9 @@ pub fn run(
                 ),
             };
             let _ = sender.send(Ok(event));
-            if let Ok((cols, rows)) = rv_tui::size() {
+            if let Ok((cols, rows)) = rv_tui::size()
+                && (!wait_after_shell || (cols, rows) != editor.dimensions())
+            {
                 let _ = sender.send(Ok(Event::Resize { cols, rows }));
             }
             input.borrow_mut().resume_after_shell(next_key);
@@ -947,7 +949,7 @@ pub fn run(
         }
     };
     for effect in startup_effects {
-        if submit(effect, &mut editor) {
+        if submit(effect, &mut editor, false) {
             return finish(Some(terminal));
         }
     }
@@ -957,7 +959,7 @@ pub fn run(
     if let Some(event) = first {
         let lookahead = input.borrow().has_terminal_lookahead(&event);
         for effect in startup.handle_with_terminal_lookahead(&mut editor, event, lookahead) {
-            if submit(effect, &mut editor) {
+            if submit(effect, &mut editor, false) {
                 return finish(Some(terminal));
             }
         }
@@ -998,7 +1000,7 @@ pub fn run(
                     input.borrow_mut().discard_pending_terminal_keys()?;
                     if command_line {
                         for effect in startup.handle(&mut editor, Event::Interrupt) {
-                            if submit(effect, &mut editor) {
+                            if submit(effect, &mut editor, false) {
                                 return finish(Some(terminal));
                             }
                         }
@@ -1093,7 +1095,21 @@ pub fn run(
                 && editor.command_line().is_none()
                 && editor.history_output().is_none()
                 && editor.message().is_none();
-            if redraw_requested {
+            if editor.completion_cancellation_pending() {
+                let (cols, rows) = editor.dimensions();
+                let mut diagnostic = Frame::new(cols, rows);
+                renderer.render(&editor, &mut diagnostic);
+                rv_tui::draw_with_terminal_output(
+                    &mut out,
+                    previous.as_ref(),
+                    &diagnostic,
+                    terminal_output(&editor),
+                )?;
+                input.borrow_mut().wait_for_diagnostic_redraw()?;
+                editor.finish_completion_cancellation();
+                previous = Some(diagnostic);
+                waited_for_diagnostic = true;
+            } else if redraw_requested {
                 if diagnostic_to_redraw
                     && effects
                         .iter()
@@ -1169,7 +1185,7 @@ pub fn run(
                         }
                     }
                 }
-                if submit(effect, &mut editor) {
+                if submit(effect, &mut editor, wait_after_shell) {
                     return finish(Some(terminal));
                 }
                 if wait_after_shell {
