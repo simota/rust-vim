@@ -1456,8 +1456,12 @@ fn draw_terminal_output(
                 output_cursor = None;
             }
         }
+        // At the physical edge, the erase position in an opening report's
+        // logical margin is clamped onto the last character of the report.
+        let erases_report_edge = opening_report && footer && narrow == Some(end);
         if let Some(erase) = erase
             && end < cols
+            && !erases_report_edge
             && (!entering_command_line || narrow.is_none_or(|cols| end < cols))
             && (opening_report && was_wrapped
                 || previous.is_none_or(|old| {

@@ -28,6 +28,7 @@ CASES += [(f'width-{cols}', TEXT) for cols in [20, 40, 80]]
 OUTPUT = Path(os.environ.get('RV_STARTUP_FILE_REPORT_OUTPUT', ROOT / 'target/startup-file-report-pty.json'))
 assert len(CASES) == 15
 CASES += [('record', TEXT), ('command-record', TEXT), ('missing-directory', None)]
+CASES += [(f'width-{cols}', TEXT) for cols in [10, 11, 12]]
 results = []
 for index, (label, original) in enumerate(CASES):
     row = {'label': label}
@@ -120,6 +121,6 @@ for index, (label, original) in enumerate(CASES):
     if index == 14:
         assert len(results) == 15
         assert not any(row['differences'] for row in results)
-assert len(CASES) == 18 and len(results) == 18
+assert len(CASES) == 21 and len(results) == 21
 assert not any(row['differences'] for row in results)
-print('Startup file report: original15, recording2 and missing directory Main/Native full-screen, cursor and independent saved-byte pairs matched', flush=True)
+print(f'Startup file report: {len(results)} Main/Native full-screen, cursor and independent saved-byte pairs matched', flush=True)
