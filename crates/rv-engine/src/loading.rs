@@ -56,6 +56,7 @@ pub(super) struct PendingLoad {
     edit_from_first_line: bool,
     edit_scroll: usize,
     edit_echo: Option<crate::CommandLineEcho>,
+    edit_command_end: Option<(usize, String)>,
     startup: bool,
     after: Option<usize>,
     read_edit: bool,
@@ -593,6 +594,28 @@ impl Editor {
         self.edit_file_report
             .as_ref()
             .is_some_and(|report| self.message.as_ref() == Some(report))
+    }
+    pub fn pending_interactive_edit_report(&self) -> Option<RequestId> {
+        let load = self.pending_load.as_ref()?;
+        (load.edit
+            && !load.startup
+            && load.after.is_none()
+            && load.interactive_read
+            && load.edit_scroll == 0
+            && load.silence == ExSilence::Inherit
+            && !self.short_message(b'F'))
+        .then_some(load.request)
+    }
+
+    pub fn edit_file_report_parts(&self, request: RequestId) -> Option<(&str, &str)> {
+        let [report] = self.ex_scrollback.lines.as_slice() else {
+            return None;
+        };
+        let progress = self.ex_scrollback.file_read_report.as_ref()?;
+        (progress.request == request
+            && self.edit_file_report_visible()
+            && self.history_output.is_none())
+        .then_some((&progress.name, report))
     }
     pub(super) fn file_message_text_for_rows(&self, message: &ByteText, rows: usize) -> ByteText {
         if !self.short_message(b't') {
@@ -1548,6 +1571,15 @@ impl Editor {
             .checked_add(1)
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
+        let interactive_read =
+            self.current_input.is_some() && !self.input_silent && !self.script_ex_active;
+        let edit_command_end = if edit && interactive_read {
+            self.completed_command_line_echo()
+                .and_then(|echo| echo.cells.last())
+                .map(|cell| (cell.column, cell.text.clone()))
+        } else {
+            None
+        };
         self.pending_load = Some(PendingLoad {
             request,
             buffer: self.windows[self.active_window].buffer,
@@ -1561,6 +1593,7 @@ impl Editor {
             } else {
                 None
             },
+            edit_command_end,
             startup: false,
             after,
             read_edit: false,
@@ -1568,9 +1601,7 @@ impl Editor {
             read_warning: false,
             silence: ExSilence::Inherit,
             read_prior_output: None,
-            interactive_read: self.current_input.is_some()
-                && !self.input_silent
-                && !self.script_ex_active,
+            interactive_read,
             read_command_background: None,
             read_output_background: None,
             binary_override: None,
@@ -1669,8 +1700,7 @@ impl Editor {
                             let name = self.file_report(report_path, "");
                             let name = self.file_message_text_for_rows(&name, 1);
                             let display = crate::format_native_message(&name.to_bytes(), false);
-                            read_progress =
-                                Some(display.display().trim_end_matches(' ').to_owned());
+                            read_progress = Some(display.display().to_owned());
                         }
                         report
                     }
@@ -1883,8 +1913,14 @@ impl Editor {
                     if let Some(report) = edit_report {
                         self.show_file_read_report_with_echo(report, None, pending.edit_scroll);
                         if self.edit_file_report_visible() && self.history_output.is_none() {
-                            std::rc::Rc::make_mut(&mut self.ex_scrollback).first_row_prefix =
-                                read_progress;
+                            std::rc::Rc::make_mut(&mut self.ex_scrollback).file_read_report =
+                                read_progress.map(|name| {
+                                    crate::history_output::FileReadScrollback {
+                                        request,
+                                        name,
+                                        command_end: pending.edit_command_end,
+                                    }
+                                });
                         }
                     } else if !quiet_edit && let Some(echo) = pending.edit_echo {
                         self.command_line_echo = Some(echo);

@@ -28,7 +28,15 @@ pub(super) struct ModeMessage {
     skip_redraw: bool,
     shell_command_error: bool,
     narrow_command: NarrowCommand,
+    narrow_edit: Option<NarrowEdit>,
     completion_generation: Option<u64>,
+}
+
+struct NarrowEdit {
+    request: rv_engine::RequestId,
+    shape: (u16, u16),
+    command: String,
+    painted: usize,
 }
 
 #[derive(Default)]
@@ -437,6 +445,34 @@ struct OpenedLine {
 }
 
 impl ModeMessage {
+    pub(super) fn narrow_edit_command(&self, editor: &Editor) -> Option<String> {
+        let (cols, _) = editor.dimensions();
+        rv_tui::narrow_physical_columns(cols)?;
+        if self.command_body.is_some()
+            || self.scrolled.is_some()
+            || self.skip_redraw
+            || editor.command_completion_output().is_some()
+        {
+            return None;
+        }
+        let command = NarrowCommand::plain(editor)?;
+        (command.starts_with(':')
+            && command.len() < usize::from(cols)
+            && self.narrow_command.can_append(&command, cols, 1))
+        .then_some(command)
+    }
+
+    pub(super) fn begin_narrow_edit(&mut self, editor: &Editor, command: String) {
+        if let Some(request) = editor.pending_interactive_edit_report() {
+            self.narrow_edit = Some(NarrowEdit {
+                request,
+                shape: editor.dimensions(),
+                command,
+                painted: self.narrow_command.len(),
+            });
+        }
+    }
+
     pub(super) fn begin_command_after_shell_ack(
         &mut self,
         editor: &mut Editor,
@@ -566,6 +602,7 @@ impl ModeMessage {
 
     pub(super) fn discard_output_background(&mut self) {
         self.displayed_output = Weak::new();
+        self.narrow_edit = None;
     }
 
     pub(super) fn preserve_completion_page(&mut self, editor: &Editor) {
@@ -1153,6 +1190,44 @@ impl ModeMessage {
         idle: bool,
     ) -> io::Result<()> {
         let (cols, rows) = frame.dimensions();
+        if let Some(mut edit) = self.narrow_edit.take()
+            && edit.shape == (cols, rows)
+            && rv_tui::narrow_physical_columns(cols).is_some()
+            && let Some(old) = previous
+                .as_mut()
+                .filter(|old| old.dimensions() == edit.shape)
+        {
+            let waiting = editor.pending_interactive_edit_report() == Some(edit.request);
+            let report = editor.edit_file_report_parts(edit.request);
+            if waiting || report.is_some() {
+                rv_tui::append_narrow_command_line(
+                    out,
+                    edit.shape,
+                    edit.painted,
+                    &edit.command.as_bytes()[edit.painted..],
+                    !rv_tui::has_status_above_blank_footer(old),
+                    output,
+                )?;
+            }
+            if waiting {
+                edit.painted = edit.command.len();
+                self.narrow_edit = Some(edit);
+                return Ok(());
+            }
+            if let Some((progress, report)) = report {
+                let ambiwidth = editor.ambiwidth();
+                let progress: Vec<_> =
+                    rv_view::history_line_cells(progress, cols, ambiwidth, &[]).collect();
+                let report: Vec<_> =
+                    rv_view::history_line_cells(report, cols, ambiwidth, &[]).collect();
+                rv_tui::draw_narrow_edit_report(out, &progress, &report, output)?;
+                copy_row(old, rows - 1, frame, rows - 1);
+                rv_tui::redraw_body_after_edit_report(out, old, frame, output)?;
+                *previous = Some(frame.clone());
+                self.narrow_command = NarrowCommand::Closed;
+                return Ok(());
+            }
+        }
         let generation = editor.completion_generation();
         let previous_generation = std::mem::replace(&mut self.completion_generation, generation);
         let completion_changed = generation.is_some() && generation != previous_generation;

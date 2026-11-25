@@ -1091,6 +1091,18 @@ pub fn run(
             let lookahead = input.borrow().has_terminal_lookahead(&event);
             let previous_mode = editor.mode();
             let command_was_open = editor.command_line().is_some();
+            let narrow_edit = if matches!(
+                &event,
+                Event::Key(Key::Enter)
+                    | Event::TerminalInput {
+                        key: Key::Enter,
+                        ..
+                    }
+            ) {
+                mode_message.narrow_edit_command(&editor)
+            } else {
+                None
+            };
             let completion_before = editor.completion_generation();
             let shell_ack_command = match &event {
                 Event::Key(key) | Event::TerminalInput { key, .. } => shell_ack_input
@@ -1107,6 +1119,9 @@ pub fn run(
                 && previous_mode == rv_engine::Mode::Normal)
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
+            if let Some(command) = narrow_edit {
+                mode_message.begin_narrow_edit(&editor, command);
+            }
             let completion = editor.completion_generation();
             let redraw_completion =
                 narrow_columns.is_some() && completion.is_some() && completion != completion_before;

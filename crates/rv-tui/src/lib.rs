@@ -1150,6 +1150,36 @@ pub fn append_narrow_command_line(
     out.flush()
 }
 
+/// Overwrite the physical row left by the command echo with both file reports.
+pub fn draw_narrow_edit_report(
+    out: &mut impl Write,
+    progress: &[Cell],
+    report: &[Cell],
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    for cells in [progress, report] {
+        out.write_all(b"\r")?;
+        write_message_cells(out, cells, output)?;
+    }
+    out.flush()
+}
+
+/// Redraw changed body rows after the file report has physically scrolled the terminal.
+pub fn redraw_body_after_edit_report(
+    out: &mut impl Write,
+    previous: &Frame,
+    frame: &Frame,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let (cols, rows) = frame.dimensions();
+    let changed: Vec<_> = (0..rows.saturating_sub(1))
+        .map(|row| (0..cols).any(|col| previous.cell(col, row) != frame.cell(col, row)))
+        .collect();
+    draw_terminal_output(out, Some(previous), frame, output, None, |_, row| {
+        changed.get(usize::from(row)).copied().unwrap_or_default()
+    })
+}
+
 /// Clear the command that Vim redraws while restoring a temporary status line.
 pub fn erase_narrow_command_after_status(
     out: &mut impl Write,

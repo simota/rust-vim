@@ -445,6 +445,35 @@ def backtrack_narrow_completion_pager_cases():
                     yield width, label, differences
 
 
+def backtrack_after_edit_report_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-edit-report-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set more wildmenu ttimeoutlen=20\n")
+        body = b"alpha\nnext\nlast\n"
+        (root / "buf-seed").write_bytes(body)
+        for index in range(22):
+            (root / f"entry-long-{index:02}").write_bytes(body)
+        for width in (8, 10, 12):
+            for steps in ([b"b", b"q"], [b"b", (12, 11), b"j", b"q"]):
+                label = f":edit の読込報告に戻る {steps}"
+                yield width, label, mode_differences(
+                    width, label, b":e buf-seed\r", b":edit ent",
+                    [b"\x04", *steps, b"\x1b", b"\x0c"], b"", saved=body, cwd=root,
+                    body=body, startup_config=config, height=12,
+                )
+        loaded = b"bravo\nnew\nlast\n"
+        (root / "buf-seed").write_bytes(loaded)
+        for width in (8, 10, 12):
+            for steps in ([b"b", b"q"], [b"b", (12, 11), b"j", b"q"]):
+                label = f":edit で本文を差し替えた後の読込報告 {steps}"
+                yield width, label, mode_differences(
+                    width, label, b"", b":e buf-seed",
+                    [b"\r", b":edit ent", b"\x04", *steps, b"\x1b", b"\x0c"], b"",
+                    saved=loaded, cwd=root, body=body, startup_config=config, height=12,
+                )
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -597,6 +626,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in backtrack_narrow_completion_pager_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in backtrack_after_edit_report_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
