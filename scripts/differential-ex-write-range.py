@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """範囲保存の全状態と保存バイトをVimと照合する。"""
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -33,3 +34,71 @@ for index, (initial, content, template) in enumerate(cases):
             Path('/tmp/rust-vim-write-range-failure.json').write_text(json.dumps(report, indent=2))
             raise AssertionError(report)
 print(f'Ex write range: {len(cases)} complete states matched Vim 8.2')
+
+
+def observe_alias_write(root, native, target, command, readonly):
+    source = root / 'source'
+    source.write_bytes(b'first\nnext\n')
+    (root / 'nested').mkdir()
+    (root / 'soft').symlink_to('source')
+    (root / 'hard').hardlink_to(source)
+    (root / 'other').write_bytes(b'other\n')
+    destination = str(source) if target == 'absolute' else target
+    original_inode = source.stat().st_ino
+    setup = ['normal! iZ'] + (['set readonly'] if readonly else [])
+    write = f'{command} {destination} | set number'
+    if native:
+        script = root / 'observe.vim'
+        script.write_text('\n'.join([
+            *setup, 'try', 'execute ' + json.dumps(write), 'catch',
+            'let g:write_error = v:exception', 'endtry',
+            'call writefile([json_encode([&modified, &number, getreg("%"), getreg("#"),'
+            ' get(g:, "write_error", "")])], "state")',
+            'q!',
+        ]) + '\n')
+        subprocess.run(['vim', '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term',
+                        '-S', script, 'source'], cwd=root, capture_output=True, timeout=10,
+                       check=True)
+        modified, number, current, alternate, message = json.loads((root / 'state').read_text())
+    else:
+        program = root / 'program.json'
+        program.write_text(json.dumps({
+            'commands': [*setup, write], 'observed_options': ['number'],
+            'observe_modified': True, 'observe_message': True,
+        }))
+        driver = Path('target/debug/examples/ex-driver').resolve()
+        result = json.loads(subprocess.check_output(
+            [driver, 'source', 'program.json', '--commands'], cwd=root, timeout=10,
+        ))
+        modified = result['modified']
+        number = result['options']['number']['local']
+        current = result['registers']['%'][0]
+        alternate = result['registers']['#'][0]
+        message = result['message'] or ''
+    error = re.search(r'\bE\d+:', message)
+    return {
+        'modified': bool(modified), 'number': number, 'current': current, 'alternate': alternate,
+        'error': error[0] if error else None, 'source': source.read_bytes(),
+        'destination': (root / destination).read_bytes(),
+        'inode': source.stat().st_ino == original_inode,
+        'symlink': (root / 'soft').is_symlink(),
+        'hardlink': (root / 'hard').stat().st_ino == source.stat().st_ino,
+    }
+
+
+alias_cases = [(target, command, False)
+               for target in ['source', './source', 'absolute', 'nested/../source', 'soft', 'hard', 'other']
+               for command in ['w', 'w!']]
+alias_cases += [(target, command, readonly)
+                for target in ['soft', 'hard']
+                for command, readonly in [('w', True), ('1w', False), ('1w!', False), ('w >>', False)]]
+for target, command, readonly in alias_cases:
+    with tempfile.TemporaryDirectory(prefix='rv-write-alias-') as directory:
+        root = Path(directory)
+        sides = [root / 'native', root / 'rust']
+        for side in sides:
+            side.mkdir()
+        expected = observe_alias_write(sides[0], True, target, command, readonly)
+        actual = observe_alias_write(sides[1], False, target, command, readonly)
+    assert actual == expected, (target, command, readonly, expected, actual)
+print(f'Ex write aliases: {len(alias_cases)} states, target bytes and links matched Vim 8.2')

@@ -562,7 +562,7 @@ impl Editor {
         };
         let same_name = self.find_named_buffer(&path) == Some(current_id);
         let path = match file {
-            Some(file) if same_name && self.fileignorecase() => file.path.clone(),
+            Some(file) if same_name => file.path.clone(),
             _ => path,
         };
         let same_path = file.is_some() && same_name;

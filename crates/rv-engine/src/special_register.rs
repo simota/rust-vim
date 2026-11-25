@@ -150,7 +150,7 @@ impl Editor {
     }
 
     pub fn file_alias_candidates(&self, current_only: bool) -> Vec<PathBuf> {
-        if !self.fileignorecase() && (current_only || self.working_directory.is_none()) {
+        if !self.fileignorecase() && self.working_directory.is_none() {
             return Vec::new();
         }
         if current_only {

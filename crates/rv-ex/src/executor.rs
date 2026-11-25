@@ -1460,7 +1460,7 @@ impl Executor {
                                 pending_input,
                                 resolved,
                                 candidates,
-                                edit,
+                                edit || write,
                             ),
                             Filename::Expand(pattern) => {
                                 editor.expand_ex_filename(pattern, pending_input, resolved)
