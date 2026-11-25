@@ -1,8 +1,10 @@
-use rust_vim::fileio::{file_write_initializes, preflight_file_write, save_file};
+use rust_vim::fileio::{
+    file_write_initializes, preflight_file_write, save_file, save_file_with_hook,
+};
 use rv_core::{Buffer, FileOptions, WriteOptions};
 use std::{
     fs,
-    os::unix::fs::{MetadataExt, PermissionsExt},
+    os::unix::fs::{MetadataExt, PermissionsExt, symlink},
 };
 
 #[test]
@@ -121,4 +123,53 @@ fn failed_copy_writes_keep_native_diagnostics_and_leave_targets_untouched() {
         .contains("E213")
     );
     assert_eq!(fs::read(&existing).unwrap(), b"untouched\n");
+}
+
+#[test]
+fn directory_spelling_and_failed_links_never_create_the_stripped_target() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    symlink("missing/", root.join("dirlink")).unwrap();
+    symlink("missing/.", root.join("dotlink")).unwrap();
+    symlink("loop", root.join("loop")).unwrap();
+    symlink("missing", root.join("plainlink")).unwrap();
+    let snapshot = Buffer::new("replacement".into()).snapshot();
+    for force in [false, true] {
+        for append in [false, true] {
+            for (name, code) in [
+                ("missing/", "E212"),
+                ("missing//", "E212"),
+                ("missing/.", "E212"),
+                ("dirlink", "E166"),
+                ("dotlink", "E166"),
+                ("loop", "E166"),
+            ]
+            .into_iter()
+            .chain((append && !force).then_some(("plainlink", "E166")))
+            {
+                let path = root.join(name);
+                let options = WriteOptions {
+                    append,
+                    binary: false,
+                    format: FileOptions::default(),
+                    expected: None,
+                    force,
+                    roundtrip_warning: false,
+                };
+                let result = save_file_with_hook(&path, &snapshot, &options, |stage| {
+                    panic!("invalid destination {name} entered save stage {stage:?}");
+                });
+                assert!(result.unwrap_err().0.contains(code), "{name}");
+                assert!(!root.join("missing").exists(), "{name}");
+            }
+        }
+    }
+    assert_eq!(
+        fs::read_link(root.join("dirlink"))
+            .unwrap()
+            .as_os_str()
+            .as_encoded_bytes(),
+        b"missing/"
+    );
+    assert_eq!(fs::read_dir(root).unwrap().count(), 4);
 }

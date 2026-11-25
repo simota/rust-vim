@@ -49,11 +49,14 @@ fn opening_error(path: &Path, error: io::Error) -> io::Error {
     if matches!(
         error.kind(),
         io::ErrorKind::NotFound | io::ErrorKind::NotADirectory | io::ErrorKind::PermissionDenied
-    ) {
-        write_diagnostic(format!(
-            "\"{}\" E212: Can't open file for writing",
-            path.display()
-        ))
+    ) || error.raw_os_error() == Some(libc::ELOOP)
+    {
+        let diagnostic = if fs::symlink_metadata(path).is_ok_and(|meta| meta.is_symlink()) {
+            "E166: Can't open linked file for writing"
+        } else {
+            "E212: Can't open file for writing"
+        };
+        write_diagnostic(format!("\"{}\" {diagnostic}", path.display()))
     } else {
         error
     }
@@ -152,7 +155,7 @@ pub fn file_write_initializes(path: &Path, options: &WriteOptions) -> bool {
 }
 pub(super) fn resolve(path: &Path, depth: usize) -> io::Result<PathBuf> {
     if depth > 40 {
-        return Err(io::Error::other("シンボリックリンクが循環しています"));
+        return Err(io::Error::from_raw_os_error(libc::ELOOP));
     }
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.is_symlink() => {
@@ -166,6 +169,10 @@ pub(super) fn resolve(path: &Path, depth: usize) -> io::Result<PathBuf> {
         }
         Ok(_) => fs::canonicalize(path),
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let name = path.as_os_str().as_bytes();
+            if name.ends_with(b"/") || name.ends_with(b"/.") {
+                return Err(error);
+            }
             let parent = path
                 .parent()
                 .filter(|p| !p.as_os_str().is_empty())

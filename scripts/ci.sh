@@ -148,6 +148,7 @@ python3 scripts/pty-config-created-file.py
 python3 scripts/pty-startup-write.py
 python3 scripts/pty-append-write.py
 python3 scripts/pty-write-directory.py
+python3 scripts/pty-file-write-open-errors.py
 python3 scripts/pty-startup-first-line.py
 python3 scripts/pty-startup-confirm.py
 python3 scripts/pty-startup-confirm-warning.py

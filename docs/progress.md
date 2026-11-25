@@ -4,6 +4,12 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+末尾に `/`・`/.` を含む保存先やリンク先を、その表記のまま解決する。開けないパスにはE212、開けないシンボリックリンクにはE166を出す。通常・強制・追記、`:wq`、`silent[!]`、逆順範囲、原バイトのパスと先行出力を実端末で照合した。先行版は比較できた22対中21対に差があり、17対で意図しないファイルを作った。修正後は28対の画面、後続Ex、保存先の保持、終了と端末復元が一致した。書き込み段階に入らないことを検証するRustの回帰は25条件を含み、修正前の `TempCreated` 到達を再現した。証跡は `/tmp/rv-write-separator.1JBPLm/` の `red-full.json`、`candidate.json`、`red-rust.log` と `targeted.log`。
+
+全機能の実行ファイルのビルド、整形、全ターゲット・全機能のClippy、保存障害注入9件を含むRustテスト2,857件が通った。既存の `silent` 付き保存と自動保存は、初回の並行実行では保存完了待ちがタイムアウトした。リンク完了後に同じ条件で実行し、34対と21対がそれぞれ一致した。証跡は同じディレクトリの `workspace.log`、`silent.log`、`autowrite.log`、`silent-retry.log` と `autowrite-retry.log`。
+
+旧コミット `6a8548a` の全CIは `differential-readonly-history.py` の49件目でExドライバーの10秒制限を超えて終了1となった。直前までの48件に差はなかった。同じドライバーと制限で48〜50件目を再検証し、3件が一致した。旧全CIの終了状態は `/tmp/rust-vim-full-ci-silent-confirm.xNwWck/status.json`、比較結果は今回の証跡ディレクトリの `old-ci-readonly-partial.json` と `old-ci-readonly-replay.json`。最新コミットを独立クローンする全CIの記録先は `/tmp/rust-vim-full-ci-write-open.7JJ3dm/`。
+
 ファイル読込は末尾 `/` を開く前にディレクトリとして扱い、デバイスなど読込対象外の種別には `is not a file` を表示する。`:edit` は空バッファで後続へ進み、`:read` は本文を維持してE484を続ける。種別の報告とE484へ元のパスバイトを渡し、不正UTF-8を `<ff>` などに整形する。修正候補で起動引数4対、主要な `:read`・`:edit` の実端末8対、既存の `:read ++edit` 失敗時の状態と保存32ケースが固定Vim 8.2.3995と一致した。初回の全端末比較で1件を読込完了前に採取したため、診断または番号表示で実行完了を確認してから画面を採取するよう同期を追加した。証跡は `/tmp/rv-read-failure-output.67fb6U/` の `probe.log`、`probe-slash.json`、`probe-edit.json`、`focused.json`、`startup.json` と `read-edit.log`。
 
 同じ完了待ちで比較した48対のうち、修正前は23対に差があり、修正後は全対で画面・後続Ex・保存バイト・端末復元が一致した。48対をCIスクリプトに登録した。既存の `:read ++edit` 実端末24対、全機能の実行ファイルとExドライバーのビルド、整形、全ターゲット・全機能のClippy、保存障害注入9件を含むRustテスト2,856件が通過した。証跡は同じディレクトリの `verified-baseline.json`、`verified.json`、`pty-read-edit.log` と `workspace.log`。固定コミット `6a8548a` の全CIはシェルのパイプ試験を通過し、ファイル形式の差分試験まで進んだ。

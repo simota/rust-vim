@@ -995,11 +995,19 @@ impl Editor {
                     SaveFailure::Refused(diagnostic) => IoError(diagnostic.as_str().into()),
                 };
                 let directory = error.0.starts_with("E502: ");
-                let write_message = (pending.append || directory && pending.initialized)
+                let opening_error = [
+                    "E212: Can't open file for writing",
+                    "E166: Can't open linked file for writing",
+                ]
+                .into_iter()
+                .find(|diagnostic| error.0.starts_with('"') && error.0.ends_with(diagnostic));
+                let initialized_failure = pending.initialized
+                    && (directory || opening_error.is_some() && pending.after_auto_write.is_none());
+                let write_message = (pending.append || initialized_failure)
                     .then(|| {
                         let name = self.file_report(&pending.path, "");
-                        let diagnostic = if error.0.ends_with("E212: Can't open file for writing") {
-                            self.file_report(&pending.path, "E212: Can't open file for writing")
+                        let diagnostic = if let Some(details) = opening_error {
+                            self.file_report(&pending.path, details)
                         } else if directory || error.0.starts_with("E505: ") {
                             let (prefix, details) = if directory {
                                 ("E502: ", "is a directory")
@@ -1017,7 +1025,6 @@ impl Editor {
                     })
                     .flatten();
                 if self.script_ex_active && !pending.recovery {
-                    const OPENING_ERROR: &str = "E212: Can't open file for writing";
                     let mut diagnostic: rv_core::ByteText = error.0.as_str().into();
                     let mut opening = None;
                     if let Some((name, report)) = &write_message {
@@ -1026,12 +1033,11 @@ impl Editor {
                             opening = Some(name.clone());
                         }
                     } else if pending.initialized
-                        && error.0.starts_with('"')
-                        && error.0.ends_with(OPENING_ERROR)
+                        && let Some(details) = opening_error
                     {
                         let name = self.file_report(&pending.path, "");
                         diagnostic = name.clone();
-                        diagnostic.push_text(&OPENING_ERROR.into());
+                        diagnostic.push_text(&details.into());
                         opening = Some(name);
                     }
                     self.startup_write_error = Some(StartupWriteError {
@@ -1054,7 +1060,7 @@ impl Editor {
                             output.command_line_scroll = pending.command_line_scroll;
                         }
                     } else if pending.command_line_scroll > 0
-                        || directory
+                        || (directory || opening_error.is_some())
                             && crate::native_message::native_file_message_width(
                                 diagnostic.bytes(),
                                 self.ambiwidth(),
@@ -1068,7 +1074,7 @@ impl Editor {
                         self.report_text_cursor_message_lines(vec![diagnostic]);
                         self.show_silent_normal_error();
                     }
-                } else if directory
+                } else if (directory || opening_error.is_some())
                     && self.range_confirmation_io == Some(request)
                     && let Some((_, diagnostic)) = &write_message
                 {
@@ -1084,7 +1090,7 @@ impl Editor {
                         self.file_message_line(&opening),
                         self.file_message_line(&diagnostic),
                     ];
-                    if directory
+                    if (directory || opening_error.is_some())
                         && pending.quit
                         && let Some(mut prior) = pending.prior_output.take()
                     {
