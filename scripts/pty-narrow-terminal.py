@@ -388,6 +388,41 @@ def narrow_completion_pager_cases():
                         yield width, label, differences
 
 
+def resize_narrow_completion_pager_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-pager-resize-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set more wildmenu ttimeoutlen=20\n")
+        body = b"alpha\nnext\nlast\n"
+        for index in range(22):
+            (root / f"entry-long-{index:02}").write_bytes(body)
+        for command in (b":edit ent", b":edit entry-"):
+            sequences = [
+                [size, *keys]
+                for size in ((12, 10), (12, 12), (12, 16), (14, 8), (8, 8))
+                for keys in ([b"q"], [b"G"], [b"j", b"q"])
+            ]
+            sequences.extend((
+                [(12, 8), b"q"],
+                [(12, 10), (12, 8), b"G"],
+                [(14, 10), (12, 8), b"j", b"q"],
+            ))
+            for width, scenarios in (
+                (8, sequences),
+                (12, [[(12, 8), b"q"], [(12, 10), (12, 8), b"G"],
+                      [(14, 10), (12, 8), b"j", b"q"]]),
+                (16, [[(12, 18), (12, 8), b"q"], [(12, 18), (12, 8), b"G"]]),
+            ):
+                for steps in scenarios:
+                    label = f"候補一覧中のリサイズ {command.decode()} {steps}"
+                    differences = mode_differences(
+                        width, label, b"", command, [b"\x04", *steps, b"\x1b", b"\x0c"],
+                        b"", saved=body, cwd=root, body=body, startup_config=config,
+                        height=12,
+                    )
+                    yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -532,6 +567,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in full_then_list_longest_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in resize_narrow_completion_pager_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

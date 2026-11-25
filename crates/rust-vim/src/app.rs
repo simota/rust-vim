@@ -1055,6 +1055,14 @@ pub fn run(
             if let Event::Resize { cols, rows } = event {
                 mode_message.discard_output_background();
                 let physical = rv_tui::narrow_physical_columns(cols);
+                if physical.is_some()
+                    && narrow_columns.is_none()
+                    && previous
+                        .as_ref()
+                        .is_some_and(|frame| frame.dimensions() == editor.dimensions())
+                {
+                    mode_message.preserve_completion_page(&editor);
+                }
                 if (cols, rows) == editor.dimensions() && physical != narrow_columns {
                     previous = None;
                 }

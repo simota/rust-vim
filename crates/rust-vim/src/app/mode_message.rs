@@ -384,6 +384,20 @@ struct CompletionPage {
     identity: Weak<()>,
     candidates: usize,
     prompt: &'static str,
+    changes: usize,
+}
+
+impl CompletionPage {
+    fn can_continue(changes: &[HistoryScreenChange]) -> bool {
+        changes.iter().all(|change| {
+            matches!(
+                change,
+                HistoryScreenChange::Resize { .. }
+                    | HistoryScreenChange::Forward { .. }
+                    | HistoryScreenChange::Prompt { .. }
+            )
+        })
+    }
 }
 
 struct RetainedBody {
@@ -554,6 +568,35 @@ impl ModeMessage {
         self.displayed_output = Weak::new();
     }
 
+    pub(super) fn preserve_completion_page(&mut self, editor: &Editor) {
+        if self.completion_page.is_some() || self.command_body.is_some() {
+            return;
+        }
+        let Some(history) = editor.command_completion_output().filter(|history| {
+            history.more()
+                && CompletionPage::can_continue(history.screen_changes())
+                && history.completion_preview().is_none()
+        }) else {
+            return;
+        };
+        let (Some((heading, candidates)), Some(input)) = (
+            history.latest_completion_listing(),
+            NarrowCommand::plain(editor),
+        ) else {
+            return;
+        };
+        let width = usize::from(editor.dimensions().0);
+        if heading == &input[..input.len().min(width)] && !candidates.is_empty() {
+            let prompt = history.prompt();
+            self.completion_page = Some(CompletionPage {
+                identity: history.display_identity(),
+                candidates: candidates.len(),
+                prompt: &prompt[..prompt.len().min(width)],
+                changes: history.screen_changes().len(),
+            });
+        }
+    }
+
     pub(super) fn show_search_preview(
         &mut self,
         editor: &mut Editor,
@@ -647,20 +690,18 @@ impl ModeMessage {
         let (cols, rows) = frame.dimensions();
         let streamed = self.streamed_completion.take();
         let page = self.completion_page.take();
-        let Some((history, old)) = editor.command_completion_output().zip(previous.as_ref()) else {
+        let Some(history) = editor.command_completion_output() else {
             return Ok(false);
         };
-        if rv_tui::narrow_physical_columns(cols).is_none()
-            || old.dimensions() != (cols, rows)
-            || self.command_body.is_some()
-            || editor.history_output().is_some()
-        {
+        if self.command_body.is_some() || editor.history_output().is_some() {
             return Ok(false);
         }
-        let identity = history.display_identity();
+        let old = previous.as_ref().filter(|old| {
+            old.dimensions() == (cols, rows) && rv_tui::narrow_physical_columns(cols).is_some()
+        });
         let was_paging = page.is_some();
         if history.more() || was_paging {
-            if streamed.is_some() {
+            if streamed.is_some() || !was_paging && old.is_none() {
                 return Ok(false);
             }
             let drawn = self.draw_narrow_completion_page(
@@ -678,6 +719,10 @@ impl ModeMessage {
             }
             return Ok(drawn);
         }
+        let Some(old) = old else {
+            return Ok(false);
+        };
+        let identity = history.display_identity();
         let repeated = match streamed {
             Some(list) if list.ptr_eq(&identity) => {
                 let pending = editor.filename_listing_pending();
@@ -907,7 +952,7 @@ impl ModeMessage {
         &mut self,
         out: &mut impl Write,
         editor: &Editor,
-        (old, history): (&Frame, &HistoryOutput),
+        (old, history): (Option<&Frame>, &HistoryOutput),
         output: TerminalOutput<'_>,
         (command, page): (&NarrowCommand, Option<CompletionPage>),
     ) -> io::Result<bool> {
@@ -917,22 +962,40 @@ impl ModeMessage {
         let Some(input) = NarrowCommand::plain(editor) else {
             return Ok(false);
         };
-        let (cols, rows) = old.dimensions();
+        let (cols, rows) = editor.dimensions();
         let shape = (cols, rows);
         let command_rows = editor.command_line_display_rows() as u16;
         let identity = history.display_identity();
         let prompt = history.prompt();
         let prompt = &prompt[..prompt.len().min(usize::from(cols))];
-        if candidates.is_empty()
-            || heading != &input[..input.len().min(usize::from(cols))]
-            || !history.screen_changes().is_empty()
-            || history.completion_preview().is_some()
-        {
+        if candidates.is_empty() || history.completion_preview().is_some() {
             return Ok(false);
         }
+        let changes = history.screen_changes();
         let (start, seen) = if let Some(page) = page {
             if !page.identity.ptr_eq(&identity) || page.candidates > candidates.len() {
                 return Ok(false);
+            }
+            let Some(changes_since_draw) = changes.get(page.changes..) else {
+                return Ok(false);
+            };
+            if !CompletionPage::can_continue(changes_since_draw) {
+                return Ok(false);
+            }
+            if history.more()
+                && page.candidates == candidates.len()
+                && changes_since_draw
+                    .iter()
+                    .any(|change| matches!(change, HistoryScreenChange::Resize { .. }))
+            {
+                let prefix = page.prompt.len().min(prompt.len()) as u16;
+                rv_tui::draw_mode_pager_prompt(out, shape, Some((prompt, prefix)), None, output)?;
+                self.completion_page = Some(CompletionPage {
+                    prompt,
+                    changes: changes.len(),
+                    ..page
+                });
+                return Ok(true);
             }
             if page.candidates == candidates.len()
                 && let Some(suffix) = prompt.strip_prefix(page.prompt)
@@ -940,13 +1003,24 @@ impl ModeMessage {
                 if !suffix.is_empty() {
                     rv_tui::extend_mode_pager_prompt(out, suffix, output)?;
                 }
-                self.completion_page = Some(CompletionPage { prompt, ..page });
+                self.completion_page = Some(CompletionPage {
+                    prompt,
+                    changes: changes.len(),
+                    ..page
+                });
                 return Ok(true);
             }
             rv_tui::draw_mode_pager_prompt(out, shape, None, None, output)?;
             (rows - 1, page.candidates)
         } else {
-            if !history.more() || !command.can_append(&input, cols, command_rows) {
+            let Some(old) = old else {
+                return Ok(false);
+            };
+            if !history.more()
+                || !changes.is_empty()
+                || heading != &input[..input.len().min(usize::from(cols))]
+                || !command.can_append(&input, cols, command_rows)
+            {
                 return Ok(false);
             }
             if command.len() < input.len() {
@@ -983,6 +1057,7 @@ impl ModeMessage {
                 identity,
                 candidates: candidates.len(),
                 prompt,
+                changes: changes.len(),
             });
         } else {
             rv_tui::append_narrow_command_line(out, shape, 0, input.as_bytes(), false, output)?;

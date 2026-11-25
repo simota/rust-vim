@@ -1194,11 +1194,14 @@ impl Editor {
                 if self.normal_interrupt_hint_visible() {
                     self.clear_message();
                 }
-                if (self.cols, self.rows) != (cols, rows) {
+                let changed = (self.cols, self.rows) != (cols, rows);
+                if changed {
                     if self.option_report_clears_on_redraw() {
                         self.clear_message();
                     }
                     self.hide_completion_menu_for_resize();
+                }
+                if changed || self.completion_page_active() {
                     self.resize_completion_listing(cols, rows);
                 }
                 if self
