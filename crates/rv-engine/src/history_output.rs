@@ -203,6 +203,7 @@ pub struct HistoryOutput {
     interrupted: bool,
     streaming: bool,
     completion_candidates: Option<BTreeMap<usize, Vec<Range<usize>>>>,
+    pub(super) completion_preview: Option<String>,
     completion_preceding_output: Option<Rc<Vec<String>>>,
     completion_input: Option<CompletionInputOutput>,
     ambiwidth: crate::Ambiwidth,
@@ -517,6 +518,9 @@ impl HistoryOutput {
     }
     pub fn is_completion_listing(&self) -> bool {
         self.completion_candidates.is_some()
+    }
+    pub fn completion_preview(&self) -> Option<&str> {
+        self.completion_preview.as_deref()
     }
     /// The heading and visible candidate rows from the latest listing.
     pub fn latest_completion_listing(&self) -> Option<(&str, &[String])> {
@@ -1047,6 +1051,7 @@ impl HistoryOutput {
             interrupted: false,
             streaming: false,
             completion_candidates: None,
+            completion_preview: None,
             completion_preceding_output: None,
             completion_input: None,
             ambiwidth,

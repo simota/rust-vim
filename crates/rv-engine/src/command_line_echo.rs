@@ -794,9 +794,9 @@ impl Editor {
         &mut self,
         span: std::ops::Range<usize>,
         replacement: &ByteText,
-    ) {
+    ) -> Option<ByteText> {
         if self.input_silent {
-            return;
+            return None;
         }
         self.scroll_for_completion_placeholder();
         let mut displayed = self.command_line.as_ref().expect("command line").clone();
@@ -807,6 +807,7 @@ impl Editor {
         let cursor = text_display_position(&displayed.slice(0..end), prompt, self.cols, ambiwidth);
         let end = text_display_position(&displayed, prompt, self.cols, ambiwidth);
         self.reserve_command_line_through(end.max(cursor + 3));
+        Some(displayed)
     }
 
     fn reserve_command_line_through(&mut self, column: usize) {

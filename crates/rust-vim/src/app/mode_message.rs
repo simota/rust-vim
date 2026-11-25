@@ -162,13 +162,25 @@ impl NarrowCommand {
         }) else {
             return Ok(None);
         };
+        let completion = editor
+            .completion_input()
+            .and_then(|(before, old_rows, opens_menu)| {
+                let opens_listed_menu = menu && !painted_menu && from_listing && !opens_menu;
+                let width = usize::from(cols);
+                let placeholder_rows = ((before.len() + 3) / width + 1).max(usize::from(old_rows));
+                let replay_rows = (placeholder_rows - usize::from(opens_listed_menu))
+                    .max(command.len() / width + 1);
+                (usize::from(reserved) == replay_rows).then_some((
+                    before,
+                    old_rows,
+                    opens_menu,
+                    opens_listed_menu,
+                ))
+            });
         if completion_changed
-            && let Some((before, old_rows, opens_menu)) = editor.completion_input()
-            && usize::from(reserved)
-                == ((before.len() + 3).max(command.len()) / usize::from(cols) + 1)
-                    .max(usize::from(old_rows))
+            && let Some((before, old_rows, opens_menu, opens_listed_menu)) = completion
         {
-            if menu && !painted_menu && !(opens_menu && old_rows == 1) {
+            if menu && !painted_menu && !(opens_menu && old_rows == 1 || opens_listed_menu) {
                 return Ok(None);
             }
             if !matches!(self, Self::Painted { command, rows, .. } if command == before && *rows == old_rows)
@@ -189,6 +201,8 @@ impl NarrowCommand {
             if menu {
                 let before_menu = if painted_menu {
                     WildmenuBefore::Menu(old)
+                } else if opens_listed_menu {
+                    WildmenuBefore::ListedStage
                 } else if from_listing {
                     WildmenuBefore::Listing
                 } else if matches!(next_menu, Some(NarrowMenu::Status)) {
@@ -665,8 +679,30 @@ impl ModeMessage {
                 output,
             )?;
         }
-        // The heading is on screen. Scroll it up and write only the latest
-        // candidates, then type the unchanged heading on the last row again.
+        let mut start = rows - 1;
+        if let Some(preview) = history.completion_preview() {
+            let width = usize::from(cols);
+            let preview_rows = preview.len().max(heading.len() + 3) / width + 1;
+            let restored_rows = preview_rows.max((preview.len() + 3) / width + 1);
+            if restored_rows <= history.shown() + 1 && restored_rows <= usize::from(rows) {
+                rv_tui::draw_narrow_completion(
+                    out,
+                    (cols, rows),
+                    (heading, 1),
+                    (preview, preview_rows as u16),
+                    output,
+                )?;
+                rv_tui::draw_narrow_completion(
+                    out,
+                    (cols, rows),
+                    (preview, preview_rows as u16),
+                    (heading, restored_rows as u16),
+                    output,
+                )?;
+                start = rows - restored_rows as u16;
+            }
+        }
+        // Write the latest candidates below the heading, then repeat the input.
         let ambiwidth = editor.ambiwidth();
         let lines = candidates
             .iter()
@@ -676,8 +712,8 @@ impl ModeMessage {
         rv_tui::append_scrolled_messages(
             out,
             (cols, rows),
-            rows - 1,
-            Some((0, rows - 1)),
+            start,
+            Some((0, start)),
             std::iter::once(Vec::new()).chain(lines),
             output,
         )?;

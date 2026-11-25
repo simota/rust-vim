@@ -648,15 +648,17 @@ impl Editor {
         let full_stage = key == CompletionKey::Wild && stage.full;
         let list_in_menu = first && full_stage && !stage.list && cycle.matches.len() > 1;
         let navigate = matches!(key, CompletionKey::Next | CompletionKey::Previous);
-        if first
+        let initial_match = if first
             && cycle.matches.len() > 1
             && (key == CompletionKey::Previous
                 || key == CompletionKey::Wild
                     && !cycle.stages[0].longest
                     && (stage.list || wildmenu && stage.full))
         {
-            self.scroll_for_initial_completion_match(cycle.start..cycle.end, &cycle.matches[0]);
-        }
+            self.scroll_for_initial_completion_match(cycle.start..cycle.end, &cycle.matches[0])
+        } else {
+            None
+        };
         if wildmenu
             && cycle.matches.len() > 1
             && (list_in_menu || full_stage && !stage.longest || navigate)
@@ -694,6 +696,21 @@ impl Editor {
                     self.show_completion_candidates(&labels);
                 } else {
                     self.show_completion_candidates(&cycle.matches);
+                }
+                if !full_stage
+                    && let Some((input, _)) = &completion_input
+                    && input.len() == self.command_line_prompt().len() + cycle.end
+                    && let Some(preview) = initial_match
+                    && !preview.has_raw_bytes()
+                    && preview
+                        .as_str()
+                        .bytes()
+                        .all(|byte| matches!(byte, b' '..=b'~'))
+                {
+                    let preview = [self.command_line_prompt(), preview.as_str()].concat();
+                    if let Some(output) = self.command_completion_output.as_mut() {
+                        output.completion_preview = Some(preview);
+                    }
                 }
                 cycle.listed = true;
             }

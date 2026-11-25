@@ -33,6 +33,7 @@ pub fn draw_narrow_completion(
 pub enum WildmenuBefore<'a> {
     New,
     Listing,
+    ListedStage,
     Status(&'a Frame),
     Menu(&'a Frame),
 }
@@ -48,7 +49,10 @@ pub fn draw_narrow_wildmenu(
     let (cols, rows) = frame.dimensions();
     let row = rows - new_rows - 1;
     let mut starting_cursor = None;
-    let replay_rows = if !matches!(previous, WildmenuBefore::Menu(_)) {
+    let replay_rows = if !matches!(
+        previous,
+        WildmenuBefore::Menu(_) | WildmenuBefore::ListedStage
+    ) {
         // Vim expands once, restores the original input, and opens the menu.
         draw_narrow_completion(
             out,
@@ -77,6 +81,7 @@ pub fn draw_narrow_wildmenu(
                     frame,
                     previous: Some((old, row)),
                     row,
+                    opens_after_listing: false,
                 }
                 .draw(out, row, true, output)?;
             } else {
@@ -116,6 +121,7 @@ pub fn draw_narrow_wildmenu(
                 _ => None,
             },
             row,
+            opens_after_listing: matches!(previous, WildmenuBefore::ListedStage),
         }),
         starting_cursor,
     )
@@ -138,6 +144,7 @@ struct MenuRedraw<'a> {
     frame: &'a Frame,
     previous: Option<(&'a Frame, u16)>,
     row: u16,
+    opens_after_listing: bool,
 }
 
 impl MenuRedraw<'_> {
@@ -244,10 +251,21 @@ fn draw_completion(
         line.cursor = Some((col + 1, row));
     }
 
-    if let Some(menu) = menu
-        && let Some(cursor) = menu.draw(out, line.first - 1, false, output)?
-    {
-        line.cursor = Some(cursor);
+    if let Some(menu) = menu {
+        if menu.opens_after_listing {
+            let menu_row = line.first.min(rows - 2);
+            if line.first == rows - 1 {
+                out.write_all(b"\r\n")?;
+            }
+            move_cursor(out, 0, menu_row, output.cursor_address)?;
+            write_menu_cells(out, menu.frame, menu.row, 0..cols, true, output)?;
+            menu.draw(out, menu_row, false, output)?;
+            line.first = menu_row + 1;
+            line.cells.clear();
+            line.cursor = None;
+        } else if let Some(cursor) = menu.draw(out, line.first - 1, false, output)? {
+            line.cursor = Some(cursor);
+        }
     }
 
     if let Some(hide) = output.hide_cursor {
