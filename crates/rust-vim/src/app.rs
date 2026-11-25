@@ -428,13 +428,23 @@ pub(crate) fn submit_filename(
             request,
             path,
             candidates,
+            ignore_case,
+            same_file,
         } => {
             let cwd = std::env::current_dir();
             spawn_worker(sender, move || {
                 Ok(Event::FilenameResolved {
                     request,
                     result: cwd
-                        .map(|cwd| crate::fileio::match_filename_alias(path, &candidates, &cwd))
+                        .map(|cwd| {
+                            crate::fileio::match_filename_alias(
+                                path,
+                                &candidates,
+                                &cwd,
+                                ignore_case,
+                                same_file,
+                            )
+                        })
                         .map_err(|error| rv_core::IoError(error.to_string())),
                 })
             });
@@ -612,8 +622,12 @@ pub fn run(
     editor.set_oldfiles(Vec::new());
     editor.set_startup_file_report_name(file.clone());
     let source = config.as_deref().map(crate::config::open_config);
+    let directory = std::env::current_dir();
+    if let Ok(directory) = &directory {
+        editor.set_working_directory(directory.clone());
+    }
     let file = file
-        .map(|path| std::env::current_dir().map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
+        .map(|path| directory.map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
         .transpose()?;
     editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
     if rustix::process::getuid().is_root() {

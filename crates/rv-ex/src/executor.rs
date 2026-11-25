@@ -1455,9 +1455,13 @@ impl Executor {
                                 pending_input,
                                 resolved,
                             ),
-                            Filename::Match(path) => {
-                                editor.match_ex_filename(path, pending_input, resolved, candidates)
-                            }
+                            Filename::Match(path) => editor.match_ex_filename(
+                                path,
+                                pending_input,
+                                resolved,
+                                candidates,
+                                edit,
+                            ),
                             Filename::Expand(pattern) => {
                                 editor.expand_ex_filename(pattern, pending_input, resolved)
                             }
@@ -1952,8 +1956,8 @@ fn filename(
             }
         }
     }
-    let ready = |value, diagnostic, matched: Option<&PathBuf>| {
-        if match_alias {
+    let ready = |value: PathBuf, diagnostic, matched: Option<&PathBuf>| {
+        if match_alias && (editor.fileignorecase() || !editor.is_known_buffer_path(&value)) {
             match matched {
                 Some(path) => Filename::Ready(Some(path.clone()), diagnostic),
                 None => Filename::Match(value),

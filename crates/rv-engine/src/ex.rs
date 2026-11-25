@@ -897,6 +897,7 @@ impl Editor {
         command: rv_core::ByteText,
         resolved: Vec<std::path::PathBuf>,
         candidates: Vec<std::path::PathBuf>,
+        same_file: bool,
     ) -> Result<Vec<Effect>, String> {
         let mut effects = self.resolve_ex_filename_with_history(path, command, resolved)?;
         let Effect::ResolveFilename { request, path } = effects.pop().expect("filename request")
@@ -907,6 +908,8 @@ impl Editor {
             request,
             path,
             candidates,
+            ignore_case: self.fileignorecase(),
+            same_file,
         }])
     }
 

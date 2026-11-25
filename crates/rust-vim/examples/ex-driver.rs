@@ -247,10 +247,20 @@ impl Driver {
                     request,
                     path,
                     candidates,
+                    ignore_case,
+                    same_file,
                 } => Event::FilenameResolved {
                     request,
                     result: env::current_dir()
-                        .map(|cwd| rust_vim::fileio::match_filename_alias(path, &candidates, &cwd))
+                        .map(|cwd| {
+                            rust_vim::fileio::match_filename_alias(
+                                path,
+                                &candidates,
+                                &cwd,
+                                ignore_case,
+                                same_file,
+                            )
+                        })
                         .map_err(|error| rv_core::IoError(error.to_string())),
                 },
                 Effect::ResolveFilename { request, path } => Event::FilenameResolved {
@@ -390,12 +400,13 @@ fn main() -> io::Result<()> {
             ),
         )
         .expect("shell option");
+    let directory = env::current_dir();
+    if let Ok(directory) = &directory {
+        editor.set_working_directory(directory.clone());
+    }
     // 初期名が空なら、実際の無名初期バッファをそのまま使う。
     if !args[1].is_empty() {
-        let path = rust_vim::fileio::startup_filename(
-            std::path::Path::new(&args[1]),
-            &env::current_dir()?,
-        );
+        let path = rust_vim::fileio::startup_filename(std::path::Path::new(&args[1]), &directory?);
         let effects = if defer_startup_argument {
             editor.arm_startup_argument(path);
             Vec::new()

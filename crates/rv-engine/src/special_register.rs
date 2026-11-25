@@ -101,6 +101,11 @@ impl Editor {
         self.record_saved_file_options(id);
         id
     }
+    /// File paths are resolved against the directory provided by the host.
+    pub fn set_working_directory(&mut self, directory: PathBuf) {
+        self.working_directory = Some(directory);
+    }
+
     pub(super) fn find_named_buffer(&self, path: &std::path::Path) -> Option<BufferId> {
         self.find_named_buffer_by(path, false).or_else(|| {
             self.fileignorecase()
@@ -109,7 +114,19 @@ impl Editor {
         })
     }
     fn find_named_buffer_by(&self, path: &std::path::Path, ignore_case: bool) -> Option<BufferId> {
-        let same_path = |name| same_buffer_path(name, path, ignore_case);
+        let same_path = |name: &std::path::Path| {
+            if same_buffer_path(name, path, ignore_case) {
+                return true;
+            }
+            let Some(directory) = self.working_directory.as_deref() else {
+                return false;
+            };
+            match (name.is_absolute(), path.is_absolute()) {
+                (true, false) => same_buffer_path(name, &directory.join(path), ignore_case),
+                (false, true) => same_buffer_path(&directory.join(name), path, ignore_case),
+                _ => false,
+            }
+        };
         self.buffer_names
             .iter()
             .chain(self.buffer_full_names.iter())
@@ -124,12 +141,16 @@ impl Editor {
             .or_else(|| {
                 self.buffer_numbers
                     .keys()
-                    .find(|&&id| self.startup_buffer_name(id).is_some_and(&same_path))
+                    .find(|&&id| self.startup_buffer_name(id).is_some_and(same_path))
                     .copied()
             })
     }
+    pub fn is_known_buffer_path(&self, path: &std::path::Path) -> bool {
+        self.find_named_buffer_by(path, false).is_some()
+    }
+
     pub fn file_alias_candidates(&self, current_only: bool) -> Vec<PathBuf> {
-        if !self.fileignorecase() {
+        if !self.fileignorecase() && (current_only || self.working_directory.is_none()) {
             return Vec::new();
         }
         if current_only {

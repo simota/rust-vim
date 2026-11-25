@@ -2028,4 +2028,71 @@ mod first_load_tests {
         });
         assert_eq!(editor.buffers[target].mark('"'), Some(Pos::default()));
     }
+
+    #[test]
+    fn absolute_and_relative_edits_share_the_loaded_buffer() {
+        fn complete(editor: &mut Editor, effects: Vec<Effect>) {
+            let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+                panic!("expected a file load, got {effects:?}");
+            };
+            editor.handle(Event::FileLoaded {
+                request: *request,
+                result: Ok(Loaded {
+                    readonly: false,
+                    text: "abc".into(),
+                    options: FileOptions::default(),
+                    recovery: None,
+                    roundtrip_warning: false,
+                    meta: None,
+                }),
+            });
+        }
+        for (first, reopened) in [
+            ("dir/argument", "/workspace/dir/argument"),
+            ("/workspace/dir/argument", "./dir/argument"),
+        ] {
+            let mut editor = Editor::default();
+            editor.set_working_directory("/workspace".into());
+            let opening = editor.open_startup_file(first.into(), None);
+            complete(&mut editor, opening);
+            let original = editor
+                .window(editor.active_window_id())
+                .unwrap()
+                .buffer_id();
+            editor
+                .set_option("shiftwidth", crate::OptionValue::Int(4))
+                .unwrap();
+            editor
+                .set_option("number", crate::OptionValue::Bool(true))
+                .unwrap();
+            let next = editor
+                .edit_command(Some("other".into()), true, ExSilence::Inherit)
+                .unwrap();
+            complete(&mut editor, next);
+            editor
+                .set_option("shiftwidth", crate::OptionValue::Int(8))
+                .unwrap();
+            editor
+                .set_option("number", crate::OptionValue::Bool(false))
+                .unwrap();
+            let next = editor
+                .edit_command(Some(reopened.into()), true, ExSilence::Inherit)
+                .unwrap();
+            complete(&mut editor, next);
+            let current = editor
+                .window(editor.active_window_id())
+                .unwrap()
+                .buffer_id();
+            assert_eq!(current, original);
+            assert_eq!(editor.ex_filename('%').unwrap().to_str(), Some(first));
+            assert_eq!(
+                editor.option("shiftwidth"),
+                Some(&crate::OptionValue::Int(4))
+            );
+            assert_eq!(
+                editor.option("number"),
+                Some(&crate::OptionValue::Bool(true))
+            );
+        }
+    }
 }

@@ -40,11 +40,25 @@ pub fn match_filename_alias(
     path: PathBuf,
     candidates: &[PathBuf],
     cwd: &Path,
+    ignore_case: bool,
+    same_file: bool,
 ) -> rv_engine::ResolvedFilename {
+    use std::os::unix::fs::MetadataExt;
+
     let absolute = absolute_filename(&path, cwd);
+    let requested = same_file
+        .then(|| std::fs::metadata(&absolute).ok())
+        .flatten();
     for candidate in candidates {
         let full = absolute_filename(candidate, cwd);
-        if rv_engine::filename_matches_ignore_case(&full, &absolute) {
+        if full == absolute
+            || (ignore_case && rv_engine::filename_matches_ignore_case(&full, &absolute))
+            || requested.as_ref().is_some_and(|requested| {
+                std::fs::metadata(&full).is_ok_and(|known| {
+                    (known.dev(), known.ino()) == (requested.dev(), requested.ino())
+                })
+            })
+        {
             return rv_engine::ResolvedFilename {
                 value: candidate.clone(),
                 absolute: full,
@@ -731,4 +745,33 @@ fn resolve_filename_pattern_inner(
     } else {
         FilenameExpansion::Resolved(path)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Path, PathBuf, match_filename_alias};
+    use std::fs;
+
+    #[test]
+    fn links_to_an_existing_file_resolve_to_the_named_buffer() {
+        let directory = tempfile::tempdir().unwrap();
+        let cwd = directory.path();
+        let file = cwd.join("argument");
+        fs::write(&file, b"message\n").unwrap();
+        fs::hard_link(&file, cwd.join("alternate")).unwrap();
+        std::os::unix::fs::symlink("argument", cwd.join("symbolic")).unwrap();
+        fs::create_dir(cwd.join("sub")).unwrap();
+        let stored = PathBuf::from("argument");
+        for path in ["sub/../argument", "alternate", "symbolic"] {
+            let result = match_filename_alias(
+                Path::new(path).into(),
+                std::slice::from_ref(&stored),
+                cwd,
+                false,
+                true,
+            );
+            assert_eq!(result.value, stored, "{path}");
+            assert_eq!(result.absolute, file, "{path}");
+        }
+    }
 }
