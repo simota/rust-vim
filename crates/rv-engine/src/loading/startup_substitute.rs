@@ -148,9 +148,13 @@ impl Editor {
                 ..tx(0..first_end, text.clone())
             }
         };
-        self.with_context_marks(|b| {
-            b.apply_with_line_undo(task.saved, vec![tx(0..0, loaded.text), edit])
+        let disk_empty =
+            loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file());
+        self.reset_journal(pending.buffer);
+        let baseline = self.with_context_marks(|b| {
+            b.apply_loaded_with_line_undo(task.saved, vec![tx(0..0, loaded.text), edit], disk_empty)
         });
+        self.startup_journal_baseline = baseline.map(|snapshot| (pending.buffer, snapshot));
         if let Some(at) = split {
             let start = at + 1;
             self.with_context_marks(|b| {

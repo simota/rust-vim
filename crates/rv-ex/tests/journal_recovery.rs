@@ -7,7 +7,7 @@ fn editor_with_proposal() -> Editor {
     let mut editor = Editor::with_text("disk".into());
     editor = editor.with_ex_handler(Rc::new(Executor));
     editor.enable_journaling();
-    let target = editor.edit_journal_target();
+    let target = editor.take_edit_journal_target();
     let effects = editor.handle(Event::EditJournalFound {
         target,
         token: 1,

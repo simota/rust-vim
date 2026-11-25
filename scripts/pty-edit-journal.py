@@ -15,7 +15,7 @@ import termios
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / 'target/debug/rust-vim'
+BINARY = Path(os.environ.get('RV_BIN', ROOT / 'target/debug/rust-vim')).resolve()
 MAGIC = b'RVEDJR01'
 SOURCE = b'alpha\nbeta\n'
 
@@ -51,14 +51,14 @@ def session():
 
 
 @contextmanager
-def open_editor(root):
+def open_editor(root, config='NONE'):
     journal_root = root / f'rust-vim-journal-{os.geteuid()}'
     source = root / 'source'
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
     original = termios.tcgetattr(slave)
     child = subprocess.Popen(
-        [BINARY, '-u', 'NONE', source],
+        [BINARY, '-u', config, source],
         cwd=root, stdin=slave, stdout=slave, stderr=slave,
         env={**os.environ, 'TERM': 'xterm-256color', 'HOME': str(root), 'TMPDIR': str(root), 'LC_ALL': 'C.UTF-8'},
     )
@@ -109,7 +109,11 @@ def open_editor(root):
     try:
         def initial_file_drawn():
             plain = bytes(output).replace(b'\x1b[0m', b'')
-            return b'alpha' in plain and b'beta' in plain
+            first = b'alpha' if config == 'NONE' else b'injected'
+            return first in plain and b'beta' in plain
+        if config != 'NONE':
+            until(lambda: b'Press ENTER' in bytes(output).replace(b'\x1b[0m', b''))
+            send(b'\r')
         until(initial_file_drawn)
         yield child, source, send, until, files, records, quit_cleanly, output
     finally:
@@ -185,6 +189,41 @@ def check_restart_offers_recovery():
             print('restart offers recovery and the explicit write saves the replayed bytes')
 
 
+def check_startup_read_and_interactive_edit_survive_restart():
+    for reopen_with_config in (False, True):
+        with tempfile.TemporaryDirectory(prefix='rv-journal-startup-') as directory:
+            root = Path(directory)
+            source = root / 'source'
+            source.write_bytes(SOURCE)
+            (root / 'other').write_bytes(b'injected\n')
+            config = root / 'init.vim'
+            config.write_bytes(b'read other\n')
+            with open_editor(root, config) as (child, _, send, until, _, records, _, _):
+                send(b'iX\x1b')
+                journal, _ = until(lambda: records(2))
+                child.kill()
+                assert child.wait(timeout=10) == -signal.SIGKILL
+                assert journal.exists()
+                assert source.read_bytes() == SOURCE
+
+            with open_editor(root, config if reopen_with_config else 'NONE') as (
+                child, _, send, until, files, _, _, output
+            ):
+                def visible(text):
+                    return text.encode() in bytes(output).replace(b'\x1b[0m', b'')
+                until(lambda: visible('未保存の編集記録があります'))
+                send(b':recover\r')
+                until(lambda: visible('を復元しました'))
+                until(lambda: len(files()) == 1 and files()[0] != journal)
+                assert source.read_bytes() == SOURCE
+                send(b':wq\r')
+                assert child.wait(timeout=10) == 0
+                assert source.read_bytes() == b'alpha\nXinjected\nbeta\n'
+                assert not files()
+                print(f'startup read and interactive edit recovered (config={reopen_with_config})')
+
+
 check_edit_and_undo_survive_kill()
 check_save_resets_journal()
 check_restart_offers_recovery()
+check_startup_read_and_interactive_edit_survive_restart()

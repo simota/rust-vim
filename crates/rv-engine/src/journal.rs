@@ -9,6 +9,13 @@ impl Editor {
     }
 
     pub(super) fn reset_journal(&mut self, buffer: BufferId) {
+        if self
+            .startup_journal_baseline
+            .as_ref()
+            .is_some_and(|(id, _)| *id == buffer)
+        {
+            self.startup_journal_baseline = None;
+        }
         if self.journal_enabled {
             self.buffers[buffer].take_journal_notices();
             self.buffers[buffer].set_journal_recording(true);
@@ -74,6 +81,7 @@ pub struct EditJournalTarget {
     pub buffer: BufferId,
     pub path: Option<std::path::PathBuf>,
     pub baseline: rv_core::Snapshot,
+    pub disk_baseline: Option<rv_core::Snapshot>,
 }
 
 pub(super) struct Proposal {
@@ -84,12 +92,17 @@ pub(super) struct Proposal {
 }
 
 impl Editor {
-    pub fn edit_journal_target(&self) -> EditJournalTarget {
+    pub fn take_edit_journal_target(&mut self) -> EditJournalTarget {
         let buffer = self.windows[self.active_window].buffer;
         EditJournalTarget {
             buffer,
             path: self.journal_path(buffer),
             baseline: self.buffers[buffer].snapshot(),
+            disk_baseline: self
+                .startup_journal_baseline
+                .take()
+                .filter(|(id, _)| *id == buffer)
+                .map(|(_, snapshot)| snapshot),
         }
     }
 
@@ -146,7 +159,9 @@ impl Editor {
         let Some(proposal) = self.journal_proposals.get(&buffer) else {
             return Ok(None);
         };
-        if !self.journal_target_has_current_text(&proposal.target) || self.is_modified() {
+        if !self.journal_target_has_current_text(&proposal.target)
+            || (self.is_modified() && proposal.target.disk_baseline.is_none())
+        {
             return Err("現在のバッファに変更があるため編集記録を復元できません".into());
         }
         self.ensure_modifiable()?;

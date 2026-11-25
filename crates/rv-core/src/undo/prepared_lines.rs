@@ -64,6 +64,27 @@ impl Buffer {
         saved: PreparedLineUndo,
         transactions: Vec<Transaction>,
     ) -> Vec<ChangeNotice> {
+        self.apply_prepared_line_undo(saved, transactions, None).0
+    }
+
+    /// Apply an initial disk read followed by startup edits. Journal the edits from the disk state.
+    pub fn apply_loaded_with_line_undo(
+        &mut self,
+        saved: PreparedLineUndo,
+        transactions: Vec<Transaction>,
+        disk_empty: bool,
+    ) -> Option<Snapshot> {
+        assert!(!transactions.is_empty());
+        self.apply_prepared_line_undo(saved, transactions, Some(disk_empty))
+            .1
+    }
+
+    fn apply_prepared_line_undo(
+        &mut self,
+        saved: PreparedLineUndo,
+        transactions: Vec<Transaction>,
+        disk_empty: Option<bool>,
+    ) -> (Vec<ChangeNotice>, Option<Snapshot>) {
         assert_eq!(
             self.version(),
             saved.snapshot.version(),
@@ -93,9 +114,25 @@ impl Buffer {
         working.visual_linewise = self.visual_linewise;
         working.last_change = self.last_change.clone();
         working.line_changes = self.line_changes;
+        let record = self.journal_notices.is_some();
+        working.set_journal_recording(record && disk_empty.is_none());
+        let mut disk_baseline = None;
         let notices: Vec<_> = transactions
             .into_iter()
-            .map(|tx| working.apply(crate::apply::unrecorded(tx)))
+            .enumerate()
+            .map(|(index, tx)| {
+                let notice = working.apply(crate::apply::unrecorded(tx));
+                if record
+                    && index == 0
+                    && let Some(empty) = disk_empty
+                {
+                    let mut baseline = working.snapshot();
+                    baseline.empty = empty;
+                    disk_baseline = Some(baseline);
+                    working.set_journal_recording(true);
+                }
+                notice
+            })
             .collect();
         let end = saved.new_end.unwrap_or_else(|| {
             if saved.range.end == saved.snapshot.line_count() {
@@ -179,7 +216,21 @@ impl Buffer {
         );
         // Nativeは保存時のEMPTYを、復元した本文も空のときだけ戻す。
         working.undo.nodes[saved.header].empty_before = restored_empty;
+        if let Some(entries) = working.journal_notices.as_mut() {
+            if disk_empty.is_none() {
+                let mut previous = self.take_journal_notices();
+                if !previous.is_empty() {
+                    if let Some(first) = entries.first_mut() {
+                        first.baseline = None;
+                    }
+                    previous.append(entries);
+                    *entries = previous;
+                }
+            } else if let Some(first) = entries.first_mut() {
+                first.baseline = disk_baseline.clone();
+            }
+        }
         *self = working;
-        notices
+        (notices, disk_baseline)
     }
 }

@@ -1051,12 +1051,12 @@ pub fn run(
         }
     }
     let journal_checked = Cell::new(false);
-    let find_edit_journal = |startup: &crate::config::Startup, editor: &Editor| {
+    let find_edit_journal = |startup: &crate::config::Startup, editor: &mut Editor| {
         if startup.is_complete() && !journal_checked.replace(true) {
-            journals.find(editor.edit_journal_target());
+            journals.find(editor.take_edit_journal_target());
         }
     };
-    find_edit_journal(&startup, &editor);
+    find_edit_journal(&startup, &mut editor);
     input.borrow_mut().refresh(&mut editor);
     let first = input.borrow_mut().key();
     let initial_command_line = matches!(first, Some(Event::Key(Key::Char(':' | '/' | '?'))));
@@ -1119,7 +1119,7 @@ pub fn run(
         true,
     )?;
     loop {
-        find_edit_journal(&startup, &editor);
+        find_edit_journal(&startup, &mut editor);
         let pager_event = loop {
             if !mode_message.waiting() {
                 break None;

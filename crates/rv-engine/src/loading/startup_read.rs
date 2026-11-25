@@ -197,8 +197,11 @@ impl Editor {
         };
         let cursor = self.windows[read.pending.window].cursor;
         let saved = read.pending.read_undo.take().expect("saved read lines");
-        self.with_context_marks(|buffer| {
-            buffer.apply_with_line_undo(
+        let disk_empty =
+            loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file());
+        self.reset_journal(target);
+        let baseline = self.with_context_marks(|buffer| {
+            buffer.apply_loaded_with_line_undo(
                 saved,
                 vec![
                     Transaction {
@@ -229,8 +232,10 @@ impl Editor {
                         },
                     },
                 ],
+                disk_empty,
             )
         });
+        self.startup_journal_baseline = baseline.map(|snapshot| (target, snapshot));
         self.set_buffer_binary(
             target,
             argument.effective_binary,

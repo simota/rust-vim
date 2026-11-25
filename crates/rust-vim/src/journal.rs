@@ -306,7 +306,7 @@ fn run_worker(receiver: mpsc::Receiver<Job>, events: EventSender) {
                 match recovery::find_recovery(
                     &journals.root,
                     target.path.as_deref(),
-                    &target.baseline,
+                    target.disk_baseline.as_ref().unwrap_or(&target.baseline),
                 ) {
                     Ok(Some(candidate)) => {
                         token = token.checked_add(1).expect("journal token");
