@@ -341,6 +341,10 @@ mod mapping;
 pub(super) fn query(editor: &Editor, input: &ByteText, list: bool) -> CommandLineCompletion {
     match complete_text(editor, input, list) {
         CommandLineCompletion::WithTerminalCode { completion, .. } => *completion,
+        CommandLineCompletion::BufferNames { start, matches } => CommandLineCompletion::Matches {
+            start,
+            matches: matches.into_iter().map(|(_, name)| name).collect(),
+        },
         completion => completion,
     }
 }
@@ -458,6 +462,28 @@ fn complete_impl(
                 offset + argument_offset,
                 mapping::Settings::for_editor(editor),
             );
+        }
+        if parsed.command.name == "buffer" {
+            let original_start =
+                offset + parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
+            let mut start = original_start;
+            if parsed.arguments.starts_with('+') {
+                let word = crate::plus_command_word_end(parsed.arguments);
+                if word == parsed.arguments.len() {
+                    offset = start + 1;
+                    text = &input[offset..];
+                    continue;
+                }
+                let suffix = crate::plus_command_tail(parsed.arguments, word);
+                start += parsed.arguments.len() - suffix.len();
+            }
+            let pattern = original.slice(start..original.len());
+            let matches = editor
+                .complete_buffer_names(&pattern)
+                .into_iter()
+                .map(|(id, name)| (id, crate::filename::escape_completion_filename(&name)))
+                .collect();
+            return CommandLineCompletion::BufferNames { start, matches };
         }
         if let Some(at) = file_arguments {
             match files::complete(

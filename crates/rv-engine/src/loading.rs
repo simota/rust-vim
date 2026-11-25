@@ -54,7 +54,9 @@ pub(super) struct PendingLoad {
     path: PathBuf,
     edit: bool,
     edit_from_first_line: bool,
+    discard_edit_changes: bool,
     split_file: bool,
+    buffer_switch: Option<BufferId>,
     edit_scroll: usize,
     edit_echo: Option<crate::CommandLineEcho>,
     edit_command_end: Option<(usize, String)>,
@@ -913,6 +915,7 @@ impl Editor {
                     .0;
                 self.ensure_window_options(window, target);
                 self.windows[window].buffer = target;
+                self.note_buffer_used(target);
                 self.windows[window].alternate = Some(original);
                 self.windows[window].topline = 0;
                 self.windows[window].top_screen_row = 0;
@@ -930,6 +933,109 @@ impl Editor {
         effects
     }
 
+    pub(super) fn switch_buffer(
+        &mut self,
+        target: BufferId,
+        force: bool,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
+        let window = self.active_window;
+        let original = self.windows[window].buffer;
+        if target == original {
+            return Ok(Vec::new());
+        }
+        if self.pending_load.is_some() || self.pending_save.is_some() {
+            return Err("ファイルのI/O完了をお待ちください".into());
+        }
+        let shared = self.current_buffer_is_shared();
+        let hidden = self.keep_hidden_buffers();
+        let modified = self.is_modified();
+        if modified && !shared && !hidden {
+            let autowrite = self.autowrite_all()
+                || self.global_option("autowrite") == Some(&crate::OptionValue::Bool(true));
+            if autowrite {
+                let result = self.begin_autowrite(crate::saving::AfterAutoWrite::SwitchBuffer {
+                    target,
+                    force,
+                    silence,
+                });
+                if result.is_ok() || !force {
+                    return result;
+                }
+            }
+            if !force {
+                return Err(self.unsaved_file_change_error());
+            }
+        }
+        self.enter_buffer(target, silence)
+    }
+
+    pub(super) fn keep_hidden_buffers(&self) -> bool {
+        self.global_option("hidden") == Some(&crate::OptionValue::Bool(true))
+    }
+
+    pub(super) fn enter_buffer(
+        &mut self,
+        target: BufferId,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
+        let window = self.active_window;
+        let original = self.windows[window].buffer;
+        let unload =
+            !self.current_buffer_is_shared() && !self.keep_hidden_buffers() && !self.is_modified();
+        let number = self
+            .buffer_number(target)
+            .ok_or("E86: Buffer does not exist")?;
+        let path = self.buffer_name_by_number(number);
+        if let Some(path) = path.filter(|_| !self.files.contains_key(&target)) {
+            let effects = self.start_load(path.to_path_buf(), true, None);
+            let pending = self.pending_load.as_mut().expect("buffer load");
+            pending.buffer_switch = Some(target);
+            pending.silence = silence;
+            if silence != ExSilence::Inherit {
+                self.clear_message();
+            }
+            return Ok(effects);
+        }
+
+        self.remember_buffer_position(window, original);
+        let cursor = self
+            .buffer_switch_position(window, target)
+            .unwrap_or_default();
+        self.ensure_window_options(window, target);
+        let pane = &mut self.windows[window];
+        pane.buffer = target;
+        pane.alternate = Some(original);
+        pane.ex_line_context = None;
+        pane.context_marks = [Some(Pos::default()), None];
+        pane.topline = 0;
+        pane.top_screen_row = 0;
+        self.note_buffer_used(target);
+        self.set_cursor(cursor);
+        if unload {
+            self.unload_buffer(original);
+        }
+        Ok(Vec::new())
+    }
+
+    fn remember_buffer_position(&mut self, window: WindowId, buffer: BufferId) {
+        let cursor = self.windows[window].cursor;
+        self.windows[window].buffer_positions.insert(buffer, cursor);
+        self.buffers[buffer].set_mark('"', cursor);
+    }
+
+    fn buffer_switch_position(&self, window: WindowId, target: BufferId) -> Option<Pos> {
+        let mut cursor = self.windows[window]
+            .buffer_positions
+            .get(&target)
+            .copied()
+            .or_else(|| self.buffers[target].mark('"'))?;
+        if self.global_option("startofline") == Some(&crate::OptionValue::Bool(true)) {
+            cursor.byte = 0;
+        }
+        Some(cursor)
+    }
+
     pub(super) fn edit_command(
         &mut self,
         path: Option<PathBuf>,
@@ -939,7 +1045,11 @@ impl Editor {
         if self.pending_load.is_some() || self.pending_save.is_some() {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
-        if !force && self.is_modified() {
+        if !force
+            && self.is_modified()
+            && !self.current_buffer_is_shared()
+            && !self.keep_hidden_buffers()
+        {
             self.remember_refused_edit_target(path.as_deref());
             return Err(self.unsaved_file_change_error());
         }
@@ -957,6 +1067,7 @@ impl Editor {
         let effects = self.start_load(path, true, None);
         let pending = self.pending_load.as_mut().expect("edit load");
         pending.edit_from_first_line = edit_from_first_line;
+        pending.discard_edit_changes = force;
         pending.silence = silence;
         if silence != ExSilence::Inherit {
             self.clear_message();
@@ -1672,7 +1783,9 @@ impl Editor {
             path: path.clone(),
             edit,
             edit_from_first_line: false,
+            discard_edit_changes: false,
             split_file: false,
+            buffer_switch: None,
             edit_scroll: 0,
             edit_echo: if edit && after.is_none() && self.short_message(b'F') {
                 self.completed_command_line_echo().cloned()
@@ -1801,9 +1914,14 @@ impl Editor {
                 }
                 let modelines = self.file_modelines(&loaded.text);
                 let original = pending.buffer;
-                let known = self.find_named_buffer(&pending.path);
+                let known = pending
+                    .buffer_switch
+                    .or_else(|| self.find_named_buffer(&pending.path));
+                let switched_cursor = pending
+                    .buffer_switch
+                    .and_then(|target| self.buffer_switch_position(pending.window, target));
                 let target = if let Some(id) = known {
-                    if !self.files.contains_key(&id) {
+                    if !self.files.contains_key(&id) && self.buffers[id].version() == 0 {
                         self.buffer_options
                             .insert(id, self.options.scope_values(crate::OptionScope::Buffer));
                     }
@@ -1833,7 +1951,9 @@ impl Editor {
                     (!empty && !loaded.options.endofline)
                         .then_some(loaded.text.split('\n').count()),
                 );
-                let reload = pending.edit && known.is_some() && self.files.contains_key(&target);
+                let reload = pending.edit
+                    && known.is_some()
+                    && (self.files.contains_key(&target) || self.buffers[target].version() != 0);
                 let cursor = if reload && target == original {
                     self.buffers[target].set_mark('"', old_cursor);
                     old_cursor
@@ -1896,8 +2016,7 @@ impl Editor {
                 if target != original
                     || (pending.edit && !self.buffer_names.contains_key(&original))
                 {
-                    let cursor = self.windows[pending.window].cursor;
-                    self.buffers[original].set_mark('"', cursor);
+                    self.remember_buffer_position(pending.window, original);
                     self.windows[pending.window].alternate = Some(original);
                 }
                 self.ensure_window_options(pending.window, target);
@@ -1907,7 +2026,17 @@ impl Editor {
                     pending.binary_override.is_some(),
                 );
                 self.set_buffer_readonly(target, loaded.readonly);
+                let unload = target != original
+                    && pending.edit
+                    && !pending.split_file
+                    && !self.window_buffer_is_shared(pending.window)
+                    && (pending.discard_edit_changes || !self.buffer_is_modified(original))
+                    && !self.keep_hidden_buffers();
                 self.windows[pending.window].buffer = target;
+                self.note_buffer_used(target);
+                if unload {
+                    self.unload_buffer(original);
+                }
                 self.buffer_names
                     .entry(target)
                     .or_insert_with(|| pending.path.clone());
@@ -1927,7 +2056,9 @@ impl Editor {
                 self.sync_file_option_values(target);
                 self.record_saved_file_options(target);
                 self.initialize_recovery_modified(target);
-                let cursor = if pending.edit {
+                let cursor = if let Some(cursor) = switched_cursor {
+                    self.buffers[target].editing_floor_pos(cursor)
+                } else if pending.edit {
                     let row = if pending.edit_from_first_line
                         || self.has_edit_command_after_load(request)
                     {

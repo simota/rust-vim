@@ -24,6 +24,22 @@ pub(super) fn unrecorded(mut tx: Transaction) -> Transaction {
 }
 
 impl Buffer {
+    /// Release the text and undo nodes while retaining marks and undo sequence counters.
+    pub fn unload_text(&mut self) {
+        self.apply(Transaction {
+            edits: vec![Edit {
+                range: 0..self.len_bytes(),
+                text: ByteText::default(),
+            }],
+            mark_policy: MarkPolicy::Reload { empty: true },
+            undo_save: UndoSave::Reset,
+            cursor_before: Pos::default(),
+            cursor_after: Pos::default(),
+        });
+        self.last_change = None;
+        self.line_changes = None;
+    }
+
     /// 不正なUTF-8境界や範囲は内部の呼び出し側のバグとしてpanicする。
     /// 検証途中で失敗してもバッファの内容とversionは変更しない。
     pub fn apply(&mut self, tx: Transaction) -> ChangeNotice {

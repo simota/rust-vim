@@ -227,6 +227,7 @@ mod tests {
                 CommandLineCompletion::Files { .. }
                 | CommandLineCompletion::ShellFiles { .. }
                 | CommandLineCompletion::EnvironmentNames { .. }
+                | CommandLineCompletion::BufferNames { .. }
                 | CommandLineCompletion::Unavailable
                 | CommandLineCompletion::WithTerminalCode { .. }
                 | CommandLineCompletion::Diagnostic(_)

@@ -399,11 +399,11 @@ impl Editor {
             .any(|(id, pane)| id != window && pane.buffer == buffer)
     }
 
-    pub(super) fn quit_current_window(&mut self) -> Vec<crate::Effect> {
-        self.finish_window_quit(self.active_window)
-    }
-
-    pub(super) fn finish_window_quit(&mut self, window: WindowId) -> Vec<crate::Effect> {
+    pub(super) fn finish_window_quit(
+        &mut self,
+        window: WindowId,
+        force: bool,
+    ) -> Vec<crate::Effect> {
         let previous_tab_line = self.tab_line_rows();
         let next = if let Some(next) = self.tabs[self.active_tab].layout.remove_window(window) {
             next
@@ -417,17 +417,25 @@ impl Editor {
         let buffer = self.windows.remove(window).expect("closed window").buffer;
         if self.active_window == window {
             self.active_window = next;
+            self.note_buffer_used(self.windows[next].buffer);
         }
-        if !self.windows.values().any(|pane| pane.buffer == buffer) {
-            self.files.remove(&buffer);
-            self.unloaded_file_options.remove(&buffer);
-            self.saved_versions.remove(&buffer);
-            self.saved_file_options.remove(&buffer);
-            self.no_eol_lines.remove(&buffer);
-            self.buffers[buffer] = rv_core::Buffer::default();
+        if (force || !self.keep_hidden_buffers())
+            && !self.windows.values().any(|pane| pane.buffer == buffer)
+        {
+            self.unload_buffer(buffer);
         }
         self.update_tab_line(previous_tab_line);
         Vec::new()
+    }
+
+    pub(super) fn unload_buffer(&mut self, buffer: crate::BufferId) {
+        self.files.remove(&buffer);
+        self.unloaded_file_options.remove(&buffer);
+        self.saved_file_options.remove(&buffer);
+        self.no_eol_lines.remove(&buffer);
+        let text = &mut self.buffers[buffer];
+        text.unload_text();
+        self.saved_versions.insert(buffer, text.state_version());
     }
 
     pub fn tab_line_rows(&self) -> u16 {
@@ -493,6 +501,7 @@ impl Editor {
             self.tabs[self.active_tab].window = self.active_window;
             self.active_tab = index;
             self.active_window = window;
+            self.note_buffer_used(self.windows[window].buffer);
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
         Ok(())

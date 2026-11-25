@@ -36,6 +36,203 @@ impl Editor {
         path.as_os_str().to_owned()
     }
 
+    pub fn highest_buffer_number(&self) -> u32 {
+        self.next_buffer_number
+    }
+
+    pub fn match_buffer_name(
+        &self,
+        name: &rv_core::ByteText,
+    ) -> Result<BufferId, rv_core::ByteText> {
+        use rv_core::{Buffer, ByteText};
+        use rv_regex::{CompileOptions, FilePatternError, Regex};
+
+        let (pattern, _) = rv_regex::convert_file_pattern(&name.to_bytes(), &mut || Ok(()))
+            .map_err(|error| match error {
+                FilePatternError::Invalid(message) => ByteText::from(message),
+                FilePatternError::Io(error) => ByteText::from(error.0),
+            })?;
+        let pattern = pattern.to_bytes();
+        let start = pattern.first() == Some(&b'^');
+        let end = pattern.len() > 1 && pattern.last() == Some(&b'$');
+        let body = &pattern[usize::from(start)..pattern.len() - usize::from(end)];
+        let names: Vec<_> = self
+            .named_buffer_paths()
+            .map(|(id, path)| {
+                let name = ByteText::from_bytes(path.as_os_str().as_encoded_bytes());
+                (id, Buffer::with_empty_buffer(name, false).snapshot())
+            })
+            .collect();
+        let options = CompileOptions {
+            ignore_case: self.fileignorecase(),
+            magic: self.magic(),
+            ..CompileOptions::default()
+        };
+        let mut ambiguous = false;
+        // Try substring, prefix, suffix and whole-name matches in that order.
+        for (prefix, suffix) in [(false, false), (true, false), (false, true), (true, true)] {
+            if (prefix && !start) || (suffix && !end) {
+                continue;
+            }
+            let mut expression = Vec::with_capacity(body.len() + 2);
+            if prefix {
+                expression.push(b'^');
+            }
+            expression.extend_from_slice(body);
+            if suffix {
+                expression.push(b'$');
+            }
+            let regex =
+                Regex::compile_string_text(&ByteText::from_bytes(&expression), options.clone())
+                    .map_err(|error| {
+                        ByteText::from(error.native_message().unwrap_or("E54: Invalid pattern"))
+                    })?;
+            let mut found = None;
+            for (id, path) in &names {
+                if found == Some(*id) {
+                    continue;
+                }
+                let matched = regex
+                    .find(path, 0, None)
+                    .map_err(|error| ByteText::from(error.to_string()))?;
+                if matched.is_none() {
+                    continue;
+                }
+                if found.is_some() {
+                    ambiguous = true;
+                    found = None;
+                    break;
+                }
+                found = Some(*id);
+            }
+            if let Some(id) = found {
+                return Ok(id);
+            }
+        }
+        let mut diagnostic = ByteText::from(if ambiguous {
+            "E93: More than one match for "
+        } else {
+            "E94: No matching buffer for "
+        });
+        diagnostic.push_text(name);
+        Err(diagnostic)
+    }
+
+    /// Supply the host's current time for buffer recency, in seconds.
+    pub fn set_buffer_clock_seconds(&mut self, seconds: u64) {
+        self.buffer_clock_seconds = seconds;
+    }
+
+    pub(super) fn note_buffer_used(&mut self, buffer: BufferId) {
+        self.buffer_last_used
+            .insert(buffer, self.buffer_clock_seconds);
+    }
+
+    pub(super) fn sort_buffers_by_last_use(
+        &self,
+        candidates: &mut [(BufferId, rv_core::ByteText)],
+    ) {
+        candidates.sort_by_key(|(id, _)| {
+            std::cmp::Reverse(self.buffer_last_used.get(id).copied().unwrap_or(0))
+        });
+        if candidates
+            .first()
+            .is_some_and(|(id, _)| Some(*id) == self.ex_filename_buffer('%'))
+        {
+            candidates.rotate_left(1);
+        }
+    }
+
+    pub fn complete_buffer_names(
+        &self,
+        pattern: &rv_core::ByteText,
+    ) -> Vec<(BufferId, rv_core::ByteText)> {
+        use rv_core::{Buffer, ByteText};
+        use rv_regex::{CompileOptions, Regex};
+
+        let bytes = pattern.to_bytes();
+        let mut body = Vec::with_capacity(bytes.len());
+        let mut bytes = bytes.into_iter();
+        while let Some(mut byte) = bytes.next() {
+            if byte == b'\\' {
+                let Some(escaped) = bytes.next() else { break };
+                byte = escaped;
+            }
+            match byte {
+                b'*' => body.extend_from_slice(b".*"),
+                b'?' => body.push(b'.'),
+                b'.' | b'~' => body.extend_from_slice(&[b'\\', byte]),
+                _ => body.push(byte),
+            }
+        }
+        let options = CompileOptions {
+            ignore_case: self.fileignorecase()
+                || self.global_option("wildignorecase") == Some(&crate::OptionValue::Bool(true)),
+            ..CompileOptions::default()
+        };
+        let paths: Vec<_> = self
+            .named_buffer_paths()
+            .map(|(id, path)| {
+                let name = ByteText::from_bytes(path.as_os_str().as_encoded_bytes());
+                let snapshot = Buffer::with_empty_buffer(name.clone(), false).snapshot();
+                (id, path, name, snapshot)
+            })
+            .collect();
+        for prefix in [br"\(^\|[/]\)".as_slice(), &[]] {
+            let expression = ByteText::from_bytes(&[prefix, &body].concat());
+            let Ok(regex) = Regex::compile_string_text(&expression, options.clone()) else {
+                return Vec::new();
+            };
+            let mut matches = Vec::new();
+            let mut found = std::collections::HashSet::new();
+            for (id, path, name, snapshot) in &paths {
+                if !found.contains(id) && matches!(regex.find(snapshot, 0, None), Ok(Some(_))) {
+                    found.insert(*id);
+                    let name = self
+                        .home_directory
+                        .as_ref()
+                        .and_then(|home| path.strip_prefix(home).ok())
+                        .map(|relative| std::path::Path::new("~").join(relative))
+                        .map_or_else(
+                            || name.clone(),
+                            |path| ByteText::from_bytes(path.as_os_str().as_encoded_bytes()),
+                        );
+                    matches.push((*id, name));
+                }
+            }
+            if !matches.is_empty() {
+                matches.sort_by_key(|(id, _)| self.buffer_number(*id));
+                return matches;
+            }
+        }
+        Vec::new()
+    }
+
+    fn named_buffer_paths(&self) -> impl Iterator<Item = (BufferId, PathBuf)> + '_ {
+        self.buffer_numbers.keys().flat_map(move |&id| {
+            self.buffer_names
+                .get(&id)
+                .map(PathBuf::as_path)
+                .or_else(|| self.startup_buffer_name(id))
+                .into_iter()
+                .flat_map(move |name| {
+                    let full = self.buffer_full_names.get(&id).cloned().or_else(|| {
+                        self.working_directory
+                            .as_ref()
+                            .map(|directory| directory.join(name))
+                    });
+                    let home = self
+                        .home_directory
+                        .as_ref()
+                        .and_then(|home| full.as_deref().unwrap_or(name).strip_prefix(home).ok())
+                        .map(|path| std::path::Path::new("~").join(path));
+                    std::iter::once((id, name.to_path_buf()))
+                        .chain(full.into_iter().map(move |path| (id, path)))
+                        .chain(home.into_iter().map(move |path| (id, path)))
+                })
+        })
+    }
+
     pub fn buffer_number(&self, id: BufferId) -> Option<u32> {
         self.buffer_numbers.get(&id).copied()
     }

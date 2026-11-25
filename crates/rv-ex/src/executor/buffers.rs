@@ -1,0 +1,74 @@
+use crate::RangeSpec;
+use rv_engine::{BufferId, ByteText, Editor};
+
+pub(super) fn target(
+    editor: &Editor,
+    range: &RangeSpec,
+    arguments: &ByteText,
+) -> Result<BufferId, ByteText> {
+    let arguments_str = arguments.as_str();
+    let argument = arguments_str.trim_end_matches([' ', '\t']);
+    let digits = argument.bytes().take_while(u8::is_ascii_digit).count();
+    let has_count = digits != 0
+        && (digits == argument.len() || argument.as_bytes()[digits].is_ascii_whitespace());
+    let trailing = if has_count {
+        argument[digits..].trim_start_matches([' ', '\t'])
+    } else {
+        argument
+    };
+    let current = editor.ex_filename_buffer('%').expect("current buffer");
+    if range != &RangeSpec::Default || has_count {
+        let count = if has_count {
+            let count = argument[..digits].parse::<u32>().unwrap_or(u32::MAX);
+            if count == 0 {
+                return Err("E939: Positive count required".into());
+            }
+            Some(count)
+        } else {
+            None
+        };
+        let number = if range == &RangeSpec::Default {
+            count.expect("buffer count")
+        } else {
+            let highest = editor.highest_buffer_number();
+            let mut current = i64::from(editor.buffer_number(current).expect("current number"));
+            let mut addresses = crate::range::evaluate_range_addresses(
+                range,
+                &mut current,
+                highest as usize,
+                |_, _| Err("E16: Invalid range".into()),
+            )
+            .map_err(ByteText::from)?;
+            if let Some(count) = count {
+                addresses.last = i64::from(count);
+            }
+            if addresses.first > addresses.last {
+                return Err("E493: Backwards range given".into());
+            }
+            if addresses.first < 1 || addresses.last > i64::from(highest) {
+                return Err("E16: Invalid range".into());
+            }
+            addresses.last as u32
+        };
+        if !trailing.is_empty() {
+            return Err(diagnostic(
+                "E488: Trailing characters: ",
+                &crate::text_part(arguments, trailing),
+            ));
+        }
+        return editor
+            .buffer_id_by_number(number)
+            .ok_or_else(|| format!("E86: Buffer {number} does not exist").into());
+    }
+    match argument {
+        "" | "%" => Ok(current),
+        "#" => Ok(editor.ex_filename_buffer('#').unwrap_or(current)),
+        _ => editor.match_buffer_name(&crate::text_part(arguments, argument)),
+    }
+}
+
+fn diagnostic(prefix: &str, pattern: &ByteText) -> ByteText {
+    let mut result = ByteText::from(prefix);
+    result.push_text(pattern);
+    result
+}

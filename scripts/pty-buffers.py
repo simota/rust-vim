@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Vim 8.2とバッファ切り替え時の画面、保存内容、端末復元を照合する。"""
+import errno
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import shutil
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+ROOT = Path(__file__).resolve().parents[1]
+DECODER = ROOT / 'target/debug/examples/command-screen'
+VIM = os.environ.get('RV_REFERENCE_VIM') or shutil.which('vim')
+OUTPUT = Path(os.environ.get('RV_BUFFER_OBSERVATIONS', ROOT / 'target/pty-buffers.json'))
+SOURCE = b'one\ntwo\nthree\n'
+OTHER = b'four\nfive\nsix\n'
+CASES = (
+    ('number', 'buffer 1'),
+    ('address', '1buffer'),
+    ('pattern', 'buffer s?ur{ce,vey}'),
+    ('refresh', 'buffer source'),
+    ('split', 'buffer source'),
+    ('force', 'buffer! source'),
+    ('hidden', 'buffer source'),
+    ('autowrite', 'buffer source'),
+)
+
+
+def observe(case, switch, native):
+    with tempfile.TemporaryDirectory(prefix='rv-buf-') as directory:
+        root = Path(directory)
+        source, other = root / 'source', root / 'other'
+        source.write_bytes(SOURCE)
+        other.write_bytes(OTHER)
+        master, slave = pty.openpty()
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        original = termios.tcgetattr(slave)
+        arguments = ([VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native
+                     else [ROOT / 'target/debug/rust-vim', '-u', 'NONE'])
+        child = subprocess.Popen(
+            [*arguments, 'source'], cwd=root, stdin=slave, stdout=slave, stderr=slave,
+            env={**os.environ, 'TERM': 'xterm-256color', 'HOME': directory, 'LC_ALL': 'C.UTF-8'},
+        )
+        raw = bytearray()
+        stage = 'initial screen'
+
+        def receive():
+            if select.select([master], [], [], .05)[0]:
+                try:
+                    raw.extend(os.read(master, 65536))
+                except OSError as error:
+                    if error.errno != errno.EIO or child.poll() is None:
+                        raise
+
+        def screen():
+            state = json.loads(subprocess.check_output([DECODER, '--full'], input=bytes(raw), timeout=5))
+            state['lines'] = [''.join(row) for row in state['grid']]
+            return state
+
+        def await_screen(predicate):
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline and child.poll() is None:
+                receive()
+                if predicate(screen()):
+                    for _ in range(3):
+                        receive()
+                    return screen()
+            state = screen()
+            raise AssertionError((case, stage, native, state['lines'], state['cursor']))
+
+        def command(text):
+            nonlocal stage
+            stage = text
+            os.write(master, (':' + text + '\r').encode())
+
+        def starts(first):
+            return lambda state: state['lines'][0].startswith(first)
+
+        def visible(state):
+            return dict(body=state['grid'][:23], cursor=state['cursor'])
+
+        try:
+            await_screen(starts('one'))
+            command('split other' if case == 'split' else 'edit other')
+            await_screen(starts('four'))
+
+            dirty = case in ('force', 'hidden', 'autowrite')
+            if case in ('hidden', 'autowrite'):
+                command('set ' + case)
+            if dirty:
+                stage = 'edit other'
+                os.write(master, b'iZ')
+                await_screen(starts('Zfour'))
+                os.write(master, b'\x1b')
+                deadline = time.monotonic() + 1.2
+                while time.monotonic() < deadline:
+                    receive()
+            if case == 'force':
+                command('buffer source')
+                await_screen(lambda state: state['lines'][-1].startswith('E37:'))
+                assert other.read_bytes() == OTHER
+
+            expected_source = b'fresh\ntwo\nthree\n' if case == 'refresh' else SOURCE
+            if case == 'refresh':
+                source.write_bytes(expected_source)
+            command(switch)
+            selected = await_screen(starts('fresh' if case == 'refresh' else 'one'))
+            if case == 'autowrite':
+                assert other.read_bytes() == b'Z' + OTHER
+            command('buffer #')
+            returned = await_screen(starts('Zfour' if dirty else 'four'))
+
+            if case == 'split':
+                command('q')
+                await_screen(starts('one'))
+                command('q!')
+            else:
+                command('wq' if dirty else 'q!')
+            assert child.wait(timeout=10) == 0
+            assert termios.tcgetattr(slave) == original
+            assert source.read_bytes() == expected_source
+            assert other.read_bytes() == (b'Z' + OTHER if dirty else OTHER)
+            return dict(selected=visible(selected), returned=visible(returned))
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+            os.close(master)
+            os.close(slave)
+
+
+observations = []
+for case, switch in CASES:
+    native = observe(case, switch, True)
+    rust = observe(case, switch, False)
+    differences = [key for key in native if native[key] != rust[key]]
+    observations.append(dict(case=case, command=switch, native=native, rust=rust, differences=differences))
+    OUTPUT.write_text(json.dumps(observations))
+    print(case, differences, flush=True)
+assert not any(row['differences'] for row in observations)

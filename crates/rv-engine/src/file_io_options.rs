@@ -198,6 +198,8 @@ impl Editor {
         if let FileCommand::Edit { path, force: false } = &command
             && self.autowrite_all()
             && self.is_modified()
+            && !self.current_buffer_is_shared()
+            && !self.keep_hidden_buffers()
         {
             return self.begin_autowrite(crate::saving::AfterAutoWrite::Edit(
                 path.clone(),
@@ -205,7 +207,15 @@ impl Editor {
                 silence,
             ));
         }
-        let mut effects = self.dispatch_file_command(command, silence)?;
+        let effects = self.dispatch_file_command(command, silence)?;
+        Ok(self.configure_file_effects(effects, overrides))
+    }
+
+    pub(super) fn configure_file_effects(
+        &mut self,
+        mut effects: Vec<Effect>,
+        overrides: FileIoOptions,
+    ) -> Vec<Effect> {
         if effects
             .iter()
             .any(|effect| matches!(effect, Effect::WarnReadonly { .. }))
@@ -255,7 +265,7 @@ impl Editor {
                 _ => {}
             }
         }
-        Ok(effects)
+        effects
     }
     pub fn execute_shell_io_os_configured(
         &mut self,

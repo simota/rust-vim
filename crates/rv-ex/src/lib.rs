@@ -610,15 +610,16 @@ fn argument_end(
         if matches!(definition.name, "write" | "read") && text[start..].starts_with('!') {
             return shell_argument_end(text);
         }
-        if matches!(definition.name, "edit" | "split" | "vsplit" | "tabnew")
-            && text[start..].starts_with('+')
-        {
-            let arguments = &text[start..];
-            start =
-                text.len() - plus_command_tail(arguments, plus_command_word_end(arguments)).len();
-        }
     }
-    if has_filename || definition.name == "quit" {
+    if matches!(
+        definition.name,
+        "edit" | "split" | "vsplit" | "tabnew" | "buffer"
+    ) && text[start..].starts_with('+')
+    {
+        let arguments = &text[start..];
+        start = text.len() - plus_command_tail(arguments, plus_command_word_end(arguments)).len();
+    }
+    if has_filename || matches!(definition.name, "quit" | "buffer") {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
             (start + at, (c != '"').then_some(start + at + 1))
         });

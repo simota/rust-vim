@@ -5,6 +5,8 @@ mod casefold;
 pub use casefold::{case_fold_equivalents, fold as case_fold_char};
 mod composition;
 mod cursor;
+mod file_pattern;
+pub use file_pattern::{FilePatternError, convert_file_pattern};
 mod highlights;
 mod literal_search;
 mod pattern_source;

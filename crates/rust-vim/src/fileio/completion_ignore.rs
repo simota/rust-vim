@@ -35,15 +35,6 @@ impl CompiledPattern {
         Ok(result.is_some())
     }
 }
-enum PatternError {
-    Io(IoError),
-    Invalid(String),
-}
-impl From<IoError> for PatternError {
-    fn from(error: IoError) -> Self {
-        Self::Io(error)
-    }
-}
 impl IgnorePatterns {
     pub(super) fn from_setting(
         mut setting: &[u8],
@@ -113,18 +104,18 @@ pub(super) fn compile_pattern(
     ignore_case: bool,
     check: &mut impl FnMut() -> Result<(), IoError>,
 ) -> Result<CompiledPattern, IoError> {
-    let (pattern, allow_dirs) = match file_pattern(source, check) {
+    let (pattern, allow_dirs) = match rv_regex::convert_file_pattern(source, check) {
         Ok(value) => value,
-        Err(PatternError::Io(error)) => return Err(error),
-        Err(PatternError::Invalid(message)) => {
+        Err(rv_regex::FilePatternError::Io(error)) => return Err(error),
+        Err(rv_regex::FilePatternError::Invalid(message)) => {
             return Ok(CompiledPattern::Invalid {
-                message,
+                message: message.into(),
                 conversion_failed: true,
             });
         }
     };
     match rv_regex::Regex::compile_string(
-        &pattern,
+        &pattern.buffer_text(),
         rv_regex::CompileOptions {
             ignore_case,
             ..Default::default()
@@ -153,92 +144,4 @@ fn regex_error(error: rv_regex::Error) -> IoError {
             .native_message()
             .map_or_else(|| error.to_string(), str::to_owned),
     )
-}
-
-fn file_pattern(
-    input: &[u8],
-    check: &mut impl FnMut() -> Result<(), IoError>,
-) -> Result<(String, bool), PatternError> {
-    // Vim 8.2 fileio.c file_pat_to_reg_pat, Unix/UTF-8 branch.
-    let mut result = Vec::new();
-    let mut start = 0;
-    if input.first() == Some(&b'*') {
-        while input.get(start) == Some(&b'*') && start + 1 < input.len() {
-            start += 1;
-        }
-    } else {
-        result.push(b'^');
-    }
-    let mut end = input.len();
-    let add_dollar = input.last() != Some(&b'*');
-    if !add_dollar {
-        while end > start + 1 && input[end - 1] == b'*' {
-            end -= 1;
-        }
-    }
-    let mut at = start;
-    let mut nested = 0i32;
-    let mut allow_dirs = false;
-    while at < end && nested >= 0 {
-        check()?;
-        let byte = input[at];
-        at += 1;
-        match byte {
-            b'*' => {
-                result.extend_from_slice(b".*");
-                while input.get(at) == Some(&b'*') {
-                    at += 1;
-                }
-            }
-            b'.' | b'~' => {
-                result.push(b'\\');
-                result.push(byte);
-            }
-            b'?' => result.push(b'.'),
-            b'\\' => {
-                let Some(&next) = input.get(at) else { break };
-                at += 1;
-                if next == b'?' || b",%# \t\r\n\x0b\x0c{}".contains(&next) {
-                    result.push(next);
-                } else if next == b'\\' && input.get(at..at + 2) == Some(b"\\{") {
-                    result.extend_from_slice(b"\\{");
-                    at += 2;
-                } else {
-                    allow_dirs |= next == b'/';
-                    result.push(b'\\');
-                    result.push(next);
-                }
-            }
-            b'{' => {
-                result.extend_from_slice(b"\\(");
-                nested += 1;
-            }
-            b'}' => {
-                result.extend_from_slice(b"\\)");
-                nested -= 1;
-            }
-            b',' if nested != 0 => result.extend_from_slice(b"\\|"),
-            _ => {
-                allow_dirs |= byte == b'/';
-                result.push(byte);
-            }
-        }
-    }
-    if nested != 0 {
-        return Err(PatternError::Invalid(
-            if nested < 0 {
-                "E219: Missing {."
-            } else {
-                "E220: Missing }."
-            }
-            .into(),
-        ));
-    }
-    if add_dollar {
-        result.push(b'$');
-    }
-    Ok((
-        ByteText::from_bytes(&result).buffer_text().into_owned(),
-        allow_dirs,
-    ))
 }

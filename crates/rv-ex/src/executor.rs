@@ -1,3 +1,4 @@
+mod buffers;
 mod file_options;
 mod mapping;
 mod print;
@@ -338,7 +339,8 @@ impl Executor {
             let split = matches!(name, "split" | "vsplit");
             let create_window = split || name == "tabnew";
             let tab_move = matches!(name, "tabnext" | "tabprevious" | "tabNext");
-            let file_transition = matches!(name, "enew" | "quit");
+            let buffer_switch = name == "buffer";
+            let file_transition = matches!(name, "buffer" | "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
             let global = matches!(name, "global" | "vglobal");
@@ -420,6 +422,7 @@ impl Executor {
                             | "split"
                             | "vsplit"
                             | "tabnew"
+                            | "buffer"
                             | "read"
                             | "write"
                             | "wq"
@@ -542,6 +545,7 @@ impl Executor {
                 None
             };
             if !create_window
+                && !buffer_switch
                 && command.range != RangeSpec::Default
                 && (command.command.uses_line_addresses() || matches!(name, "undo" | "quit"))
                 && !(command.implicit
@@ -747,6 +751,7 @@ impl Executor {
                         | "undo"
                 )
                 && !create_window
+                && !buffer_switch
                 && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
@@ -1491,28 +1496,29 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            let plus_command = if (edit || create_window) && command.arguments.starts_with('+') {
-                let end = crate::plus_command_word_end(command.arguments);
-                let word = crate::text_part(source, &command.arguments[1..end]);
-                command.arguments = crate::plus_command_tail(command.arguments, end);
-                let mut unquoted = ByteText::default();
-                let mut chars = word.as_str().char_indices();
-                while let Some((at, c)) = chars.next() {
-                    let (at, c) = if c == '\\' {
-                        chars.next().unwrap_or((at, c))
+            let plus_command =
+                if (edit || create_window || buffer_switch) && command.arguments.starts_with('+') {
+                    let end = crate::plus_command_word_end(command.arguments);
+                    let word = crate::text_part(source, &command.arguments[1..end]);
+                    command.arguments = crate::plus_command_tail(command.arguments, end);
+                    let mut unquoted = ByteText::default();
+                    let mut chars = word.as_str().char_indices();
+                    while let Some((at, c)) = chars.next() {
+                        let (at, c) = if c == '\\' {
+                            chars.next().unwrap_or((at, c))
+                        } else {
+                            (at, c)
+                        };
+                        unquoted.push_text(&word.slice(at..at + c.len_utf8()));
+                    }
+                    Some(if unquoted.is_empty() {
+                        "$".into()
                     } else {
-                        (at, c)
-                    };
-                    unquoted.push_text(&word.slice(at..at + c.len_utf8()));
-                }
-                Some(if unquoted.is_empty() {
-                    "$".into()
+                        unquoted
+                    })
                 } else {
-                    unquoted
-                })
-            } else {
-                None
-            };
+                    None
+                };
             let append = name == "write" && command.arguments.starts_with('>');
             if append {
                 let Some(target) = command.arguments.strip_prefix(">>") else {
@@ -1596,6 +1602,35 @@ impl Executor {
                 None
             };
             let operation = match name {
+                "buffer" => {
+                    let arguments = crate::text_part(source, command.arguments);
+                    let dequoted = crate::dequote_ex_argument(&arguments, false);
+                    let target = match buffers::target(
+                        editor,
+                        &command.range,
+                        dequoted.as_ref().unwrap_or(&arguments),
+                    ) {
+                        Ok(target) => target,
+                        Err(_) if suppress_file_errors => {
+                            editor.clear_message();
+                            input = remaining;
+                            resolved.clear();
+                            continue;
+                        }
+                        Err(error) => {
+                            return Err(report_source_command_error(
+                                editor,
+                                &mut messages,
+                                error,
+                                &crate::text_part(source, input),
+                            ));
+                        }
+                    };
+                    FileCommand::SwitchBuffer {
+                        target,
+                        force: command.force,
+                    }
+                }
                 "tabnew" => FileCommand::TabNew {
                     position: window_count
                         .map(|count| usize::try_from(count).unwrap_or(usize::MAX)),
@@ -1730,7 +1765,7 @@ impl Executor {
                 }
                 result => result?,
             };
-            if (create_window || name == "quit") && effects.is_empty() {
+            if (create_window || buffer_switch || name == "quit") && effects.is_empty() {
                 if let Some(mut command) = plus_command {
                     if !remaining.is_empty() {
                         command.push_text(&" | ".into());
@@ -1768,7 +1803,7 @@ impl Executor {
                 }
                 _ => None,
             }) {
-                if name == "edit" {
+                if edit || buffer_switch {
                     editor.defer_edit_after_autowrite(
                         request,
                         crate::text_part(source, remaining),
@@ -1807,7 +1842,7 @@ impl Executor {
                 } else {
                     editor.defer_ex_after_load(request, after)?;
                 }
-                if edit && silence != ExSilence::Inherit {
+                if (edit || buffer_switch) && silence != ExSilence::Inherit {
                     editor.retain_file_transition_messages(request, silence, messages.clone());
                 }
             }

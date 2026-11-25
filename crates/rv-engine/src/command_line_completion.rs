@@ -25,6 +25,10 @@ pub enum CommandLineCompletion {
         start: usize,
         matches: Vec<ByteText>,
     },
+    BufferNames {
+        start: usize,
+        matches: Vec<(crate::BufferId, ByteText)>,
+    },
     WithTerminalCode {
         name: [u8; 2],
         bytes: Vec<u8>,
@@ -536,6 +540,21 @@ impl Editor {
             CommandLineCompletion::InputDiagnostic(message) => {
                 self.show_completion_input_diagnostic(message);
                 None
+            }
+            CommandLineCompletion::BufferNames { start, mut matches } => {
+                if key == CompletionKey::Wild && stages[0].lastused {
+                    self.sort_buffers_by_last_use(&mut matches);
+                }
+                let matches = matches.into_iter().map(|(_, name)| name).collect();
+                self.apply_completion_candidates(
+                    start,
+                    cursor,
+                    matches,
+                    key,
+                    stages,
+                    Some(FilenameCompletionKind::Files),
+                );
+                Some(Vec::new())
             }
             CommandLineCompletion::Matches { start, matches } => {
                 self.apply_completion_candidates(start, cursor, matches, key, stages, None);

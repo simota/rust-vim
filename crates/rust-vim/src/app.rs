@@ -596,6 +596,12 @@ fn initial_shell(value: Option<std::ffi::OsString>) -> std::ffi::OsString {
     std::ffi::OsString::from_vec(bytes)
 }
 
+fn buffer_clock_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |duration| duration.as_secs())
+}
+
 pub fn run(
     args: impl IntoIterator<Item = std::ffi::OsString>,
     mut editor: Editor,
@@ -986,6 +992,7 @@ pub fn run(
             )
         }
     };
+    editor.set_buffer_clock_seconds(buffer_clock_seconds());
     for effect in startup_effects {
         if submit(effect, &mut editor, false) {
             return finish(Some(terminal));
@@ -995,6 +1002,7 @@ pub fn run(
     let first = input.borrow_mut().key();
     let initial_command_line = matches!(first, Some(Event::Key(Key::Char(':' | '/' | '?'))));
     if let Some(event) = first {
+        editor.set_buffer_clock_seconds(buffer_clock_seconds());
         let lookahead = input.borrow().has_terminal_lookahead(&event);
         for effect in startup.handle_with_terminal_lookahead(&mut editor, event, lookahead) {
             if submit(effect, &mut editor, false) {
@@ -1189,6 +1197,7 @@ pub fn run(
             let previous_body = (narrow_columns.is_some()
                 && previous_mode == rv_engine::Mode::Normal)
                 .then(|| (mode_message::body_id(&editor), editor.buffer().line_count()));
+            editor.set_buffer_clock_seconds(buffer_clock_seconds());
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
             let numbered_redraw =
                 mode_message.begin_numbered_redraw(&editor, pending_numbered_redraw);
