@@ -1091,6 +1091,8 @@ pub fn run(
             let lookahead = input.borrow().has_terminal_lookahead(&event);
             let previous_mode = editor.mode();
             let command_was_open = editor.command_line().is_some();
+            // Emit the file report before buffered keys can open the next command line.
+            let completed_narrow_edit = mode_message.completes_narrow_edit(&event);
             let narrow_edit = if matches!(
                 &event,
                 Event::Key(Key::Enter)
@@ -1294,6 +1296,7 @@ pub fn run(
             if continuation
                 || dismissed_listing.is_some()
                 || waited_for_diagnostic
+                || completed_narrow_edit
                 || redraw_completion
                 || mode_message.shell_command_error()
                 || editor.normal_interrupt_hint_visible()

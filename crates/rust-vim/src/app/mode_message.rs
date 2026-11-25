@@ -473,6 +473,19 @@ impl ModeMessage {
         }
     }
 
+    pub(super) fn completes_narrow_edit(&self, event: &rv_engine::Event) -> bool {
+        let Some(edit) = &self.narrow_edit else {
+            return false;
+        };
+        matches!(
+            event,
+            rv_engine::Event::FileLoaded { request, .. }
+                | rv_engine::Event::FileLoadedConfigured { request, .. }
+                | rv_engine::Event::FileLoadedDiagnosed { request, .. }
+                if *request == edit.request
+        )
+    }
+
     pub(super) fn begin_command_after_shell_ack(
         &mut self,
         editor: &mut Editor,

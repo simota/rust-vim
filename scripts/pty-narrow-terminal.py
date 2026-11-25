@@ -472,6 +472,16 @@ def backtrack_after_edit_report_cases():
                     [b"\r", b":edit ent", b"\x04", *steps, b"\x1b", b"\x0c"], b"",
                     saved=loaded, cwd=root, body=body, startup_config=config, height=12,
                 )
+        for current in (body, loaded):
+            (root / "buf-seed").write_bytes(current)
+            for width in (8, 10, 12):
+                for steps in ([b"b", b"q"], [b"b", (12, 11), b"j", b"q"]):
+                    label = f":edit と次のコマンドを同時に入力 {current[:5]!r} {steps}"
+                    yield width, label, mode_differences(
+                        width, label, b"", b":e buf-seed\r:edit ent",
+                        [b"\x04", *steps, b"\x1b", b"\x0c"], b"", saved=current, cwd=root,
+                        body=body, startup_config=config, height=12,
+                    )
 
 
 def main():
