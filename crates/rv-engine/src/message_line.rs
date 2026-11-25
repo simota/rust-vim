@@ -25,6 +25,7 @@ pub struct MessageLine {
 struct MessageDetails {
     terminal_breaks: Box<[usize]>,
     listing_echo: Option<ListingEcho>,
+    ex_error: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,6 +53,15 @@ impl MessageLine {
     }
     pub fn display(&self) -> &str {
         &self.display
+    }
+    pub fn with_ex_error(mut self) -> Self {
+        self.details.get_or_insert_default().ex_error = true;
+        self
+    }
+    pub fn is_ex_error(&self) -> bool {
+        self.details
+            .as_ref()
+            .is_some_and(|details| details.ex_error)
     }
     pub fn with_prefix(mut self, prefix: &str) -> Self {
         self.bytes.splice(..0, prefix.bytes());

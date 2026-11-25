@@ -178,19 +178,6 @@ fn number_value(input: &str) -> Result<i64, String> {
     })
 }
 
-fn number_option_value(name: &str, input: &ByteText) -> Result<i64, String> {
-    if matches!(name, "wildchar" | "wildcharm")
-        && let Some(value) = terminal_codes::option_key(input)
-    {
-        return if value == 0 && name == "wildchar" {
-            Err("E474: Invalid argument".into())
-        } else {
-            Ok(value)
-        };
-    }
-    number_value(input.as_str()).map_err(|_| "E521: Number required after =".into())
-}
-
 // option_value2string uses home_replace(..., FALSE) before translating controls.
 pub(super) fn replace_option_home(value: &std::ffi::OsStr, editor: &Editor) -> std::ffi::OsString {
     let homes = editor.option_home_directories();
@@ -446,23 +433,28 @@ pub(super) fn execute_set(
     mode: SetMode<'_>,
     continuing: bool,
 ) -> Result<Option<Vec<rv_engine::Effect>>, String> {
-    if continuing && arguments.as_str().trim_ascii().is_empty() {
-        if mode.silence == rv_engine::ExSilence::Inherit {
-            editor.report_option_messages(messages.clone());
-        }
-        return Ok(None);
-    }
-
     let initial = messages.len();
     let mut error_argument = ByteText::from("");
-    match execute_set_words(
-        editor,
-        arguments,
-        remaining,
-        messages,
-        mode,
-        &mut error_argument,
-    ) {
+    let result = if continuing && arguments.as_str().trim_ascii().is_empty() {
+        if mode.silence == rv_engine::ExSilence::Inherit {
+            report_set_messages(editor, messages);
+        }
+        Ok(None)
+    } else {
+        execute_set_words(
+            editor,
+            arguments,
+            remaining,
+            messages,
+            mode,
+            &mut error_argument,
+        )
+    };
+    match result {
+        Ok(None) if messages.iter().any(MessageLine::is_ex_error) => {
+            editor.report_text_cursor_message_lines(messages.clone());
+            Err(editor.message().expect("set error report").to_owned())
+        }
         Ok(effects) => Ok(effects),
         Err(_) if mode.silence == rv_engine::ExSilence::MessagesAndErrors => Ok(None),
         Err(error) if error == SID_CONTEXT_ERROR => {
@@ -488,6 +480,12 @@ pub(super) fn execute_set(
             editor.report_text_cursor_message_lines(messages.clone());
             Err(editor.message().expect("set error report").to_owned())
         }
+    }
+}
+
+fn report_set_messages(editor: &mut Editor, messages: &[MessageLine]) {
+    if !messages.is_empty() && !messages.iter().any(MessageLine::is_ex_error) {
+        editor.report_option_messages(messages.to_vec());
     }
 }
 fn execute_set_words(
@@ -699,16 +697,26 @@ fn execute_set_words(
             return Err("E474: Invalid argument".into());
         }
         if let OptionValue::Int(old) = old {
-            let number = |input: &str| {
-                let input = if matches!(def.name, "wildchar" | "wildcharm") {
-                    crate::text_part(
+            let mut number = |input: &str| -> Result<i64, String> {
+                let raw_value;
+                let mut input = input;
+                if matches!(def.name, "wildchar" | "wildcharm") {
+                    raw_value = crate::text_part(
                         arguments,
                         raw.find(['=', ':']).map_or(input, |at| &raw[at + 1..]),
-                    )
-                } else {
-                    ByteText::from(input)
-                };
-                number_option_value(def.name, &input)
+                    );
+                    if let Some(value) =
+                        terminal_codes::option_key(editor, &raw_value, messages, silence)
+                    {
+                        return if value == 0 && def.name == "wildchar" {
+                            Err("E474: Invalid argument".into())
+                        } else {
+                            Ok(value)
+                        };
+                    }
+                    input = raw_value.as_str();
+                }
+                number_value(input).map_err(|_| "E521: Number required after =".into())
             };
             let value = if suffix.starts_with('=') || suffix.starts_with(':') {
                 number(&suffix[1..])?
@@ -823,7 +831,10 @@ fn execute_set_words(
                 };
                 let mut continuation = ByteText::from(format!("{modifier}{command_name}{bang} "));
                 continuation.push_text(&rest);
-                if !failed_sid_expansion && !remaining.is_empty() {
+                if !failed_sid_expansion
+                    && !messages.iter().any(MessageLine::is_ex_error)
+                    && !remaining.is_empty()
+                {
                     continuation.push_text(&" | ".into());
                     continuation.push_text(remaining);
                 }
@@ -860,8 +871,8 @@ fn execute_set_words(
     if failed_sid_expansion {
         return Err(SID_CONTEXT_ERROR.into());
     }
-    if !hidden && !messages.is_empty() {
-        editor.report_option_messages(messages.clone());
+    if !hidden {
+        report_set_messages(editor, messages);
     }
     Ok(None)
 }

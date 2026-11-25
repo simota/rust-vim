@@ -25,6 +25,119 @@ fn extended_wildchar_values_keep_key_ids_and_numeric_widths() {
     assert_eq!(cases.len(), 681);
     verify_values(cases);
 }
+
+#[test]
+fn wildchar_termcap_aliases_follow_native_lookup_and_modifier_rules() {
+    let cases = [
+        ("wc", "<t_ku>", *b"ku", -30059, None, false),
+        (
+            "wc",
+            "<*t_ku>",
+            *b"ku",
+            -30059,
+            Some(b"UP".as_slice()),
+            false,
+        ),
+        (
+            "wc",
+            "<S-t_ku>",
+            *b"ku",
+            -1277,
+            Some(b"UP".as_slice()),
+            false,
+        ),
+        ("wc", "<C-t_ku>", *b"ku", 9, Some(b"UP".as_slice()), true),
+        (
+            "wc",
+            "<*t_kuextra>",
+            *b"ku",
+            -30059,
+            Some(b"UP".as_slice()),
+            false,
+        ),
+        (
+            "wcm",
+            "<*t_ku_extra>",
+            *b"ku",
+            -30059,
+            Some(b"UP".as_slice()),
+            false,
+        ),
+        ("wcm", "<*t_ku-extra>", *b"ku", 0, None, false),
+        ("wc", "<t_zz>", *b"zz", -31354, None, false),
+        ("wc", "<*t_zz>", *b"zz", 9, None, true),
+        ("wcm", "<*t_zz>", *b"zz", 0, None, false),
+        (
+            "wc",
+            "<*t_ce>",
+            *b"ce",
+            -25955,
+            Some(b"CLEAR".as_slice()),
+            false,
+        ),
+        ("wc", "<*t_Co>", *b"Co", 9, None, true),
+    ];
+    for (option, input, code, value, registered, error) in cases {
+        let mut editor = editor();
+        editor.set_terminal_code_profile([], [(*b"ku", b"UP".as_slice())]);
+        editor.set_terminal_output_profile([(*b"ce", b"CLEAR".as_slice()), (*b"Co", b"256")]);
+        editor.execute_ex("set wcm=19");
+        let command = format!("set {option}={input}");
+        editor.execute_script_ex_from(&command, std::path::Path::new("init.vim"), 1);
+        assert_eq!(
+            editor.option(option),
+            Some(&OptionValue::Int(value)),
+            "{command}"
+        );
+        assert_eq!(editor.terminal_code(code), registered, "{command}");
+        let diagnostic = format!("E474: Invalid argument: {option}={input}");
+        assert_eq!(
+            editor.message(),
+            error.then_some(diagnostic.as_str()),
+            "{command}"
+        );
+    }
+}
+
+#[test]
+fn wildchar_missing_termcap_entries_report_before_the_option_error() {
+    let mut editor = editor();
+    input(&mut editor, ":set wc=<*t_zz>|set nu\r");
+    assert_eq!(
+        editor
+            .history_output()
+            .expect("two diagnostics")
+            .raw_lines(),
+        [
+            "E436: No \"zz\" entry in termcap",
+            "E474: Invalid argument: wc=<*t_zz>",
+        ]
+    );
+    assert_eq!(editor.option("wc"), Some(&OptionValue::Int(9)));
+    assert_eq!(editor.option("nu"), Some(&OptionValue::Bool(false)));
+}
+
+#[test]
+fn wildcharm_lookup_error_survives_option_expansion_and_stops_the_ex_tail() {
+    let mut editor = editor();
+    input(&mut editor, ":set wcm=<*t_zz> shell=$SHELL nu | set sw=7");
+    let effects = editor.handle(Event::Key(Key::Enter));
+    let [rv_engine::Effect::ExpandOption { request, .. }] = effects.as_slice() else {
+        panic!("expected shell option expansion: {effects:?}");
+    };
+    editor.handle(Event::OptionExpanded {
+        request: *request,
+        result: Ok("/bin/sh".into()),
+    });
+    assert_eq!(editor.message(), Some("E436: No \"zz\" entry in termcap"));
+    assert_eq!(editor.option("wcm"), Some(&OptionValue::Int(0)));
+    assert_eq!(
+        editor.option("shell"),
+        Some(&OptionValue::Str("/bin/sh".into()))
+    );
+    assert_eq!(editor.option("nu"), Some(&OptionValue::Bool(true)));
+    assert_eq!(editor.option("sw"), Some(&OptionValue::Int(8)));
+}
 fn verify_values(cases: &[ValueCase<'_>]) {
     for &(command, value, query, candidate, error) in cases {
         let mut editor = editor();

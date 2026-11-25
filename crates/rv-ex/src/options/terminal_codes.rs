@@ -160,15 +160,29 @@ fn name_id(name: &str, modifiers: u8, load: impl FnMut([u8; 2]) -> bool) -> Opti
     })
 }
 
-pub(crate) fn option_key(input: &rv_engine::ByteText) -> Option<i64> {
+pub(super) fn option_key(
+    editor: &mut Editor,
+    input: &ByteText,
+    messages: &mut Vec<rv_engine::MessageLine>,
+    silence: ExSilence,
+) -> Option<i64> {
     let bytes = input.to_bytes();
     if bytes.first() == Some(&b'<') {
         if bytes.starts_with(b"<t_") && bytes.len() >= 5 && bytes[3] != 0 && bytes[4] != 0 {
             return Some(-(i64::from(bytes[3]) + 256 * i64::from(bytes[4])));
         }
+        if let Some((name, modifiers)) = bracketed_terminal_alias(&bytes) {
+            let code = load_termcap_entry(editor, name, messages, silence)
+                .then(|| simplify_terminal_alias(name, modifiers))
+                .flatten()
+                .map_or(0, |[first, second]| {
+                    -i64::from(u16::from_le_bytes([first, second]))
+                });
+            return Some(code);
+        }
         return Some(
             bracket(input.as_str(), false)
-                .and_then(|(name, _, modifiers)| key_value(name, modifiers, |_| true))
+                .and_then(|(name, _, modifiers)| key_value(name, modifiers, |_| false))
                 .unwrap_or(0)
                 .into(),
         );
@@ -428,17 +442,19 @@ fn terminal_alias(raw: &ByteText) -> Option<([u8; 2], u8, ByteText)> {
         return None;
     }
     let bytes = raw.to_bytes();
-    let (name, modifiers, tail) = terminal_name_parts(&bytes)?;
-    let end = tail
-        .iter()
-        .position(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')?;
-    if tail[end] != b'>' || name.contains(&0) {
-        return None;
-    }
+    let (name, modifiers) = bracketed_terminal_alias(&bytes)?;
     // :set uses the first '>' as the suffix boundary, even when the key
     // lexer consumed a '>' as part of the terminal code name.
     let closing = bytes.iter().position(|&byte| byte == b'>')?;
     Some((name, modifiers, ByteText::from_bytes(&bytes[closing + 1..])))
+}
+
+fn bracketed_terminal_alias(bytes: &[u8]) -> Option<([u8; 2], u8)> {
+    let (name, modifiers, tail) = terminal_name_parts(bytes)?;
+    let end = tail
+        .iter()
+        .position(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')?;
+    (tail[end] == b'>' && !name.contains(&0)).then_some((name, modifiers))
 }
 
 fn simplify_terminal_alias(name: [u8; 2], mut modifiers: u8) -> Option<[u8; 2]> {
@@ -466,6 +482,25 @@ fn restore_termcap_entry(editor: &mut Editor, name: [u8; 2]) -> Result<(), Strin
     Ok(())
 }
 
+fn load_termcap_entry(
+    editor: &mut Editor,
+    name: [u8; 2],
+    messages: &mut Vec<rv_engine::MessageLine>,
+    silence: ExSilence,
+) -> bool {
+    if editor
+        .terminal_code(name)
+        .is_some_and(|code| !code.is_empty())
+        || restore_termcap_entry(editor, name).is_ok()
+    {
+        return true;
+    }
+    if editor.ex_is_interactive() && silence != ExSilence::MessagesAndErrors {
+        messages.push(missing_termcap_entry(editor, name).with_ex_error());
+    }
+    false
+}
+
 pub(super) fn execute(
     editor: &mut Editor,
     raw_text: &rv_engine::ByteText,
@@ -484,14 +519,7 @@ pub(super) fn execute(
     let (name, suffix_text, output) = if let Some((name, suffix)) = direct {
         (name, suffix, OUTPUT_CODES.contains(&name))
     } else if let Some((name, modifiers, suffix)) = terminal_alias(raw_text) {
-        if editor
-            .terminal_code(name)
-            .is_none_or(|value| value.is_empty())
-            && restore_termcap_entry(editor, name).is_err()
-        {
-            if editor.ex_is_interactive() && silence != ExSilence::MessagesAndErrors {
-                messages.push(missing_termcap_entry(editor, name));
-            }
+        if !load_termcap_entry(editor, name, messages, silence) {
             return Err("E518: Unknown option".into());
         }
         let name = simplify_terminal_alias(name, modifiers).ok_or("E518: Unknown option")?;

@@ -1701,6 +1701,8 @@ Rootは対話shellのstatus前にNativeと同じ空行を出す。実端末でEn
 
 wildchar（既定9）とwildcharm（既定0）はglobal数値optionとして保持する。Typed入力はwildchar、生成入力を含む入力は非0のwildcharmを補完起動キーと比較する。Enter/newlineと生成Escのcommand確定は補完より先に扱う。ShiftTabをwildcharへ設定した場合は前方向、通常のShiftTabは逆方向とする。wildcharを変更した後のTabは通常文字へ戻す。Escを起動キーにした場合は初回補完後だけ状態を保持し、次のEscで取り消す。
 
+`<t_xy>` を代入すると、元の2バイトからキー番号を作る。`<*t_xy>` と修飾付きの `<S-t_xy>` などは入力表を先に引き、空または未登録なら端末の既定値を読み込む。修飾付きでは、その後で修飾をキー番号に畳み込める場合に代入する。対話時の検索失敗はE436を表示する。`wildchar` ではE474を続け、`wildcharm` では0を代入して同じ `:set` の残りの設定を適用する。通常実行と `silent` ではE436によって後続のExを止める。`silent!` は診断を抑えて後続のExを続ける。設定の途中に環境展開があってもこの順序を保つ。
+
 ExHandlerのLiteralは通常のキー処理へ戻し、Unavailableは消費する。マッピング右辺の非引用space以降では候補のない補完キーをliteralとして入力できる。mapping LHSの候補とno-match fallback全体は残件であり、右辺の検証だけでmapping補完全体を完了にはしない。特殊なsigned値やUnicode外の数値引用終端も、元の数値identityで補完判定してから通常挿入へ進める。値の解析・照会・現在値候補はByteTextを使い、単byteとUnicode文字、2byteの特殊キー名、longからintへの変換、診断の制御文字変換を区別する。残るmodifier/alias/全入力由来とoption補完全体の検証は継続する。
 
 

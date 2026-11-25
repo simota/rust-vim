@@ -50,6 +50,20 @@ cases = [
     ('rhs-attributes', b':set wc=90\r', b':cnoremap <buffer> <silent> x ', [b'Z']),
     ('rhs-nonempty', b':set wc=90\r', b':cno x one', [b'Z']),
     ('rhs-bang', b':set wc=90\r', b':map! x ', [b'Z']),
+    ('termcap-direct-does-not-load', b':set t_k1=\r:set wc=<t_k1>\r',
+     b':set wc?\r', [b':wr', b'\t']),
+    ('termcap-star-loads-input-code', b':set t_k1=\r:set wc=<*t_k1>\r',
+     b':wr', [b'\x1bOP']),
+    ('termcap-star-restored-input-query', b':set t_ku=\r:set wc=<*t_ku>\r', b':set t_ku?\r', []),
+    ('termcap-star-missing-wildchar', b'', b':set wc=<*t_zz>\r', [b':set wc?\r']),
+    ('termcap-star-missing-wildcharm', b':set wcm=19\r',
+     b':set wcm=<*t_zz> nu | set sw=7\r', [b':set wcm?\r', b':set sw?\r', b':set nu?\r']),
+    ('termcap-star-missing-silent', b':set wcm=19\r',
+     b':silent set wcm=<*t_zz> nu | set sw=7\r', [b':set wcm?\r', b':set sw?\r', b':set nu?\r']),
+    ('termcap-star-missing-silent-bang', b':set wcm=19\r',
+     b':silent! set wcm=<*t_zz> nu | set sw=7\r', [b':set wcm?\r', b':set sw?\r', b':set nu?\r']),
+    ('termcap-star-with-installed-code', b':set t_zz=QQ\r:set wc=<*t_zz>\r',
+     b':wr', [b'QQ']),
 ]
 
 rows = []
@@ -70,4 +84,4 @@ for name, prelude, command, following in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 28 and not any(row['differences'] for row in rows)
+assert len(rows) == 36 and not any(row['differences'] for row in rows)
