@@ -34,11 +34,11 @@ WRAPPED_INPUT = [
 
 
 def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
-                     startup_config=None, height=24):
+                     startup_config=None, height=24, cwd=None):
     case = (label, WRAPPED, prelude, keys, False)
     native, rust = [
         report.observe(case, b"", side, following=following, initial_size=(height, width),
-                       disable_viminfo=True, startup_config=startup_config)
+                       disable_viminfo=True, startup_config=startup_config, cwd=cwd)
         for side in (True, False)
     ]
     if saved is None:
@@ -158,6 +158,32 @@ def candidate_wrap_cases():
                 yield width, label, differences
 
 
+def long_wildmenu_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-long-menu-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set wildmenu\n")
+        for logical_rows, stem, boundary in (
+            (3, "prefix-extra-long-", False),
+            (4, "prefix-" + "long-" * 5, False),
+            (4, "prefix-" + "long-" * 6, True),
+        ):
+            fixtures = root / (str(logical_rows) + ("-boundary" if boundary else ""))
+            fixtures.mkdir()
+            for suffix in ("one", "two", "four" if boundary else "three"):
+                name = stem + suffix
+                assert len(":edit " + name) // 12 + 1 == logical_rows
+                (fixtures / name).write_bytes(WRAPPED)
+            for width in (8, 10, 11):
+                label = f"横長メニューの候補が{logical_rows}論理行" + ("で右端付近" if boundary else "")
+                keys = [b"\t", b"\t", b"\t", b"\x1b[Z", b"\x1b\x0c"]
+                differences = mode_differences(
+                    width, label, b"", b":edit pre", keys,
+                    b"", saved=WRAPPED, startup_config=config, cwd=fixtures,
+                )
+                yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -246,6 +272,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in candidate_wrap_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in long_wildmenu_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

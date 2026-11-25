@@ -38,7 +38,7 @@ pub fn draw_narrow_wildmenu(
 ) -> io::Result<()> {
     let (cols, rows) = frame.dimensions();
     let row = rows - new_rows - 1;
-    if previous.is_none() {
+    let replay_rows = if previous.is_none() {
         // Vim expands once, restores the original input, and opens the menu
         // on that scrolled row. It redraws the original input below the menu.
         draw_narrow_completion(
@@ -48,21 +48,33 @@ pub fn draw_narrow_wildmenu(
             (after, new_rows),
             output,
         )?;
+        let reverse_rows = new_rows.max(((after.len() + 3) / usize::from(cols) + 1) as u16);
         draw_narrow_completion(
             out,
             (cols, rows),
             (after, new_rows),
-            (before, new_rows),
+            (before, reverse_rows),
             output,
         )?;
         out.write_all(b"\r")?;
         write_menu_cells(out, frame, row, 0..cols, true, output)?;
-        append_narrow_command_line(out, (cols, rows), 0, before.as_bytes(), output)?;
-    }
+        // Making room for the menu advances the command by one logical row.
+        let replay_rows = reverse_rows - 1;
+        append_narrow_command_line(
+            out,
+            (cols, rows - replay_rows + 1),
+            0,
+            before.as_bytes(),
+            output,
+        )?;
+        replay_rows
+    } else {
+        old_rows
+    };
     draw_completion(
         out,
         (cols, rows),
-        (before, old_rows),
+        (before, replay_rows),
         (after, new_rows),
         output,
         Some(MenuRedraw {

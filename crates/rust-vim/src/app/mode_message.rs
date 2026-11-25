@@ -131,13 +131,7 @@ impl NarrowCommand {
                     .max(usize::from(old_rows))
         {
             let painted_menu = matches!(self, Self::Painted { menu: true, .. });
-            if menu
-                && !painted_menu
-                && !(opens_menu
-                    && old_rows == 1
-                    && reserved == 2
-                    && command.len() + 3 < usize::from(cols) * usize::from(reserved))
-            {
+            if menu && !painted_menu && !(opens_menu && old_rows == 1 && reserved >= 2) {
                 return Ok(None);
             }
             if !matches!(self, Self::Painted { command, rows, .. } if command == before && *rows == old_rows)
