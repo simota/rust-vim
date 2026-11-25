@@ -20,6 +20,7 @@ assert subprocess.check_output([VIM, '--version']).startswith(b'VIM - Vi IMprove
 BINARY = str(Path(os.environ.get('RV_BIN', ROOT / 'target/debug/rust-vim')).resolve())
 SCREEN = str(ROOT / 'target/debug/examples/command-wrap-screen')
 TEXT = b'abcdef\nlast\n'
+DENSE_TEXT = b''.join(f'row-{line:02}\n'.encode() for line in range(1, 37))
 CASES = [('ascii', TEXT), ('empty', b''), ('dos', b'abcdef\r\nlast\r\n'),
          ('missing', None), ('noeol', b'abcdef\nlast'), ('bom', b'\xef\xbb\xbf'+TEXT),
          ('bom-only', b'\xef\xbb\xbf'), ('readonly', TEXT), ('indented', b'  abc\nlast\n'),
@@ -29,13 +30,15 @@ OUTPUT = Path(os.environ.get('RV_STARTUP_FILE_REPORT_OUTPUT', ROOT / 'target/sta
 assert len(CASES) == 15
 CASES += [('record', TEXT), ('command-record', TEXT), ('missing-directory', None)]
 CASES += [(f'width-{cols}', TEXT) for cols in [10, 11, 12]]
+CASES += [(f'width-{cols}-long-name', DENSE_TEXT) for cols in [8, 9, 10]]
 results = []
 for index, (label, original) in enumerate(CASES):
     row = {'label': label}
     for who, native in [('native', True), ('rust', False)]:
         with tempfile.TemporaryDirectory(prefix='rv-startup-report-') as directory:
             root = Path(directory)
-            home = root if label not in ['outside-home', 'home-boundary'] else root / 'home'
+            long_name = label.endswith('-long-name')
+            home = root / 'home' if long_name or label in ['outside-home', 'home-boundary'] else root
             home.mkdir(exist_ok=True)
             source = root / 'source' if label != 'home-boundary' else root / 'home-too/source'
             if label == 'missing-directory':
@@ -46,7 +49,7 @@ for index, (label, original) in enumerate(CASES):
             if original is not None:
                 source.write_bytes(original)
                 source.chmod(0o444 if label == 'readonly' else 0o644)
-            cols = int(label[6:]) if label.startswith('width-') else 80
+            cols = int(label.split('-')[1]) if label.startswith('width-') else 80
             master, slave = pty.openpty()
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
             before = termios.tcgetattr(slave)
@@ -70,10 +73,12 @@ for index, (label, original) in enumerate(CASES):
                 return screen()
             try:
                 deadline = time.monotonic() + 10
+                first = '' if original in [None, b'', b'\xef\xbb\xbf'] else '  abc' if label == 'indented' else 'abcdef'
+                if long_name:
+                    first = 'row-01'
                 while True:
                     pump(.02)
                     initial = screen()
-                    first = '' if original in [None, b'', b'\xef\xbb\xbf'] else '  abc' if label == 'indented' else 'abcdef'
                     if initial['rows'][0] == first and not termios.tcgetattr(slave)[3] & termios.ISIG:
                         break
                     assert time.monotonic() < deadline, initial
@@ -121,6 +126,6 @@ for index, (label, original) in enumerate(CASES):
     if index == 14:
         assert len(results) == 15
         assert not any(row['differences'] for row in results)
-assert len(CASES) == 21 and len(results) == 21
+assert len(CASES) == 24 and len(results) == 24
 assert not any(row['differences'] for row in results)
 print(f'Startup file report: {len(results)} Main/Native full-screen, cursor and independent saved-byte pairs matched', flush=True)

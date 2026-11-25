@@ -1001,12 +1001,19 @@ pub fn run(
     prepared.retain_pending(&editor);
     renderer.prepare_interactive(&mut editor);
     renderer.render(&editor, &mut frame);
+    let opening_name = editor.opening_file_report_name().map(|name| {
+        rv_view::history_line_cells(name, cols, editor.ambiwidth(), &[]).collect::<Vec<_>>()
+    });
+    let mut opening_report_on_narrow_screen = opening_name.is_some() && narrow_columns.is_some();
     mode_message.draw(
         &mut out,
         &editor,
         &mut previous,
         &mut frame,
-        terminal_output(&editor),
+        rv_tui::TerminalOutput {
+            opening_file_report_name: opening_name.as_deref(),
+            ..terminal_output(&editor)
+        },
         true,
     )?;
     loop {
@@ -1063,7 +1070,10 @@ pub fn run(
                 {
                     mode_message.preserve_completion_page(&editor);
                 }
-                if (cols, rows) == editor.dimensions() && physical != narrow_columns {
+                // A narrow opening report can leave text outside the logical frame.
+                if std::mem::take(&mut opening_report_on_narrow_screen)
+                    || (cols, rows) == editor.dimensions() && physical != narrow_columns
+                {
                     previous = None;
                 }
                 narrow_columns = physical;
@@ -1188,6 +1198,7 @@ pub fn run(
                 previous = Some(diagnostic);
                 waited_for_diagnostic = true;
             } else if redraw_requested {
+                opening_report_on_narrow_screen = false;
                 if diagnostic_to_redraw
                     && effects
                         .iter()
@@ -1390,6 +1401,7 @@ pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
         color_count: editor.configured_color_count(),
         foreground_color: color_capability(editor, *b"AF", *b"Sf"),
         background_color: color_capability(editor, *b"AB", *b"Sb"),
+        opening_file_report_name: None,
     }
 }
 

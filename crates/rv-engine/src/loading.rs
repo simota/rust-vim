@@ -617,6 +617,15 @@ impl Editor {
             && self.history_output.is_none())
         .then_some((&progress.name, report))
     }
+    pub fn opening_file_report_name(&self) -> Option<&str> {
+        let progress = self.ex_scrollback.file_read_report.as_ref()?;
+        if progress.startup && self.command_line().is_none() {
+            self.edit_file_report_parts(progress.request)
+                .map(|(name, _)| name.trim_end_matches(' '))
+        } else {
+            None
+        }
+    }
     pub(super) fn file_message_text_for_rows(&self, message: &ByteText, rows: usize) -> ByteText {
         if !self.short_message(b't') {
             return message.clone();
@@ -1919,6 +1928,7 @@ impl Editor {
                                         request,
                                         name,
                                         command_end: pending.edit_command_end,
+                                        startup: pending.startup,
                                     }
                                 });
                         }

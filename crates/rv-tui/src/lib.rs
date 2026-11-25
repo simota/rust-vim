@@ -493,6 +493,7 @@ pub struct TerminalOutput<'a> {
     pub color_count: Option<i64>,
     pub foreground_color: Option<&'a [u8]>,
     pub background_color: Option<&'a [u8]>,
+    pub opening_file_report_name: Option<&'a [Cell]>,
 }
 
 #[derive(Default, PartialEq, Eq)]
@@ -1325,6 +1326,19 @@ fn draw_terminal_output(
                 .cell(col, footer_row)
                 .is_some_and(|cell| cell.text != " ")
         });
+    if opening_report
+        && let Some(name) = output.opening_file_report_name
+        && let Some(physical) = narrow
+        && name
+            .iter()
+            .map(|cell| usize::from(cell.width))
+            .sum::<usize>()
+            > usize::from(physical)
+    {
+        move_cursor(out, 0, footer_row, cursor_address)?;
+        write_message_cells(out, name, output)?;
+        out.write_all(b"\r")?;
+    }
     let order = if opening_report {
         footer_row..rows
     } else {

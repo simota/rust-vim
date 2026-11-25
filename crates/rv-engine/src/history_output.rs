@@ -223,6 +223,7 @@ pub(super) struct FileReadScrollback {
     pub(super) request: crate::RequestId,
     pub(super) command_end: Option<(usize, String)>,
     pub(super) name: String,
+    pub(super) startup: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
