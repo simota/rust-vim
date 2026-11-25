@@ -169,6 +169,7 @@ enum EditedBodyRestore {
 pub struct HistoryOutput {
     display_identity: Rc<()>,
     starts_on_blank_screen: bool,
+    pub(super) opening_file_report: bool,
     kept_message: Option<String>,
     kept_text_message: Option<rv_core::ByteText>,
     pub(super) retain_file_report_on_ack: bool,
@@ -289,6 +290,9 @@ impl HistoryOutput {
     }
     pub fn starts_on_blank_screen(&self) -> bool {
         self.starts_on_blank_screen
+    }
+    pub fn opening_file_report(&self) -> bool {
+        self.opening_file_report
     }
     pub fn display_identity(&self) -> Weak<()> {
         Rc::downgrade(&self.display_identity)
@@ -1065,6 +1069,7 @@ impl HistoryOutput {
         Self {
             display_identity: Rc::new(()),
             starts_on_blank_screen: false,
+            opening_file_report: false,
             kept_message: None,
             kept_text_message: None,
             retain_file_report_on_ack: false,

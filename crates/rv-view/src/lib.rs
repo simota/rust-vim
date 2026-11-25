@@ -588,6 +588,9 @@ fn render_history_output_value(
         .saturating_sub(output.shown())
         .min(usize::from(rows) - prompt_height);
     let prompt_row = usize::from(rows) - prompt_height - padding;
+    if output.opening_file_report() {
+        *frame = Frame::new(cols, rows);
+    }
     let shift = (output.shown() + padding + prompt_height - 1).min(usize::from(rows));
     for row in 0..usize::from(rows) {
         for col in 0..cols {

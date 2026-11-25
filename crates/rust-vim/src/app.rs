@@ -1004,7 +1004,11 @@ pub fn run(
     let opening_name = editor.opening_file_report_name().map(|name| {
         rv_view::history_line_cells(name, cols, editor.ambiwidth(), &[]).collect::<Vec<_>>()
     });
-    let mut opening_report_on_narrow_screen = opening_name.is_some() && narrow_columns.is_some();
+    let mut opening_report_on_narrow_screen = narrow_columns.is_some()
+        && (opening_name.is_some()
+            || editor
+                .history_output()
+                .is_some_and(rv_engine::HistoryOutput::opening_file_report));
     mode_message.draw(
         &mut out,
         &editor,
@@ -1103,14 +1107,34 @@ pub fn run(
             let command_was_open = editor.command_line().is_some();
             // Emit the file report before buffered keys can open the next command line.
             let completed_narrow_edit = mode_message.completes_narrow_edit(&event);
-            let narrow_edit = if matches!(
+            let enters_command = matches!(
                 &event,
                 Event::Key(Key::Enter)
                     | Event::TerminalInput {
                         key: Key::Enter,
                         ..
                     }
-            ) {
+            );
+            if enters_command
+                && command_was_open
+                && mode_message.displaying_opening_file_confirmation()
+            {
+                // Draw the command's physical wrapping before restoring the opening body.
+                renderer.render_with_message_background(
+                    &editor,
+                    &mut frame,
+                    mode_message.command_background(&editor),
+                );
+                mode_message.draw(
+                    &mut out,
+                    &editor,
+                    &mut previous,
+                    &mut frame,
+                    terminal_output(&editor),
+                    true,
+                )?;
+            }
+            let narrow_edit = if enters_command {
                 mode_message.narrow_edit_command(&editor)
             } else {
                 None

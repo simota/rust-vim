@@ -626,7 +626,11 @@ impl Startup {
                         );
                     }
                 }
-                Event::TerminalKey(_) | Event::Key(_) if !editor.command_needs_response() => {
+                // The last file's acknowledgement can open a command line.
+                Event::TerminalKey(_) | Event::Key(_)
+                    if !(editor.command_needs_response()
+                        || self.opening_file && editor.command_line().is_some()) =>
+                {
                     self.held_input.push_back((event, lookahead));
                     return Vec::new();
                 }
@@ -710,6 +714,49 @@ fn stdout_buffer_capacity() -> usize {
 mod confirmation_interrupt_tests {
     use super::*;
     use std::rc::Rc;
+
+    #[test]
+    fn final_file_acknowledgement_delivers_following_command_line_keys() {
+        for (prompt, input) in [(':', "set number"), ('/', "row-03")] {
+            let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+            editor.handle(Event::Resize { cols: 12, rows: 24 });
+            editor
+                .set_option("shortmess", rv_engine::OptionValue::Str("filnxToOS".into()))
+                .unwrap();
+            let mut startup = Startup::new(
+                "init.vim".into(),
+                Vec::new(),
+                Some("long-file-name-for-startup-confirmation".into()),
+            );
+            let effects = startup.poll(&mut editor);
+            let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+                panic!("startup must request its final file");
+            };
+            startup.handle(
+                &mut editor,
+                Event::FileLoaded {
+                    request: *request,
+                    result: Ok(rv_core::Loaded {
+                        text: "row-01\nrow-02\nrow-03".into(),
+                        readonly: false,
+                        options: rv_core::FileOptions::default(),
+                        recovery: None,
+                        roundtrip_warning: false,
+                        meta: Some(rv_core::FileMeta {
+                            len: 21,
+                            modified: None,
+                        }),
+                    }),
+                },
+            );
+            assert!(editor.history_output().unwrap().opening_file_report());
+            startup.handle(&mut editor, Event::Key(Key::Char(prompt)));
+            for key in input.chars() {
+                startup.handle(&mut editor, Event::Key(Key::Char(key)));
+            }
+            assert_eq!(editor.command_line(), Some(input));
+        }
+    }
 
     #[test]
     fn acknowledged_second_confirmation_interrupt_leaves_no_status_message() {

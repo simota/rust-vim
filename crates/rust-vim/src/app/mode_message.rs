@@ -29,6 +29,7 @@ pub(super) struct ModeMessage {
     shell_command_error: bool,
     narrow_command: NarrowCommand,
     narrow_edit: Option<NarrowEdit>,
+    opening_file_confirmation: Option<((u16, u16), u16)>,
     completion_generation: Option<u64>,
 }
 
@@ -445,6 +446,9 @@ struct OpenedLine {
 }
 
 impl ModeMessage {
+    pub(super) fn displaying_opening_file_confirmation(&self) -> bool {
+        self.opening_file_confirmation.is_some()
+    }
     pub(super) fn narrow_edit_command(&self, editor: &Editor) -> Option<String> {
         let (cols, _) = editor.dimensions();
         rv_tui::narrow_physical_columns(cols)?;
@@ -1203,6 +1207,40 @@ impl ModeMessage {
         idle: bool,
     ) -> io::Result<()> {
         let (cols, rows) = frame.dimensions();
+        let opening_report = editor
+            .history_output()
+            .filter(|history| history.opening_file_report());
+        if let Some(history) = opening_report {
+            self.displayed_output = history.display_identity();
+        }
+        if previous.is_none()
+            && rv_tui::narrow_physical_columns(cols).is_some()
+            && let Some(history) = opening_report
+        {
+            let prompt = history.wrapped_prompt(cols);
+            let shown = history.shown();
+            let scrolled = (shown + prompt.len())
+                .saturating_sub(1)
+                .min(usize::from(rows - 1));
+            let lines = history.lines()[..shown].iter().chain(&prompt).map(|line| {
+                rv_view::history_line_cells(line, cols, editor.ambiwidth(), &[]).collect()
+            });
+            rv_tui::draw_opening_file_confirmation(out, (cols, rows), lines, output)?;
+            self.opening_file_confirmation = Some(((cols, rows), scrolled as u16));
+            *previous = Some(frame.clone());
+            return Ok(());
+        }
+        if editor.history_output().is_none()
+            && editor.command_line().is_none()
+            && let Some((shape, scrolled)) = self.opening_file_confirmation.take()
+            && shape == (cols, rows)
+            && previous.is_some()
+        {
+            rv_tui::draw_body_after_opening_file_confirmation(out, frame, scrolled, output)?;
+            self.command_body = None;
+            *previous = Some(frame.clone());
+            return Ok(());
+        }
         if let Some(mut edit) = self.narrow_edit.take()
             && edit.shape == (cols, rows)
             && rv_tui::narrow_physical_columns(cols).is_some()
@@ -1391,7 +1429,10 @@ impl ModeMessage {
                             previous.as_mut(),
                             output,
                         )?;
-                        append_history(out, editor, history, (cols, rows), output)?;
+                        let scrolled = append_history(out, editor, history, (cols, rows), output)?;
+                        if let Some((_, opening_scroll)) = self.opening_file_confirmation.as_mut() {
+                            *opening_scroll = opening_scroll.saturating_add(scrolled).min(rows - 1);
+                        }
                         self.command_body = None;
                         self.scrolled = None;
                         self.streamed_output = Some(StreamedOutput {
@@ -1899,8 +1940,14 @@ fn append_history(
     history: &HistoryOutput,
     dimensions: (u16, u16),
     output: TerminalOutput<'_>,
-) -> io::Result<()> {
+) -> io::Result<u16> {
     let cols = dimensions.0;
+    let rows = dimensions.1;
+    let start = usize::from(rows - 1).saturating_sub(history.minimum_scroll());
+    let prompt_rows = history.prompt().len().div_ceil(usize::from(cols).max(1));
+    let scrolled = (history.shown() + prompt_rows)
+        .saturating_sub(usize::from(rows) - start)
+        .min(usize::from(rows - 1));
     let ambiwidth = editor.ambiwidth();
     let lines = history.lines()[..history.shown()]
         .iter()
@@ -1912,11 +1959,12 @@ fn append_history(
     rv_tui::append_scrolled_messages(
         out,
         dimensions,
-        usize::from(dimensions.1 - 1).saturating_sub(history.minimum_scroll()) as u16,
+        start as u16,
         None,
         lines.chain(prompt_cells(history.prompt(), cols, ambiwidth)),
         output,
-    )
+    )?;
+    Ok(scrolled as u16)
 }
 
 impl ModePager {

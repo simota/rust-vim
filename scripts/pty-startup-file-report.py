@@ -31,6 +31,9 @@ assert len(CASES) == 15
 CASES += [('record', TEXT), ('command-record', TEXT), ('missing-directory', None)]
 CASES += [(f'width-{cols}', TEXT) for cols in [10, 11, 12]]
 CASES += [(f'width-{cols}-long-name', DENSE_TEXT) for cols in [8, 9, 10]]
+CASES += [(f'width-{cols}-report-ack', DENSE_TEXT) for cols in [8, 12, 20, 40]]
+CASES += [(f'width-{cols}-report-ack-number', DENSE_TEXT) for cols in [8, 11, 12]]
+CASES += [('width-8-report-ack-search', DENSE_TEXT)]
 results = []
 for index, (label, original) in enumerate(CASES):
     row = {'label': label}
@@ -38,9 +41,12 @@ for index, (label, original) in enumerate(CASES):
         with tempfile.TemporaryDirectory(prefix='rv-startup-report-') as directory:
             root = Path(directory)
             long_name = label.endswith('-long-name')
+            report_ack = '-report-ack' in label
             home = root / 'home' if long_name or label in ['outside-home', 'home-boundary'] else root
             home.mkdir(exist_ok=True)
             source = root / 'source' if label != 'home-boundary' else root / 'home-too/source'
+            if report_ack:
+                source = root / 'long-file-name-for-a-startup-file-report-confirmation'
             if label == 'missing-directory':
                 source = root / 'missing' / 'source'
             else:
@@ -54,9 +60,17 @@ for index, (label, original) in enumerate(CASES):
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
             before = termios.tcgetattr(slave)
             raw = bytearray()
-            args = [VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native else [BINARY, '-u', 'NONE']
-            process = subprocess.Popen(args+[str(source)], stdin=slave, stdout=slave, stderr=slave,
-                                       cwd=root if label == 'cwd-child' else ROOT,
+            config = 'NONE'
+            argument = str(source)
+            cwd = root if label == 'cwd-child' else ROOT
+            if report_ack:
+                config = str(root / 'settings.vim')
+                Path(config).write_text('set shortmess-=t ttimeoutlen=20\n')
+                argument = source.name
+                cwd = root
+            args = [VIM, '-Nu', config, '-N', '-n', '-i', 'NONE'] if native else [BINARY, '-u', config]
+            process = subprocess.Popen(args+[argument], stdin=slave, stdout=slave, stderr=slave,
+                                       cwd=cwd,
                                        env={**os.environ, 'HOME': str(home), 'TERM': 'xterm-256color'})
             def pump(duration):
                 end = time.monotonic() + duration
@@ -79,14 +93,26 @@ for index, (label, original) in enumerate(CASES):
                 while True:
                     pump(.02)
                     initial = screen()
-                    if initial['rows'][0] == first and not termios.tcgetattr(slave)[3] & termios.ISIG:
+                    ready = b'\x1b[?25h' in raw if report_ack else initial['rows'][0] == first
+                    if ready and not termios.tcgetattr(slave)[3] & termios.ISIG:
                         break
                     assert time.monotonic() < deadline, initial
                 pump(.1)
                 initial = screen()
                 if label == 'missing-directory':
                     assert initial['rows'][-1].endswith('[New DIRECTORY]'), initial
-                moved = send(b'qalq0' if label == 'record' else b':set noro\rqalq0' if label == 'command-record' else b'l')
+                commands = []
+                if label.endswith('-ack-number'):
+                    commands.append(send(b':'))
+                    moved = send(b'set number\r')
+                elif label.endswith('-ack-search'):
+                    commands.append(send(b'/'))
+                    commands.append(send(b'row-03\r'))
+                    moved = send(b'\r')
+                    assert moved['cursor'] == [0, 2], moved
+                else:
+                    keys = {'record': b'qalq0', 'command-record': b':set noro\rqalq0'}
+                    moved = send(b'\r' if report_ack else keys.get(label, b'l'))
                 if label.startswith('width-'):
                     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, cols, 0, 0))
                     os.kill(process.pid, signal.SIGWINCH)
@@ -101,7 +127,8 @@ for index, (label, original) in enumerate(CASES):
                 while process.poll() is None:
                     assert time.monotonic() < deadline, screen()
                     pump(.02)
-                row[who] = {'initial': initial, 'moved': moved, 'resized': resized, 'redrawn': redrawn,
+                row[who] = {'initial': initial, 'commands': commands, 'moved': moved,
+                            'resized': resized, 'redrawn': redrawn,
                             'saved': list(saved.read_bytes()),
                             'source': list(source.read_bytes()) if source.exists() else None,
                             'exit': process.wait(), 'restored': termios.tcgetattr(slave) == before, 'raw': list(raw)}
@@ -118,7 +145,7 @@ for index, (label, original) in enumerate(CASES):
                     process.wait()
                 os.close(master)
                 os.close(slave)
-    row['differences'] = [key for key in ['initial', 'moved', 'resized', 'redrawn', 'saved', 'source', 'exit', 'restored']
+    row['differences'] = [key for key in ['initial', 'commands', 'moved', 'resized', 'redrawn', 'saved', 'source', 'exit', 'restored']
                           if row['native'][key] != row['rust'][key]]
     results.append(row)
     OUTPUT.write_text(json.dumps(results))
@@ -126,6 +153,6 @@ for index, (label, original) in enumerate(CASES):
     if index == 14:
         assert len(results) == 15
         assert not any(row['differences'] for row in results)
-assert len(CASES) == 24 and len(results) == 24
+assert len(CASES) == 32 and len(results) == 32
 assert not any(row['differences'] for row in results)
 print(f'Startup file report: {len(results)} Main/Native full-screen, cursor and independent saved-byte pairs matched', flush=True)

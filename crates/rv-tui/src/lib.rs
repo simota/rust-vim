@@ -1001,6 +1001,44 @@ pub fn append_scrolled_messages(
     out.flush()
 }
 
+pub fn draw_opening_file_confirmation(
+    out: &mut impl Write,
+    dimensions: (u16, u16),
+    lines: impl IntoIterator<Item = Vec<Cell>>,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    clear_replay_screen(out, output)?;
+    let cols = dimensions.0;
+    let physical_edge = narrow_physical_columns(cols) == Some(cols - 1);
+    let lines = lines.into_iter().map(|mut line| {
+        // Printing a blank in the logical margin would erase the last
+        // visible character when the terminal clamps the cursor column.
+        if physical_edge
+            && line
+                .last()
+                .is_some_and(|cell| cell.text == " " && cell.style == Style::Normal)
+            && line.iter().map(|cell| cell.width).sum::<u16>() == cols
+        {
+            line.pop();
+        }
+        line
+    });
+    append_scrolled_messages(out, dimensions, dimensions.1 - 1, None, lines, output)
+}
+
+pub fn draw_body_after_opening_file_confirmation(
+    out: &mut impl Write,
+    frame: &Frame,
+    scrolled: u16,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if scrolled > 0 {
+        move_cursor(out, 0, 0, output.cursor_address)?;
+        write!(out, "\x1b[{scrolled}L")?;
+    }
+    draw_terminal_output(out, None, frame, output, None, true, |_, _| false)
+}
+
 /// Move from the displayed command to the first candidate of a listing.
 pub fn begin_narrow_listing(
     out: &mut impl Write,
@@ -1103,7 +1141,7 @@ pub fn draw_with_terminal_output(
     frame: &Frame,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
-    draw_terminal_output(out, previous, frame, output, None, |_, _| false)
+    draw_terminal_output(out, previous, frame, output, None, false, |_, _| false)
 }
 
 /// Append a single-cell command line to a narrower physical terminal.
@@ -1176,7 +1214,7 @@ pub fn redraw_body_after_edit_report(
     let changed: Vec<_> = (0..rows.saturating_sub(1))
         .map(|row| (0..cols).any(|col| previous.cell(col, row) != frame.cell(col, row)))
         .collect();
-    draw_terminal_output(out, Some(previous), frame, output, None, |_, row| {
+    draw_terminal_output(out, Some(previous), frame, output, None, false, |_, row| {
         changed.get(usize::from(row)).copied().unwrap_or_default()
     })
 }
@@ -1198,7 +1236,9 @@ pub fn erase_narrow_command_after_status(
     if wraps != 0 {
         restore_mode_scroll_rows(out, rows, wraps, false, output)?;
     }
-    draw_terminal_output(out, Some(frame), frame, output, None, |_, row| row < wraps)
+    draw_terminal_output(out, Some(frame), frame, output, None, false, |_, row| {
+        row < wraps
+    })
 }
 
 /// Draw the visible body and scroll a mode announcement off the last row.
@@ -1209,7 +1249,9 @@ pub fn draw_with_mode_scroll(
     text: &str,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
-    draw_terminal_output(out, previous, frame, output, Some(text), |_, _| false)
+    draw_terminal_output(out, previous, frame, output, Some(text), false, |_, _| {
+        false
+    })
 }
 
 pub fn draw_startup_update(
@@ -1219,9 +1261,15 @@ pub fn draw_startup_update(
     output: TerminalOutput<'_>,
     update: &rv_view::StartupRedraw,
 ) -> io::Result<()> {
-    draw_terminal_output(out, Some(previous), frame, output, None, |col, row| {
-        update.writes_cell(col, row)
-    })
+    draw_terminal_output(
+        out,
+        Some(previous),
+        frame,
+        output,
+        None,
+        false,
+        |col, row| update.writes_cell(col, row),
+    )
 }
 
 fn draw_terminal_output(
@@ -1230,6 +1278,7 @@ fn draw_terminal_output(
     frame: &Frame,
     output: TerminalOutput<'_>,
     scrolling_mode: Option<&str>,
+    retain_opening_rows: bool,
     force: impl Fn(u16, u16) -> bool,
 ) -> io::Result<()> {
     let TerminalOutput {
@@ -1283,7 +1332,7 @@ fn draw_terminal_output(
     } else {
         queue!(out, Hide)?;
     }
-    if previous.is_none() {
+    if previous.is_none() && !retain_opening_rows {
         queue!(out, SetAttribute(Attribute::NoReverse))?;
         reset_style(out, reset_attributes)?;
         if let Some(clear) = clear_screen {
@@ -1318,6 +1367,7 @@ fn draw_terminal_output(
     // On a narrow terminal the startup report can scroll before Vim paints
     // the body. Preserve that order when painting the first frame.
     let opening_report = scrolling_mode.is_none()
+        && !retain_opening_rows
         && narrow.is_some()
         && previous.is_none()
         && frame.cursor().is_some_and(|(_, row)| row < footer_row)
@@ -1473,9 +1523,18 @@ fn draw_terminal_output(
         // At the physical edge, the erase position in an opening report's
         // logical margin is clamped onto the last character of the report.
         let erases_report_edge = opening_report && footer && narrow == Some(end);
+        let body_wraps_into_blank_footer = footer
+            && end == 0
+            && previous.is_none()
+            && !retain_opening_rows
+            && clear_screen != Some(&[])
+            && narrow
+                .zip(output_cursor)
+                .is_some_and(|(width, (col, row))| row + 1 == footer_row && col > width);
         if let Some(erase) = erase
             && end < cols
             && !erases_report_edge
+            && !body_wraps_into_blank_footer
             && (!entering_command_line || narrow.is_none_or(|cols| end < cols))
             && (opening_report && was_wrapped
                 || previous.is_none_or(|old| {

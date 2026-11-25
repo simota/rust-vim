@@ -1920,7 +1920,12 @@ impl Editor {
                 }
                 if self.message.is_none() {
                     if let Some(report) = edit_report {
+                        let opening_confirmation =
+                            pending.startup && self.file_message_needs_confirmation(&report);
                         self.show_file_read_report_with_echo(report, None, pending.edit_scroll);
+                        if opening_confirmation && let Some(output) = self.history_output.as_mut() {
+                            output.opening_file_report = true;
+                        }
                         if self.edit_file_report_visible() && self.history_output.is_none() {
                             std::rc::Rc::make_mut(&mut self.ex_scrollback).file_read_report =
                                 read_progress.map(|name| {
