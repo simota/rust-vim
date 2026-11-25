@@ -653,7 +653,10 @@ impl Editor {
         {
             self.scroll_for_initial_completion_match(cycle.start..cycle.end, &cycle.matches[0]);
         }
-        if wildmenu && (list_in_menu || full_stage && !stage.longest || navigate) {
+        if wildmenu
+            && cycle.matches.len() > 1
+            && (list_in_menu || full_stage && !stage.longest || navigate)
+        {
             if !menu_already_visible && self.command_line_rows > 1 {
                 if self.command_completion_output.is_none() {
                     self.command_line_rows -= 1;

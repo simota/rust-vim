@@ -84,6 +84,19 @@ def open_line_cases():
             )
 
 
+def unique_wildmenu_value_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-wildmenu-") as directory:
+        config = Path(directory) / "settings.vim"
+        config.write_text("set wildmenu\n")
+        for width in (8, 10, 11, 12):
+            label = "wildmenuでの現在値補完"
+            differences = mode_differences(
+                width, label, b"", b":set wildmode=", [b"\t", b"\t", b"\x1b\x0c"],
+                b"", saved=WRAPPED, startup_config=config,
+            )
+            yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -155,6 +168,10 @@ def main():
                 print(width, label, differences, flush=True)
                 if differences:
                     failures.append((width, label, differences))
+    for width, label, differences in unique_wildmenu_value_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
     assert not failures, failures
 
 
