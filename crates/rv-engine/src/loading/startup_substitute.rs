@@ -122,13 +122,10 @@ impl Editor {
         {
             return self.finish_ex_io(pending.request, false, Vec::new());
         }
-        let report_path = if task.confirmation.is_none() {
-            self.startup_file_report_name
-                .as_deref()
-                .unwrap_or(&pending.path)
-        } else {
-            &pending.path
-        };
+        let report_path = self
+            .startup_file_report_name
+            .as_deref()
+            .unwrap_or(&pending.path);
         let is_new_file = loaded.meta.is_none();
         let report = self.loaded_file_report(report_path, &loaded);
         let cursor = self.windows[pending.window].cursor;

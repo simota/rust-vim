@@ -445,3 +445,28 @@ fn a_bar_disables_join_optimization_and_loads_before_its_tail() {
         assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(true)));
     }
 }
+
+#[test]
+fn confirmation_reports_the_original_startup_argument() {
+    for (home, expected) in [
+        (Some("/workspace"), "\"~/argument\" 4L, 18B"),
+        (Some("/elsewhere"), "\"/workspace/argument\" 4L, 18B"),
+        (None, "\"/workspace/argument\" 4L, 18B"),
+    ] {
+        let mut editor = editor();
+        editor.set_home_directory(home.map(Into::into));
+        editor.set_startup_file_report_name(Some("/workspace/argument".into()));
+        let request = accepted_request(&mut editor);
+        editor.handle(Event::FileLoaded {
+            request,
+            result: Ok(argument()),
+        });
+        assert_eq!(editor.ex_filename('%').unwrap().to_str(), Some("argument"));
+        assert_eq!(
+            editor.take_startup_confirmation_read_report(),
+            Some(rv_engine::StartupConfirmationReadReport::Existing(
+                expected.into()
+            ))
+        );
+    }
+}
