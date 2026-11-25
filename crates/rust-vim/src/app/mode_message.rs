@@ -17,6 +17,7 @@ pub(super) struct ModeMessage {
     command_body: Option<CommandBody>,
     displayed_output: Weak<()>,
     streamed_output: Option<StreamedOutput>,
+    streamed_completion: Option<StreamedCompletion>,
     replayed_body: Option<Frame>,
     pending_restore: Option<(ModeScrollback, Frame)>,
     retained_body: Option<RetainedBody>,
@@ -323,6 +324,11 @@ struct StreamedOutput {
     prompt: &'static str,
 }
 
+struct StreamedCompletion {
+    identity: Weak<()>,
+    heading: String,
+}
+
 struct RetainedBody {
     reference: Frame,
     displayed: Frame,
@@ -529,6 +535,97 @@ impl ModeMessage {
         Ok(())
     }
 
+    fn draw_narrow_completion_list(
+        &mut self,
+        out: &mut impl Write,
+        editor: &Editor,
+        previous: &mut Option<Frame>,
+        frame: &Frame,
+        output: TerminalOutput<'_>,
+        command: &NarrowCommand,
+    ) -> io::Result<bool> {
+        let (cols, rows) = frame.dimensions();
+        let streamed = self.streamed_completion.take();
+        let Some((history, old)) = editor.command_completion_output().zip(previous.as_ref()) else {
+            return Ok(false);
+        };
+        if rv_tui::narrow_physical_columns(cols).is_none()
+            || old.dimensions() != (cols, rows)
+            || self.command_body.is_some()
+            || editor.history_output().is_some()
+            || history.more()
+        {
+            return Ok(false);
+        }
+        let identity = history.display_identity();
+        let repeated = match streamed {
+            Some(list) if list.identity.ptr_eq(&identity) => {
+                if old == frame {
+                    self.streamed_completion = Some(list);
+                    return Ok(true);
+                }
+                return Ok(false);
+            }
+            Some(list) => Some(list.heading),
+            None => None,
+        };
+        let Some((heading, candidates)) = history.latest_completion_listing() else {
+            return Ok(false);
+        };
+        if candidates.is_empty()
+            || editor.command_line_display_rows() != 1
+            || editor.command_line_cursor_column() != heading.len()
+            || heading.strip_prefix(editor.command_line_prompt()) != editor.command_line()
+            || !heading.bytes().all(|byte| matches!(byte, b' '..=b'~'))
+        {
+            return Ok(false);
+        }
+        let prefix = match repeated {
+            Some(previous_heading) if previous_heading == heading => heading.len(),
+            None if command.can_append(heading, cols, 1)
+                && u16::try_from(history.shown() + 1).is_ok_and(|reserved| {
+                    reserved <= rows && command.preserves_body(reserved, false, old, frame)
+                }) =>
+            {
+                command.len()
+            }
+            _ => return Ok(false),
+        };
+        if prefix < heading.len() {
+            // Input and Ctrl-D can arrive in the same terminal read.
+            rv_tui::append_narrow_command_line(
+                out,
+                (cols, rows),
+                prefix,
+                &heading.as_bytes()[prefix..],
+                !rv_tui::has_status_above_blank_footer(old),
+                output,
+            )?;
+        }
+        // The heading is on screen. Scroll it up and write only the latest
+        // candidates, then type the unchanged heading on the last row again.
+        let ambiwidth = editor.ambiwidth();
+        let lines = candidates
+            .iter()
+            .map(String::as_str)
+            .chain(std::iter::once(heading))
+            .map(|line| rv_view::history_line_cells(line, cols, ambiwidth, &[]).collect());
+        rv_tui::append_scrolled_messages(
+            out,
+            (cols, rows),
+            rows - 1,
+            Some((0, rows - 1)),
+            std::iter::once(Vec::new()).chain(lines),
+            output,
+        )?;
+        self.streamed_completion = Some(StreamedCompletion {
+            identity,
+            heading: heading.to_owned(),
+        });
+        *previous = Some(frame.clone());
+        Ok(true)
+    }
+
     pub(super) fn draw(
         &mut self,
         out: &mut impl Write,
@@ -551,6 +648,16 @@ impl ModeMessage {
             },
         );
         if std::mem::take(&mut self.skip_redraw) {
+            return Ok(());
+        }
+        if self.draw_narrow_completion_list(
+            out,
+            editor,
+            previous,
+            frame,
+            output,
+            &narrow_command,
+        )? {
             return Ok(());
         }
         if let Some(streamed) = &mut self.streamed_output {

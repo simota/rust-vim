@@ -35,12 +35,12 @@ WRAPPED_INPUT = [
 
 def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
                      startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None,
-                     startup_ready=None):
+                     startup_ready=None, cleanup=b""):
     case = (label, body, prelude, keys, False)
     native, rust = [
         report.observe(case, b"", side, following=following, initial_size=(height, width),
                        disable_viminfo=True, startup_config=startup_config, cwd=cwd,
-                       source_path=source_path, startup_ready=startup_ready)
+                       source_path=source_path, startup_ready=startup_ready, cleanup=cleanup)
         for side in (True, False)
     ]
     if saved is None:
@@ -259,6 +259,31 @@ def body_redraw_cases():
             yield 8, label, differences
 
 
+def narrow_completion_list_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-list-") as directory:
+        root = Path(directory)
+        config = root / "settings.vim"
+        config.write_text("set wildmenu ttimeoutlen=20\n")
+        body = b"alpha\nnext\nlast\n"
+        for suffix in ("one", "two", "three"):
+            (root / ("prefix-long-" + suffix)).write_bytes(body)
+        for width in (7, 8, 10, 11, 12):
+            for label, command in (("コマンド候補の一覧", b":se"),
+                                   ("ファイル名候補の一覧", b":edit pre")):
+                differences = mode_differences(
+                    width, label, b"", command, [b"\x04", b"\x04"], b"", saved=body,
+                    startup_config=config, cwd=root, body=body, cleanup=b"\x1b\x0c",
+                )
+                yield width, label, differences
+                if width in (7, 8, 11):
+                    batched = label + "とCtrl-Dを一括入力"
+                    differences = mode_differences(
+                        width, batched, b"", command + b"\x04", [b"\x04"], b"", saved=body,
+                        startup_config=config, cwd=root, body=body, cleanup=b"\x1b\x0c",
+                    )
+                    yield width, batched, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -363,6 +388,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in body_redraw_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in narrow_completion_list_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

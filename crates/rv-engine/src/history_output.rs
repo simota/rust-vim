@@ -517,6 +517,16 @@ impl HistoryOutput {
     pub fn is_completion_listing(&self) -> bool {
         self.completion_candidates.is_some()
     }
+    /// The heading and visible candidate rows from the latest listing.
+    pub fn latest_completion_listing(&self) -> Option<(&str, &[String])> {
+        let (&first_candidate, _) = self.completion_candidates.as_ref()?.first_key_value()?;
+        let heading = self
+            .positions
+            .iter()
+            .position(|&position| position == (first_candidate, 0))?;
+        let (heading, lines) = self.lines.get(heading..self.shown)?.split_first()?;
+        Some((heading, lines))
+    }
     fn quit_completion_page(&mut self, cols: u16) {
         self.paging = false;
         if self.screen_changes.is_empty() {
