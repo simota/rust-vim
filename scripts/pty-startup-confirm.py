@@ -321,6 +321,10 @@ for modifier in (b'silent', b'silent!'):
                 READONLY_CONFIRMATIONS[label] = (config, b'', TEXT, False, False)
 CASES += [(label, config, answer, expected)
           for label, (config, answer, expected, _, _) in READONLY_CONFIRMATIONS.items()]
+# Screens and prompt state recorded with Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('startup-confirm-native.json').read_text(encoding='utf-8'))
+fixed_fields = ('initial', 'before_enter', 'canonical', 'echo', 'question_before_enter',
+                'ready', 'before_acknowledgement', 'acknowledgements')
 observations = []
 PAUSED_READS = {'io-first', 'file-print-1025-160-edited', 'viewport-confirm-45-35-12-40', 'viewport-confirm-45-35-12-40-silent'}
 for label, config, answer, expected in CASES:
@@ -562,9 +566,25 @@ for label, config, answer, expected in CASES:
             data = row[who]
             if b'\x1b[K' in bytes(data['raw'][:data['events'][0]['raw_size']]):
                 row['differences'].append(f'{who}_disabled_line_erase')
+    fixed_case = fixed.pop(label)
+    expected_fields = set(fixed_fields)
+    if silent_interrupt:
+        expected_fields.add('interrupted_frame')
+    if label in COOKED_BYTE_CONFIRMATIONS:
+        expected_fields.add('buffered_startup_bytes')
+    assert set(fixed_case) == expected_fields, (label, expected_fields, set(fixed_case))
+    for who in ('native', 'rust'):
+        for field, expected_value in fixed_case.items():
+            if field == 'buffered_startup_bytes':
+                current = row[who]['raw'][:row[who]['events'][0]['raw_size']]
+            else:
+                current = row[who][field]
+            assert current == expected_value, ("fixed startup confirmation", label, who,
+                                              field, expected_value, current)
     observations.append(row)
     OUTPUT.write_text(json.dumps({'vim_version': VERSION, 'clock_sha256': hashlib.sha256(CLOCK.read_bytes()).hexdigest(), 'observations': observations}))
     print(label, row['differences'], flush=True)
 assert len(observations) == 53 + len(PRINT_CONFIRMATIONS) + len(PRINT_BEFORE_CONFIRMATION) + len(FILE_CONFIRM_WIDTHS) + len(GENERATED_CONFIRM_WIDTHS) + len(READONLY_CONFIRMATIONS)
 assert not any(row['differences'] for row in observations)
+assert not fixed, ('unused fixed startup confirmations', list(fixed))
 print(f'Startup confirmations: {len(observations)} complete Native/Main comparisons passed', flush=True)

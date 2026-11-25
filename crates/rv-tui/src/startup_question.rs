@@ -290,7 +290,7 @@ fn draw_body<'a>(
                 if attrs.reversed {
                     drawing.style(reverse);
                 }
-                if let Some(index) = attrs.foreground.and_then(color_index) {
+                if !number && let Some(index) = attrs.foreground.and_then(color_index) {
                     drawing.color(index, question.output.foreground_color, false);
                 }
                 if let Some(index) = attrs.background.and_then(color_index) {
