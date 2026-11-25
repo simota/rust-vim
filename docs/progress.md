@@ -4,6 +4,14 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+常設ステータス行に横長メニューを開くときは、元の行と未選択のメニューで文字・セル幅・端末属性が異なる範囲を描く。その末尾の論理カーソル位置を既存の短距離移動に渡し、CR・LFで入力へ戻るときの物理スクロールも再現する。`laststatus=2` の `ruler` と `noruler`、幅8・10・11・12列の8対で、初回Tab、巡回、Esc、Ctrl-L、保存を比較した。修正前は `ruler` の幅8列で差があり、修正後は全対が固定Vim 8.2.3995と一致した。証跡は `/tmp/rv-ruler-wildmenu.urd8Lv/` の `red.log`、`green-final.log`、`trace-first.json`。
+
+補助検証では `number laststatus=2 ruler` を指定し、補完を使わずCtrl-L、`:`、Esc、Ctrl-Lを実行した。幅8〜12列と先頭行の本文4・5・8・9セルの20対中、幅8列で本文5セルの場合だけ差が残った。Vimは4セルの番号欄と本文を出した後にCR・LFで次行へ移る。論理幅12列では収まるが物理幅8列では末尾1セルが次行へ折り返すため、その後のCR・LFで折り返したセルが残る。rust-vimは次行を座標指定し、そのセルを上書きする。初回の観測は先頭行の連続バイト、次は画面上の `next` を待って停止した。失敗時の端末出力をデコードすると後者は物理端末の右端で `nex` になっていた。本文の描画完了を空行マーカー `~` で判定し、比較内容を維持して全20対を取得した。証跡は同ディレクトリの `number-redraw.log`、`number-redraw-ready.log`、`number-redraw-marker.log`、`number-redraw.json`。
+
+同じ操作を `nonumber` でも調べた。物理幅7・8・9・10列と先頭行8〜11セルの16対で、先頭行が物理幅を超える10対に差があり、収まる6対は一致した。次は全画面再描画で本文の論理行を移るときの座標指定とCR・LFの選択を比較する。証跡は同ディレクトリの `plain-redraw.log` と `plain-redraw.json`。
+
+全機能ビルド、整形、Clippy、Rustテスト2,840件が成功した。狭幅端末123対、横長メニュー43対、ファイル名補完51対が一致した。証跡は同ディレクトリの `build-final.log`、`fmt.log`、`clippy.log`、`workspace.log`、`pty-status.log`、`narrow.log`、`wildmenu.log`、`filename.log`。
+
 常設ステータス行の横長メニューを閉じるとき、候補の折り返しで送った本文の行を戻す前に、通常のステータス行を端末へ描いて旧コマンド位置を消す。全画面消去後は、論理上空の最下行を再度消さず、ステータス行から物理的に折り返した文字を保持する。固定ファイルを共用してパス表示をそろえた `laststatus=2` の幅8・10・11・12列で、長い候補の表示中と短い候補へ戻った後のEsc、Ctrl-L、保存を比較した。前のコミットでは2対に差があり、修正後は4対が固定Vim 8.2.3995と一致した。証跡は `/tmp/rv-existing-wildmenu.OEZmtI/` の `red.log`、`green.log`、`green-final.log`、`trace-first.json`。
 
 補助検証では候補を初めて選んだ直後のEscも同じ4幅で一致した。`ruler` を加えた場合は、幅10・11・12列で一致し、8列で初回Tabから表示差が残る。`ruler number` の幅8列ではTab以前の本文の物理折り返しから差がある。8列の両条件で前のコミットにも差があった。証跡は同ディレクトリの `trace-final.json`、`trace-only-ruler.json`、`trace-only-ruler-base.json`、`trace-ruler.json`、`trace-ruler-base.json`。

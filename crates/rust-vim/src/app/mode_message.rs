@@ -1,5 +1,5 @@
 use rv_engine::{Editor, HistoryOutput, HistoryScreenChange, Key, Mode};
-use rv_tui::TerminalOutput;
+use rv_tui::{TerminalOutput, WildmenuBefore};
 use rv_view::{Cell, Frame, Style};
 use std::{
     borrow::Cow,
@@ -180,10 +180,17 @@ impl NarrowCommand {
                 )?;
             }
             if menu {
+                let before_menu = if painted_menu {
+                    WildmenuBefore::Menu(old)
+                } else if matches!(next_menu, Some(NarrowMenu::Status)) {
+                    WildmenuBefore::Status(old)
+                } else {
+                    WildmenuBefore::New
+                };
                 rv_tui::draw_narrow_wildmenu(
                     out,
                     frame,
-                    painted_menu.then_some(old),
+                    before_menu,
                     (before, old_rows),
                     (&command, reserved),
                     output,

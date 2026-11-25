@@ -209,20 +209,21 @@ def existing_status_wildmenu_cases():
     with tempfile.TemporaryDirectory(prefix="rv-existing-status-menu-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
-        config.write_text("set wildmenu laststatus=2 ttimeoutlen=20\n")
         source = root / "fixed-source"
         body = b"alpha\nnext\nlast\n"
         keys = [
             b"\t", b"\t", b"\x1b[Z", b"\x1b", b"\x0c",
             b":se", b"\t", b"\t", b"\x1b", b"\x0c",
         ]
-        for width in (8, 10, 11, 12):
-            label = "常設ステータス行で開く横長メニュー"
-            differences = mode_differences(
-                width, label, b"", b":se", keys, b"", saved=body,
-                startup_config=config, cwd=root, body=body, source_path=source,
-            )
-            yield width, label, differences
+        for option in ("noruler", "ruler"):
+            config.write_text(f"set wildmenu laststatus=2 ttimeoutlen=20 {option}\n")
+            for width in (8, 10, 11, 12):
+                label = f"常設ステータス行で開く横長メニュー {option}"
+                differences = mode_differences(
+                    width, label, b"", b":se", keys, b"", saved=body,
+                    startup_config=config, cwd=root, body=body, source_path=source,
+                )
+                yield width, label, differences
 
 
 def main():
