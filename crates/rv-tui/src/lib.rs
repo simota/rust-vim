@@ -4,7 +4,9 @@ mod narrow_completion;
 mod startup_question;
 mod terminal_parameters;
 pub use input::{DecodedInput, InputDecoder};
-pub use narrow_completion::{draw_narrow_completion, draw_narrow_wildmenu};
+pub use narrow_completion::{
+    draw_narrow_completion, draw_narrow_wildmenu, restore_narrow_status_line,
+};
 pub use startup_question::{
     CookedQuestion, CookedQuestionErase, CookedQuestionPrefix, draw_buffered_startup_question,
 };
@@ -1215,6 +1217,17 @@ fn draw_terminal_output(
         }
     };
     let footer_row = rows.saturating_sub(1);
+    // A physical wrap from the status line can occupy the already-cleared
+    // footer even when the footer is empty on the logical screen.
+    let preserve_status_overflow = narrow.is_some()
+        && previous.is_none()
+        && clear_screen != Some(&[])
+        && rows >= 2
+        && frame.display_style(0, rows - 2) == Some(Style::StatusLine)
+        && {
+            let blank = Cell::default();
+            (0..cols).all(|col| frame.cell(col, footer_row) == Some(&blank))
+        };
     // On a narrow terminal the startup report can scroll before Vim paints
     // the body. Preserve that order when painting the first frame.
     let opening_report = scrolling_mode.is_none()
@@ -1234,7 +1247,7 @@ fn draw_terminal_output(
     let mut previous_wrapped = false;
     for row in order.chain(0..if opening_report { footer_row } else { rows }) {
         let footer = row == rows.saturating_sub(1);
-        if footer && scrolling_mode.is_some() {
+        if footer && (scrolling_mode.is_some() || preserve_status_overflow) {
             continue;
         }
         let skip_cleared_body = (custom_clear || narrow.is_some() && previous.is_none()) && !footer;

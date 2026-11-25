@@ -4,9 +4,19 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+常設ステータス行の横長メニューを閉じるとき、候補の折り返しで送った本文の行を戻す前に、通常のステータス行を端末へ描いて旧コマンド位置を消す。全画面消去後は、論理上空の最下行を再度消さず、ステータス行から物理的に折り返した文字を保持する。固定ファイルを共用してパス表示をそろえた `laststatus=2` の幅8・10・11・12列で、長い候補の表示中と短い候補へ戻った後のEsc、Ctrl-L、保存を比較した。前のコミットでは2対に差があり、修正後は4対が固定Vim 8.2.3995と一致した。証跡は `/tmp/rv-existing-wildmenu.OEZmtI/` の `red.log`、`green.log`、`green-final.log`、`trace-first.json`。
+
+補助検証では候補を初めて選んだ直後のEscも同じ4幅で一致した。`ruler` を加えた場合は、幅10・11・12列で一致し、8列で初回Tabから表示差が残る。`ruler number` の幅8列ではTab以前の本文の物理折り返しから差がある。8列の両条件で前のコミットにも差があった。証跡は同ディレクトリの `trace-final.json`、`trace-only-ruler.json`、`trace-only-ruler-base.json`、`trace-ruler.json`、`trace-ruler-base.json`。
+
+`ruler` だけを加えた初回Tabでは、Vimはステータス行の末尾2セルを維持して10セルだけを描き、CR・LFで入力行に移って `:se...` を出す。rust-vimは論理幅12列分のメニューを出してから座標指定で入力行に移る。物理幅8列では10セルを書いた時点ですでに最下行へ折り返しているため、VimのLFが画面をさらに1行送る。次の検証では、メニューを開く直前のステータス行と未選択のメニューの差分、および入力位置へ戻す経路を確認する。
+
+全機能ビルド、整形、Clippyが成功した。初回の全Rust試験は直接追記の障害注入2件で `BackupCreated` の通知が5秒以内に届かなかった。保持された対象とハードリンクはいずれも200,000バイトで、対象の元の権限444・200を保っていた。同一条件で実行した全Rust試験2,840件は成功した。証跡は同ディレクトリの `build-final.log`、`fmt.log`、`clippy.log`、`workspace.log`、`save-timeout-files.log`、`workspace-retry.log`。
+
+狭幅端末119対、横長メニュー43対、ファイル名補完51対がすべて一致した。証跡は同ディレクトリの `pty-status.log`、`narrow.log`、`wildmenu.log`、`filename.log`。
+
 短い `:se` から一時ステータス行でメニューを開くときは、論理画面上の行位置を指定して未選択のメニューを描き、元のコマンド位置から一時表示を続ける。候補の折り返し後にEscで閉じると、固定Vimは上端に1行を挿入して本文を更新し、閉じる直前のコマンドを描いて消す。そのときの折り返しで論理スクロールが再発すれば、その行も上端に戻す。Escの判定中の描画で同じ画面が続く間も状態を保持する。幅8・10・11・12列と `laststatus=0`・`1` の恒久8対に、初回Tabの直後、長い候補を選んだ直後、Shift-Tabで短い候補へ戻った直後の単独Esc、Ctrl-L、保存を含めた。修正前は6対に差があり、修正後は8対すべて一致した。証跡は `/tmp/rv-status-wildmenu.JsDk63/` の `red-final.log`、`green-final.log`、`trace-after-scroll.json`、`trace-replayed.json`。
 
-補助検証では `laststatus=1` の高さ6・9行と幅8・10・11列の6対が一致した。両実装で同一の固定ファイルを開いて比較すると、常設ステータス行を使う `laststatus=2` の幅8・10列ではメニューを閉じる際とCtrl-L後に差が残り、幅11・12列では一致した。次は常設ステータス行の論理画面上の位置と、物理端末で折り返した部分の更新順を確認する。証跡は同ディレクトリの `geometry.json` と `geometry.log`。
+補助検証では `laststatus=1` の高さ6・9行と幅8・10・11列の6対が一致した。両実装で同一の固定ファイルを開いた当時の比較では、常設ステータス行を使う `laststatus=2` の幅8・10列でメニューを閉じる際とCtrl-L後に差があり、幅11・12列では一致した。証跡は同ディレクトリの `geometry.json` と `geometry.log`。
 
 最終コードで整形、Clippy、全機能ビルド、Rustテスト2,840件、狭幅端末115対、横長メニュー43対、wildmode 145対、ファイル名補完51対が通った。証跡は同ディレクトリの `fmt-final.log`、`clippy-final.log`、`build-replay.log`、`workspace-final.log`、`pty-final-status.log`、`narrow-final.log`、`wildmenu-final.log`、`wildmode-final.log`、`filename-final.log`。
 

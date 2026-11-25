@@ -404,6 +404,15 @@ fn render_number_label(frame: &mut Frame, left: u16, row: u16, line: usize, hidd
     }
 }
 
+/// Paint the normal status row, including its ruler, over any retained menu.
+pub fn render_status_row(editor: &Editor, frame: &mut Frame) {
+    let (_, rows) = frame.dimensions();
+    if editor.status_line_rows() != 0 && rows >= 2 {
+        render_status_line(editor, frame, rows - 2);
+        render_ruler(editor, frame, true);
+    }
+}
+
 fn render_status_line(editor: &Editor, frame: &mut Frame, row: u16) {
     let mut name = editor.status_line_file_name().into_encoded_bytes();
     let modified = editor.is_modified();

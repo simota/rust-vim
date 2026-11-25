@@ -2,7 +2,7 @@
 mod layout;
 mod wildmenu;
 pub use layout::{
-    Renderer, ensure_cursor_visible, prepare_continued_startup_confirmation,
+    Renderer, ensure_cursor_visible, prepare_continued_startup_confirmation, render_status_row,
     scroll_substitute_confirmation, scroll_substitute_confirmation_with_ambiwidth,
 };
 

@@ -1,6 +1,6 @@
 use super::{
     TerminalOutput, append_narrow_command_line, cell_attributes, finish_style, move_cursor,
-    write_cell_attributes,
+    restore_mode_scroll, write_cell_attributes,
 };
 use crossterm::{
     cursor::{Hide, Show},
@@ -90,6 +90,19 @@ pub fn draw_narrow_wildmenu(
             row,
         }),
     )
+}
+
+/// Restore the real status line before putting back the scrolled body row.
+pub fn restore_narrow_status_line(
+    out: &mut impl Write,
+    frame: &Frame,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let (cols, rows) = frame.dimensions();
+    let row = rows - 2;
+    move_cursor(out, 0, row, output.cursor_address)?;
+    write_menu_cells(out, frame, row, 0..cols, false, output)?;
+    restore_mode_scroll(out, rows, true, output)
 }
 
 struct MenuRedraw<'a> {

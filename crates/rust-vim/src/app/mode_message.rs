@@ -33,10 +33,16 @@ enum NarrowCommand {
     Painted {
         command: String,
         rows: u16,
-        menu: bool,
-        temporary_status: bool,
+        menu: Option<NarrowMenu>,
     },
     Other,
+}
+
+#[derive(Clone, Copy)]
+enum NarrowMenu {
+    Scrolled,
+    TemporaryStatus,
+    Status,
 }
 
 impl NarrowCommand {
@@ -68,7 +74,7 @@ impl NarrowCommand {
             Self::Painted {
                 command: previous,
                 rows,
-                menu: false,
+                menu: None,
                 ..
             } => usize::from(*rows) == previous.len() / width + 1 && command.starts_with(previous),
             _ => false,
@@ -84,7 +90,7 @@ impl NarrowCommand {
 
     fn rows(&self) -> u16 {
         match self {
-            Self::Painted { rows, menu, .. } => *rows + u16::from(*menu),
+            Self::Painted { rows, menu, .. } => *rows + u16::from(menu.is_some()),
             _ => 1,
         }
     }
@@ -124,18 +130,24 @@ impl NarrowCommand {
         let (cols, rows) = frame.dimensions();
         let reserved = editor.command_line_display_rows() as u16;
         let menu = editor.command_completion_menu().is_some();
-        let painted_menu = matches!(self, Self::Painted { menu: true, .. });
+        let previous_menu = match self {
+            Self::Painted { menu, .. } => *menu,
+            _ => None,
+        };
+        let painted_menu = previous_menu.is_some();
         let opens_status =
             menu && !painted_menu && reserved == 1 && editor.completion_body_scroll() == 0;
-        let temporary_status = menu
-            && (opens_status && !editor.completion_menu_uses_existing_status_line()
-                || matches!(
-                    self,
-                    Self::Painted {
-                        temporary_status: true,
-                        ..
-                    }
-                ));
+        let next_menu = menu.then(|| {
+            previous_menu.unwrap_or_else(|| {
+                if !opens_status {
+                    NarrowMenu::Scrolled
+                } else if editor.completion_menu_uses_existing_status_line() {
+                    NarrowMenu::Status
+                } else {
+                    NarrowMenu::TemporaryStatus
+                }
+            })
+        });
         let Some(occupied) = reserved.checked_add(u16::from(menu)) else {
             return Ok(None);
         };
@@ -200,14 +212,14 @@ impl NarrowCommand {
         Ok(Some(Self::Painted {
             command,
             rows: reserved,
-            menu,
-            temporary_status,
+            menu: next_menu,
         }))
     }
 
     fn restore_status_body(
         &self,
         out: &mut impl Write,
+        editor: &Editor,
         old: &mut Frame,
         frame: &Frame,
         output: TerminalOutput<'_>,
@@ -216,7 +228,7 @@ impl NarrowCommand {
         let Self::Painted {
             command,
             rows: command_rows,
-            temporary_status: true,
+            menu: Some(menu @ (NarrowMenu::TemporaryStatus | NarrowMenu::Status)),
             ..
         } = self
         else {
@@ -230,8 +242,21 @@ impl NarrowCommand {
         {
             return Ok(None);
         }
-        // Vim inserts the first body row when the temporary status line is
-        // removed after message scrolling. The other body rows stay cached.
+        // Vim restores the status line before repairing the scrolled body.
+        // A temporary status line leaves no status cells to paint.
+        if matches!(menu, NarrowMenu::Status) {
+            if editor.status_line_rows() == 0 {
+                return Ok(None);
+            }
+            let mut status = frame.clone();
+            rv_view::render_status_row(editor, &mut status);
+            rv_tui::restore_narrow_status_line(out, &status, output)?;
+            old.scroll_region(0..rows, -1);
+            for row in rows - 2..rows {
+                copy_row(old, row, frame, row);
+            }
+            return Ok(None);
+        }
         rv_tui::restore_mode_scroll(out, rows, false, output)?;
         old.scroll_region(0..rows, -1);
         Ok(Some(command))
@@ -746,7 +771,7 @@ impl ModeMessage {
                 && editor.history_output().is_none()
                 && let Some(old) = previous.as_mut()
             {
-                narrow_command.restore_status_body(out, old, frame, output)?
+                narrow_command.restore_status_body(out, editor, old, frame, output)?
             } else {
                 None
             };
