@@ -427,7 +427,7 @@
 - [x] `rv-tui`: Bracketed paste と `Event::Paste`
 - [x] `rv-tui`: Kitty keyboard protocol
 - [x] `rv-tui`: Focus reporting と `Event::FocusGained`
-- [ ] 外部変更をフォーカス復帰時に照合する(`Effect::StatFile`, `Event::FileStat`) (仮)
+- [x] 外部変更をフォーカス復帰時に照合する(`Effect::StatFile`, `Event::FileStat`)
 
 ### テスト
 

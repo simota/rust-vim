@@ -717,7 +717,7 @@ impl Editor {
             })
     }
     fn mapping_mode(&self) -> Option<MappingMode> {
-        if self.range_confirmation_is_pending() {
+        if self.range_confirmation_is_pending() || self.file_change_active() {
             return None;
         }
         if self.completion_page_active()

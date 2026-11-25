@@ -257,7 +257,7 @@ fn regions(
 }
 
 impl Layout {
-    fn contains(&self, target: WindowId) -> bool {
+    pub(super) fn contains(&self, target: WindowId) -> bool {
         match self {
             Self::Leaf(window) => *window == target,
             Self::HSplit(children) | Self::VSplit(children) => {

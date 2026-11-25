@@ -565,6 +565,14 @@ fn encode_cp932(text: &str) -> Result<Vec<u8>, EncodeError> {
     output.extend_from_slice(&bytes);
     Ok(output)
 }
+pub(crate) fn stat_file(
+    path: &std::path::Path,
+) -> Result<Option<rv_core::FileMeta>, rv_core::IoError> {
+    saving::metadata(path)
+        .map(|meta| meta.as_ref().map(saving::file_meta))
+        .map_err(|error| rv_core::IoError(error.to_string()))
+}
+
 pub fn load_file(path: &std::path::Path) -> Result<rv_core::Loaded, rv_core::IoError> {
     load_file_configured(path, rv_engine::FileIoOptions::default())
 }

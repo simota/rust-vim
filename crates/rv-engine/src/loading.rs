@@ -1779,7 +1779,12 @@ impl Editor {
         self.pending_load.as_mut().expect("startup load").startup = true;
         effects
     }
-    fn start_load(&mut self, path: PathBuf, edit: bool, after: Option<usize>) -> Vec<Effect> {
+    pub(super) fn start_load(
+        &mut self,
+        path: PathBuf,
+        edit: bool,
+        after: Option<usize>,
+    ) -> Vec<Effect> {
         if edit && after.is_none() {
             self.disarm_startup_argument();
         }
@@ -1871,6 +1876,33 @@ impl Editor {
         self.finish_load(request, Ok(loaded), Some(true), Some(diagnostic), false)
     }
     pub(super) fn finish_load(
+        &mut self,
+        request: RequestId,
+        result: Result<Loaded, IoError>,
+        empty_buffer: Option<bool>,
+        diagnostic: Option<String>,
+        read_report: bool,
+    ) -> Vec<Effect> {
+        let Some(view) = self.file_stat_reload_view(request) else {
+            return self.finish_load_at_active_view(
+                request,
+                result,
+                empty_buffer,
+                diagnostic,
+                read_report,
+            );
+        };
+        let previous = (self.active_tab, self.active_window);
+        (self.active_tab, self.active_window) = view;
+        let mut effects =
+            self.finish_load_at_active_view(request, result, empty_buffer, diagnostic, read_report);
+        (self.active_tab, self.active_window) = previous;
+        self.finish_file_stat_reload(request);
+        effects.extend(self.drain_input());
+        effects
+    }
+
+    fn finish_load_at_active_view(
         &mut self,
         request: RequestId,
         result: Result<Loaded, IoError>,
@@ -2245,7 +2277,11 @@ impl Editor {
             if pending.edit && !succeeded {
                 self.flush_generated_input();
             }
-            self.drain_input()
+            if self.file_stat_reload_view(request).is_some() {
+                Vec::new()
+            } else {
+                self.drain_input()
+            }
         }
     }
 }

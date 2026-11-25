@@ -101,7 +101,7 @@ pub fn preflight_file_write(path: &Path, options: &WriteOptions) -> Result<(), I
     }
 }
 
-fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
+pub(super) fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
     match fs::metadata(path) {
         Ok(meta) => Ok(Some(meta)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),

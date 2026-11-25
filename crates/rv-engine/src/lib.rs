@@ -111,6 +111,7 @@ pub use parser::{
     TextObject,
 };
 pub use readonly_warning::READONLY_WARNING;
+mod file_stat;
 mod journal;
 pub use journal::EditJournalTarget;
 mod loading;
@@ -125,7 +126,7 @@ pub use loading::{
     BufferFile, DeferredReadReport, StartupConfirmationReadReport, StartupReadonlyWarning,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct RequestId(pub u64);
 mod insert;
 mod insert_wrap;
@@ -240,6 +241,10 @@ pub struct TerminalInputPiece {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     FocusGained,
+    FileStat {
+        request: RequestId,
+        result: Result<Option<rv_core::FileMeta>, rv_core::IoError>,
+    },
     Paste(rv_core::ByteText),
     FilenameCompletionWarned {
         request: RequestId,
@@ -401,6 +406,10 @@ pub enum Event {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Effect {
+    StatFile {
+        request: RequestId,
+        path: std::path::PathBuf,
+    },
     AppendJournal {
         buffer: BufferId,
         path: Option<std::path::PathBuf>,
@@ -558,6 +567,7 @@ struct TextCursorMessage {
 }
 
 pub struct Editor {
+    file_status: file_stat::FileStatus,
     journal_enabled: bool,
     journal_in_event: bool,
     journal_resets: Vec<BufferId>,
@@ -750,6 +760,7 @@ impl Default for Editor {
         let mut windows = SlotMap::with_key();
         let active_window = windows.insert(Window::new(buffer, &options, rows));
         Self {
+            file_status: Default::default(),
             journal_enabled: false,
             journal_in_event: false,
             journal_resets: Vec::new(),
@@ -1091,6 +1102,7 @@ impl Editor {
             self.retained_completion_menu = None;
         }
         effects.extend(self.refresh_search_highlights());
+        effects.extend(self.present_file_change());
         if !self.command_is_pending() {
             self.clear_script_ex_context();
         }
@@ -1098,7 +1110,17 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
-            Event::FocusGained => Vec::new(),
+            Event::FocusGained => self.request_file_stats(),
+            Event::FileStat { request, result } => {
+                self.finish_file_stat(request, result);
+                Vec::new()
+            }
+            Event::Paste(text) if self.file_change_active() => text
+                .as_str()
+                .chars()
+                .next()
+                .and_then(|character| self.answer_file_change(Key::Char(character)))
+                .unwrap_or_default(),
             Event::Paste(text) => self.paste_terminal_text(text),
             Event::EditJournalFound {
                 target,
@@ -1168,6 +1190,9 @@ impl Editor {
             }
             Event::TerminalKey(key) => self.terminal_key(key),
             Event::Interrupt => {
+                if let Some(effects) = self.answer_file_change(Key::Char('\x03')) {
+                    return effects;
+                }
                 if self.consume_completion_page_key(Key::Char('\x03')) {
                     return Vec::new();
                 }

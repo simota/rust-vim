@@ -46,6 +46,14 @@ fn submit(
     prepared: &crate::shell::PreparedFilters,
 ) -> bool {
     match effect {
+        Effect::StatFile { request, path } => {
+            spawn_worker(sender, move || {
+                Ok(Event::FileStat {
+                    request,
+                    result: crate::fileio::stat_file(&path),
+                })
+            });
+        }
         Effect::PrepareFilter { request, filter } => {
             let result = prepared.prepare(request, &filter);
             let _ = sender.send(Ok(Event::FilterPrepared { request, result }));

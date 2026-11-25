@@ -237,6 +237,10 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
     render_completion_input(editor, frame);
 }
 fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
+    if let Some(warning) = editor.file_change_warning() {
+        render_file_change_prompt(editor, frame, warning);
+        return;
+    }
     if editor.retained_file_report_output().is_some()
         && (editor.command_line().is_some() || editor.retained_file_report_input_tail().is_some())
     {
@@ -762,6 +766,35 @@ fn restore_c1_echo(
             break;
         }
     }
+}
+
+fn render_file_change_prompt(editor: &Editor, frame: &mut Frame, warning: &str) {
+    const CHOICE: &str = "[O]K, (L)oad File:";
+    let (cols, rows) = frame.dimensions();
+    if rows == 0 || cols == 0 {
+        return;
+    }
+    let mut lines = editor.startup_message_rows(&warning.into());
+    if let Some(code) = warning
+        .get(..3)
+        .filter(|code| matches!(*code, "W11" | "W12"))
+    {
+        lines.extend(
+            editor.startup_message_rows(&format!("See \":help {code}\" for more info.").into()),
+        );
+    }
+    lines.push(CHOICE.into());
+    let shown = lines.len().min(usize::from(rows));
+    for (index, line) in lines[lines.len() - shown..].iter().enumerate() {
+        render_history_line(
+            frame,
+            rows - shown as u16 + index as u16,
+            line,
+            editor.ambiwidth(),
+        );
+    }
+    frame.set_cursor(Some(((CHOICE.len() as u16).min(cols - 1), rows - 1)));
+    frame.set_cursor_base_style(Style::Normal);
 }
 
 fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {

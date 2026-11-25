@@ -741,6 +741,9 @@ impl Editor {
                 });
     }
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        if let Some(effects) = self.answer_file_change(key) {
+            return effects;
+        }
         let key = match key {
             Key::Native(value) if value.has_noncanonical_encoding() => {
                 if let Some(character) = value.as_char() {
