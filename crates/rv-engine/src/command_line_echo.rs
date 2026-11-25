@@ -1025,7 +1025,9 @@ impl Editor {
         .then(|| self.command_line_cursor_column() % usize::from(self.cols.max(1)));
         let echo = self.command_line_echo.as_mut().expect("command echo");
         if !self.input_silent && self.search_input.is_none() {
-            std::rc::Rc::make_mut(&mut self.ex_scrollback).extend(echo.physical_rows(self.cols));
+            std::rc::Rc::make_mut(&mut self.ex_scrollback)
+                .lines
+                .extend(echo.physical_rows(self.cols));
             let width = usize::from(self.cols).max(1);
             self.ex_scrollback_fragment = fragment.map(|col| {
                 let start = col / width * width;

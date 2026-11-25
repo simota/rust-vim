@@ -572,11 +572,10 @@ impl ModeMessage {
         if self.completion_page.is_some() || self.command_body.is_some() {
             return;
         }
-        let Some(history) = editor.command_completion_output().filter(|history| {
-            history.more()
-                && CompletionPage::can_continue(history.screen_changes())
-                && history.completion_preview().is_none()
-        }) else {
+        let Some(history) = editor
+            .command_completion_output()
+            .filter(|history| history.more() && history.completion_preview().is_none())
+        else {
             return;
         };
         let (Some((heading, candidates)), Some(input)) = (

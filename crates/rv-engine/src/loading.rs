@@ -1652,6 +1652,7 @@ impl Editor {
         };
         match result {
             Ok(loaded) => {
+                let mut read_progress = None;
                 let edit_report = if (pending.edit || pending.startup) && !quiet_edit {
                     let report_path = if pending.startup {
                         self.startup_file_report_name
@@ -1660,9 +1661,19 @@ impl Editor {
                     } else {
                         &pending.path
                     };
-                    diagnostic
-                        .map(|message| self.file_report(report_path, &message))
-                        .or_else(|| self.loaded_file_report(report_path, &loaded))
+                    if let Some(message) = diagnostic {
+                        Some(self.file_report(report_path, &message))
+                    } else {
+                        let report = self.loaded_file_report(report_path, &loaded);
+                        if report.is_some() && loaded.meta.is_some() && pending.edit_scroll == 0 {
+                            let name = self.file_report(report_path, "");
+                            let name = self.file_message_text_for_rows(&name, 1);
+                            let display = crate::format_native_message(&name.to_bytes(), false);
+                            read_progress =
+                                Some(display.display().trim_end_matches(' ').to_owned());
+                        }
+                        report
+                    }
                 } else {
                     None
                 };
@@ -1871,6 +1882,10 @@ impl Editor {
                 if self.message.is_none() {
                     if let Some(report) = edit_report {
                         self.show_file_read_report_with_echo(report, None, pending.edit_scroll);
+                        if self.edit_file_report_visible() && self.history_output.is_none() {
+                            std::rc::Rc::make_mut(&mut self.ex_scrollback).first_row_prefix =
+                                read_progress;
+                        }
                     } else if !quiet_edit && let Some(echo) = pending.edit_echo {
                         self.command_line_echo = Some(echo);
                     }

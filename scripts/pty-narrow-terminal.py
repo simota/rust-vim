@@ -433,7 +433,8 @@ def backtrack_narrow_completion_pager_cases():
             (root / f"entry-long-{index:02}").write_bytes(body)
         for width in (8, 10, 12):
             for command in (b":edit ent", b":edit entry-"):
-                for steps in ([b" ", b"b", b"j", b"q"], [b" ", b"k", b"q"],
+                for steps in ([b"b", b"q"], [b"b", (12, 11), b"j", b"q"],
+                              [b" ", b"b", b"j", b"q"], [b" ", b"k", b"q"],
                               [b" ", b" ", b"b", b"G"],
                               [b" ", b"b", (12, 11), b"j", b"q"]):
                     label = f"候補一覧のページ戻り {command.decode()} {steps}"

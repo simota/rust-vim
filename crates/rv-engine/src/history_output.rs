@@ -205,9 +205,17 @@ pub struct HistoryOutput {
     completion_candidates: Option<BTreeMap<usize, Vec<Range<usize>>>>,
     pub(super) completion_preview: Option<String>,
     pub(super) completion_list_continuation: CompletionListContinuation,
-    completion_preceding_output: Option<Rc<Vec<String>>>,
+    completion_preceding_output: Option<Rc<ExScrollback>>,
+    completion_first_row_prefix: Option<String>,
     completion_input: Option<CompletionInputOutput>,
     ambiwidth: crate::Ambiwidth,
+}
+
+#[derive(Clone, Default)]
+pub(super) struct ExScrollback {
+    pub(super) lines: Vec<String>,
+    // The file name from the progress report, overwritten by the final report in the same row.
+    pub(super) first_row_prefix: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -596,6 +604,11 @@ impl HistoryOutput {
         });
     }
     fn completion_scrollback_chunks(&self, physical: usize) -> Option<Vec<(usize, String)>> {
+        if physical == 0
+            && let Some(prefix) = &self.completion_first_row_prefix
+        {
+            return Some(vec![(0, prefix.clone()), (0, self.lines[0].clone())]);
+        }
         let candidates = self.completion_candidates.as_ref()?;
         let (row, start) = physical
             .checked_sub(1)
@@ -631,7 +644,7 @@ impl HistoryOutput {
         let Some(prefix) = self.completion_preceding_output.take() else {
             return false;
         };
-        let rows = prefix.len();
+        let rows = prefix.lines.len();
         if rows != 0 {
             let candidates = self
                 .completion_candidates
@@ -641,8 +654,9 @@ impl HistoryOutput {
                 .into_iter()
                 .map(|(row, spans)| (row + rows, spans))
                 .collect();
-            self.lines.splice(..0, prefix.iter().cloned());
-            self.raw_lines.splice(..0, prefix.iter().cloned());
+            self.lines.splice(..0, prefix.lines.iter().cloned());
+            self.raw_lines.splice(..0, prefix.lines.iter().cloned());
+            self.completion_first_row_prefix = prefix.first_row_prefix.clone();
             for (row, _) in &mut self.positions {
                 *row += rows;
             }
@@ -1068,6 +1082,7 @@ impl HistoryOutput {
             completion_preview: None,
             completion_list_continuation: CompletionListContinuation::None,
             completion_preceding_output: None,
+            completion_first_row_prefix: None,
             completion_input: None,
             ambiwidth,
         }
@@ -2079,7 +2094,10 @@ impl Editor {
             echo.overwrite_message(&first.as_str().into(), self.cols);
             *first = echo.physical_rows(self.cols).next().unwrap_or_default();
         }
-        self.ex_scrollback = Rc::new(lines);
+        self.ex_scrollback = Rc::new(ExScrollback {
+            lines,
+            first_row_prefix: None,
+        });
     }
     pub(super) fn show_completion_candidates(&mut self, matches: &[rv_core::ByteText]) {
         self.reset_command_line_layout();
@@ -2165,6 +2183,7 @@ impl Editor {
                 .splice(..prefix_end, (1..=begin).map(|index| (index, 0)));
             output.display_identity = previous.display_identity;
             output.screen_changes = previous.screen_changes;
+            output.completion_first_row_prefix = previous.completion_first_row_prefix;
         }
         if output.paging {
             output.page_end = begin.saturating_add(usize::from(self.rows).max(1));
