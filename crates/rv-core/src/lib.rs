@@ -9,8 +9,10 @@ mod keyword;
 pub use keyword::{KeywordError, KeywordSet};
 mod byte_text;
 mod edit_coordinates;
+mod lsp;
 pub use byte_text::ByteText;
 pub use edit_coordinates::EditCoordinates;
+pub use lsp::{LspDocument, LspMessage, LspRequest};
 mod file;
 mod global_lines;
 mod highlights;
@@ -290,6 +292,21 @@ impl Snapshot {
     }
     pub fn line(&self, index: usize) -> Option<String> {
         self.rope.get_line(index).map(|line| line.to_string())
+    }
+
+    /// UTF-8 byte range of a line's content without its terminating LF.
+    pub fn line_byte_range(&self, index: usize) -> Option<Range<usize>> {
+        let count = self.line_count();
+        if index >= count {
+            return None;
+        }
+        let start = self.rope.line_to_byte(index);
+        let end = if index + 1 == count {
+            self.len_bytes()
+        } else {
+            self.rope.line_to_byte(index + 1) - 1
+        };
+        Some(start..end)
     }
 }
 

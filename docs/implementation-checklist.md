@@ -454,11 +454,11 @@
 
 ### LSP
 
-- [ ] `rv-lsp`: 入出力を持たない状態機械
-- [ ] `rv-core`: 中立な型 `Highlights`, `LspMessage`, `LspRequest`
-- [ ] `rv-lsp`: `lsp-types` との変換
+- [x] `rv-lsp`: 入出力を持たない状態機械
+- [x] `rv-core`: 中立な型 `Highlights`, `LspMessage`, `LspRequest`
+- [x] `rv-lsp`: `lsp-types` との変換
 - [ ] `rust-vim`: サーバプロセスとの通信
-- [ ] 初期化でUTF-8を優先して交渉し、合意できなければUTF-16へ変換する
+- [x] 初期化でUTF-8を優先して交渉し、合意できなければUTF-16へ変換する
 - [ ] 要求時の `version` を記録し、古い応答を捨てる
 
 ### Luaプラグイン
