@@ -59,7 +59,8 @@ fn poll_with_input(
     let expansions = crate::fileio::ExpansionRegistry::default();
     let mut pending_input = None;
     let mut response = std::collections::VecDeque::new();
-    let mut response_newline = false;
+    let mut response_line_end = None;
+    let mut silent_question = false;
     let mut printed_before_question = false;
     let mut confirmation_warning_displayed = false;
     let mut initial_edit_prefix_visible = false;
@@ -280,17 +281,19 @@ fn poll_with_input(
                     rv_tui::position_startup_prompt(&mut io::stdout(), rows)?;
                 }
                 if startup.is_complete() && !response.is_empty() {
-                    startup.require_initial_confirmation_ack();
-                    if response_newline {
-                        response.push_back(b'\n');
+                    if !silent_question {
+                        startup.require_initial_confirmation_ack();
+                    }
+                    if let Some(end) = response_line_end {
+                        response.push_back(end);
                     }
                 }
                 let confirmation_ack = startup
                     .is_complete()
                     .then(|| startup.take_initial_confirmation_ack())
                     .flatten();
-                let buffered: &[u8] = if response_newline && response.is_empty() {
-                    b"\n"
+                let buffered: &[u8] = if response.is_empty() {
+                    response_line_end.as_slice()
                 } else {
                     response.make_contiguous()
                 };
@@ -365,6 +368,24 @@ fn poll_with_input(
                         )?;
                         read_acknowledgement_key(&mut input, editor, buffered)
                     })?);
+                } else if startup.is_complete()
+                    && silent_question
+                    && pending_input.is_none()
+                    && !buffered.is_empty()
+                {
+                    if let [end @ (b'\n' | b'\r')] = buffered {
+                        let key = if *end == b'\n' {
+                            Key::Char('\n')
+                        } else {
+                            Key::Enter
+                        };
+                        effects.extend(editor.handle_startup_confirmation_line_end(key));
+                    } else {
+                        let mut state = crate::input::InputState::default();
+                        state.refresh(editor);
+                        state.push(buffered);
+                        pending_input = Some(state);
+                    }
                 }
                 break;
             };
@@ -486,7 +507,12 @@ fn poll_with_input(
         if previous_question.is_some() {
             rv_tui::position_startup_prompt(&mut io::stdout(), rows)?;
         }
-        let prompt = truncate_question(&prompt, cols, editor.ambiwidth());
+        silent_question = editor.substitution_prompt_is_silent();
+        let prompt = if silent_question {
+            String::new()
+        } else {
+            truncate_question(&prompt, cols, editor.ambiwidth())
+        };
         let mut previous = previous_question.take();
         let buffer = editor
             .window(editor.active_window_id())
@@ -781,13 +807,16 @@ fn poll_with_input(
                     RawRead::Timeout => unreachable!("blocking confirmation input"),
                 }
             };
-            response_newline = line
+            response_line_end = line
                 .last()
-                .is_some_and(|byte| matches!(byte, b'\n' | b'\r'));
-            if response_newline {
+                .copied()
+                .filter(|byte| matches!(byte, b'\n' | b'\r'));
+            if response_line_end.is_some() {
                 line.pop();
             }
-            startup.prepare_initial_confirmation_response(response_newline);
+            startup.prepare_initial_confirmation_response(
+                response_line_end.is_some() || silent_question,
+            );
             response.extend(line);
         }
         if interrupted || signals.take() {

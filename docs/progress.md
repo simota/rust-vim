@@ -4,6 +4,14 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+起動設定の `:silent[!] s///c` は本文を表示したまま質問を抑え、canonical入力で回答を待つ。承認に伴う起動引数の遅延読込では読込報告を抑える。確認終了後の入力を通常モードへ渡し、Enterで確定した回答のLFと `<CR>` を区別する。VEOFで確定した場合は改行を加えない。拒否して通常の起動読込へ進んだ際は、行終端でカーソルが移動する場合も読込報告を保持する。固定Vimとの先行試験では質問の余分な表示、余分な読込報告、VEOF後のEnter待ち、LFが `<CR>` のマッピングを起動する差を順に確認した。
+
+最終候補で遅延読込と明示読込、承認と拒否、改行とVEOF、`<CR>` と `<NL>` の再マップ、同じ入力レコードに続く通常キーと複数回答の20実端末対が一致した。証跡は `/tmp/rv-startup-silent-confirm.rXyXHf/` の `red.log`、`first.json`、`eof-first.log`、`extra.json` と `verified-focused.json`。
+
+最終候補の起動確認186対、従来のVEOF応答22対、読み取り専用警告12対が固定Vimと一致した。全機能ビルド、整形、全ターゲット・全機能のClippy、Rustテスト2,853件も通過した。途中の並行ビルドではRustdocが古い `rv_engine` のrlibを参照できず失敗し、最終候補でビルドを重ねず検証した。証跡は同じディレクトリの `full-final.json`、`eof-verified.json`、`warning-verified.json` と `workspace-final.log`。固定コミットの全CI再実行の記録先は `/tmp/rust-vim-full-ci-silent-confirm.xNwWck/`。
+
+silent確認の回答待ちをSIGINTで中断すると、固定Vimは設定ファイルの見出しを保持し、`silent` では `Interrupted` を2行、`silent!` では1行表示する。Rustでは先行コミットと最終候補の両方で見出しが消え、2行表示する。設定の残りの取り消しと保存バイトは一致した。証跡は同じディレクトリの `interrupt-baseline.json` と `interrupt-second.json`。
+
 起動設定が `:edit` で先に開いた読み取り専用ファイルでも、確認付き置換のW10を画面切替前のcanonical入力中に表示する。Engineは既存の行書換え・前半挿入の保留を使い、Rootが確認を終えるまで継続しない。割り込み時は単行置換を取り消し、改行を含む置換では確定済みの前半を保持する。相対パスで指定した設定ファイルの警告にはソース絶対パスと行番号を出す。実端末の先行試験で通常画面切替後の警告を検出し、最終候補で同じ行と次の行、遅延読込・明示読込・改行付き置換、継続と割り込みの12対を照合した。別の実Ctrl-Cで同じ12対が一致した。証跡は `/tmp/rv-startup-open-warning.chac8t/` の `red.log`、`warning-final.json` と `control-final.json`。
 
 割り込みの比較では、固定VimがEnter確認を書き出した直後に送ったEnterを取り込まない試行があった。受理した試行ではLinuxの待機位置が固定Vimの `do_select`、Rustの `do_poll` だった。恒久試験は確認文字列の後に入力待機を検出してからEnterを送り、打鍵と比較を維持した。次の差として、設定中の `:silent[!] s///c` は固定Vimが質問を表示せず回答を待つが、Rustでは質問を表示する。遅延読込と明示読込の4対で観測を保存した。証跡は同じディレクトリの `ack-probe.log` と `silent-await.json`。

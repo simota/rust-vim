@@ -295,6 +295,23 @@ READONLY_CONFIRMATIONS = {
     'readonly-confirm-explicit-next-line': (b'edit! @SOURCE@\ns/^/Z/c\nwrite\n', b'y', b'Zabc\nnext\nlast\nend\n', True, True),
     'readonly-confirm-explicit-same-line': (b'silent edit! @SOURCE@\ns/^/Z/c | write\n', b'y', b'Zabc\nnext\nlast\nend\n', True, True),
 }
+for modifier in (b'silent', b'silent!'):
+    for prefix, opening, accepted in (
+        ('argument', b'', b'Z\nnext\nlast\nend\n'),
+        ('explicit', b'edit! @SOURCE@\n', b'Zabc\nnext\nlast\nend\n'),
+    ):
+        for answer in (b'y', b'n'):
+            label = f'silent-confirm-{prefix}-{modifier.decode()}-{answer.decode()}'
+            config = opening + modifier + b' s/^/Z/c\n'
+            case = (config, answer, accepted if answer == b'y' else TEXT, False, False)
+            READONLY_CONFIRMATIONS[label] = case
+            READONLY_CONFIRMATIONS[label + '-eof'] = case
+READONLY_CONFIRMATIONS.update({
+    'silent-confirm-carriage-return-mapping': (b'nnoremap <CR> G\nsilent s/^/Z/c\n', b'n', TEXT, False, False),
+    'silent-confirm-line-feed-mapping': (b'nnoremap <NL> G\nsilent s/^/Z/c\n', b'n', TEXT, False, False),
+    'silent-confirm-extra-key': (b'silent s/^/Z/c\n', b'yG', b'Z\nnext\nlast\nend\n', False, False),
+    'silent-confirm-two-questions': (b'silent s/^/Z/c\nsilent! 2s/^/Y/c\n', b'yy', b'Z\nYnext\nlast\nend\n', False, False),
+})
 CASES += [(label, config, answer, expected)
           for label, (config, answer, expected, _, _) in READONLY_CONFIRMATIONS.items()]
 observations = []
@@ -338,6 +355,8 @@ for label, config, answer, expected in CASES:
                 data = json.loads(subprocess.check_output([SCREEN], input=json.dumps([list(raw), [[0, rows, cols]]]).encode(), timeout=10))
                 return {'cursor': data['cursor'], 'rows': [''.join(line).rstrip().replace(directory, '<root>') for line in data['grid']]}
             def question(frame):
+                if label.startswith('silent-confirm-'):
+                    return b'\x1b[?25h' in raw
                 if label in PRINT_CONFIRMATIONS:
                     return any('replace with ' in line for line in frame['rows'])
                 if label in PRINT_BEFORE_CONFIRMATION:
@@ -381,7 +400,8 @@ for label, config, answer, expected in CASES:
                 os.write(master, answer)
                 pump(.15)
                 before_enter = screen()
-                events.append({'input': [13], 'raw_size': len(raw)})
+                terminator = b'\x04' if label.startswith('silent-confirm-') and label.endswith('-eof') else b'\r'
+                events.append({'input': list(terminator), 'raw_size': len(raw)})
                 if label.startswith('signal-question'):
                     events[-1] = {'signal': 'SIGINT', 'raw_size': len(raw)}
                     if label == 'signal-question-byte':
@@ -393,7 +413,7 @@ for label, config, answer, expected in CASES:
                     events.append({'input': [13], 'after_signal': True, 'raw_size': len(raw)})
                     os.write(master, b'\r')
                 else:
-                    os.write(master, b'\r')
+                    os.write(master, terminator)
                 pump(.3)
                 deadline = time.monotonic() + 10
                 def after_response():
@@ -473,6 +493,9 @@ for label, config, answer, expected in CASES:
                         or cooked.find(b'Press ENTER or type command to continue') <= max(position)
                     ):
                         row[who]['readonly_diagnostics'] = cooked.decode('utf-8', errors='replace')
+                if label.startswith('silent-confirm-'):
+                    assert b'replace with ' not in raw[:events[0]['raw_size']], (label, who)
+                    assert b'Press ENTER' not in cooked and b'"~/source"' not in cooked, (label, who, cooked)
                 OUTPUT.with_name(OUTPUT.stem + '-partial.json').write_text(json.dumps({'previous': observations, 'current': row}))
                 assert row[who]['exit'] == 0 and row[who]['restored']
                 assert bytes(row[who]['source']) == original

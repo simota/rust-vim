@@ -11,6 +11,11 @@ pub(super) struct StartupSubstitute {
     matches: usize,
     options: SubstituteOptions,
 }
+impl StartupSubstitute {
+    pub(super) fn silent_confirmation(&self) -> bool {
+        self.confirmation.is_some() && !self.options.shows_reports()
+    }
+}
 impl Editor {
     pub(crate) fn defer_startup_substitute(
         &mut self,
@@ -201,7 +206,7 @@ impl Editor {
         self.initialize_recovery_modified(pending.buffer);
         self.message = warning;
         self.apply_file_modelines(modelines);
-        if task.confirmation.is_some() {
+        if task.confirmation.is_some() && task.options.shows_reports() {
             self.startup_confirmation_read_report = report.map(|report| {
                 if is_new_file {
                     StartupConfirmationReadReport::New(report)

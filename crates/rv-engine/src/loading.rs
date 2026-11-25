@@ -1,4 +1,4 @@
-use crate::{BufferId, Editor, Effect, ExSilence, Key, Mode, RequestId, WindowId};
+use crate::{BufferId, Editor, Effect, Event, ExSilence, Key, Mode, RequestId, WindowId};
 use rv_core::{
     Buffer, ByteText, Edit, FileMeta, FileOptions, IoError, Loaded, MarkPolicy, Pos, Transaction,
     UndoSave,
@@ -142,6 +142,12 @@ impl Editor {
         self.pending_load
             .as_ref()
             .filter(|load| load.request == request)
+            .filter(|load| {
+                !load
+                    .startup_substitute
+                    .as_ref()
+                    .is_some_and(startup_substitute::StartupSubstitute::silent_confirmation)
+            })
             .map(|load| self.file_report_text(&load.path))
     }
     pub fn startup_edit_read_name(&self, request: RequestId) -> Option<String> {
@@ -395,6 +401,26 @@ impl Editor {
             self.message = None;
         }
         self.edit_file_report = None;
+    }
+    pub fn handle_startup_confirmation_line_end(&mut self, key: Key) -> Vec<Effect> {
+        let report = self
+            .edit_file_report
+            .clone()
+            .filter(|_| self.edit_file_report_visible());
+        let buffer = self.windows[self.active_window].buffer;
+        let version = self.buffer().version();
+        let effects = self.handle(Event::Key(key));
+        if let Some(report) = report
+            && self.message.is_none()
+            && self.mode == Mode::Normal
+            && self.windows[self.active_window].buffer == buffer
+            && self.buffer().version() == version
+            && self.edit_file_report.as_ref() == Some(&report)
+            && !self.command_is_pending()
+        {
+            self.message = Some(report);
+        }
+        effects
     }
     fn show_file_read_report(&mut self, report: impl Into<ByteText>) {
         self.show_file_read_report_with_echo(report.into(), None, 0);
