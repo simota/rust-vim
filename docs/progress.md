@@ -20,6 +20,14 @@ M3は178項目中170項目、全体は336項目中277項目が完了した。置
 
 同じ2種の物理入力を `:edit` のファイル名にも使った。固定VimはTabで一意の候補に展開して期待した本文を開いたが、変更前のrust-vimでは両方とも空のバッファになった。終了後の元ファイルと端末属性は全対で一致した。保存を伴う既存の `pty-filename-completion.py` に、同じ `:edit` 2対と `:set sh=` の照会2対を追加するパッチを一時ディレクトリで用意した。既存51対を保持して全55対を照合する。証跡は `edit-red.json`、`edit-red.log`、`patches/pty-filename-completion.patch`。実行ファイルの検証ではこの回帰試験も実行する。
 
+起動時の表示修正を `d1daa89` にコミットしたあと、端末デコーダーと分割読取のRust試験、補完の4対を作業ツリーへ組み込んだ。`rv-tui` のRust試験43件、整形、ワークスペースのClippy、本体ビルドが通過した。修正版は保存を伴わない通常入力24対、Ctrl-Vの数値入力6対、`:edit` 2対の全32対で固定Vimと一致した。通常入力で差が出た6対も一致し、`:edit` では両実装がバイト列どおりの名前で期待した本文を開いた。証跡は `/tmp/rust-vim-m3-physical-byte-binary-latest` に記録したディレクトリの `compare.json`、`quoted.json`、`physical-edit.json`。恒久PTY試験55対とワークスペースのRust試験は `/tmp/rust-vim-m3-physical-byte-integration-latest` の手順で続ける。
+
+端末デコーダーは通常編集でも使うため、3〜6バイトの各文字値を挿入、一部を遅らせた挿入、`r`、マクロ再生で入力した。`:write !cat` の出力バイトは変更前の16対すべてでVimと異なり、修正版では16対すべてがVimと独立した期待バイト列の両方に一致した。終了後の元ファイルと端末属性は各対で確認した。初回の観測ではRust側の文字間にあるANSI制御列を除去せず起動待ちで失敗し、制御列を除く判定に直してから両実行ファイルを比較した。証跡は `/tmp/rust-vim-m3-physical-insert-latest` に記録したディレクトリの `old.json`、`csi.json`、`output.log`。保存を伴う恒久試験は別途実行中。
+
+3〜6バイトの文字値を含むファイル名を物理端末から `:!`、`:read !`、`:write !` へ入力した。修正版の12対で、子がバイト列どおりの名前から読み取った内容、バッファに追加された内容、バイト列どおりの名前に作成したファイルの内容が、それぞれ固定Vimと独立した期待値に一致した。全対で元ファイルと端末属性も照合した。証跡は `/tmp/rust-vim-m3-physical-shell-filename-latest` に記録したディレクトリの `results.json` と `output.log`。
+
+恒久試験 `pty-filename-completion.py` の全55対が完了した。新規4対ではTab確定後の補完名を確認し、`:set sh=` で元の本文、`:edit` で選択先の本文をそれぞれ別名へ保存できた。保存バイト・元ファイル・端末属性が一致した。試験前後の実行ファイルと対象ソースのSHA-256も一致した。成果物55,116ファイルと5,740ディレクトリの同期を116.569秒で終え、全429ハーネスのRust試験2,849件が成功した。失敗・無視は0。統合手順の終了値は0で、独立クローンのCIは同じプロセスで再開し、`pty-shortmess.py` に進んだ。証跡は統合実行の `filename-completion.json`、`workspace.log`、`workspace-sync.log`、`ci-resumed`。
+
 設計の「意図的な差異」のうち、内部エンコーディングの変更とVimL式置換を、固定Vim 8.2.3995と実装基点 `403b009` で再現した。`set encoding=latin1`、1行の `s`、全行の `%s` の3条件で、Vimの設定・本文とrust-vimの診断・本文を確認し、両実装で元ファイルが不変であることを検査した。[既知の差異](known-differences.md) に理由と再現キー列を追記した。証跡は `/tmp/rv-m3-serialized-ci.a0foFn/intentional-differences/result.json`。
 
 `403b009` を独立クローンに取得し、変更なしのチェックアウトで、固定Vim 8.2.3995を使う全CIを開始した。以前は保存試験と別のビルドが重なったときに時間切れが出たため、今回は別のビルドや保存試験と重ねない。証跡は `/tmp/rv-m3-serialized-ci.a0foFn/` の `commit`、`worktree-before.log`、`ci.log`。全CIの成功は終了値で確認する。

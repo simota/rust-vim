@@ -168,3 +168,31 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         output.write_text(json.dumps(rows))
         print(name, row['differences'], flush=True)
     assert len(rows) == 51 and not any(row['differences'] for row in rows)
+
+    # 端末から受け取った完全な非スカラーUTF-8列を補完と実行へ渡す。
+    original = b'alpha\nnext\nlast\n'
+    selected = b'EXACT PHYSICAL INPUT PATH\n'
+    for name, code in [('surrogate', b'\xed\xa0\x80'), ('above-unicode', b'\xf4\x90\x80\x80')]:
+        prefix = b'physical-' + code
+        (fixture / os.fsdecode(prefix + b'-candidate')).write_bytes(selected)
+        for verb, command, following, expected in [
+            ('set-shell', b':set sh=' + prefix, (b'\t', b'\r', b':set sh?\r'), original),
+            ('edit', b':edit ' + prefix, (b'\t', b'\r'), selected),
+        ]:
+            label = f'physical-{name}-{verb}'
+            row = {'name': label, 'command': list(command)}
+            case = (label, original, b'', command, False)
+            for side, native in [('native', True), ('rust', False)]:
+                row[side] = report.observe(case, b'', native, cwd=fixture, following=following)
+            differences = [key for key in fields if row['native'][key] != row['rust'][key]]
+            row['differences'] = differences
+            rows.append(row)
+            output.write_text(json.dumps(rows))
+            print(label, differences, flush=True)
+            for side in ['native', 'rust']:
+                observed = row[side]
+                after_tab = observed['following'][0]['screen']['rows'][-1]
+                assert after_tab.endswith('-candidate'), (label, side, after_tab)
+                assert bytes(observed['saved']) == expected, (label, side, observed['saved'])
+                assert bytes(observed['source']) == original and observed['restored'], (label, side)
+    assert len(rows) == 55 and not any(row['differences'] for row in rows)

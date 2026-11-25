@@ -15,7 +15,7 @@ pub enum DecodedInput {
         modifiers: KeyModifiers,
     },
     InvalidByte(u8),
-    /// A direct read can produce NUL or a legacy UTF-8 codepoint.
+    /// A legacy UTF-8 codepoint, or NUL from a direct read.
     NativeCodepoint(u32),
 }
 
@@ -359,8 +359,7 @@ impl InputDecoder {
                         value = (value << 6) | u32::from(byte & 63);
                     }
                     let key = if valid
-                        && self.direct_read
-                        && (value == 0 || char::from_u32(value).is_none())
+                        && (char::from_u32(value).is_none() || self.direct_read && value == 0)
                     {
                         Some(DecodedInput::NativeCodepoint(value))
                     } else if valid {

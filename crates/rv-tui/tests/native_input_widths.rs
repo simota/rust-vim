@@ -53,3 +53,28 @@ fn raw_termcode_staging_preserves_bytes_and_defers_expansion_width() {
     );
     assert_eq!(decoder.take_native_widths(), vec![1]);
 }
+
+#[test]
+fn physical_utf8_keeps_complete_non_scalar_keys_across_reads() {
+    let mut decoder = InputDecoder::native_utf8();
+    for (bytes, value) in [
+        (b"\xed\xa0\x80".as_slice(), 0xd800),
+        (b"\xf4\x90\x80\x80", 0x110000),
+        (b"\xf8\x88\x80\x80\x80", 0x200000),
+        (b"\xfd\xbf\xbf\xbf\xbf\xbf", 0x7fffffff),
+    ] {
+        let (last, prefix) = bytes.split_last().unwrap();
+        assert!(decoder.push(prefix).is_empty());
+        assert!(!decoder.needs_timeout());
+        assert_eq!(
+            decoder.push(&[*last]),
+            [DecodedInput::NativeCodepoint(value)]
+        );
+        assert_eq!(
+            decoder.take_native_widths(),
+            [InputDecoder::native_bytes_len(bytes)]
+        );
+    }
+
+    assert_eq!(decoder.push(b"\xff"), [DecodedInput::InvalidByte(0xff)]);
+}
