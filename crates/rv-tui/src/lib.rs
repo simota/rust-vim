@@ -14,6 +14,7 @@ use std::io::{self, Write};
 
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
+    event::{DisableBracketedPaste, EnableBracketedPaste},
     execute, queue,
     style::{
         Attribute, Color, Colored, Print, ResetColor, SetAttribute, SetBackgroundColor,
@@ -59,7 +60,12 @@ pub struct CookedScreen<'a> {
 impl Terminal {
     pub fn enter() -> io::Result<Self> {
         terminal::enable_raw_mode()?;
-        if let Err(error) = execute!(io::stdout(), EnterAlternateScreen, Hide) {
+        if let Err(error) = execute!(
+            io::stdout(),
+            EnterAlternateScreen,
+            EnableBracketedPaste,
+            Hide
+        ) {
             terminal::disable_raw_mode()?;
             return Err(error);
         }
@@ -73,7 +79,13 @@ impl Terminal {
     fn leave_screen(&self, code: Option<&[u8]>) -> io::Result<()> {
         let screen = (|| {
             let mut out = io::stdout().lock();
-            queue!(out, SetAttribute(Attribute::NoReverse), ResetColor, Show)?;
+            queue!(
+                out,
+                DisableBracketedPaste,
+                SetAttribute(Attribute::NoReverse),
+                ResetColor,
+                Show
+            )?;
             if let Some(code) = code {
                 out.write_all(code)?;
             } else {
@@ -117,7 +129,7 @@ impl Terminal {
             self.leave_screen(screen.leave)?;
         } else {
             terminal::disable_raw_mode()?;
-            execute!(io::stdout(), Show)?;
+            execute!(io::stdout(), DisableBracketedPaste, Show)?;
         }
         resume.cooked = Some(match rustix::termios::tcgetattr(io::stdin()) {
             Ok(attributes) => attributes,
@@ -176,7 +188,9 @@ impl CookedResume<'_> {
             } else {
                 queue!(out, EnterAlternateScreen)?;
             }
-            execute!(out, Hide)?;
+            execute!(out, EnableBracketedPaste, Hide)?;
+        } else {
+            execute!(io::stdout(), EnableBracketedPaste)?;
         }
         Ok(())
     }

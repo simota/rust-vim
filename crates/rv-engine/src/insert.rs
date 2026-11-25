@@ -545,3 +545,161 @@ pub(super) fn record_insert_keys(
         record.extend(prefix.as_str().chars().skip(1).map(Key::Char));
     }
 }
+
+impl Editor {
+    pub(super) fn paste_terminal_text(&mut self, text: ByteText) -> Vec<crate::Effect> {
+        if self.command_line.is_some() {
+            self.paste_into_command_line(&text);
+            return Vec::new();
+        }
+        if self.parser.waiting_for_command_character() {
+            let key = text
+                .as_str()
+                .chars()
+                .next()
+                .map(|character| match character {
+                    '\x1b' => Key::Escape,
+                    '\r' => Key::Enter,
+                    character => text
+                        .raw_byte_at(0)
+                        .and_then(rv_core::NativeCodepoint::from_invalid_utf8_byte)
+                        .map_or(Key::Char(character), Key::Native),
+                });
+            if let Some(key) = key {
+                return self.handle(crate::Event::DirectKey(key));
+            }
+            self.parser.reset();
+            return Vec::new();
+        }
+        if self.parser.operator_pending() {
+            self.parser.reset();
+            return Vec::new();
+        }
+        if self.reject_unmodifiable() {
+            return Vec::new();
+        }
+        let text = text.replace('\r', "\n");
+        let insert_mode = self.mode == Mode::Insert;
+        let visual = self.visual_selection();
+        if !insert_mode {
+            if let Some((anchor, cursor, kind)) = visual {
+                let first = if (anchor.line, anchor.byte) <= (cursor.line, cursor.byte) {
+                    anchor
+                } else {
+                    cursor
+                };
+                let version = self.buffer().version();
+                self.operate_visual(crate::Operator::Delete, None);
+                if self.buffer().version() == version {
+                    return Vec::new();
+                }
+                let before_selection = kind == crate::VisualKind::Character
+                    && self.cursor() < (first.line, first.byte)
+                    && !self.buffer().is_empty_buffer();
+                self.begin_insert_change('a');
+                self.enter_insert(if before_selection { 'a' } else { 'i' });
+                self.insert_undo_saved = true;
+            } else {
+                if text.is_empty() {
+                    return Vec::new();
+                }
+                // Vim inserts at column zero and appends elsewhere. The
+                // change recorded for dot-repeat always uses append.
+                self.begin_insert_change('a');
+                self.enter_insert(if self.cursor().1 == 0 { 'i' } else { 'a' });
+            }
+        }
+        self.apply_pasted_text(text);
+        if !insert_mode {
+            self.insert_resolved_key(Key::Escape, false, None);
+        }
+        Vec::new()
+    }
+
+    fn paste_into_command_line(&mut self, text: &ByteText) {
+        self.discard_command_completion();
+        self.command_line_literal = false;
+        self.command_line_literal_number = Default::default();
+        self.command_line_register = None;
+        let line = self.command_line.as_mut().expect("paste command line");
+        let start = self.command_line_cursor.unwrap_or(line.len());
+        let append = start == line.len();
+        line.insert_text(start, text);
+        if !append {
+            self.command_line_cursor = Some(start + text.len());
+            self.redraw_command_line_echo();
+        } else {
+            self.append_command_line_echo(start);
+        }
+        self.command_line_typed = true;
+        self.sync_command_line_cursor();
+    }
+
+    fn apply_pasted_text(&mut self, text: ByteText) {
+        if text.is_empty() {
+            return;
+        }
+        self.generated_insert_run = false;
+        self.terminal_insert_run = 0;
+        self.insert_literal = None;
+        let active = self.active_window;
+        let id = self.windows[active].buffer;
+        let pos = self.windows[active].cursor;
+        let native = self.buffer().native_position(pos).expect("paste position");
+        if std::mem::take(&mut self.insert_arrow_used) {
+            self.buffers[id].close_undo_group();
+            self.insert_undo_saved = false;
+            self.insert_start = native;
+            self.begin_insert_change('i');
+            self.insert_recording = Some(Vec::new());
+        }
+        let line_breaks = text.as_str().bytes().filter(|&byte| byte == b'\n').count();
+        let column = text.as_str().rfind('\n').map_or_else(
+            || native.column + text.native_offset(text.len()),
+            |last| text.native_offset(text.len()) - text.native_offset(last + 1),
+        );
+        let after = rv_core::NativePos {
+            line: native.line + line_breaks,
+            column,
+        };
+        if let Some(record) = self.insert_recording.as_mut() {
+            for (offset, character) in text.as_str().char_indices() {
+                if character == '\n' {
+                    record.push(Key::Enter);
+                } else {
+                    let literal = text
+                        .raw_byte_at(offset)
+                        .and_then(rv_core::NativeCodepoint::from_invalid_utf8_byte)
+                        .unwrap_or_else(|| character.into());
+                    record.push(Key::Char('\x16'));
+                    record.push(Key::Native(literal));
+                }
+            }
+        }
+        let prepared = self
+            .buffer()
+            .prepare_native_edit(native..native, text, after)
+            .expect("paste edit");
+        let undo_save = if self.insert_undo_saved {
+            rv_core::UndoSave::Continue
+        } else {
+            rv_core::UndoSave::Save
+        };
+        self.with_context_marks(|buffer| {
+            buffer.apply(Transaction {
+                undo_save,
+                mark_policy: prepared.mark_policy,
+                edits: vec![prepared.edit],
+                cursor_before: pos,
+                cursor_after: prepared.cursor_after,
+            });
+        });
+        self.insert_undo_saved = true;
+        let start = self
+            .buffer()
+            .native_storage_position(native)
+            .expect("paste start");
+        self.buffers[id].set_change_mark(start);
+        self.set_cursor(prepared.cursor_after);
+    }
+}

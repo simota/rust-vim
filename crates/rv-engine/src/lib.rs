@@ -239,6 +239,7 @@ pub struct TerminalInputPiece {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    Paste(rv_core::ByteText),
     FilenameCompletionWarned {
         request: RequestId,
         candidates: Vec<rv_core::ByteText>,
@@ -1062,6 +1063,7 @@ impl Editor {
                 | Event::DirectKey(_)
                 | Event::TerminalKey(_)
                 | Event::Input(_)
+                | Event::Paste(_)
         ) {
             self.insert_escape_preview = false;
             self.mapping_wait_preview = false;
@@ -1095,6 +1097,7 @@ impl Editor {
     }
     fn handle_event(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::Paste(text) => self.paste_terminal_text(text),
             Event::EditJournalFound {
                 target,
                 token,

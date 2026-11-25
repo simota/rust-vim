@@ -30,6 +30,15 @@ impl NativeCodepoint {
         }
     }
 
+    /// A raw byte emitted for malformed UTF-8 instead of a Unicode scalar.
+    pub const fn from_invalid_utf8_byte(byte: u8) -> Option<Self> {
+        if byte >= 0x80 {
+            Some(Self::from_raw(byte as u32, 1))
+        } else {
+            None
+        }
+    }
+
     pub(crate) const fn from_raw(value: u32, width: u8) -> Self {
         Self { value, width }
     }

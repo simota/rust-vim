@@ -627,7 +627,7 @@ impl Startup {
                     }
                 }
                 // The last file's acknowledgement can open a command line.
-                Event::TerminalKey(_) | Event::Key(_)
+                Event::TerminalKey(_) | Event::Key(_) | Event::Paste(_)
                     if !(editor.command_needs_response()
                         || self.opening_file && editor.command_line().is_some()) =>
                 {

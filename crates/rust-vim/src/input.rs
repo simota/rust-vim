@@ -117,10 +117,31 @@ pub struct InputState {
     editor_signature: Option<(rv_engine::BufferId, u64)>,
     native_read_signature: Option<(rv_engine::BufferId, u64)>,
 }
+fn configure_paste(decoder: &mut InputDecoder, overrides: &[([u8; 2], Vec<u8>)]) {
+    let code = |name| {
+        overrides
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map(|(_, bytes)| bytes.as_slice())
+            .or_else(|| {
+                profile::XTERM_CODES
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, bytes)| *bytes)
+            })
+            .unwrap_or_default()
+            .split(|&byte| byte == 0)
+            .next()
+            .unwrap_or_default()
+    };
+    decoder.configure_bracketed_paste(code(*b"PS"), code(*b"PE"));
+}
+
 impl Default for InputState {
     fn default() -> Self {
         let mut decoder = InputDecoder::native_utf8();
         decoder.preserve_raw_termcodes();
+        configure_paste(&mut decoder, &[]);
         for code in INTERRUPT_CODES {
             decoder
                 .bind_fallback(
@@ -197,6 +218,7 @@ impl InputState {
             return;
         }
         self.overrides = codes;
+        configure_paste(&mut self.decoder, &self.overrides);
         let decoded = self.decoder.set_named_codes(
             profile::XTERM_CODES.iter().copied().chain(
                 self.overrides

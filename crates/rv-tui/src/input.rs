@@ -67,12 +67,19 @@ pub enum DecodedInput {
         modifiers: KeyModifiers,
     },
     InvalidByte(u8),
+    Paste(Vec<u8>),
     CursorPositionReport {
         row: u8,
         column: u16,
     },
     /// A legacy UTF-8 codepoint, or NUL from a direct read.
     NativeCodepoint(u32),
+}
+
+struct ActivePaste {
+    prefix_len: usize,
+    end: Vec<u8>,
+    scan_from: usize,
 }
 
 /// Incremental terminal codes and UTF-8. The caller owns the deadline and I/O.
@@ -89,6 +96,8 @@ pub struct InputDecoder {
     native_widths: Vec<usize>,
     raw_lengths: Vec<usize>,
     startup_cursor_reports: u8,
+    paste_markers: (Vec<u8>, Vec<u8>),
+    active_paste: Option<ActivePaste>,
 }
 impl Default for InputDecoder {
     fn default() -> Self {
@@ -151,6 +160,8 @@ impl Default for InputDecoder {
             native_widths: Vec::new(),
             raw_lengths: Vec::new(),
             startup_cursor_reports: 0,
+            paste_markers: Default::default(),
+            active_paste: None,
         }
     }
 }
@@ -243,6 +254,15 @@ impl InputDecoder {
     pub fn preserve_raw_termcodes(&mut self) {
         self.preserve_raw = true;
     }
+    pub fn configure_bracketed_paste(&mut self, begin: &[u8], end: &[u8]) {
+        self.paste_markers.0 = if end.is_empty() {
+            Vec::new()
+        } else {
+            begin.to_vec()
+        };
+        self.paste_markers.1 = end.to_vec();
+    }
+
     pub fn expect_startup_cursor_reports(&mut self, width: bool, compatibility: bool) {
         self.startup_cursor_reports = (u8::from(width) << 2) | (u8::from(compatibility) << 3);
     }
@@ -266,6 +286,7 @@ impl InputDecoder {
     }
     pub fn clear_pending(&mut self) {
         self.pending.clear();
+        self.active_paste = None;
         self.needs_timeout = false;
         self.native_widths.clear();
         self.raw_lengths.clear();
@@ -279,7 +300,11 @@ impl InputDecoder {
         self.decode(false)
     }
     pub fn native_pending_len(&self) -> usize {
-        Self::native_bytes_len(&self.pending)
+        if self.active_paste.is_some() {
+            0
+        } else {
+            Self::native_bytes_len(&self.pending)
+        }
     }
     /// Widths corresponding to the most recent decoding result, after termcodes.
     /// Consumed physical byte counts for the most recent decoding result.
@@ -308,6 +333,15 @@ impl InputDecoder {
             widths.append(&mut self.native_widths);
             raw_lengths.append(&mut self.raw_lengths);
             if self.pending.len() == before {
+                if let Some(paste) = self.active_paste.take() {
+                    output.push(DecodedInput::Paste(
+                        self.pending[paste.prefix_len..].to_vec(),
+                    ));
+                    widths.push(0);
+                    raw_lengths.push(self.pending.len());
+                    self.pending.clear();
+                    break;
+                }
                 let byte = self.pending.remove(0);
                 output.push(DecodedInput::InvalidByte(byte));
                 widths.push(Self::native_bytes_len(&[byte]));
@@ -327,6 +361,35 @@ impl InputDecoder {
         self.needs_timeout = false;
         while consumed < self.pending.len() {
             let bytes = &self.pending[consumed..];
+            let (begin, end) = &self.paste_markers;
+            if self.active_paste.is_some() || (!begin.is_empty() && bytes.starts_with(begin)) {
+                let paste = self.active_paste.get_or_insert_with(|| ActivePaste {
+                    prefix_len: begin.len(),
+                    end: end.clone(),
+                    scan_from: 0,
+                });
+                let payload = &bytes[paste.prefix_len..];
+                if let Some(offset) = payload[paste.scan_from..]
+                    .windows(paste.end.len())
+                    .position(|part| part == paste.end)
+                {
+                    let payload_end = paste.scan_from + offset;
+                    let len = paste.prefix_len + payload_end + paste.end.len();
+                    output.push(DecodedInput::Paste(payload[..payload_end].to_vec()));
+                    widths.push(0);
+                    raw_lengths.push(len);
+                    self.active_paste = None;
+                    consumed += len;
+                    expired = false;
+                    continue;
+                }
+                paste.scan_from = payload.len().saturating_sub(paste.end.len() - 1);
+                break;
+            }
+            if !expired && begin.starts_with(bytes) {
+                self.needs_timeout = true;
+                break;
+            }
             let mut complete = None;
             let mut partial = false;
             for (index, (code, key)) in self.codes.iter().chain(&self.fallback_codes).enumerate() {
@@ -354,6 +417,7 @@ impl InputDecoder {
                                 modifiers: target, ..
                             } => *target |= modifiers,
                             DecodedInput::InvalidByte(_)
+                            | DecodedInput::Paste(_)
                             | DecodedInput::NativeCodepoint(_)
                             | DecodedInput::RawTermcode { .. }
                             | DecodedInput::CursorPositionReport { .. } => {
@@ -400,6 +464,7 @@ impl InputDecoder {
                         }) + usize::from(!key.modifiers.is_empty()) * 3
                     }
                     DecodedInput::InvalidByte(_)
+                    | DecodedInput::Paste(_)
                     | DecodedInput::NativeCodepoint(_)
                     | DecodedInput::RawTermcode { .. }
                     | DecodedInput::CursorPositionReport { .. } => {

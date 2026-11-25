@@ -61,7 +61,7 @@ pub enum Event {
     ReparseTerminalInput { id: u64, pieces: Vec<TerminalInputPiece> },
     ContinueInput,
     Resize { cols: u16, rows: u16 },
-    Paste(String),
+    Paste(ByteText),
     FileLoaded { request: RequestId, result: Result<Loaded, IoError> },
     FileSaved { request: RequestId, result: Result<SavedMeta, IoError> },
     SyntaxReady { buffer: BufferId, version: u64, highlights: Highlights },
@@ -494,6 +494,8 @@ pub enum Layout {
 | Bracketed paste | 貼り付けをマッピングやインデントから分離する | 通常の打鍵として扱う |
 | Kitty keyboard protocol | `<C-i>` と `<Tab>` などを区別する | 従来のキー表現で動く |
 | Focus reporting | 外部変更を照合する契機を受け取る | 保存前の照合だけが働く |
+
+Bracketed pasteの開始列と終了列は `t_PS` と `t_PE` を使い、端末のread境界を越えて解釈します。開始後の内容はキー列としてマッピングせず、元バイトを保持した `Event::Paste(ByteText)` で渡します。本文ではCRとLFをそれぞれ改行として扱い、タブや制御文字を保持します。通常モードでは先頭列で挿入し、それ以外の列ではカーソル直後に挿入します。Insertではそのモードを保ち、Visualでは選択を置き換えます。コマンド行では入力欄へ挿入し、確定キーを待ちます。
 
 `<Esc>` とAltキー列の区別には `ttimeoutlen` を使います。待ち時間はタイマーの `Effect` で要求し、`handle` を止めません。Mainの未確定raw prefixはRootのInputStateが保持し、Engineの一意なIDでタイマーを要求します。確定済みの `Event::Key` は待機しません。従来caller向けの `Event::TerminalKey` と単体テストも保持します。`ttimeoutlen` 未指定（Vimの-1相当）では `timeoutlen`（既定1000ms）へ従います。
 

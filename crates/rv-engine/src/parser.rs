@@ -232,6 +232,10 @@ impl Parser {
     pub(super) fn mapping_allowed(&self) -> bool {
         matches!(self.prefix, Prefix::None)
     }
+    pub(super) fn waiting_for_command_character(&self) -> bool {
+        !matches!(self.prefix, Prefix::None)
+    }
+
     pub(super) fn operator_pending(&self) -> bool {
         self.operator.is_some()
     }

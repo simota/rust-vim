@@ -41,6 +41,7 @@ fn observe(input: DecodedInput) -> Value {
             return json!({"row": row, "column": column});
         }
         DecodedInput::InvalidByte(byte) => return json!({"raw":byte}),
+        DecodedInput::Paste(bytes) => return json!({"paste":bytes}),
         DecodedInput::NativeCodepoint(value) => vec![value],
     };
     json!({"chars":chars})

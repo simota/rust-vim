@@ -1556,6 +1556,9 @@ pub(crate) fn decoded_event(decoded: DecodedInput) -> Option<Event> {
     }
     let key = match decoded {
         DecodedInput::RawTermcode { .. } => unreachable!("unwrapped terminal candidate"),
+        DecodedInput::Paste(bytes) => {
+            return Some(Event::Paste(rv_core::ByteText::from_bytes(&bytes)));
+        }
         DecodedInput::CursorPositionReport { row, column } => {
             return Some(Event::TerminalCursorPosition { row, column });
         }
