@@ -894,6 +894,15 @@ fn run_shell_io_interactive_work<K>(
     input: ShellIoInput<'_, K>,
     run: impl FnOnce(crate::fileio::PipeInput<'_>) -> Result<rv_engine::FilterResult, IoError>,
 ) -> io::Result<FilterResponse<K>> {
+    if shell.as_os_str().is_empty() {
+        return Ok(FilterResponse {
+            result: run(crate::fileio::PipeInput {
+                read: input.read,
+                unread: input.unread,
+            }),
+            next_key: None,
+        });
+    }
     let mut signals = ShellSignals::ignore()?;
     let work = || {
         let mut input_needs_ack = false;

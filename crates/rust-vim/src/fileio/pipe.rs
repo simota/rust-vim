@@ -45,6 +45,9 @@ pub(super) fn run_pipe_command(
     config: super::ShellIoConfig<'_>,
     mut terminal: Option<PipeInput<'_>>,
 ) -> Result<FilterOutput, IoError> {
+    if settings.program.as_os_str().is_empty() {
+        return Ok(FilterOutput::empty_shell());
+    }
     let mut command = prepare_shell_command(settings, shellquote, script, cwd)?;
     command.stdin(Stdio::piped()).stdout(Stdio::piped());
     let capture = config.mode != rv_engine::ShellIoMode::Write;

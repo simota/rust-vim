@@ -4,6 +4,14 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+全機能ビルド、整形、Clippy、Rustテスト2,858件が通過した。既存のパイプ起動失敗9条件、シェル改行54状態と実端末2対も一致した。証跡は `/tmp/rv-filter-empty.nrBJ6i/` の `workspace.log`、`pipe-exec.log` と `newlines.log`。
+
+空の `shell` で範囲フィルター、`:read !`、`:write !` を実行したときの診断、保存、undoを固定Vimに合わせた。一時ファイル方式では出力の読み込みが必要な場合にE91とE485を表示する。パイプ方式の読込・置換では空の出力を通常の処理に渡し、範囲・モードに応じて変更済み状態を更新する。直後、undo、undo後のredoを含む144条件と、画面・応答・保存バイト・端末復元の実端末32対が一致した。修正前は同じ144条件のうち109条件で差が出た。証跡は `/tmp/rv-filter-empty.nrBJ6i/` の `verified-144.json`、`pty-verified.json` と `red-144.json`。
+
+独立クローンの `061ff35` 全CIは `differential-file-readonly-write.py` の52条件中10条件で停止した。いずれも親ディレクトリ不在の保存先で、単一メッセージ欄は空だが、Exコマンドごとの出力にはE212があった。元の観測で同じ10件を再現し、ページャーの出力も取得する診断用の再実行では52件すべて一致した。元の全CIは `/tmp/rust-vim-full-ci-write-open.7JJ3dm/status.json`、比較は `/tmp/rv-filter-empty.nrBJ6i/` の `ci-061-readonly-write.json`、`readonly-replay.json` と `readonly-pager-replay.json` にある。
+
+保存の比較器にE212の一致を加えた再実行では、Latin-1で表現できない文字を含むバッファと親ディレクトリ不在が重なった2件で差が出た。VimはE212を返し、rust-vimは符号化のエラーを先に返す。2件の保存先はどちらも作られず、元ファイルは保持された。固定Vimでは同じ条件でリンク先が開けない場合にE166、強制保存先がディレクトリならE502を確認した。強化した比較器は次の修正の回帰テストとして作業ツリーに残した。証跡は同ディレクトリの `readonly-strengthened.json`、`readonly-final.log` と `write-diagnostic-precedence.json`。
+
 範囲なしの `:!` で `shell` が空ならE91を返す。通常と `silent` は診断とEnter待ちを表示し、後続Exを中断する。`silent!` は診断とEnter待ちを省き、継続する。固定Vim 8.2.3995との実端末7対で診断、応答後の画面、後続Ex、通常キー `x` の再生、保存バイトと端末復元が一致した。`shellcmdflag` に実行可能名を置いても子の副作用はなかった。旧版は6対で差が出た。全機能ビルド、整形、Clippy、全機能のRustテスト2,858件、既存のシェル起動25対とコマンド表示12対も通過した。証跡は `/tmp/rv-empty-shell.XK61Ei/` の `verified.json`、`red-final-suite.json`、`external.json`、`echo.json` と `workspace.log`。
 
 フィルターは固定Vimの追加48条件で、カーソル、操作マーク、変更マーク、undo、継続、バッファを記録した。一時ファイルの読込・置換はE91の後にE485が出る。パイプ読込は本文に追加がない場合も変更済みになり、パイプ置換は対象行を削除する。Enter待ちから `:` を入力するとVimは空の画面で次のコマンド行を開く。E91を伴わない通常シェルでも rust-vim はこの場面で本文を表示しており、外部コマンドの通過条件には残した。証跡は同ディレクトリの `filter-reference/observations.json`、`replayed.json` と `replayed-errors.json`。

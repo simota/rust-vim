@@ -801,7 +801,7 @@ impl Editor {
         }) {
             return Vec::new();
         }
-        let pending = self.pending_shell.take().expect("matching filter");
+        let mut pending = self.pending_shell.take().expect("matching filter");
         let mut filter = pending.filter.expect("filter request");
         let stale = self.active_window != filter.window
             || self.windows[self.active_window].buffer != filter.buffer
@@ -814,8 +814,34 @@ impl Editor {
             }
             Ok(result)
         });
+        let empty_shell_error = if pending.shell.as_os_str().is_empty() {
+            match &result {
+                Ok(_) => Some(EMPTY_SHELL_DIAGNOSTIC.to_owned()),
+                Err(error) if error.0.lines().next() == Some(EMPTY_SHELL_DIAGNOSTIC) => {
+                    Some(error.0.clone())
+                }
+                Err(_) => None,
+            }
+        } else {
+            None
+        };
+        if empty_shell_error.is_some()
+            && filter.silence == crate::ExSilence::MessagesAndErrors
+            && pending.diagnostic.is_none()
+            && let Some(continuation) = pending.continuation.take()
+        {
+            self.input.prepend_action(continuation);
+        }
+        let background = (empty_shell_error.is_some()
+            && filter.interactive
+            && filter.silence != crate::ExSilence::MessagesAndErrors)
+            .then(|| self.capture_readonly_background());
         match result {
             Err(error) => {
+                if let Some(error) = empty_shell_error {
+                    self.set_cursor(filter.cursor);
+                    return self.finish_empty_shell_filter(&filter, error, background);
+                }
                 if filter.mode != ShellIoMode::Replace {
                     self.set_cursor(filter.cursor);
                 }
@@ -866,7 +892,8 @@ impl Editor {
                 }
             }
             Ok(result) => {
-                if pending.diagnostic.is_none()
+                if empty_shell_error.is_none()
+                    && pending.diagnostic.is_none()
                     && let Some(continuation) = pending.continuation
                 {
                     self.input.prepend_action(continuation);
@@ -900,6 +927,12 @@ impl Editor {
                 }
                 if filter.mode != ShellIoMode::Replace {
                     self.finish_shell_io(&filter, result.output);
+                    if let Some(error) = empty_shell_error {
+                        if filter.mode == ShellIoMode::Read {
+                            self.set_buffer_modified(filter.buffer, true);
+                        }
+                        return self.finish_empty_shell_filter(&filter, error, background);
+                    }
                     if filter.silence != crate::ExSilence::Inherit {
                         self.clear_message();
                         self.clear_completed_command_line_echo();
@@ -997,6 +1030,9 @@ impl Editor {
                 self.buffers[id].set_change_mark(Pos { line: at, byte: 0 });
                 self.set_cursor(Pos { line: at, byte: 0 });
                 self.execute_motion(crate::Motion::FirstNonBlank, None);
+                if let Some(error) = empty_shell_error {
+                    return self.finish_empty_shell_filter(&filter, error, background);
+                }
                 let quiet = filter.silence != crate::ExSilence::Inherit;
                 if quiet {
                     self.clear_message();
@@ -1054,6 +1090,44 @@ impl Editor {
 }
 
 impl Editor {
+    fn finish_empty_shell_filter(
+        &mut self,
+        filter: &PendingFilter,
+        error: String,
+        mut background: Option<crate::readonly_warning::ReadonlyPreview>,
+    ) -> Vec<Effect> {
+        if let Some(background) = background.as_mut() {
+            background.command = if filter.mode == ShellIoMode::Write
+                && filter.silence == crate::ExSilence::Inherit
+            {
+                self.completed_command_line_echo()
+                    .map(crate::CommandLineEcho::physical_text)
+            } else {
+                None
+            };
+        }
+        self.clear_completed_command_line_echo();
+        if filter.silence == crate::ExSilence::MessagesAndErrors {
+            self.clear_message();
+        } else {
+            self.fail_global();
+            self.flush_generated_input();
+            if let Some(background) = background {
+                let mut messages: Vec<_> = error.lines().map(str::to_owned).collect();
+                if !filter.temporary
+                    && filter.mode == ShellIoMode::Replace
+                    && filter.lines.len() > self.report_threshold()
+                {
+                    messages.push(format!("{} lines filtered", filter.lines.len()));
+                }
+                self.show_history_messages(background, messages);
+            } else {
+                self.report_message(error);
+            }
+        }
+        self.drain_input()
+    }
+
     fn finish_shell_io(&mut self, pending: &PendingFilter, output: Option<rv_core::ByteText>) {
         use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
         let id = pending.buffer;

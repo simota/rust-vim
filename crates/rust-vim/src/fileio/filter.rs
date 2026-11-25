@@ -15,6 +15,15 @@ pub struct FilterOutput {
 }
 
 impl FilterOutput {
+    pub(super) fn empty_shell() -> Self {
+        // No child was started. The engine uses the empty shell setting to
+        // report E91 separately from the filter's output and exit status.
+        Self {
+            status: ExitStatus::from_raw(1 << 8),
+            output: Vec::new(),
+        }
+    }
+
     pub(crate) fn shell_exec_failure(error: &std::io::Error) -> Option<Self> {
         matches!(
             error.raw_os_error(),
@@ -186,14 +195,24 @@ pub fn run_shell_io_command_controlled(
 #[derive(Debug)]
 pub struct PreparedShellIo {
     _directory: tempfile::TempDir,
-    command: Command,
+    command: Option<Command>,
     output_path: std::path::PathBuf,
     mode: rv_engine::ShellIoMode,
     quiet: bool,
 }
 impl PreparedShellIo {
     pub fn run(mut self) -> Result<FilterOutput, IoError> {
-        let status = match self.command.status() {
+        let Some(command) = self.command.as_mut() else {
+            if self.mode == rv_engine::ShellIoMode::Write {
+                return Ok(FilterOutput::empty_shell());
+            }
+            return Err(IoError(format!(
+                "{}\nE485: Can't read file {}",
+                rv_engine::EMPTY_SHELL_DIAGNOSTIC,
+                self.output_path.display(),
+            )));
+        };
+        let status = match command.status() {
             Ok(status) => status,
             Err(error) => {
                 if self.quiet
@@ -405,17 +424,22 @@ fn prepare_shell_io_files_with(
             });
         }
     }
-    let mut command = prepare_shell_io_command_configured(
-        settings,
-        shellquote,
-        script,
-        &input_path,
-        &output_path,
-        cwd,
-        config,
-    )?;
+    let command = if settings.program.as_os_str().is_empty() {
+        None
+    } else {
+        let mut command = prepare_shell_io_command_configured(
+            settings,
+            shellquote,
+            script,
+            &input_path,
+            &output_path,
+            cwd,
+            config,
+        )?;
+        crate::shell::reset_child_signals(&mut command);
+        Some(command)
+    };
     let quiet = config.options.silence != rv_engine::ExSilence::Inherit;
-    crate::shell::reset_child_signals(&mut command);
     Ok(PreparedShellIo {
         _directory: directory,
         command,
