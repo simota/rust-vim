@@ -560,9 +560,6 @@ fn execute_set_words(
         {
             continue;
         }
-        if word_bytes.has_raw_bytes() && (word.starts_with("t_") || word.starts_with('<')) {
-            return Err("原バイトのtermcode引数は未対応です".into());
-        }
         let split = word
             .find(['=', ':', '?', '&', '<', '+', '^', '-', '!'])
             .unwrap_or(word.len());

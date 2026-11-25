@@ -50,3 +50,28 @@ fn input_termcap_aliases_use_the_two_original_name_bytes() {
         assert!(editor.message_bytes().unwrap().ends_with(b"after"));
     }
 }
+
+#[test]
+fn invalid_raw_special_key_names_report_unknown_option_and_stop() {
+    let cases: &[(&[u8], &str)] = &[
+        (b"<\xff>", "<<ff>>"),
+        (b"<C-\xff>", "<C-<ff>>"),
+        (b"<M-\xff>", "<M-<ff>>"),
+        (b"<S-\x80>", "<S-<80>>"),
+        (b"<Bad\xfe>", "<Bad<fe>>"),
+    ];
+    for &(name, displayed) in cases {
+        for suffix in ["?", "=ABC", "&"] {
+            let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+            let command =
+                ByteText::from_bytes(&[b"set ", name, suffix.as_bytes(), b"|set number"].concat());
+            editor.execute_ex_text(&command);
+            let expected = format!("E518: Unknown option: {displayed}{suffix}");
+            assert_eq!(editor.message(), Some(expected.as_str()));
+            assert_eq!(
+                editor.option("number"),
+                Some(&rv_engine::OptionValue::Bool(false))
+            );
+        }
+    }
+}
