@@ -105,6 +105,11 @@ alias_cases += [(target, command, readonly, None)
 alias_cases += [('other', command, False, known_target)
                 for known_target in ['unrelated', 'soft', 'hard']
                 for command in ['w', 'w!']]
+
+# Observed with Vim 8.2.3995, including saved bytes and inode relationships.
+records = json.loads(Path(__file__).with_name('ex-write-alias-native.json').read_text(encoding='utf-8'))
+fixed_aliases = {tuple(row['case']): row['state'] for row in records}
+assert len(fixed_aliases) == len(records), 'duplicate write-alias cases'
 for target, command, readonly, known_target in alias_cases:
     with tempfile.TemporaryDirectory(prefix='rv-write-alias-') as directory:
         root = Path(directory)
@@ -113,5 +118,11 @@ for target, command, readonly, known_target in alias_cases:
             side.mkdir()
         expected = observe_alias_write(sides[0], True, target, command, readonly, known_target)
         actual = observe_alias_write(sides[1], False, target, command, readonly, known_target)
-    assert actual == expected, (target, command, readonly, known_target, expected, actual)
+    case = (target, command, readonly, known_target)
+    fixed = fixed_aliases.pop(case)
+    fixed['source'] = bytes(fixed['source'])
+    fixed['destination'] = bytes(fixed['destination'])
+    assert expected == fixed, ('fixed Vim write alias', case, fixed, expected)
+    assert actual == expected, (case, expected, actual)
+assert not fixed_aliases, ('unused write-alias cases', list(fixed_aliases))
 print(f'Ex write aliases: {len(alias_cases)} states, target bytes and links matched Vim 8.2')
