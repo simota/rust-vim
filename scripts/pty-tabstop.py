@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory(prefix="rv-tabstop-pty-") as directory:
             ("default", ""),
             ("number", "number"),
             ("double", "ambiwidth=double"),
+            ("status", "number laststatus=2"),
         ):
             config.write_text(f"set shortmess+=F ttimeoutlen=20 {setting}\n")
             diff = narrow.mode_differences(
@@ -48,10 +49,11 @@ with tempfile.TemporaryDirectory(prefix="rv-tabstop-pty-") as directory:
                 [b"0", b"$", b":set ts=9\r", b"\x0c", b"k"], b"",
                 saved=wrapped_body, startup_config=config, height=12, cwd=temp,
                 body=wrapped_body,
+                source_path=temp / "source" if label == "status" else None,
                 startup_ready=lambda frame: any("first" in row for row in frame["rows"]),
             )
             results.append((width, 9, label, diff))
             print(width, "wrapped", label, diff, flush=True)
 
-assert len(results) == 30
+assert len(results) == 33
 assert not any(diff for _, _, _, diff in results), results

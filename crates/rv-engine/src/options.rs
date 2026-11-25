@@ -1319,10 +1319,7 @@ impl super::Editor {
         }
         let changed_number_gutter =
             old_number_gutter.is_some_and(|width| width != self.number_gutter_width());
-        if (def.name == "number" && target != OptionTarget::Global)
-            || changed_number_gutter
-            || changed_tabstop
-        {
+        if (def.name == "number" && target != OptionTarget::Global) || changed_number_gutter {
             self.windows[self.active_window].top_screen_row = 0;
         }
         if matches!(def.name, "number" | "ambiwidth") || changed_number_gutter || changed_tabstop {

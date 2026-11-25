@@ -22,6 +22,7 @@ struct Painter<'a> {
     tabstop: NonZeroUsize,
     height: usize,
     skip: usize,
+    visible_from: usize,
     logical_cursor: Option<(u16, usize)>,
     virtual_cursor_column: Option<usize>,
     native_row: usize,
@@ -69,18 +70,14 @@ impl Painter<'_> {
         }
     }
     fn wrap(&mut self) {
-        if let Some(row) = self.row.checked_sub(self.skip)
-            && let Some(wrapped) = self.frame.wrapped_rows.get_mut(row)
-        {
-            *wrapped = true;
-        }
-        if self.row >= self.skip
-            && let Some(wrapped) = self
-                .wraps
-                .as_mut()
-                .and_then(|wraps| wraps.get_mut(self.row - self.skip))
-        {
-            *wrapped = true;
+        if self.row >= self.visible_from {
+            let row = self.row - self.skip;
+            if let Some(wrapped) = self.frame.wrapped_rows.get_mut(row) {
+                *wrapped = true;
+            }
+            if let Some(wrapped) = self.wraps.as_mut().and_then(|wraps| wraps.get_mut(row)) {
+                *wrapped = true;
+            }
         }
         self.row += 1;
         self.col = 0;
@@ -93,7 +90,7 @@ impl Painter<'_> {
         let start_row = self.row;
         let start_col = self.col;
         let visible = self.height.min(usize::from(self.frame.dimensions().1));
-        let first = start_row.max(self.skip);
+        let first = start_row.max(self.visible_from);
         let limit = end_row
             .saturating_add(1)
             .min(self.skip.saturating_add(visible));
@@ -116,14 +113,14 @@ impl Painter<'_> {
         if self.style != Style::Normal {
             cell.style = self.style;
         }
-        if self.row >= self.skip && self.row - self.skip < self.height {
+        if self.row >= self.visible_from && self.row - self.skip < self.height {
             self.frame
                 .set_cell(col + self.left, (self.row - self.skip) as u16, cell);
         }
     }
     fn cursor(&mut self, col: u16, row: usize, base_style: Style) {
         self.logical_cursor = Some((col, row));
-        if row >= self.skip && row - self.skip < self.height {
+        if row >= self.visible_from && row - self.skip < self.height {
             self.frame
                 .set_cursor(Some((col + self.left, (row - self.skip) as u16)));
             self.frame.set_cursor_base_style(base_style);
@@ -284,6 +281,7 @@ fn render_buffer_at(
         tabstop: editor.presentation_text_metrics().tabstop,
         height,
         skip: top_screen_row,
+        visible_from: top_screen_row,
         logical_cursor: None,
         virtual_cursor_column: None,
         native_row: 0,
@@ -303,21 +301,22 @@ fn render_buffer_at(
         let Some(text) = editor.presentation_buffer().line_content(line) else {
             break;
         };
+        let first_row = painter.row;
+        // Vim's skipcol also clips later lines while the viewport starts
+        // within a wrapped line.
+        let clipped = if line == topline { 0 } else { top_screen_row };
+        painter.skip += clipped;
+        painter.visible_from = painter.skip.max(first_row + clipped);
         let start = index.as_deref_mut().map_or_else(Point::default, |index| {
             index.start(
                 editor.presentation_buffer(),
                 line,
-                painter.skip.saturating_sub(painter.row),
+                painter.visible_from.saturating_sub(first_row),
             )
         });
-        let hidden_top = line == topline && top_screen_row > 0;
-        if left > 0 && (hidden_top || (start.row == 0 && painter.row >= painter.skip)) {
-            let row = if hidden_top {
-                0
-            } else {
-                (painter.row - painter.skip) as u16
-            };
-            render_number_label(painter.frame, left, row, line, hidden_top);
+        if left > 0 {
+            let row = (painter.visible_from - painter.skip) as u16;
+            render_number_label(painter.frame, left, row, line, top_screen_row != 0);
         }
         let selection = editor
             .visual_selection()
@@ -352,7 +351,7 @@ fn render_buffer_at(
                     full,
                 ))
             });
-        let first_row = painter.row;
+        let native_origin = painter.native_row;
         draw_line_from(
             &mut painter,
             text,
@@ -369,6 +368,15 @@ fn render_buffer_at(
                     .expect("painted line"),
             }),
         );
+        if clipped != 0 {
+            painter.row = painter.row.max(painter.visible_from) - clipped;
+            painter.native_row = painter
+                .native_row
+                .saturating_sub(clipped)
+                .max(native_origin + 1);
+        }
+        painter.skip -= clipped;
+        painter.visible_from = painter.skip;
         if line != topline && painter.row >= painter.skip + height {
             let first_row = first_row.saturating_sub(painter.skip);
             if painter.wraps.is_some() {
@@ -776,6 +784,7 @@ fn measure_line(
         tabstop: metrics.tabstop,
         height: usize::MAX,
         skip: 0,
+        visible_from: 0,
         row: 0,
         col: 0,
         style: Style::Normal,
@@ -1330,7 +1339,29 @@ impl Renderer {
             editor.presentation_buffer(),
             editor.presentation_text_metrics(),
         );
+        let buffer = editor
+            .window(editor.active_window_id())
+            .expect("active window")
+            .buffer_id();
+        let tabstop = editor.presentation_text_metrics().tabstop;
         if !retain_viewport {
+            let (top, skip) = editor.presentation_viewport();
+            let body_rows = dimensions.1.saturating_sub(1 + status_rows);
+            if skip != 0
+                && self
+                    .command_echo_viewport
+                    .is_some_and(|(old_buffer, _, old_tabstop)| {
+                        old_buffer == buffer && old_tabstop != tabstop
+                    })
+                && (top != editor.presentation_cursor().0
+                    || self
+                        .index
+                        .measure(editor.presentation_buffer(), top, None, false)
+                        .0
+                        <= usize::from(body_rows))
+            {
+                editor.set_viewport(top, 0);
+            }
             ensure_with(editor, screen_valid, false, |editor, line, cursor| {
                 if editor.presentation_buffer().line_content(line).is_some() {
                     self.index
@@ -1348,12 +1379,7 @@ impl Renderer {
                 }
             });
         }
-        let buffer = editor
-            .window(editor.active_window_id())
-            .expect("active window")
-            .buffer_id();
         let viewport = editor.presentation_viewport();
-        let tabstop = editor.presentation_text_metrics().tabstop;
         if screen_valid && status_changed {
             self.command_echo_viewport = Some((buffer, viewport, tabstop));
         } else if screen_valid
@@ -1367,8 +1393,7 @@ impl Renderer {
                     // top line still redraws the command row.
                     previous == buffer
                         && old != viewport
-                        && (previous_tabstop == tabstop
-                            || viewport.1 != 0 && viewport.1 != old.1 && status_rows == 0)
+                        && (previous_tabstop == tabstop || viewport.1 != 0 && viewport.1 != old.1)
                 })
         {
             editor.clear_completed_command_line_echo();
