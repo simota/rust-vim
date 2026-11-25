@@ -1,4 +1,4 @@
-use rv_engine::{Editor, Event, Key, OptionValue};
+use rv_engine::{Editor, Event, Key, OPTION_DEFS, OptionValue};
 use std::rc::Rc;
 fn editor() -> Editor {
     Editor::with_text("alpha\nnext\nlast".into()).with_ex_handler(Rc::new(rv_ex::Executor))
@@ -346,6 +346,85 @@ fn current_numeric_values_complete_after_assignment_operators_and_use_the_reques
             input(&mut e, &format!(":{prefix}\t"));
             let value = if command == "setglobal" { 7 } else { 5 };
             assert_eq!(e.command_line(), Some(format!("{prefix}{value}").as_str()));
+        }
+    }
+}
+
+#[test]
+fn every_declared_typed_option_completes_its_default_value() {
+    // Captured with Vim 8.2.3995 at 80×24. fileencodings uses our documented default.
+    let defaults = [
+        ("ambiwidth", "single"),
+        ("cpoptions", "aABceFs"),
+        ("fileencoding", ""),
+        ("fileencodings", "utf-8,cp932,euc-jp,latin1"),
+        ("fileformat", "unix"),
+        ("fileformats", "unix,dos"),
+        ("history", "50"),
+        ("isfname", "@,48-57,/,.,-,_,+,,,#,$,%,~,="),
+        ("isident", "@,48-57,_,192-255"),
+        ("laststatus", "1"),
+        ("maxmapdepth", "1000"),
+        ("modelines", "5"),
+        ("numberwidth", "4"),
+        ("pastetoggle", ""),
+        ("report", "2"),
+        ("scroll", "11"),
+        ("shiftwidth", "8"),
+        ("shell", "/bin/sh"),
+        ("shellcmdflag", "-c"),
+        ("shellquote", ""),
+        ("shellredir", ">%s\\ 2>&1"),
+        ("shellxescape", ""),
+        ("shellxquote", ""),
+        ("shortmess", "filnxtToOS"),
+        ("suffixes", ".bak,~,.o,.h,.info,.swp,.obj"),
+        ("tabstop", "8"),
+        ("textwidth", "0"),
+        ("timeoutlen", "1000"),
+        ("ttimeoutlen", "-1"),
+        ("viminfo", "'100,<50,s10,h"),
+        ("viminfofile", ""),
+        ("wildchar", "<Tab>"),
+        ("wildcharm", "0"),
+        ("wildignore", ""),
+        ("wildmode", "full"),
+        ("wrapmargin", "0"),
+    ];
+    let definitions: Vec<_> = OPTION_DEFS
+        .iter()
+        .filter(|definition| !matches!(definition.default, OptionValue::Bool(_)))
+        .collect();
+    assert_eq!(definitions.len(), defaults.len());
+
+    let mut e = editor();
+    e.handle(Event::Resize { cols: 80, rows: 24 });
+    for definition in definitions {
+        let (_, local) = defaults
+            .iter()
+            .find(|(name, _)| *name == definition.name)
+            .unwrap_or_else(|| panic!("missing default for {}", definition.name));
+        for name in [Some(definition.name), definition.short]
+            .into_iter()
+            .flatten()
+        {
+            for command in ["set", "setlocal", "setglobal"] {
+                let value = if definition.name == "scroll" && command == "setglobal" {
+                    "0"
+                } else {
+                    local
+                };
+                for operator in ["=", ":", "+=", "^=", "-="] {
+                    let prefix = format!("{command} {name}{operator}");
+                    input(&mut e, &format!(":{prefix}\t"));
+                    assert_eq!(
+                        e.command_line(),
+                        Some(format!("{prefix}{value}").as_str()),
+                        "{prefix}"
+                    );
+                    input(&mut e, "\x1b");
+                }
+            }
         }
     }
 }
