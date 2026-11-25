@@ -292,6 +292,8 @@ READONLY_CONFIRMATIONS = {
     'readonly-confirm-last': (b's/^/Z/c\n', b'l', b'Z\nnext\nlast\nend\n', True, False),
     'readonly-confirm-write-next-line': (b's/^/Z/c\nwrite\n', b'y', b'Z\nnext\nlast\nend\n', True, True),
     'readonly-confirm-write-same-line': (b's/^/Z/c | write\n', b'y', b'Z\nnext\nlast\nend\n', True, True),
+    'readonly-confirm-explicit-next-line': (b'edit! @SOURCE@\ns/^/Z/c\nwrite\n', b'y', b'Zabc\nnext\nlast\nend\n', True, True),
+    'readonly-confirm-explicit-same-line': (b'silent edit! @SOURCE@\ns/^/Z/c | write\n', b'y', b'Zabc\nnext\nlast\nend\n', True, True),
 }
 CASES += [(label, config, answer, expected)
           for label, (config, answer, expected, _, _) in READONLY_CONFIRMATIONS.items()]
@@ -458,12 +460,15 @@ for label, config, answer, expected in CASES:
                     cooked, alternate, _ = bytes(raw[events[-1]['raw_size']:]).partition(b'\x1b[?1049h')
                     markers = [b'W10: Warning: Changing a readonly file', b'E45:']
                     position = [cooked.find(marker) for marker in markers]
+                    line = 2 if label.startswith('readonly-confirm-explicit') else 1
+                    warning_line = f'line {line:4}:'.encode()
+                    next_line = f'line {line + 1:4}:'.encode()
                     if alternate == b'' or [index >= 0 for index in position] != [warn, write_error]:
                         row[who]['readonly_diagnostics'] = cooked.decode('utf-8', errors='replace')
                     elif warn and (
                         cooked.count(b'Error detected while processing ') != 1
-                        or (b'line    2:' in cooked) != label.endswith('next-line')
-                        or not 0 <= cooked.find(b'line    1:') < position[0]
+                        or (next_line in cooked) != label.endswith('next-line')
+                        or not 0 <= cooked.find(warning_line) < position[0]
                         or write_error and not position[0] < position[1]
                         or cooked.find(b'Press ENTER or type command to continue') <= max(position)
                     ):

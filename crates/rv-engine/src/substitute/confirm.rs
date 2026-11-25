@@ -333,17 +333,19 @@ impl Editor {
     pub(crate) fn resume_readonly_substitute_confirmation(
         &mut self,
         mut task: PendingSubstitute,
+        cooked_startup: bool,
     ) -> Vec<Effect> {
-        task.warning_background = Some(crate::readonly_warning::ReadonlyPreview {
-            buffer: task.preview.as_ref().map_or_else(
-                || Buffer::from_snapshot(self.buffers[task.buffer].snapshot()),
-                |preview| Buffer::from_snapshot(preview.snapshot()),
-            ),
-            highlight: task.highlight.clone(),
-            cursor: (task.cursor.line, task.cursor.byte),
-            viewport: self.presentation_viewport(),
-            command: self.readonly_warning_command().map(str::to_owned),
-        });
+        task.warning_background =
+            (!cooked_startup).then(|| crate::readonly_warning::ReadonlyPreview {
+                buffer: task.preview.as_ref().map_or_else(
+                    || Buffer::from_snapshot(self.buffers[task.buffer].snapshot()),
+                    |preview| Buffer::from_snapshot(preview.snapshot()),
+                ),
+                highlight: task.highlight.clone(),
+                cursor: (task.cursor.line, task.cursor.byte),
+                viewport: self.presentation_viewport(),
+                command: self.readonly_warning_command().map(str::to_owned),
+            });
         let (_, step) = task
             .readonly_write
             .take()
@@ -371,6 +373,10 @@ impl Editor {
                     return self.suspend_startup_confirmation(task, after);
                 }
                 if let Some((request, _)) = task.readonly_write {
+                    if self.cooked_startup_confirmation() {
+                        self.startup_readonly_warning =
+                            Some(crate::StartupReadonlyWarning::Substitute { confirmed: true });
+                    }
                     self.suspend_readonly(
                         request,
                         crate::readonly_warning::ReadonlyIntent::Confirmation(Box::new(task)),

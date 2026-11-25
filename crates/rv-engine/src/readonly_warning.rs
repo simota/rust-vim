@@ -101,6 +101,10 @@ pub(super) enum ReadonlyIntent {
 }
 
 impl Editor {
+    pub(crate) fn cooked_startup_confirmation(&self) -> bool {
+        self.startup_source.is_some() && self.startup_prints.is_some()
+    }
+
     pub(super) fn unreported_move_background(&self) -> Option<&ReadonlyPreview> {
         let view = self.unreported_move.as_ref()?;
         (view.owner == self.windows[self.active_window].buffer
@@ -515,6 +519,15 @@ impl Editor {
         }
         if let ReadonlyIntent::StartupSubstitute = task.intent {
             return self.finish_ex_io(request, !interrupted, Vec::new());
+        }
+        if self.cooked_startup_confirmation()
+            && let ReadonlyIntent::Confirmation(confirmation) = task.intent
+        {
+            if interrupted {
+                self.interrupt_readonly_substitute_confirmation(*confirmation);
+                return Vec::new();
+            }
+            return self.resume_readonly_substitute_confirmation(*confirmation, true);
         }
         if let ReadonlyIntent::ShellFilter(effect) = task.intent {
             let Effect::RunFilter { request, .. } = effect.as_ref() else {
@@ -1014,7 +1027,7 @@ impl Editor {
                 .run_prepared_substitute_join(lines, &flags, crate::ExSilence::Inherit)
                 .map(|()| Vec::new()),
             ReadonlyIntent::Confirmation(task) => {
-                Ok(self.resume_readonly_substitute_confirmation(*task))
+                Ok(self.resume_readonly_substitute_confirmation(*task, false))
             }
         };
         let mut effects = match result {

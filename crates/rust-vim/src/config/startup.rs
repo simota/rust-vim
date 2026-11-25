@@ -146,9 +146,9 @@ impl Startup {
     pub fn is_complete(&self) -> bool {
         self.complete
     }
-    fn source_error_header(&self) -> Vec<u8> {
+    fn source_error_header(path: &std::path::Path) -> Vec<u8> {
         let mut header = b"Error detected while processing ".to_vec();
-        header.extend_from_slice(self.path.as_os_str().as_encoded_bytes());
+        header.extend_from_slice(path.as_os_str().as_encoded_bytes());
         header.push(b':');
         header
     }
@@ -180,8 +180,9 @@ impl Startup {
         let line = format!("line {source_line:4}:{}", rv_engine::READONLY_WARNING);
         if matches!(kind, rv_engine::StartupReadonlyWarning::BeforeRead) {
             if self.source_diagnostic_line.is_none() {
-                self.preread_warning
-                    .push(rv_engine::ByteText::from_bytes(&self.source_error_header()));
+                self.preread_warning.push(rv_engine::ByteText::from_bytes(
+                    &Self::source_error_header(&self.path),
+                ));
             }
             self.preread_warning.push(line.into());
             self.source_diagnostic_line = Some(source_line);
@@ -189,8 +190,13 @@ impl Startup {
         }
         if let rv_engine::StartupReadonlyWarning::Substitute { confirmed } = kind {
             if self.source_diagnostic_line.is_none() {
+                let source = if confirmed {
+                    &self.source_path
+                } else {
+                    &self.path
+                };
                 self.reports.push(rv_engine::format_native_message(
-                    &self.source_error_header(),
+                    &Self::source_error_header(source),
                     false,
                 ));
             }
@@ -205,7 +211,7 @@ impl Startup {
             rv_engine::ByteText::default()
         } else {
             rv_engine::truncate_native_message(
-                &self.source_error_header(),
+                &Self::source_error_header(&self.path),
                 usize::from(editor.dimensions().0.saturating_sub(1)),
                 editor.ambiwidth(),
             )
@@ -242,7 +248,7 @@ impl Startup {
         }
         if self.source_diagnostic_line.is_none() {
             self.reports.push(rv_engine::format_native_message(
-                &self.source_error_header(),
+                &Self::source_error_header(&self.path),
                 false,
             ));
         }

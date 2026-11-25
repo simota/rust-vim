@@ -24,10 +24,17 @@ output.parent.mkdir(parents=True, exist_ok=True)
 assert subprocess.check_output([vim, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
 cases = []
 binaries = (('native', vim), ('rust', rust))
-for separator, interrupt, (who, binary) in product((b'\n', b' | '), (False, True), binaries):
+configurations = (
+    ('argument', b'', b's/^/Z/c', b'Z\n', b'Z\n'),
+    ('explicit-edit', b'edit! source\n', b's/^/Z/c', b'Zabc\n', b'abc\n'),
+    ('explicit-edit-split', b'edit! source\n', br's/^/Z\rY/c', b'Z\nYabc\n', b'Z\nabc\n'),
+)
+for (label, prefix, substitution, accepted, interrupted), separator, interrupt, (who, binary) in product(
+    configurations, (b'\n', b' | '), (False, True), binaries,
+):
     with tempfile.TemporaryDirectory(prefix="rv-confirm-signal-") as directory:
         path = Path(directory)
-        (path / 'config').write_bytes(b's/^/Z/c' + separator + b'write! following\n')
+        (path / 'config').write_bytes(prefix + substitution + separator + b'write! following\n')
         (path / 'source').write_bytes(b'abc\nnext\nlast\nend\n')
         (path / 'source').chmod(0o444)
         argv = ([binary, '-Nu', 'config', '-N', '-n', '-i', 'NONE'] if who == 'native'
@@ -52,17 +59,28 @@ for separator, interrupt, (who, binary) in product((b'\n', b' | '), (False, True
         try:
             wait_for(lambda: any('^E/^Y)?' in line for line in screen()))
             os.write(master, b'y\r')
-            wait_for(lambda: b'W10: Warning: Changing a readonly file' in raw)
+            wait_for(lambda: b'W10: Warning: Changing a readonly file' in raw
+                     or any('W10: Warning: Changing a readonly file' in line for line in screen()))
+            assert b'\x1b[?1049h' not in raw and termios.tcgetattr(slave)[3] & termios.ICANON, (
+                who, label, interrupt, screen(),
+            )
+            header = b'Error detected while processing ' + os.fsencode(path / 'config') + b':'
+            assert header in raw, (who, label, interrupt, screen())
+            source_line = 2 if prefix else 1
+            assert f'line {source_line:4}:'.encode() in raw, (who, label, interrupt, screen())
             row = {
                 'side': who,
+                'case': label,
                 'separator': separator.decode(),
                 'signal': interrupt,
                 'following_at_warning': (path / 'following').is_file(),
             }
             if interrupt:
                 child.send_signal(signal.SIGINT)
-            wait_for(lambda: b'\x1b[?1049h' in raw or b'Press ENTER' in raw)
-            if b'\x1b[?1049h' not in raw and interrupt:
+                wait_for(lambda: b'Interrupt: Press ENTER or type command to continue' in raw)
+                # Vim may still be flushing typeahead from SIGINT after drawing the prompt.
+                channel = Path(f'/proc/{child.pid}/wchan')
+                wait_for(lambda: any(wait in channel.read_text() for wait in ('select', 'poll')))
                 os.write(master, b'\r')
             wait_for(lambda: b'\x1b[?25h' in raw.partition(b'\x1b[?1049h')[2])
             row['following_after_warning'] = (path / 'following').is_file()
@@ -72,9 +90,10 @@ for separator, interrupt, (who, binary) in product((b'\n', b' | '), (False, True
             assert child.wait(timeout=10) == 0
             assert termios.tcgetattr(slave) == before
             assert (path / 'source').read_bytes() == b'abc\nnext\nlast\nend\n'
-            assert (path / 'saved').read_bytes() == b'Z\nnext\nlast\nend\n'
+            expected = (interrupted if interrupt else accepted) + b'next\nlast\nend\n'
+            assert (path / 'saved').read_bytes() == expected
             if row['following_after_warning']:
-                assert (path / 'following').read_bytes() == b'Z\nnext\nlast\nend\n'
+                assert (path / 'following').read_bytes() == expected
             cases.append(row)
             output.write_text(json.dumps(cases))
             print({key: value for key, value in row.items() if key != 'raw'}, flush=True)
@@ -85,7 +104,7 @@ for separator, interrupt, (who, binary) in product((b'\n', b' | '), (False, True
             os.close(master)
             os.close(slave)
 
-assert len(cases) == 8
+assert len(cases) == 24
 for row in cases:
     assert row['following_at_warning'] is False, row['side']
     assert row['following_after_warning'] == (not row['signal']), row['side']
