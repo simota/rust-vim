@@ -1,10 +1,8 @@
 //! Incremental syntax state, owned by the caller's parsing worker.
 
-use rv_core::Snapshot;
+use rv_core::{Edit, Pos, Snapshot};
 use std::ops::ControlFlow;
-use tree_sitter::{LanguageError, ParseOptions, Parser, Tree};
-
-pub use tree_sitter::InputEdit;
+use tree_sitter::{InputEdit, LanguageError, ParseOptions, Parser, Point, Tree};
 
 struct Parsed {
     snapshot: Snapshot,
@@ -31,7 +29,7 @@ impl SyntaxParser {
     pub fn reparse(
         &mut self,
         snapshot: &Snapshot,
-        changes: Option<(&Snapshot, &[InputEdit])>,
+        changes: Option<(&Snapshot, &[Edit])>,
         cancelled: impl Fn() -> bool,
     ) -> bool {
         if cancelled() || u32::try_from(snapshot.len_bytes()).is_err() {
@@ -50,8 +48,17 @@ impl SyntaxParser {
                 return None;
             }
             let mut tree = state.tree.clone();
-            for edit in edits {
-                tree.edit(edit);
+            for edit in baseline.edit_coordinates(edits)? {
+                u32::try_from(edit.old.end).ok()?;
+                u32::try_from(edit.new_end_byte).ok()?;
+                tree.edit(&InputEdit {
+                    start_byte: edit.old.start,
+                    old_end_byte: edit.old.end,
+                    new_end_byte: edit.new_end_byte,
+                    start_position: point(edit.start),
+                    old_end_position: point(edit.old_end),
+                    new_end_position: point(edit.new_end),
+                });
             }
             Some(tree)
         });
@@ -88,6 +95,10 @@ impl SyntaxParser {
             false
         }
     }
+}
+
+fn point(position: Pos) -> Point {
+    Point::new(position.line, position.byte)
 }
 
 fn same_text(left: &Snapshot, right: &Snapshot) -> bool {

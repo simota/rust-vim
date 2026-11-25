@@ -1,6 +1,5 @@
 use super::*;
 use rv_core::Buffer;
-use tree_sitter::Point;
 
 const SOURCE: &str = "fn kept() {}\nfn replaced() { old(); }\nfn tail() {}\n";
 
@@ -15,13 +14,9 @@ fn edits_reuse_an_unchanged_subtree() {
 
     let at = SOURCE.find("old").unwrap();
     let replacement = "renamed";
-    let edit = InputEdit {
-        start_byte: at,
-        old_end_byte: at + 3,
-        new_end_byte: at + replacement.len(),
-        start_position: Point::new(1, 16),
-        old_end_position: Point::new(1, 19),
-        new_end_position: Point::new(1, 16 + replacement.len()),
+    let edit = Edit {
+        range: at..at + 3,
+        text: replacement.into(),
     };
     let edited = Buffer::new(SOURCE.replace("old", replacement)).snapshot();
     assert!(syntax.reparse(&edited, Some((&baseline, &[edit])), || false));
@@ -86,4 +81,45 @@ fn cancellation_keeps_the_last_completed_tree_and_resets_the_parser() {
         syntax.state.as_ref().unwrap().tree.root_node().to_sexp(),
         "(source_file (struct_item name: (type_identifier)))"
     );
+}
+
+#[test]
+fn multiline_transaction_uses_the_same_points_as_a_full_parse() {
+    use rv_core::{MarkPolicy, Transaction, UndoSave};
+
+    let mut buffer =
+        Buffer::new("fn kept() {}\nfn replaced() { let value = \"日本\"; }\nfn tail() {}\n".into());
+    let before = buffer.snapshot();
+    let start = before.text().find("日本").unwrap();
+    let replacement = "日\n語";
+    let edits = vec![
+        Edit {
+            range: start..start + "日本".len(),
+            text: replacement.into(),
+        },
+        Edit {
+            range: start + replacement.len() + 1..start + replacement.len() + 1,
+            text: ".len()".into(),
+        },
+    ];
+    let mut incremental = SyntaxParser::rust().unwrap();
+    assert!(incremental.reparse(&before, None, || false));
+    let notice = buffer.apply(Transaction {
+        edits,
+        mark_policy: MarkPolicy::Text,
+        undo_save: UndoSave::Save,
+        cursor_before: Pos::default(),
+        cursor_after: Pos::default(),
+    });
+    let after = buffer.snapshot();
+    assert!(incremental.reparse(&after, Some((&before, &notice.edits)), || false));
+
+    let mut full = SyntaxParser::rust().unwrap();
+    assert!(full.reparse(&after, None, || false));
+    let tree = |parser: &SyntaxParser| {
+        let root = parser.state.as_ref().unwrap().tree.root_node();
+        assert!(!root.has_error());
+        (root.to_sexp(), root.end_position())
+    };
+    assert_eq!(tree(&incremental), tree(&full));
 }
