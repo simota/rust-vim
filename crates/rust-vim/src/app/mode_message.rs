@@ -1,4 +1,6 @@
-use rv_engine::{Editor, HistoryOutput, HistoryScreenChange, Key, Mode};
+use rv_engine::{
+    CompletionListContinuation, Editor, HistoryOutput, HistoryScreenChange, Key, Mode,
+};
 use rv_tui::{TerminalOutput, WildmenuBefore};
 use rv_view::{Cell, Frame, Style};
 use std::{
@@ -44,6 +46,7 @@ enum NarrowCommand {
 #[derive(Clone, Copy)]
 enum NarrowMenu {
     Scrolled,
+    Listed,
     TemporaryStatus,
     Status,
 }
@@ -146,7 +149,9 @@ impl NarrowCommand {
             && editor.completion_body_scroll() == 0;
         let next_menu = menu.then(|| {
             previous_menu.unwrap_or_else(|| {
-                if !opens_status {
+                if from_listing {
+                    NarrowMenu::Listed
+                } else if !opens_status {
                     NarrowMenu::Scrolled
                 } else if editor.completion_menu_uses_existing_status_line() {
                     NarrowMenu::Status
@@ -181,7 +186,14 @@ impl NarrowCommand {
         if completion_changed
             && let Some((before, old_rows, opens_menu, opens_listed_menu)) = completion
         {
-            if menu && !painted_menu && !(opens_menu && old_rows == 1 || opens_listed_menu) {
+            if menu && !painted_menu && !(opens_menu || opens_listed_menu) {
+                return Ok(None);
+            }
+            if opens_menu
+                && !painted_menu
+                && old_rows > 1
+                && reserved.max(((command.len() + 3) / usize::from(cols) + 1) as u16) <= old_rows
+            {
                 return Ok(None);
             }
             if !matches!(self, Self::Painted { command, rows, .. } if command == before && *rows == old_rows)
@@ -260,7 +272,7 @@ impl NarrowCommand {
         let Self::Painted {
             command,
             rows: command_rows,
-            menu: Some(menu @ (NarrowMenu::TemporaryStatus | NarrowMenu::Status)),
+            menu: Some(menu),
             ..
         } = self
         else {
@@ -269,6 +281,28 @@ impl NarrowCommand {
         if *command_rows <= 1
             || old.dimensions() != (cols, rows)
             || !frame.terminal_scrolls().is_empty()
+        {
+            return Ok(None);
+        }
+        if matches!(menu, NarrowMenu::Scrolled) {
+            if *command_rows <= rows.saturating_sub(5)
+                && (*command_rows..rows - 1).all(|row| {
+                    (0..cols).all(|col| old.cell(col, row - command_rows) == frame.cell(col, row))
+                })
+            {
+                rv_tui::restore_completion_listing(
+                    out,
+                    rows,
+                    rows - self.rows(),
+                    *command_rows,
+                    output,
+                )?;
+                old.scroll_region(0..rows, -i32::from(*command_rows));
+                clear_row(old, rows - 1);
+            }
+            return Ok(None);
+        }
+        if matches!(menu, NarrowMenu::Listed)
             || !(1..rows - self.rows())
                 .all(|row| (0..cols).all(|col| old.cell(col, row - 1) == frame.cell(col, row)))
         {
@@ -646,21 +680,26 @@ impl ModeMessage {
         }
         let repeated = match streamed {
             Some(list) if list.ptr_eq(&identity) => {
-                if old == frame || editor.filename_listing_pending() {
-                    self.streamed_completion = Some(list);
-                    self.narrow_command = std::mem::take(command);
-                    return Ok(true);
-                }
-                if let Some(painted) = command.try_draw(
-                    out,
-                    editor,
-                    (Some(old), frame),
-                    output,
-                    (completion_changed, true),
-                )? {
+                let pending = editor.filename_listing_pending();
+                // A placeholder can wrap on the physical terminal even when the input is unchanged.
+                if !pending
+                    && (completion_changed || old != frame)
+                    && let Some(painted) = command.try_draw(
+                        out,
+                        editor,
+                        (Some(old), frame),
+                        output,
+                        (completion_changed, true),
+                    )?
+                {
                     self.streamed_completion = Some(list);
                     self.narrow_command = painted;
                     *previous = Some(frame.clone());
+                    return Ok(true);
+                }
+                if pending || old == frame {
+                    self.streamed_completion = Some(list);
+                    self.narrow_command = std::mem::take(command);
                     return Ok(true);
                 }
                 return Ok(false);
@@ -676,14 +715,46 @@ impl ModeMessage {
         };
         let width = usize::from(cols);
         let command_rows = editor.command_line_display_rows() as u16;
-        let selects_after_listing =
-            !repeated && completion_changed && history.completion_selects_match();
-        let opens_menu = selects_after_listing && editor.command_completion_menu().is_some();
-        let (listed_input, listed_rows) = if selects_after_listing {
+        let continuation = if !repeated && completion_changed {
+            history.completion_list_continuation()
+        } else {
+            CompletionListContinuation::None
+        };
+        let longest_before_listing = matches!(
+            continuation,
+            CompletionListContinuation::Longest {
+                before_listing: true
+            }
+        );
+        let completes_after_listing = continuation != CompletionListContinuation::None;
+        let opens_menu = continuation == CompletionListContinuation::Match
+            && editor.command_completion_menu().is_some();
+        let (before, before_rows) = if completes_after_listing {
             let Some((before, before_rows, false)) = editor.completion_input() else {
                 return Ok(false);
             };
-            let placeholder_rows = ((before.len() + 3) / width + 1).max(usize::from(before_rows));
+            (before, before_rows)
+        } else {
+            (input.as_str(), command_rows)
+        };
+        let (listed_input, listed_rows) = if longest_before_listing {
+            (input.as_str(), (input.len() / width + 1) as u16)
+        } else {
+            (before, before_rows)
+        };
+        let rows_after_longest = if longest_before_listing {
+            let painted_rows = ((before.len() + 3).max(listed_input.len()) / width + 1)
+                .max(usize::from(before_rows));
+            if painted_rows > usize::from(rows) {
+                return Ok(false);
+            }
+            Some(painted_rows as u16)
+        } else {
+            None
+        };
+        if completes_after_listing {
+            let placeholder_rows =
+                ((listed_input.len() + 3) / width + 1).max(usize::from(listed_rows));
             let replay_rows =
                 (placeholder_rows - usize::from(opens_menu)).max(input.len() / width + 1);
             if replay_rows != usize::from(command_rows)
@@ -691,10 +762,7 @@ impl ModeMessage {
             {
                 return Ok(false);
             }
-            (before, before_rows)
-        } else {
-            (input.as_str(), command_rows)
-        };
+        }
         if candidates.is_empty() || heading != &listed_input[..listed_input.len().min(width)] {
             return Ok(false);
         }
@@ -718,7 +786,7 @@ impl ModeMessage {
                 output,
             )?
         } else {
-            if !command.can_append(listed_input, cols, listed_rows)
+            if !command.can_append(before, cols, before_rows)
                 || !u16::try_from(
                     history.shown() + usize::from(command_rows) + usize::from(opens_menu),
                 )
@@ -729,18 +797,27 @@ impl ModeMessage {
                 return Ok(false);
             }
             let prefix = command.len();
-            if prefix < listed_input.len() {
+            if prefix < before.len() {
                 rv_tui::append_narrow_command_line(
                     out,
                     (cols, rows),
                     prefix,
-                    &listed_input.as_bytes()[prefix..],
+                    &before.as_bytes()[prefix..],
                     !rv_tui::has_status_above_blank_footer(old),
                     output,
                 )?;
             }
             let mut painted_rows = listed_rows;
-            if let Some(preview) = history.completion_preview() {
+            if let Some(longest_rows) = rows_after_longest {
+                painted_rows = longest_rows;
+                rv_tui::draw_narrow_completion(
+                    out,
+                    (cols, rows),
+                    (before, before_rows),
+                    (listed_input, painted_rows),
+                    output,
+                )?;
+            } else if let Some(preview) = history.completion_preview() {
                 let preview_rows = (preview.len().max(listed_input.len() + 3) / width + 1)
                     .max(usize::from(listed_rows));
                 let restored_rows = preview_rows.max((preview.len() + 3) / width + 1);
@@ -807,7 +884,7 @@ impl ModeMessage {
                 (&input, command_rows),
                 output,
             )?;
-        } else if selects_after_listing {
+        } else if completes_after_listing {
             rv_tui::draw_narrow_completion(
                 out,
                 (cols, rows),
@@ -820,7 +897,7 @@ impl ModeMessage {
         self.narrow_command = NarrowCommand::Painted {
             command: input,
             rows: command_rows,
-            menu: opens_menu.then_some(NarrowMenu::Scrolled),
+            menu: opens_menu.then_some(NarrowMenu::Listed),
         };
         *previous = Some(frame.clone());
         Ok(true)

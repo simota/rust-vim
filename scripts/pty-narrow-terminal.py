@@ -345,6 +345,22 @@ def longest_then_select_from_list_cases():
     )
 
 
+def list_longest_cases():
+    return completion_list_continuation_cases(
+        "wildmode=list:longest", " wildmode=list:longest",
+        [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
+        commands=(b":se", b":edit pre", b":edit prefix-"),
+    )
+
+
+def full_then_list_longest_cases():
+    return completion_list_continuation_cases(
+        "wildmode=full,list:longest", " wildmode=full,list:longest",
+        [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
+        commands=(b":se", b":edit pre", b":edit prefix-"),
+    )
+
+
 def repeat_selected_completion_list_cases():
     return completion_list_continuation_cases(
         "候補選択後にCtrl-D", "", [b"\x04", b"\t", b"\x04", b"\t", b"\x1b", b"\x0c"],
@@ -508,6 +524,14 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in longest_then_select_from_list_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in list_longest_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in full_then_list_longest_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))

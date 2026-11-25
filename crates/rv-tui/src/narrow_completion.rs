@@ -91,18 +91,35 @@ pub fn draw_narrow_wildmenu(
             }
             old_rows
         } else {
-            out.write_all(b"\r")?;
+            let width = usize::from(cols);
+            let wraps = before.len() >= width;
+            if wraps {
+                move_cursor(out, 0, rows - reverse_rows, output.cursor_address)?;
+            } else {
+                out.write_all(b"\r")?;
+            }
             write_menu_cells(out, frame, row, 0..cols, true, output)?;
             // Making room for the scrolled menu advances the command by one logical row.
             let replay_rows = reverse_rows - 1;
-            append_narrow_command_line(
-                out,
-                (cols, rows - replay_rows + 1),
-                0,
-                before.as_bytes(),
-                true,
-                output,
-            )?;
+            if wraps {
+                for (row, part) in (rows - replay_rows..).zip(before.as_bytes().chunks(width)) {
+                    move_cursor(out, 0, row, output.cursor_address)?;
+                    out.write_all(part)?;
+                }
+                if before.len().is_multiple_of(width) {
+                    let cursor = rows - replay_rows + (before.len() / width) as u16;
+                    move_cursor(out, 0, cursor, output.cursor_address)?;
+                }
+            } else {
+                append_narrow_command_line(
+                    out,
+                    (cols, rows - replay_rows + 1),
+                    0,
+                    before.as_bytes(),
+                    true,
+                    output,
+                )?;
+            }
             replay_rows
         }
     } else {

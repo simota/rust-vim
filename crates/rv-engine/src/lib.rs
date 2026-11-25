@@ -7,8 +7,8 @@ pub use file_io_options::{
 mod history_output;
 mod history_report;
 pub use history_output::{
-    HistoryBackground, HistoryOutput, HistoryReplayChunk, HistoryRestore, HistoryScreenChange,
-    more_advance, more_back, more_prompt,
+    CompletionListContinuation, HistoryBackground, HistoryOutput, HistoryReplayChunk,
+    HistoryRestore, HistoryScreenChange, more_advance, more_back, more_prompt,
 };
 mod command_history;
 mod command_line_completion;
@@ -503,7 +503,7 @@ struct TextCursorMessage {
 pub struct Editor {
     screen_redraw_generation: u64,
     command_line_redraw_generation: u64,
-    completion_replacement_generation: u64,
+    completion_draw_generation: u64,
     completion_input: Option<(String, u16, bool)>,
     command_line_rows: usize,
     completion_body_scroll: usize,
@@ -697,7 +697,7 @@ impl Default for Editor {
         Self {
             screen_redraw_generation: 0,
             command_line_redraw_generation: 0,
-            completion_replacement_generation: 0,
+            completion_draw_generation: 0,
             completion_input: None,
             command_line_rows: 1,
             completion_body_scroll: 0,

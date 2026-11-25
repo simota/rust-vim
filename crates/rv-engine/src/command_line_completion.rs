@@ -628,7 +628,7 @@ impl Editor {
                 .is_some_and(crate::HistoryOutput::is_completion_listing))
         .then(|| self.completion_input_snapshot())
         .flatten();
-        let replacement_before = self.completion_replacement_generation;
+        let draw_before = self.completion_draw_generation;
         let menu_already_visible = cycle.menu;
         let wildmenu = self.option("wildmenu") == Some(&crate::OptionValue::Bool(true));
         let first_longest = first
@@ -701,7 +701,16 @@ impl Editor {
                     self.show_completion_candidates(&cycle.matches);
                 }
                 if let Some(output) = self.command_completion_output.as_mut() {
-                    output.completion_selects_match = full_stage && !stage.longest;
+                    use crate::CompletionListContinuation;
+                    output.completion_list_continuation = if stage.longest {
+                        CompletionListContinuation::Longest {
+                            before_listing: first_longest,
+                        }
+                    } else if full_stage {
+                        CompletionListContinuation::Match
+                    } else {
+                        CompletionListContinuation::None
+                    };
                 }
                 if let Some((input, _)) = &completion_input
                     && input.len() == self.command_line_prompt().len() + cycle.end
@@ -733,7 +742,7 @@ impl Editor {
                 selected = true;
             }
         }
-        if replacement_before != self.completion_replacement_generation {
+        if draw_before != self.completion_draw_generation {
             self.completion_input = completion_input
                 .map(|(text, rows)| (text, rows, cycle.menu && list_in_menu && !first_longest));
         }
@@ -819,6 +828,7 @@ impl Editor {
             return replacement_len != pattern.len();
         }
         self.scroll_for_completion_placeholder();
+        self.completion_draw_generation = self.completion_draw_generation.wrapping_add(1);
         false
     }
 
@@ -826,8 +836,7 @@ impl Editor {
         self.scroll_for_completion_placeholder();
         if self.replace_completion_span(cycle.start..cycle.end, replacement) {
             cycle.end = cycle.start + replacement.len();
-            self.completion_replacement_generation =
-                self.completion_replacement_generation.wrapping_add(1);
+            self.completion_draw_generation = self.completion_draw_generation.wrapping_add(1);
         }
     }
 
@@ -850,7 +859,7 @@ impl Editor {
 
     pub fn completion_generation(&self) -> Option<u64> {
         (self.command_completion.is_some() || self.completion_input.is_some())
-            .then_some(self.completion_replacement_generation)
+            .then_some(self.completion_draw_generation)
     }
 
     pub fn completion_input(&self) -> Option<(&str, u16, bool)> {
