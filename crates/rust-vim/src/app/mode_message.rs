@@ -33,6 +33,7 @@ enum NarrowCommand {
     Painted {
         command: String,
         rows: u16,
+        menu: bool,
     },
     Other,
 }
@@ -47,7 +48,6 @@ impl NarrowCommand {
             || length >= usize::from(cols) * usize::from(rows)
             || editor.command_line_cursor_column() != length
             || editor.command_line_echo().is_some()
-            || editor.command_completion_menu().is_some()
             || editor.command_completion_output().is_some()
             || editor.history_output().is_some()
             || editor.search_preview().is_some()
@@ -67,8 +67,9 @@ impl NarrowCommand {
             Self::Painted {
                 command: previous,
                 rows,
+                menu: false,
             } => usize::from(*rows) == previous.len() / width + 1 && command.starts_with(previous),
-            Self::Other => false,
+            _ => false,
         }
     }
 
@@ -81,7 +82,7 @@ impl NarrowCommand {
 
     fn rows(&self) -> u16 {
         match self {
-            Self::Painted { rows, .. } => *rows,
+            Self::Painted { rows, menu, .. } => *rows + u16::from(*menu),
             _ => 1,
         }
     }
@@ -114,15 +115,31 @@ impl NarrowCommand {
         };
         let (cols, rows) = frame.dimensions();
         let reserved = editor.command_line_display_rows() as u16;
-        if !old.is_some_and(|old| self.preserves_body(reserved, old, frame)) {
+        let menu = editor.command_completion_menu().is_some();
+        let Some(occupied) = reserved.checked_add(u16::from(menu)) else {
             return Ok(None);
-        }
+        };
+        let Some(old) =
+            old.filter(|old| occupied <= rows && self.preserves_body(occupied, old, frame))
+        else {
+            return Ok(None);
+        };
         if completion_changed
-            && let Some((before, old_rows)) = editor.plain_completion_input()
+            && let Some((before, old_rows, opens_menu)) = editor.completion_input()
             && usize::from(reserved)
                 == ((before.len() + 3) / usize::from(cols) + 1).max(usize::from(old_rows))
         {
-            if !matches!(self, Self::Painted { command, rows } if command == before && *rows == old_rows)
+            let painted_menu = matches!(self, Self::Painted { menu: true, .. });
+            if menu
+                && !painted_menu
+                && !(opens_menu
+                    && old_rows == 1
+                    && reserved == 2
+                    && command.len() + 3 < usize::from(cols) * usize::from(reserved))
+            {
+                return Ok(None);
+            }
+            if !matches!(self, Self::Painted { command, rows, .. } if command == before && *rows == old_rows)
             {
                 if !self.can_append(before, cols, old_rows) {
                     return Ok(None);
@@ -136,14 +153,25 @@ impl NarrowCommand {
                     output,
                 )?;
             }
-            rv_tui::draw_narrow_completion(
-                out,
-                (cols, rows),
-                (before, old_rows),
-                (&command, reserved),
-                output,
-            )?;
-        } else if self.can_append(&command, cols, reserved) {
+            if menu {
+                rv_tui::draw_narrow_wildmenu(
+                    out,
+                    frame,
+                    painted_menu.then_some(old),
+                    (before, old_rows),
+                    (&command, reserved),
+                    output,
+                )?;
+            } else {
+                rv_tui::draw_narrow_completion(
+                    out,
+                    (cols, rows),
+                    (before, old_rows),
+                    (&command, reserved),
+                    output,
+                )?;
+            }
+        } else if !menu && self.can_append(&command, cols, reserved) {
             let prefix_len = self.len();
             rv_tui::append_narrow_command_line(
                 out,
@@ -158,6 +186,7 @@ impl NarrowCommand {
         Ok(Some(Self::Painted {
             command,
             rows: reserved,
+            menu,
         }))
     }
 }
@@ -429,7 +458,7 @@ impl ModeMessage {
         idle: bool,
     ) -> io::Result<()> {
         let (cols, rows) = frame.dimensions();
-        let generation = editor.plain_completion_generation();
+        let generation = editor.completion_generation();
         let previous_generation = std::mem::replace(&mut self.completion_generation, generation);
         let completion_changed = generation.is_some() && generation != previous_generation;
         let narrow_command = std::mem::replace(

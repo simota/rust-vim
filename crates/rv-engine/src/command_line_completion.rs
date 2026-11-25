@@ -622,6 +622,10 @@ impl Editor {
             }
             return;
         }
+        let completion_input = (cycle.matches.len() > 1)
+            .then(|| self.completion_input_snapshot())
+            .flatten();
+        let replacement_before = self.completion_replacement_generation;
         let menu_already_visible = cycle.menu;
         let wildmenu = self.option("wildmenu") == Some(&crate::OptionValue::Bool(true));
         let first_longest = first
@@ -708,6 +712,10 @@ impl Editor {
             }
         }
         if cycle.matches.len() > 1 {
+            if replacement_before != self.completion_replacement_generation {
+                self.completion_input = completion_input
+                    .map(|(text, rows)| (text, rows, cycle.menu && list_in_menu && !first_longest));
+            }
             if cycle.menu && (selected || !menu_already_visible) {
                 cycle.menu_visible = true;
                 cycle.scroll_menu_to_selection(self.cols, self.ambiwidth());
@@ -739,7 +747,7 @@ impl Editor {
     }
 
     pub(super) fn discard_command_completion(&mut self) {
-        self.plain_completion_input = None;
+        self.completion_input = None;
         if let Some(cycle) = self.command_completion.take()
             && self.option("wildmenu") == Some(&crate::OptionValue::Bool(true))
         {
@@ -793,11 +801,18 @@ impl Editor {
     }
 
     fn replace_completion(&mut self, cycle: &mut Cycle, replacement: &ByteText) {
-        let input = self.command_line.as_ref().and_then(|command| {
+        self.scroll_for_completion_placeholder();
+        if self.replace_completion_span(cycle.start..cycle.end, replacement) {
+            cycle.end = cycle.start + replacement.len();
+            self.completion_replacement_generation =
+                self.completion_replacement_generation.wrapping_add(1);
+        }
+    }
+
+    fn completion_input_snapshot(&self) -> Option<(String, u16)> {
+        self.command_line.as_ref().and_then(|command| {
             let text = command.as_str();
-            (cycle.matches.len() > 1
-                && !cycle.menu
-                && self.command_line_echo.is_none()
+            (self.command_line_echo.is_none()
                 && !command.has_raw_bytes()
                 && text.bytes().all(|byte| matches!(byte, b' '..=b'~'))
                 && self.command_line_cursor_column() == text.len() + 1
@@ -808,27 +823,19 @@ impl Editor {
                     self.command_line_display_rows() as u16,
                 )
             })
-        });
-        self.scroll_for_completion_placeholder();
-        if self.replace_completion_span(cycle.start..cycle.end, replacement) {
-            cycle.end = cycle.start + replacement.len();
-            self.plain_completion_input = input;
-            self.completion_replacement_generation =
-                self.completion_replacement_generation.wrapping_add(1);
-        }
+        })
     }
 
-    pub fn plain_completion_generation(&self) -> Option<u64> {
+    pub fn completion_generation(&self) -> Option<u64> {
         self.command_completion
             .as_ref()
-            .filter(|cycle| !cycle.menu)
             .map(|_| self.completion_replacement_generation)
     }
 
-    pub fn plain_completion_input(&self) -> Option<(&str, u16)> {
-        self.plain_completion_input
+    pub fn completion_input(&self) -> Option<(&str, u16, bool)> {
+        self.completion_input
             .as_ref()
-            .map(|(command, rows)| (command.as_str(), *rows))
+            .map(|(command, rows, opens_menu)| (command.as_str(), *rows, *opens_menu))
     }
 
     fn replace_completion_span(

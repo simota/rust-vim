@@ -1,8 +1,12 @@
-use super::{TerminalOutput, move_cursor};
+use super::{
+    TerminalOutput, append_narrow_command_line, cell_attributes, finish_style, move_cursor,
+    write_cell_attributes,
+};
 use crossterm::{
     cursor::{Hide, Show},
     queue,
 };
+use rv_view::{Frame, Style};
 use std::io::{self, Write};
 
 /// Replay the temporary placeholder and repaint the changed command cells.
@@ -13,6 +17,135 @@ pub fn draw_narrow_completion(
     (old, old_rows): (&str, u16),
     (new, new_rows): (&str, u16),
     output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    draw_completion(
+        out,
+        (cols, rows),
+        (old, old_rows),
+        (new, new_rows),
+        output,
+        None,
+    )
+}
+
+pub fn draw_narrow_wildmenu(
+    out: &mut impl Write,
+    frame: &Frame,
+    previous: Option<&Frame>,
+    (before, old_rows): (&str, u16),
+    (after, new_rows): (&str, u16),
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let (cols, rows) = frame.dimensions();
+    let row = rows - new_rows - 1;
+    if previous.is_none() {
+        // Vim expands once, restores the original input, and opens the menu
+        // on that scrolled row. It redraws the original input below the menu.
+        draw_narrow_completion(
+            out,
+            (cols, rows),
+            (before, old_rows),
+            (after, new_rows),
+            output,
+        )?;
+        draw_narrow_completion(
+            out,
+            (cols, rows),
+            (after, new_rows),
+            (before, new_rows),
+            output,
+        )?;
+        out.write_all(b"\r")?;
+        write_menu_cells(out, frame, row, 0..cols, true, output)?;
+        append_narrow_command_line(out, (cols, rows), 0, before.as_bytes(), output)?;
+    }
+    draw_completion(
+        out,
+        (cols, rows),
+        (before, old_rows),
+        (after, new_rows),
+        output,
+        Some(MenuRedraw {
+            frame,
+            previous: previous.map(|old| (old, rows - old_rows - 1)),
+            row,
+        }),
+    )
+}
+
+struct MenuRedraw<'a> {
+    frame: &'a Frame,
+    previous: Option<(&'a Frame, u16)>,
+    row: u16,
+}
+
+impl MenuRedraw<'_> {
+    fn draw(
+        self,
+        out: &mut impl Write,
+        output: TerminalOutput<'_>,
+    ) -> io::Result<Option<(u16, u16)>> {
+        let cols = self.frame.dimensions().0;
+        let changed = |col| {
+            let cell = self.frame.cell(col, self.row).unwrap();
+            match self.previous {
+                Some((old, row)) => old.cell(col, row) != Some(cell),
+                None => cell.style == Style::Search,
+            }
+        };
+        let Some(start) = (0..cols).find(|&col| changed(col)) else {
+            return Ok(None);
+        };
+        let last = (start..cols).rfind(|&col| changed(col)).unwrap();
+        let (before, row) = self.previous.unwrap_or((self.frame, self.row));
+        // Repaint the adjacent cell when the old glyph can have bold pixels
+        // extending into it. An untouched trailing space must remain untouched.
+        let extend = before.cell(last, row).is_some_and(|cell| cell.text != " ");
+        let range = start..(last + 1 + u16::from(extend)).min(cols);
+        move_cursor(out, range.start, self.row, output.cursor_address)?;
+        let end = range.end;
+        write_menu_cells(out, self.frame, self.row, range, false, output)?;
+        Ok(Some((end, self.row)))
+    }
+}
+
+fn write_menu_cells(
+    out: &mut impl Write,
+    frame: &Frame,
+    row: u16,
+    columns: std::ops::Range<u16>,
+    unselected: bool,
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    let mut active = cell_attributes(Style::Normal, output.color_count);
+    for col in columns {
+        let cell = frame.cell(col, row).unwrap();
+        if cell.width == 0 {
+            continue;
+        }
+        let style = if unselected {
+            Style::WildMenu
+        } else {
+            cell.style
+        };
+        let next = cell_attributes(style, output.color_count);
+        if next != active {
+            finish_style(out, &active, output.reset_attributes)?;
+            write_cell_attributes(out, &next, output)?;
+            active = next;
+        }
+        out.write_all(&cell.terminal_bytes())?;
+    }
+    finish_style(out, &active, output.reset_attributes)
+}
+
+fn draw_completion(
+    out: &mut impl Write,
+    (cols, rows): (u16, u16),
+    (old, old_rows): (&str, u16),
+    (new, new_rows): (&str, u16),
+    output: TerminalOutput<'_>,
+    menu: Option<MenuRedraw<'_>>,
 ) -> io::Result<()> {
     let width = usize::from(cols);
     let first = rows - new_rows;
@@ -40,6 +173,12 @@ pub fn draw_narrow_completion(
         line.move_to(out, col, row)?;
         out.write_all(b".")?;
         line.cursor = Some((col + 1, row));
+    }
+
+    if let Some(menu) = menu
+        && let Some(cursor) = menu.draw(out, output)?
+    {
+        line.cursor = Some(cursor);
     }
 
     if let Some(hide) = output.hide_cursor {

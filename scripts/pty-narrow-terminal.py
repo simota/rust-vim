@@ -126,6 +126,23 @@ def batched_completion_cases():
                 yield width, label, differences
 
 
+def narrow_wildmenu_cases():
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-menu-") as directory:
+        config = Path(directory) / "settings.vim"
+        config.write_text("set wildmenu\n")
+        for width in (8, 10, 11, 12):
+            for first_key in (b"", b"\t"):
+                if width == 12 and first_key:
+                    continue
+                label = "横長メニューでの候補巡回" if not first_key else "横長メニューの初回Tabを一括送信"
+                keys = [b"\t"] * 5 + [b"\x1b[Z", b"\x10", b"\x0e", b"\t\t", b"\t", b"\x1b\x0c"]
+                differences = mode_differences(
+                    width, label, b"", b":set wild" + first_key, keys,
+                    b"", saved=WRAPPED, startup_config=config,
+                )
+                yield width, label, differences
+
+
 def main():
     failures = []
     for width in (8, 10, 12):
@@ -206,6 +223,10 @@ def main():
         if differences:
             failures.append((width, label, differences))
     for width, label, differences in batched_completion_cases():
+        print(width, label, differences, flush=True)
+        if differences:
+            failures.append((width, label, differences))
+    for width, label, differences in narrow_wildmenu_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
