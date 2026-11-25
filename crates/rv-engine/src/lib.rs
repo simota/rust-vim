@@ -43,6 +43,8 @@ pub use ex_normal::ExSilence;
 mod filename_characters;
 mod message_line;
 mod options;
+mod window_layout;
+pub use window_layout::{Layout, SplitDirection, Weight, WindowArea};
 mod pastetoggle;
 pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
 pub use message_line::{MessageHighlight, MessageLine, MessageStyle};
@@ -144,15 +146,6 @@ pub enum Mode {
 use slotmap::{SlotMap, new_key_type};
 
 new_key_type! { pub struct BufferId; pub struct WindowId; }
-
-pub type Weight = std::num::NonZeroU32;
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Layout {
-    Leaf(WindowId),
-    HSplit(Vec<(Layout, Weight)>),
-    VSplit(Vec<(Layout, Weight)>),
-}
 
 #[derive(Clone)]
 pub struct Window {

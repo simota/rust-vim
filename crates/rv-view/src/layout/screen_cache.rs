@@ -83,7 +83,7 @@ fn paint_at(editor: &Editor, body: &mut Frame, line: usize, row: usize, count: u
     let height = usize::from(body.dimensions().1.saturating_sub(1));
     let count = count.min(height.saturating_sub(row));
     let mut source = Frame::new(body.dimensions().0, count as u16 + 1);
-    super::render_buffer_at(editor, &mut source, None, (line, 0), None, None);
+    super::render_buffer_at(editor, &mut source, None, (line, 0), None, None, None);
     for offset in 0..count {
         for col in 0..body.dimensions().0 {
             body.set_cell(
@@ -204,7 +204,7 @@ impl Active {
         self.viewport = (top, 0);
         self.bottom = line;
         let mut logical = Frame::new(self.body.dimensions().0, self.body.dimensions().1);
-        super::render_buffer_at(editor, &mut logical, None, self.viewport, None, None);
+        super::render_buffer_at(editor, &mut logical, None, self.viewport, None, None, None);
         if line >= editor.buffer().line_count() {
             copy_rows(&logical, &mut self.body, row, height);
         }

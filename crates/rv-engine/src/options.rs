@@ -235,6 +235,24 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Bool(false),
         },
         OptionDef {
+            name: "splitbelow",
+            short: Some("sb"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "splitright",
+            short: Some("spr"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
             name: "readonly",
             short: Some("ro"),
             scope: OptionScope::Buffer,
@@ -967,7 +985,13 @@ impl super::Editor {
             static VALUES: [OptionValue; 2] = [OptionValue::Bool(false), OptionValue::Bool(true)];
             return Some(&VALUES[usize::from(self.is_modified())]);
         }
-        let window = &self.windows[self.active_window];
+        self.window_option(&self.windows[self.active_window], def)
+    }
+    fn window_option<'a>(
+        &'a self,
+        window: &'a crate::Window,
+        def: &OptionDef,
+    ) -> Option<&'a OptionValue> {
         if def.name == "scroll" {
             return Some(&window.scroll);
         }
@@ -976,6 +1000,39 @@ impl super::Editor {
             OptionScope::Buffer => self.buffer_options.get(&window.buffer)?.get(def.name),
             OptionScope::Window => window.options.get(&window.buffer)?.get(def.name),
         }
+    }
+    pub fn window_text_metrics(
+        &self,
+        window: crate::WindowId,
+        columns: u16,
+    ) -> Option<(crate::TextMetrics, u16)> {
+        let window = self.windows.get(window)?;
+        let option = |name| self.window_option(window, option_definition(name)?);
+        let number_width = match (option("number"), option("numberwidth")) {
+            (Some(OptionValue::Bool(true)), Some(OptionValue::Int(width))) => {
+                Some((*width).clamp(1, i64::from(u16::MAX)) as u16)
+            }
+            _ => None,
+        };
+        let gutter = Self::gutter_for_lines(self.buffers[window.buffer].line_count(), number_width);
+        let tabstop = match option("tabstop") {
+            Some(OptionValue::Int(value)) => usize::try_from(*value)
+                .ok()
+                .and_then(std::num::NonZeroUsize::new),
+            _ => None,
+        }
+        .unwrap_or(crate::cells::DEFAULT_TABSTOP);
+        let metrics = crate::TextMetrics {
+            columns: columns.saturating_sub(gutter),
+            continuation_columns: if self.cpoptions_contains(b'n') {
+                columns
+            } else {
+                0
+            },
+            ambiwidth: self.ambiwidth(),
+            tabstop,
+        };
+        Some((metrics, gutter))
     }
     pub fn global_option(&self, name: &str) -> Option<&OptionValue> {
         self.options.values.get(option_definition(name)?.name)

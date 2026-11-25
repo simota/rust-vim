@@ -2,7 +2,28 @@ use crate::{BufferId, Editor, Key, KeySource, QueuedKey, Register, RegisterKind}
 use std::path::PathBuf;
 impl Editor {
     pub fn status_line_file_name(&self) -> std::ffi::OsString {
-        let Some(path) = self.ex_filename('%') else {
+        self.format_status_file_name(self.ex_filename('%'))
+    }
+
+    pub fn window_status(
+        &self,
+        window: crate::WindowId,
+    ) -> Option<(std::ffi::OsString, bool, bool)> {
+        let buffer = self.windows.get(window)?.buffer;
+        let name = self
+            .buffer_number(buffer)
+            .and_then(|number| self.buffer_name_by_number(number));
+        let readonly = self.buffer_options.get(&buffer)?.get("readonly")
+            == Some(&crate::OptionValue::Bool(true));
+        Some((
+            self.format_status_file_name(name),
+            self.buffer_is_modified(buffer),
+            readonly,
+        ))
+    }
+
+    fn format_status_file_name(&self, path: Option<&std::path::Path>) -> std::ffi::OsString {
+        let Some(path) = path else {
             return "[No Name]".into();
         };
         if let Some(rest) = self

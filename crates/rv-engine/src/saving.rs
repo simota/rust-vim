@@ -24,6 +24,11 @@ pub enum FileCommand {
         path: Option<PathBuf>,
         after: usize,
     },
+    Split {
+        direction: crate::SplitDirection,
+        size: Option<u16>,
+        path: Option<PathBuf>,
+    },
     Edit {
         path: Option<PathBuf>,
         force: bool,
@@ -34,6 +39,10 @@ pub enum FileCommand {
         quit: bool,
     },
     Quit {
+        force: bool,
+    },
+    QuitWindow {
+        window: crate::WindowId,
         force: bool,
     },
     Recover,
@@ -51,7 +60,7 @@ pub struct StartupWriteError {
 }
 
 pub(super) enum AfterAutoWrite {
-    Quit(crate::ExSilence),
+    Quit(crate::WindowId, crate::ExSilence),
     Edit(Option<PathBuf>, crate::FileIoOptions, crate::ExSilence),
     EmptyBuffer(crate::ExSilence),
     Shell(std::ffi::OsString, Option<String>, crate::ExSilence),
@@ -60,7 +69,7 @@ pub(super) enum AfterAutoWrite {
 impl AfterAutoWrite {
     fn save_silence(&self) -> crate::ExSilence {
         match self {
-            Self::Quit(silence) | Self::Edit(_, _, silence) | Self::EmptyBuffer(silence) => {
+            Self::Quit(_, silence) | Self::Edit(_, _, silence) | Self::EmptyBuffer(silence) => {
                 *silence
             }
             Self::Shell(..) => crate::ExSilence::Inherit,
@@ -264,7 +273,7 @@ impl Editor {
             || !self.buffers[id]
                 .matches_saved_state(self.saved_versions.get(&id).copied().unwrap_or(0))
     }
-    fn buffer_is_modified(&self, id: crate::BufferId) -> bool {
+    pub(super) fn buffer_is_modified(&self, id: crate::BufferId) -> bool {
         let unwritten_empty_file = self.buffers[id].is_empty_buffer()
             && self
                 .files
@@ -334,26 +343,51 @@ impl Editor {
                 self.write_command(path, force, false, Some(lines), true, silence)
             }
             FileCommand::Read { path, after } => self.read_command(path, after, silence),
+            FileCommand::Split {
+                direction,
+                size,
+                path,
+            } => self.split_file_command(
+                direction,
+                size,
+                path,
+                silence.with_parent(self.ex_silence()),
+            ),
             FileCommand::Edit { path, force } => {
                 self.edit_command(path, force, silence.with_parent(self.ex_silence()))
             }
-            FileCommand::Quit { force } => {
-                if force || !self.is_modified() {
-                    Ok(vec![Effect::Quit])
-                } else if self.autowrite_all() {
-                    self.begin_autowrite(AfterAutoWrite::Quit(
-                        silence.with_parent(self.ex_silence()),
-                    ))
-                } else {
-                    Err(self.unsaved_file_change_error())
-                }
-            }
+            FileCommand::Quit { force } => self.quit_window(self.active_window, force, silence),
+            FileCommand::QuitWindow { window, force } => self.quit_window(window, force, silence),
             FileCommand::Recover => self.recover_command(),
             FileCommand::Write { path, force, quit } => {
                 self.write_command(path, force, quit, None, false, silence)
             }
         }
     }
+    fn quit_window(
+        &mut self,
+        window: crate::WindowId,
+        force: bool,
+        silence: crate::ExSilence,
+    ) -> Result<Vec<Effect>, String> {
+        let Some(buffer) = self.windows.get(window).map(|pane| pane.buffer) else {
+            return Err("E16: Invalid range".into());
+        };
+        if force || !self.buffer_is_modified(buffer) || self.window_buffer_is_shared(window) {
+            return Ok(self.finish_window_quit(window));
+        }
+        if !self.autowrite_all() {
+            return Err(self.unsaved_file_change_error());
+        }
+        let previous = std::mem::replace(&mut self.active_window, window);
+        let result = self.begin_autowrite(AfterAutoWrite::Quit(
+            window,
+            silence.with_parent(self.ex_silence()),
+        ));
+        self.active_window = previous;
+        result
+    }
+
     pub(super) fn unsaved_file_change_error(&mut self) -> String {
         self.report_text_cursor_message(NO_WRITE_SINCE_LAST_CHANGE.into());
         NO_WRITE_SINCE_LAST_CHANGE.into()
@@ -404,7 +438,7 @@ impl Editor {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
         let save = if self.can_autowrite() {
-            let quit = matches!(after, AfterAutoWrite::Quit(_));
+            let quit = matches!(after, AfterAutoWrite::Quit(..));
             self.write_command(None, false, quit, None, false, after.save_silence())
         } else {
             Err(self.unsaved_file_change_error())
@@ -430,7 +464,14 @@ impl Editor {
     ) -> Vec<Effect> {
         let shell = matches!(after, AfterAutoWrite::Shell(..));
         let save_error = (!succeeded).then(|| self.message.clone()).flatten();
-        if !current || (!shell && (!succeeded || self.is_modified())) {
+        let modified = match after {
+            AfterAutoWrite::Quit(window, _) => self
+                .windows
+                .get(window)
+                .is_none_or(|pane| self.buffer_is_modified(pane.buffer)),
+            _ => self.is_modified(),
+        };
+        if !current || (!shell && (!succeeded || modified)) {
             if current && let AfterAutoWrite::Edit(path, ..) = &after {
                 self.remember_refused_edit_target(path.as_deref());
             }
@@ -446,7 +487,7 @@ impl Editor {
                 let refusal = NO_WRITE_SINCE_LAST_CHANGE;
                 let output = matches!(
                     after,
-                    AfterAutoWrite::Quit(_) | AfterAutoWrite::EmptyBuffer(_)
+                    AfterAutoWrite::Quit(..) | AfterAutoWrite::EmptyBuffer(_)
                 )
                 .then(|| self.take_file_transition_output(request, false))
                 .flatten();
@@ -467,7 +508,7 @@ impl Editor {
             return self.finish_ex_io(request, false, Vec::new());
         }
         let result = match after {
-            AfterAutoWrite::Quit(_) => Ok(vec![Effect::Quit]),
+            AfterAutoWrite::Quit(window, _) => Ok(self.finish_window_quit(window)),
             AfterAutoWrite::Edit(path, options, silence) => self
                 .execute_file_command_configured_with_silence(
                     FileCommand::Edit { path, force: false },
@@ -776,7 +817,14 @@ impl Editor {
             self.initialize_file_write(request);
         }
         let mut pending = self.pending_save.take().expect("matching save request");
-        let current = self.windows[self.active_window].buffer == pending.buffer
+        let window = match pending.after_auto_write {
+            Some(AfterAutoWrite::Quit(window, _)) => window,
+            _ => self.active_window,
+        };
+        let current = self
+            .windows
+            .get(window)
+            .is_some_and(|pane| pane.buffer == pending.buffer)
             && self.buffers[pending.buffer].version() == pending.version;
         let mut succeeded = false;
         match result {
@@ -919,8 +967,9 @@ impl Editor {
                     self.clear_message();
                 }
                 if pending.quit && pending.after_auto_write.is_none() && current {
-                    if pending.force || !self.is_modified() {
-                        return self.finish_ex_io(request, true, vec![Effect::Quit]);
+                    if pending.force || !self.is_modified() || self.current_buffer_is_shared() {
+                        let effects = self.quit_current_window();
+                        return self.finish_ex_io(request, true, effects);
                     }
                     if pending.silence != crate::ExSilence::MessagesAndErrors {
                         let name = self

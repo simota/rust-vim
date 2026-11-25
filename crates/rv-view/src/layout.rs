@@ -190,7 +190,91 @@ fn mode_tab_end(editor: &Editor) -> bool {
 }
 
 pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
-    render_buffer_with(editor, frame, None);
+    if matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+        render_buffer_with(editor, frame, None);
+        return;
+    }
+    for area in editor.window_areas() {
+        let window = editor.window(area.window).expect("layout window");
+        let (columns, _) = frame.dimensions();
+        let mut pane = Frame::new(area.cols, area.rows);
+        render_buffer_at(
+            editor,
+            &mut pane,
+            None,
+            (window.topline(), window.top_screen_row()),
+            None,
+            None,
+            Some(area),
+        );
+        for row in 0..area.rows {
+            for col in 0..area.cols {
+                if let Some(cell) = pane.cell(col, row) {
+                    frame.set_cell(area.col + col, area.row + row, cell.clone());
+                }
+            }
+            if area.col + area.cols < columns {
+                frame.set_cell(area.col + area.cols, area.row + row, Cell::new("|", 1));
+            }
+        }
+        if let Some(row) = area.status_row {
+            render_pane_status(editor, frame, area, row);
+        }
+        if area.window == editor.active_window_id() {
+            frame.set_cursor(
+                pane.cursor()
+                    .map(|(col, row)| (area.col + col, area.row + row)),
+            );
+            frame.set_cursor_base_style(pane.cursor_base_style);
+            frame.ruler_viewport = pane.ruler_viewport;
+            frame.ruler_virtual_column = pane.ruler_virtual_column;
+        }
+    }
+}
+
+fn render_pane_status(editor: &Editor, frame: &mut Frame, area: rv_engine::WindowArea, row: u16) {
+    let (name, modified, readonly) = editor.window_status(area.window).expect("layout status");
+    let mut bytes = name.into_encoded_bytes();
+    if modified || readonly {
+        bytes.push(b' ');
+    }
+    if modified {
+        bytes.extend(b"[+]");
+    }
+    if readonly {
+        bytes.extend(b"[RO]");
+    }
+    let style = if area.window == editor.active_window_id() {
+        Style::StatusLine
+    } else {
+        Style::Normal
+    };
+    let mut column = area.col;
+    let right = area.col + area.cols;
+    let message = rv_engine::format_native_message(&bytes, false);
+    for glyph in message.display().graphemes(true) {
+        let width = editor.ambiwidth().width(glyph) as u16;
+        if width == 0 || column.saturating_add(width) > right {
+            break;
+        }
+        let mut cell = Cell::new(glyph, width);
+        cell.style = style;
+        frame.set_cell(column, row, cell);
+        column += width;
+    }
+    for column in column..right {
+        frame.set_cell(
+            column,
+            row,
+            Cell {
+                style,
+                ..Cell::default()
+            },
+        );
+    }
+    if right < frame.dimensions().0 {
+        frame.set_cell(right, row, Cell::new("|", 1));
+    }
 }
 pub(super) fn render_startup_body(editor: &Editor, frame: &mut Frame, wraps: &mut [bool]) {
     render_startup_body_at(editor, frame, wraps, editor.presentation_viewport());
@@ -202,7 +286,7 @@ pub(super) fn render_startup_body_at(
     viewport: (usize, usize),
 ) {
     frame.startup_viewport = Some(viewport);
-    render_buffer_at(editor, frame, None, viewport, None, Some(wraps));
+    render_buffer_at(editor, frame, None, viewport, None, Some(wraps), None);
 }
 
 pub(super) fn startup_edit_fits_viewport(editor: &Editor, viewport: (usize, usize)) -> bool {
@@ -269,6 +353,7 @@ fn render_buffer_with(editor: &Editor, frame: &mut Frame, index: Option<&mut Ind
         editor.presentation_viewport(),
         None,
         None,
+        None,
     );
 }
 fn render_buffer_at(
@@ -278,22 +363,50 @@ fn render_buffer_at(
     viewport: (usize, usize),
     skip_columns: Option<usize>,
     wraps: Option<&mut [bool]>,
+    pane: Option<rv_engine::WindowArea>,
 ) {
     let (cols, rows) = frame.dimensions();
     if cols == 0 {
         return;
     }
-    let status_rows = editor.status_line_rows();
-    let height = usize::from(rows.saturating_sub(1 + status_rows));
+    let status_rows = if pane.is_some() {
+        0
+    } else {
+        editor.status_line_rows()
+    };
+    let height = usize::from(pane.map_or(rows.saturating_sub(1 + status_rows), |area| area.rows));
     if status_rows != 0 {
         render_status_line(editor, frame, height as u16);
     }
     if height == 0 {
         return;
     }
-    let left = editor.presentation_number_gutter_width();
-    let cursor = editor.presentation_cursor();
-    let has_ruler = editor.ruler_enabled();
+    let active = pane.is_none_or(|area| area.window == editor.active_window_id());
+    let window = pane.map(|area| editor.window(area.window).expect("layout window"));
+    let buffer = if active {
+        editor.presentation_buffer()
+    } else {
+        editor
+            .buffer_by_id(window.expect("inactive window").buffer_id())
+            .expect("window buffer")
+    };
+    let (metrics, left) = if let Some(area) = pane {
+        editor
+            .window_text_metrics(area.window, cols)
+            .expect("layout metrics")
+    } else {
+        (
+            editor.presentation_text_metrics(),
+            editor.presentation_number_gutter_width(),
+        )
+    };
+    let cursor = if active {
+        editor.presentation_cursor()
+    } else {
+        let cursor = window.expect("inactive window").cursor();
+        (cursor.line, cursor.byte)
+    };
+    let has_ruler = active && editor.ruler_enabled();
     if left >= cols {
         render_number_label(frame, left, 0, viewport.0, false);
         frame.set_cursor(Some((cols - 1, height as u16 - 1)));
@@ -315,7 +428,7 @@ fn render_buffer_at(
     };
     let mut painter = Painter {
         frame,
-        metrics: editor.presentation_text_metrics(),
+        metrics,
         left,
         line_start: 0,
         height,
@@ -325,7 +438,7 @@ fn render_buffer_at(
         logical_cursor: None,
         virtual_cursor_column: None,
         native_row: 0,
-        tab_end: tab_end(editor),
+        tab_end: !active || tab_end(editor),
         row: 0,
         col: 0,
         style: Style::Normal,
@@ -335,10 +448,10 @@ fn render_buffer_at(
     let mut visible_end = topline;
     let highlights = startup_highlights
         .as_ref()
-        .or_else(|| editor.search_highlights());
-    let preview = editor.search_preview();
+        .or_else(|| active.then(|| editor.search_highlights()).flatten());
+    let preview = active.then(|| editor.search_preview()).flatten();
     while painter.row < painter.skip + height {
-        let Some(text) = editor.presentation_buffer().line_content(line) else {
+        let Some(text) = buffer.line_content(line) else {
             break;
         };
         let first_row = painter.row;
@@ -349,21 +462,18 @@ fn render_buffer_at(
         painter.visible_from = painter.skip.max(first_row + clipped);
         let start = index.as_deref_mut().map_or_else(Point::default, |index| {
             if let Some(columns) = skip_columns {
-                index.start_before_column(editor.presentation_buffer(), line, columns)
+                index.start_before_column(buffer, line, columns)
             } else {
-                index.start(
-                    editor.presentation_buffer(),
-                    line,
-                    painter.visible_from.saturating_sub(first_row),
-                )
+                index.start(buffer, line, painter.visible_from.saturating_sub(first_row))
             }
         });
         if left > 0 {
             let row = (painter.visible_from - painter.skip) as u16;
             render_number_label(painter.frame, left, row, line, top_screen_row != 0);
         }
-        let selection = editor
-            .visual_selection()
+        let selection = active
+            .then(|| editor.visual_selection())
+            .flatten()
             .and_then(|(anchor, cursor, kind)| {
                 let cursor = preview
                     .and_then(|preview| {
@@ -406,8 +516,7 @@ fn render_buffer_at(
             (highlights.is_some() || preview.is_some()).then(|| SearchPaint {
                 matches: highlights,
                 current: preview.filter(|_| editor.visual_selection().is_none()),
-                offset: editor
-                    .presentation_buffer()
+                offset: buffer
                     .pos_to_byte(rv_core::Pos { line, byte: 0 })
                     .expect("painted line"),
             }),
@@ -450,17 +559,14 @@ fn render_buffer_at(
         line += 1;
     }
     while painter.row < painter.skip + height {
-        if editor.unreported_move_is_visible() && cursor.0 == line {
+        if active && editor.unreported_move_is_visible() && cursor.0 == line {
             let text = editor
                 .buffer()
                 .line_content(line)
                 .expect("unreported move cursor");
-            if let (_, Some((column, offset))) = measure_line(
-                text,
-                editor.presentation_text_metrics(),
-                Some(cursor.1),
-                tab_end(editor),
-            ) {
+            if let (_, Some((column, offset))) =
+                measure_line(text, metrics, Some(cursor.1), tab_end(editor))
+            {
                 painter.cursor(column, painter.row + offset, offset, Style::EndOfBuffer);
             }
         }
@@ -864,7 +970,38 @@ fn measure_line(
 }
 
 pub fn ensure_cursor_visible(editor: &mut Editor) {
-    ensure_with(editor, false, false, measure_editor_line);
+    if matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+        ensure_with(editor, false, false, measure_editor_line);
+        return;
+    }
+    let active = editor.active_window_id();
+    let area = editor
+        .window_areas()
+        .into_iter()
+        .find(|area| area.window == active)
+        .expect("active layout pane");
+    let (metrics, _) = editor
+        .window_text_metrics(active, area.cols)
+        .expect("active pane metrics");
+    let buffer = editor.presentation_buffer();
+    let (top, skip) = ensure_geometry(
+        (area.cols, area.rows + 1),
+        editor.presentation_cursor(),
+        editor.presentation_viewport(),
+        false,
+        |line, cursor| {
+            measure(
+                buffer
+                    .line_content(line)
+                    .or_else(|| editor.buffer().line_content(line))
+                    .expect("active pane line"),
+                metrics,
+                cursor,
+                tab_end(editor),
+            )
+        },
+    );
+    editor.set_viewport(top, skip);
 }
 
 pub(super) fn ensure_loaded_startup_cursor(editor: &mut Editor) {
@@ -1382,6 +1519,13 @@ impl Renderer {
         self.prepare_for_screen(editor, false);
     }
     fn prepare_for_screen(&mut self, editor: &mut Editor, screen_valid: bool) {
+        if !matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+            ensure_cursor_visible(editor);
+            self.prepared_dimensions = None;
+            self.resized_viewport = None;
+            self.command_echo_viewport = None;
+            return;
+        }
         let dimensions = editor.dimensions();
         let status_rows = editor.status_line_rows();
         let old_status_rows = std::mem::replace(&mut self.prepared_status_rows, status_rows);
@@ -1532,6 +1676,10 @@ impl Renderer {
         frame: &mut Frame,
         background: Option<&Frame>,
     ) {
+        if !matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+            crate::render(editor, frame);
+            return;
+        }
         self.index.sync(
             editor.presentation_buffer(),
             editor.presentation_text_metrics(),
@@ -1554,6 +1702,7 @@ impl Renderer {
             Some(&mut self.index),
             editor.presentation_viewport(),
             self.resized_viewport.map(|clip| clip.columns),
+            None,
             None,
         );
         self.screen_cache.paint(editor, frame);

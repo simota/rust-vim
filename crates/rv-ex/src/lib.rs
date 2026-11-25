@@ -588,7 +588,10 @@ fn argument_end(
     if definition.name == "put" && text.starts_with('"') {
         start = 1;
     }
-    let has_filename = matches!(definition.name, "write" | "wq" | "read" | "edit");
+    let has_filename = matches!(
+        definition.name,
+        "write" | "wq" | "read" | "edit" | "split" | "vsplit"
+    );
     if has_filename {
         // Native consumes ++opt before looking for shell, bar or comment syntax.
         while text[start..].starts_with("++") {
@@ -604,7 +607,8 @@ fn argument_end(
         if matches!(definition.name, "write" | "read") && text[start..].starts_with('!') {
             return shell_argument_end(text);
         }
-        if definition.name == "edit" && text[start..].starts_with('+') {
+        if matches!(definition.name, "edit" | "split" | "vsplit") && text[start..].starts_with('+')
+        {
             let arguments = &text[start..];
             start =
                 text.len() - plus_command_tail(arguments, plus_command_word_end(arguments)).len();

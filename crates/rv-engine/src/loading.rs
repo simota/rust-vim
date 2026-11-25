@@ -54,6 +54,7 @@ pub(super) struct PendingLoad {
     path: PathBuf,
     edit: bool,
     edit_from_first_line: bool,
+    split_file: bool,
     edit_scroll: usize,
     edit_echo: Option<crate::CommandLineEcho>,
     edit_command_end: Option<(usize, String)>,
@@ -854,6 +855,58 @@ impl Editor {
             self.pending_load = None;
         }
     }
+    pub(super) fn split_file_command(
+        &mut self,
+        direction: crate::SplitDirection,
+        size: Option<u16>,
+        path: Option<PathBuf>,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
+        if self.pending_load.is_some() || self.pending_save.is_some() {
+            return Err("ファイルのI/O完了をお待ちください".into());
+        }
+        let window = self.split_window(direction, size)?;
+        let Some(path) = path else {
+            return Ok(Vec::new());
+        };
+        let original = self.windows[window].buffer;
+        if let Some(target) = self.find_named_buffer(&path) {
+            if target == original {
+                return Ok(Vec::new());
+            }
+            if self.files.contains_key(&target) {
+                let buffer = &self.buffers[target];
+                let line = if self.windows.values().any(|window| window.buffer == target) {
+                    0
+                } else {
+                    buffer.mark('"').unwrap_or_default().line
+                };
+                let position = Pos {
+                    line: line.min(buffer.line_count() - 1),
+                    byte: 0,
+                };
+                let cursor = crate::motion::destination(buffer, position, '^', None, 1)
+                    .expect("split target line")
+                    .0;
+                self.ensure_window_options(window, target);
+                self.windows[window].buffer = target;
+                self.windows[window].alternate = Some(original);
+                self.windows[window].topline = 0;
+                self.windows[window].top_screen_row = 0;
+                self.set_cursor(cursor);
+                return Ok(Vec::new());
+            }
+        }
+        let effects = self.start_load(path, true, None);
+        let pending = self.pending_load.as_mut().expect("split load");
+        pending.split_file = true;
+        pending.silence = silence;
+        if silence != ExSilence::Inherit {
+            self.clear_message();
+        }
+        Ok(effects)
+    }
+
     pub(super) fn edit_command(
         &mut self,
         path: Option<PathBuf>,
@@ -1596,6 +1649,7 @@ impl Editor {
             path: path.clone(),
             edit,
             edit_from_first_line: false,
+            split_file: false,
             edit_scroll: 0,
             edit_echo: if edit && after.is_none() && self.short_message(b'F') {
                 self.completed_command_line_echo().cloned()
@@ -1731,7 +1785,8 @@ impl Editor {
                             .insert(id, self.options.scope_values(crate::OptionScope::Buffer));
                     }
                     id
-                } else if !self.buffer_names.contains_key(&original)
+                } else if !pending.split_file
+                    && !self.buffer_names.contains_key(&original)
                     && self.buffers[original].len_bytes() == 0
                     && self.buffers[original].state_version() == 0
                 {
