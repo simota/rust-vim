@@ -30,6 +30,16 @@ cases = list(itertools.product(commands, (True, False), (b'', b'silent ', b'sile
 cases += list(itertools.product(commands, (True, False), (b'silent! ',), (b'\x16\nset nu',)))
 fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
 
+
+def completed(screen, errors_shown, tail):
+    rows = screen['rows']
+    if errors_shown:
+        return diagnostic in rows and prompt in rows
+    if rows[-1] or screen['cursor'][1] == len(rows) - 1:
+        return False
+    return not tail or rows[0].startswith('  1')
+
+
 results = []
 output.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='rv-empty-filter-pty-') as directory:
@@ -39,8 +49,10 @@ with tempfile.TemporaryDirectory(prefix='rv-empty-filter-pty-') as directory:
         setup = b':set sh= shcf=/bin/sh\\ -c' + (b'' if temporary else b' noshelltemp') + b'\rgg'
         case = (str(name), body, setup, b':' + modifier + commands[mode] + tail + b'\r', False)
         record = {'name': name}
+        errors_shown = modifier != b'silent! '
         for label, native in [('native', True), ('rust', False)]:
             result = observer.observe(case, b'', native, following=[b':set nu?\r'], cwd=root,
+                                      ready=lambda screen: completed(screen, errors_shown, tail),
                                       disable_viminfo=True)
             for phase in (result['post'], result['acknowledged'], result['following'][0]['screen']):
                 phase['rows'] = [tempname.sub('<filter output>', row) for row in phase['rows']]
@@ -50,7 +62,6 @@ with tempfile.TemporaryDirectory(prefix='rv-empty-filter-pty-') as directory:
         results.append(record)
         output.write_text(json.dumps(results, ensure_ascii=False))
         expected = record['native']
-        errors_shown = modifier != b'silent! '
         assert (diagnostic in expected['post']['rows']) == errors_shown, record
         assert (prompt in expected['post']['rows']) == errors_shown, record
         assert ("E485: Can't read file <filter output>" in expected['post']['rows']) == (
