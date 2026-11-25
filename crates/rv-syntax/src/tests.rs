@@ -123,3 +123,48 @@ fn multiline_transaction_uses_the_same_points_as_a_full_parse() {
     };
     assert_eq!(tree(&incremental), tree(&full));
 }
+
+#[test]
+fn highlights_only_requested_bytes_including_edges_inside_a_comment() {
+    use rv_core::HighlightKind::{Comment, Constant, Function, Keyword, String};
+
+    let source =
+        "fn first() {}\n/* block comment */\nfn second() { let n = 23; let s = \"日本\"; }\n";
+    let snapshot = Buffer::new(source.into()).snapshot();
+    let mut parser = SyntaxParser::rust().unwrap();
+    assert!(parser.reparse(&snapshot, None, || false));
+    let block_text = source.find("block").unwrap();
+    let start = source.find("fn second").unwrap();
+    let query_ranges = vec![block_text..block_text + 5, start..source.len()];
+    let highlights = parser.highlights(&query_ranges, || false).unwrap();
+    let style = |fragment: &str| {
+        let start = source.find(fragment).unwrap();
+        highlights.intersecting(start..start + fragment.len())
+    };
+    assert_eq!(style("first"), None);
+    assert_eq!(style("/*"), None);
+    assert_eq!(style("block"), Some(Comment));
+    assert_eq!(style("comment"), None);
+    assert_eq!(highlights.intersecting(start..start + 2), Some(Keyword));
+    assert_eq!(style("second"), Some(Function));
+    assert_eq!(style("23"), Some(Constant));
+    assert_eq!(style("日本"), Some(String));
+}
+
+#[test]
+fn a_cancelled_highlight_query_publishes_no_partial_spans() {
+    let snapshot = Buffer::new("fn kept() {}".into()).snapshot();
+    let mut parser = SyntaxParser::rust().unwrap();
+    assert!(parser.reparse(&snapshot, None, || false));
+    let range = 0..snapshot.len_bytes();
+    assert!(
+        parser
+            .highlights(std::slice::from_ref(&range), || true)
+            .is_none()
+    );
+    assert!(
+        parser
+            .highlights(std::slice::from_ref(&range), || false)
+            .is_some()
+    );
+}

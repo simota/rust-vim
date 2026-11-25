@@ -2,7 +2,9 @@
 
 use rv_core::{Edit, Pos, Snapshot};
 use std::ops::ControlFlow;
-use tree_sitter::{InputEdit, LanguageError, ParseOptions, Parser, Point, Tree};
+
+mod highlight;
+use tree_sitter::{InputEdit, ParseOptions, Parser, Point, Query, Tree};
 
 struct Parsed {
     snapshot: Snapshot,
@@ -12,15 +14,22 @@ struct Parsed {
 /// A parser and its last completed tree for one document.
 pub struct SyntaxParser {
     parser: Parser,
+    query: Query,
     state: Option<Parsed>,
 }
 
 impl SyntaxParser {
-    pub fn rust() -> Result<Self, LanguageError> {
+    pub fn rust() -> Result<Self, String> {
+        let language = tree_sitter_rust::LANGUAGE.into();
         let mut parser = Parser::new();
-        parser.set_language(&tree_sitter_rust::LANGUAGE.into())?;
+        parser
+            .set_language(&language)
+            .map_err(|error| error.to_string())?;
+        let query = Query::new(&language, tree_sitter_rust::HIGHLIGHTS_QUERY)
+            .map_err(|error| error.to_string())?;
         Ok(Self {
             parser,
+            query,
             state: None,
         })
     }
