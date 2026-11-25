@@ -127,6 +127,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("unix".into()),
         },
         OptionDef {
+            name: "showtabline",
+            short: Some("stal"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(1),
+        },
+        OptionDef {
             name: "laststatus",
             short: Some("ls"),
             scope: OptionScope::Global,
@@ -1322,6 +1331,7 @@ impl super::Editor {
             && target != OptionTarget::Global
             && self.option(def.name) != Some(&value);
         let old_status_rows = (def.name == "laststatus").then(|| self.status_line_rows());
+        let old_tab_rows = (def.name == "showtabline").then(|| self.tab_line_rows());
         match (def.name, &value) {
             ("timeoutlen", OptionValue::Int(value)) => {
                 self.timeoutlen = std::time::Duration::from_millis(*value as u64);
@@ -1334,6 +1344,9 @@ impl super::Editor {
         }
         if def.scope == OptionScope::Global || target != OptionTarget::Local {
             self.options.values.insert(def.name, value.clone());
+        }
+        if let Some(rows) = old_tab_rows {
+            self.update_tab_line(rows);
         }
         if old_status_rows.is_some_and(|rows| rows != self.status_line_rows()) {
             self.reset_scroll_for_height();

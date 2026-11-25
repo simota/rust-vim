@@ -24,6 +24,10 @@ pub enum FileCommand {
         path: Option<PathBuf>,
         after: usize,
     },
+    TabNew {
+        position: Option<usize>,
+        path: Option<PathBuf>,
+    },
     Split {
         direction: crate::SplitDirection,
         size: Option<u16>,
@@ -343,6 +347,9 @@ impl Editor {
                 self.write_command(path, force, false, Some(lines), true, silence)
             }
             FileCommand::Read { path, after } => self.read_command(path, after, silence),
+            FileCommand::TabNew { position, path } => {
+                self.tab_file_command(position, path, silence.with_parent(self.ex_silence()))
+            }
             FileCommand::Split {
                 direction,
                 size,

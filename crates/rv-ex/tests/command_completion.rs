@@ -378,6 +378,7 @@ fn every_declared_typed_option_completes_its_default_value() {
         ("shellxescape", ""),
         ("shellxquote", ""),
         ("shortmess", "filnxtToOS"),
+        ("showtabline", "1"),
         ("suffixes", ".bak,~,.o,.h,.info,.swp,.obj"),
         ("tabstop", "8"),
         ("textwidth", "0"),

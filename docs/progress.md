@@ -2,7 +2,7 @@
 
 ## 現在
 
-M3の通過条件を満たした。178項目中177項目が完了し、夜間CIは人の確認待ち。全体は336項目中286項目が完了した。M4のタブごとのウィンドウレイアウトと分割を受け入れ、タブの作成・移動・表示を検証している。最新コミットの全CIとリリース検証は未完了。
+M3の通過条件を満たした。178項目中177項目が完了し、夜間CIは人の確認待ち。全体は336項目中287項目が完了した。M4のタブごとのウィンドウレイアウト、分割、タブの作成・移動・表示を受け入れた。次は複数バッファの切り替え。最新コミットの全CIとリリース検証は未完了。
 
 M4のレイアウトは、タブを表示順に並べ、各タブが独立した `Layout` の根を所有する。分割の各子は正の整数の重みを持つ。Editorの通常起動と本文付きの初期化では、先頭タブの葉に現在ウィンドウを登録する。公開APIで根と未作成タブを確かめるテストと、横・縦の入れ子の子順序と重みを確かめるテストを先に置いた。実装前はAPI未定義で失敗、実装後は2件が通過し、整形・全機能Clippy・全Rust 2,865件が成功した。固定Vim 8.2.3995では、同方向の連続分割は1ノードの子を3つにし、異方向では子にノードを入れ子にした。既定の挿入順と `splitbelow`・`splitright` の計8条件も採取した。証跡は `/tmp/rust-vim-m4-layout-latest` の `red.log`、`green.log`、`vim-split-layout.json`。
 
@@ -11,6 +11,12 @@ M4のレイアウトは、タブを表示順に並べ、各タブが独立した
 分割候補の描画では、画面を重み付きの矩形に割り当て、各Windowの本文・行番号幅・折り返し・カーソルをその範囲に描く。固定Vimの `laststatus` 3値×6構成の全18条件で本文矩形が一致し、描画の3試験と関連クレートのClippyが通過した。実端末では `:split other`、`:vsplit other`、`:3split other`、`:20vsplit other` で各ウィンドウの本文全セルとカーソル位置が一致し、分割先への保存、元ファイルの保持と端末復元を検証した。候補13ファイルを作業ツリーに取り込み、全体試験中。証跡は `/tmp/rust-vim-m4-geometry-latest` の `workspace-candidate.sha256`、`green-replay.log`、`viewport-green.log`、`pty-split-observations.json`。分離した候補で `:q`・`:wq` が対象の葉だけを閉じるようにした。共有バッファの変更保持、最後の表示でのE37と強制破棄、保存成功後の閉鎖と失敗後の保持、番号・範囲と非アクティブウィンドウの自動保存を固定Vimに照合し、6試験が通過した。実端末の横・縦分割4条件では `:wq` で分割先だけを閉じ、残った本文の全セルとカーソル、両ファイルの保存結果、端末復元を確認した。この比較を `scripts/pty-split-close.py` としてCIへ接続した。単一ウィンドウの `:q` 300状態も一致。閉鎖処理も作業ツリーに取り込み、整形・全機能Clippy・全Rust 2,881件が通過した。分割を完了にした。証跡は同ディレクトリの `vim-close-pane.json`、`vim-close-window-counts.json`、`close-count-replay.log`、`pty-split-close-ci.json`、`close-integrated.sha256`。
 
 タブ実装に備え、固定Vimで空タブ、変更済み元ファイルからの空タブ・別ファイル・同一ファイル、先頭・途中への挿入、タブを戻ったときの選択ウィンドウ、最後のウィンドウを閉じた場合を8条件で採取した。証跡と先行試験は `/tmp/rust-vim-m4-tabs-latest` の `vim-tabs.json` と `tree/crates/rv-ex/tests/tabnew.rs`。
+
+`:tabnew` はタブごとの選択ウィンドウを記憶し、空バッファまたは指定ファイルを新しいレイアウトに開く。既存分割からタブバーを表示・非表示にしたときは、Vimの寸法に合わせて下端の分割領域を調整した。タブの5試験と表示の2試験、分割の既存回帰、対象クレートのClippyが通過した。実端末5条件では、保存前後のタブバー・本文とカーソル、両ファイルと端末属性が固定Vimと一致した。比較を `scripts/pty-tabs.py` としてCIに追加し、候補を作業ツリーへ取り込んで全機能試験を実行中。証跡は `/tmp/rust-vim-m4-tabs-latest` の `candidate.sha256`、`ranges-green.log`、`options-green.log`、`pty-tabs-ci.json`。
+
+タブ実装の全体試験では、既存試験の既定値一覧に `showtabline=1` が不足し、略称試験が新たに実装した `tabn` を未実装として期待していた。固定Vimの値と略称を照合し、補完試験に新しい既定値を追加して、`tabn`・`tabp`・`tabN` の対応を検証するようにした。候補の残りのソースのハッシュを維持し、整形、全機能Clippy、全Rust 2,888件（失敗・無視0）、端末比較5条件を確認した。ログはタブの作業ディレクトリの `accept-*.log` と `pty-tabs-ci.json` にある。
+
+`:buffer` は名前・番号・先頭一致・現在と代替・未登録・曖昧・未保存と共有表示を固定Vimで比較した。未登録名が一時ディレクトリ名に含まれた最初の入力ではE93になったため、ディレクトリ名と重ならない名前でE94を確認し、先行試験に用いた。証跡は `/tmp/rust-vim-m4-buffers-latest` の `vim-buffers.json`、`missing-name-control/state`、`tree/crates/rv-ex/tests/buffer_switch.rs`。
 
 旧 `4407ae2` クローンの全CIは、`differential-readonly-history.py` のRust側観測が10秒でタイムアウトして止まった。停止前の観測を保存し、同じ固定ソース・実行物・期限で一時メモリ上に再実行し、全132件の状態・履歴・保存バイトが一致した。証跡は `/tmp/rust-vim-m3-current-ci-latest` の `ci.log` と `readonly-history-replay.log`。
 

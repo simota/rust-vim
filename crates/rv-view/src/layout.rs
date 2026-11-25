@@ -189,8 +189,12 @@ fn mode_tab_end(editor: &Editor) -> bool {
     }
 }
 
+fn uses_classic_layout(editor: &Editor) -> bool {
+    editor.tab_line_rows() == 0 && matches!(editor.layout(), rv_engine::Layout::Leaf(_))
+}
+
 pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
-    if matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+    if uses_classic_layout(editor) {
         render_buffer_with(editor, frame, None);
         return;
     }
@@ -229,6 +233,53 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
             frame.ruler_viewport = pane.ruler_viewport;
             frame.ruler_virtual_column = pane.ruler_virtual_column;
         }
+    }
+    if editor.tab_line_rows() != 0 {
+        render_tab_line(editor, frame);
+    }
+}
+
+fn render_tab_line(editor: &Editor, frame: &mut Frame) {
+    let (columns, _) = frame.dimensions();
+    if columns == 0 {
+        return;
+    }
+    let multiple = editor.tab_count() > 1;
+    let limit = columns - u16::from(multiple);
+    let mut column = 0u16;
+    for index in 0..editor.tab_count() {
+        let (name, windows, modified) = editor.tab_label(index).expect("tab label");
+        let mut label = String::from(" ");
+        if windows > 1 {
+            label.push_str(&windows.to_string());
+        }
+        if modified {
+            label.push('+');
+        }
+        if windows > 1 || modified {
+            label.push(' ');
+        }
+        let formatted = rv_engine::format_native_message(name.as_encoded_bytes(), false);
+        label.push_str(formatted.display());
+        label.push(' ');
+        let style = if index == editor.active_tab_index() {
+            Style::StatusLine
+        } else {
+            Style::Normal
+        };
+        for glyph in label.graphemes(true) {
+            let width = editor.ambiwidth().width(glyph) as u16;
+            if width == 0 || column.saturating_add(width) > limit {
+                break;
+            }
+            let mut cell = Cell::new(glyph, width);
+            cell.style = style;
+            frame.set_cell(column, 0, cell);
+            column += width;
+        }
+    }
+    if multiple {
+        frame.set_cell(limit, 0, Cell::new("X", 1));
     }
 }
 
@@ -970,7 +1021,7 @@ fn measure_line(
 }
 
 pub fn ensure_cursor_visible(editor: &mut Editor) {
-    if matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+    if uses_classic_layout(editor) {
         ensure_with(editor, false, false, measure_editor_line);
         return;
     }
@@ -1519,7 +1570,7 @@ impl Renderer {
         self.prepare_for_screen(editor, false);
     }
     fn prepare_for_screen(&mut self, editor: &mut Editor, screen_valid: bool) {
-        if !matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+        if !uses_classic_layout(editor) {
             ensure_cursor_visible(editor);
             self.prepared_dimensions = None;
             self.resized_viewport = None;
@@ -1676,7 +1727,7 @@ impl Renderer {
         frame: &mut Frame,
         background: Option<&Frame>,
     ) {
-        if !matches!(editor.layout(), rv_engine::Layout::Leaf(_)) {
+        if !uses_classic_layout(editor) {
             crate::render(editor, frame);
             return;
         }

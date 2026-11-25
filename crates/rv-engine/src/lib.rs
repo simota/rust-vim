@@ -161,6 +161,22 @@ pub struct Window {
     context_marks: [Option<Pos>; 2],
 }
 impl Window {
+    fn new(buffer: BufferId, options: &options::Options, rows: u16) -> Self {
+        Self {
+            options: [(buffer, options.scope_values(OptionScope::Window))]
+                .into_iter()
+                .collect(),
+            buffer,
+            alternate: None,
+            cursor: Pos::default(),
+            ex_line_context: None,
+            topline: 0,
+            top_screen_row: 0,
+            desired_column: None,
+            scroll: half_page::default_scroll(rows.saturating_sub(1)),
+            context_marks: [Some(Pos::default()), None],
+        }
+    }
     pub fn buffer_id(&self) -> BufferId {
         self.buffer
     }
@@ -660,7 +676,7 @@ pub struct Editor {
     parser: Parser,
     buffers: SlotMap<BufferId, Buffer>,
     windows: SlotMap<WindowId, Window>,
-    tabs: Vec<Layout>,
+    tabs: Vec<window_layout::TabPage>,
     active_tab: usize,
     active_window: WindowId,
     registers: register::Registers,
@@ -690,20 +706,7 @@ impl Default for Editor {
         let options = options::Options::default();
         let rows = 24;
         let mut windows = SlotMap::with_key();
-        let active_window = windows.insert(Window {
-            options: [(buffer, options.scope_values(OptionScope::Window))]
-                .into_iter()
-                .collect(),
-            buffer,
-            alternate: None,
-            cursor: Pos::default(),
-            ex_line_context: None,
-            topline: 0,
-            top_screen_row: 0,
-            desired_column: None,
-            scroll: half_page::default_scroll(rows - 1),
-            context_marks: [Some(Pos::default()), None],
-        });
+        let active_window = windows.insert(Window::new(buffer, &options, rows));
         Self {
             screen_redraw_generation: 0,
             command_line_redraw_generation: 0,
@@ -867,7 +870,7 @@ impl Default for Editor {
             parser: Parser::default(),
             buffers,
             windows,
-            tabs: vec![Layout::Leaf(active_window)],
+            tabs: vec![window_layout::TabPage::new(active_window)],
             active_tab: 0,
             active_window,
             registers: register::Registers::default(),
@@ -926,10 +929,10 @@ impl Editor {
         self.active_window
     }
     pub fn layout(&self) -> &Layout {
-        &self.tabs[self.active_tab]
+        &self.tabs[self.active_tab].layout
     }
     pub fn tab_layout(&self, index: usize) -> Option<&Layout> {
-        self.tabs.get(index)
+        self.tabs.get(index).map(|tab| &tab.layout)
     }
     pub fn window(&self, id: WindowId) -> Option<&Window> {
         self.windows.get(id)

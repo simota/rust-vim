@@ -9,6 +9,20 @@ pub enum Layout {
     VSplit(Vec<(Layout, Weight)>),
 }
 
+pub(super) struct TabPage {
+    pub(super) layout: Layout,
+    window: WindowId,
+}
+
+impl TabPage {
+    pub(super) fn new(window: WindowId) -> Self {
+        Self {
+            layout: Layout::Leaf(window),
+            window,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SplitDirection {
     Horizontal,
@@ -212,6 +226,24 @@ impl Layout {
         Some(next)
     }
 
+    fn window_count(&self) -> usize {
+        match self {
+            Self::Leaf(_) => 1,
+            Self::HSplit(children) | Self::VSplit(children) => {
+                children.iter().map(|(child, _)| child.window_count()).sum()
+            }
+        }
+    }
+
+    fn is_modified(&self, editor: &Editor) -> bool {
+        match self {
+            Self::Leaf(window) => editor.buffer_is_modified(editor.windows[*window].buffer),
+            Self::HSplit(children) | Self::VSplit(children) => {
+                children.iter().any(|(child, _)| child.is_modified(editor))
+            }
+        }
+    }
+
     fn direction(&self) -> Option<SplitDirection> {
         match self {
             Self::Leaf(_) => None,
@@ -267,6 +299,29 @@ impl Layout {
         }
     }
 
+    fn resize_tab_line(&mut self, region: Region, active: WindowId, delta: i16) {
+        let Some(direction) = self.direction() else {
+            return;
+        };
+        let (Self::HSplit(children) | Self::VSplit(children)) = self else {
+            unreachable!();
+        };
+        let areas = regions(children, region, direction, active);
+        let last = children.len() - 1;
+        for (index, ((child, share), area)) in children.iter_mut().zip(areas).enumerate() {
+            match direction {
+                SplitDirection::Horizontal => {
+                    let difference = if index == last { delta } else { 0 };
+                    *share = weight(area.rows.saturating_add_signed(difference));
+                    if difference != 0 {
+                        child.resize_tab_line(area, active, difference);
+                    }
+                }
+                SplitDirection::Vertical => child.resize_tab_line(area, active, delta),
+            }
+        }
+    }
+
     fn collect_areas(
         &self,
         region: Region,
@@ -308,11 +363,12 @@ impl Layout {
 
 impl Editor {
     fn layout_region(&self) -> Region {
+        let tab_line = self.tab_line_rows();
         Region {
             col: 0,
-            row: 0,
+            row: tab_line,
             cols: self.cols,
-            rows: self.rows.saturating_sub(1),
+            rows: self.rows.saturating_sub(1 + tab_line),
         }
     }
 
@@ -348,7 +404,14 @@ impl Editor {
     }
 
     pub(super) fn finish_window_quit(&mut self, window: WindowId) -> Vec<crate::Effect> {
-        let Some(next) = self.tabs[self.active_tab].remove_window(window) else {
+        let previous_tab_line = self.tab_line_rows();
+        let next = if let Some(next) = self.tabs[self.active_tab].layout.remove_window(window) {
+            next
+        } else if self.tabs.len() > 1 {
+            self.tabs.remove(self.active_tab);
+            self.active_tab = self.active_tab.min(self.tabs.len() - 1);
+            self.tabs[self.active_tab].window
+        } else {
             return vec![crate::Effect::Quit];
         };
         let buffer = self.windows.remove(window).expect("closed window").buffer;
@@ -363,7 +426,105 @@ impl Editor {
             self.no_eol_lines.remove(&buffer);
             self.buffers[buffer] = rv_core::Buffer::default();
         }
+        self.update_tab_line(previous_tab_line);
         Vec::new()
+    }
+
+    pub fn tab_line_rows(&self) -> u16 {
+        u16::from(
+            self.rows > 1
+                && match self.global_option("showtabline") {
+                    Some(OptionValue::Int(1)) => self.tabs.len() > 1,
+                    Some(OptionValue::Int(value)) => *value != 0,
+                    _ => false,
+                },
+        )
+    }
+
+    pub(super) fn update_tab_line(&mut self, previous_rows: u16) {
+        let rows = self.tab_line_rows();
+        if previous_rows == rows {
+            return;
+        }
+        let previous = Region {
+            col: 0,
+            row: previous_rows,
+            cols: self.cols,
+            rows: self.rows.saturating_sub(1 + previous_rows),
+        };
+        let delta = previous_rows as i16 - rows as i16;
+        for (index, tab) in self.tabs.iter_mut().enumerate() {
+            let active = if index == self.active_tab {
+                self.active_window
+            } else {
+                tab.window
+            };
+            tab.layout.resize_tab_line(previous, active, delta);
+        }
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+    }
+
+    pub fn tab_label(&self, index: usize) -> Option<(std::ffi::OsString, usize, bool)> {
+        let tab = self.tabs.get(index)?;
+        let window = if index == self.active_tab {
+            self.active_window
+        } else {
+            tab.window
+        };
+        let (name, _, _) = self.window_status(window)?;
+        Some((
+            name,
+            tab.layout.window_count(),
+            tab.layout.is_modified(self),
+        ))
+    }
+
+    pub fn tab_count(&self) -> usize {
+        self.tabs.len()
+    }
+
+    pub fn active_tab_index(&self) -> usize {
+        self.active_tab
+    }
+
+    pub fn select_tab(&mut self, index: usize) -> Result<(), String> {
+        let window = self.tabs.get(index).ok_or("E16: Invalid range")?.window;
+        if index != self.active_tab {
+            self.tabs[self.active_tab].window = self.active_window;
+            self.active_tab = index;
+            self.active_window = window;
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        }
+        Ok(())
+    }
+
+    pub(super) fn create_tab(
+        &mut self,
+        position: Option<usize>,
+        empty: bool,
+    ) -> Result<WindowId, String> {
+        let position = position.unwrap_or(self.active_tab + 1);
+        if position > self.tabs.len() {
+            return Err("E16: Invalid range".into());
+        }
+        let buffer = if empty {
+            let buffer = self.new_buffer(String::new());
+            crate::visual::initialize_marks(&mut self.buffers[buffer]);
+            buffer
+        } else {
+            self.windows[self.active_window].buffer
+        };
+        let new = self
+            .windows
+            .insert(crate::Window::new(buffer, &self.options, self.rows));
+        self.tabs[self.active_tab].window = self.active_window;
+        let previous_tab_line = self.tab_line_rows();
+        self.tabs.insert(position, TabPage::new(new));
+        self.active_tab = position;
+        self.active_window = new;
+        self.update_tab_line(previous_tab_line);
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        Ok(new)
     }
 
     pub fn split_window(
@@ -380,7 +541,7 @@ impl Editor {
         let new = self.windows.insert(self.windows[current].clone());
         let region = self.layout_region();
         let bottom_status = self.last_window_status(true);
-        if !self.tabs[self.active_tab].add_split(
+        if !self.tabs[self.active_tab].layout.add_split(
             Split {
                 current,
                 new,

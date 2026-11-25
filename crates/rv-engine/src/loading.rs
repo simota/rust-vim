@@ -866,13 +866,36 @@ impl Editor {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
         let window = self.split_window(direction, size)?;
-        let Some(path) = path else {
-            return Ok(Vec::new());
-        };
+        Ok(path.map_or_else(Vec::new, |path| {
+            self.open_in_new_window(window, path, silence)
+        }))
+    }
+
+    pub(super) fn tab_file_command(
+        &mut self,
+        position: Option<usize>,
+        path: Option<PathBuf>,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
+        if self.pending_load.is_some() || self.pending_save.is_some() {
+            return Err("ファイルのI/O完了をお待ちください".into());
+        }
+        let window = self.create_tab(position, path.is_none())?;
+        Ok(path.map_or_else(Vec::new, |path| {
+            self.open_in_new_window(window, path, silence)
+        }))
+    }
+
+    fn open_in_new_window(
+        &mut self,
+        window: WindowId,
+        path: PathBuf,
+        silence: ExSilence,
+    ) -> Vec<Effect> {
         let original = self.windows[window].buffer;
         if let Some(target) = self.find_named_buffer(&path) {
             if target == original {
-                return Ok(Vec::new());
+                return Vec::new();
             }
             if self.files.contains_key(&target) {
                 let buffer = &self.buffers[target];
@@ -894,7 +917,7 @@ impl Editor {
                 self.windows[window].topline = 0;
                 self.windows[window].top_screen_row = 0;
                 self.set_cursor(cursor);
-                return Ok(Vec::new());
+                return Vec::new();
             }
         }
         let effects = self.start_load(path, true, None);
@@ -904,7 +927,7 @@ impl Editor {
         if silence != ExSilence::Inherit {
             self.clear_message();
         }
-        Ok(effects)
+        effects
     }
 
     pub(super) fn edit_command(

@@ -336,13 +336,15 @@ impl Executor {
             let write = matches!(name, "write" | "wq");
             let edit = name == "edit";
             let split = matches!(name, "split" | "vsplit");
+            let create_window = split || name == "tabnew";
+            let tab_move = matches!(name, "tabnext" | "tabprevious" | "tabNext");
             let file_transition = matches!(name, "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
             let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
             let suppress_file_errors =
-                (name == "read" || write || edit || split || file_transition)
+                (name == "read" || write || edit || create_window || file_transition)
                     && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
                 && !matches!(
@@ -356,7 +358,8 @@ impl Executor {
                 && !put
                 && !write
                 && !edit
-                && !split
+                && !create_window
+                && !tab_move
                 && !file_transition
                 && !history
                 && !shell
@@ -416,6 +419,7 @@ impl Executor {
                             | "edit"
                             | "split"
                             | "vsplit"
+                            | "tabnew"
                             | "read"
                             | "write"
                             | "wq"
@@ -485,7 +489,39 @@ impl Executor {
                     "E16: Invalid range".into(),
                 ));
             }
-            let split_size = if split {
+            let window_count = if name == "tabnew" && command.range != RangeSpec::Default {
+                let tabs = editor.tab_count();
+                let mut current = editor.active_tab_index() as i64 + 1;
+                let evaluated = crate::range::evaluate_range_addresses(
+                    &command.range,
+                    &mut current,
+                    tabs,
+                    |_, _| Err("E16: Invalid range".into()),
+                )
+                .and_then(|range| {
+                    if !(0..=tabs as i64).contains(&range.first)
+                        || !(0..=tabs as i64).contains(&range.last)
+                    {
+                        Err("E16: Invalid range".into())
+                    } else if range.first > range.last {
+                        Err("E493: Backwards range given".into())
+                    } else {
+                        Ok(range.last as u64)
+                    }
+                });
+                match evaluated {
+                    Ok(count) => Some(count),
+                    Err(_) if suppress_file_errors => return Ok(Vec::new()),
+                    Err(error) => {
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            error.into(),
+                            &crate::text_part(source, input),
+                        ));
+                    }
+                }
+            } else if split {
                 match &command.range {
                     RangeSpec::Default => None,
                     RangeSpec::Addresses { addresses, .. } => match addresses.as_slice() {
@@ -495,7 +531,7 @@ impl Executor {
                                 offset: 0,
                                 search_offset: None,
                             },
-                        ] => (*size != 0).then(|| u16::try_from(*size).unwrap_or(u16::MAX)),
+                        ] => Some(*size),
                         _ if suppress_file_errors => return Ok(Vec::new()),
                         _ => return Err("E16: Invalid range".into()),
                     },
@@ -505,7 +541,7 @@ impl Executor {
             } else {
                 None
             };
-            if !split
+            if !create_window
                 && command.range != RangeSpec::Default
                 && (command.command.uses_line_addresses() || matches!(name, "undo" | "quit"))
                 && !(command.implicit
@@ -669,25 +705,25 @@ impl Executor {
             } else {
                 crate::text_part(source, input)
             };
-            let file_options =
-                if matches!(name, "read" | "write" | "wq" | "edit" | "split" | "vsplit") {
-                    let arguments = crate::text_part(source, command.arguments);
-                    match file_options::parse(&arguments) {
-                        Ok((options, used)) => {
-                            command.arguments = &command.arguments[used..];
-                            options
-                        }
-                        Err(file_options::ParseError::InvalidArgument) => {
-                            if suppress_file_errors {
-                                return Ok(Vec::new());
-                            }
-                            let error = "E474: Invalid argument".to_owned();
-                            return Err(report_command_error(editor, &mut messages, error));
-                        }
+            let file_options = if matches!(name, "read" | "write" | "wq" | "edit") || create_window
+            {
+                let arguments = crate::text_part(source, command.arguments);
+                match file_options::parse(&arguments) {
+                    Ok((options, used)) => {
+                        command.arguments = &command.arguments[used..];
+                        options
                     }
-                } else {
-                    rv_engine::FileIoOptions::default()
-                };
+                    Err(file_options::ParseError::InvalidArgument) => {
+                        if suppress_file_errors {
+                            return Ok(Vec::new());
+                        }
+                        let error = "E474: Invalid argument".to_owned();
+                        return Err(report_command_error(editor, &mut messages, error));
+                    }
+                }
+            } else {
+                rv_engine::FileIoOptions::default()
+            };
             if !command.command.is_print()
                 && !matches!(
                     name,
@@ -710,10 +746,37 @@ impl Executor {
                         | "vglobal"
                         | "undo"
                 )
-                && !split
+                && !create_window
                 && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
+            }
+            if tab_move {
+                let arguments = command.arguments.trim();
+                let count = if arguments.is_empty() {
+                    None
+                } else {
+                    match arguments.parse::<usize>() {
+                        Ok(count) if count > 0 => Some(count),
+                        _ if silence == ExSilence::MessagesAndErrors => return Ok(Vec::new()),
+                        _ => return Err("E474: Invalid argument".into()),
+                    }
+                };
+                let current = editor.active_tab_index();
+                let tabs = editor.tab_count();
+                let target = if name == "tabnext" {
+                    count.map_or((current + 1) % tabs, |count| count - 1)
+                } else {
+                    (current + tabs - count.unwrap_or(1) % tabs) % tabs
+                };
+                if let Err(error) = editor.select_tab(target)
+                    && silence != ExSilence::MessagesAndErrors
+                {
+                    return Err(error);
+                }
+                input = remaining;
+                resolved.clear();
+                continue;
             }
             if name == "enew" {
                 if !command.arguments.is_empty() {
@@ -1428,7 +1491,7 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            let plus_command = if (edit || split) && command.arguments.starts_with('+') {
+            let plus_command = if (edit || create_window) && command.arguments.starts_with('+') {
                 let end = crate::plus_command_word_end(command.arguments);
                 let word = crate::text_part(source, &command.arguments[1..end]);
                 command.arguments = crate::plus_command_tail(command.arguments, end);
@@ -1459,9 +1522,9 @@ impl Executor {
                 command.arguments = target.trim_start_matches([' ', '\t']);
             }
             let mut filename_diagnostic = None;
-            let path = if matches!(name, "read" | "edit" | "write" | "wq" | "split" | "vsplit") {
+            let path = if matches!(name, "read" | "edit" | "write" | "wq") || create_window {
                 let candidates = match name {
-                    "edit" | "split" | "vsplit" => editor.file_alias_candidates(false),
+                    "edit" | "split" | "vsplit" | "tabnew" => editor.file_alias_candidates(false),
                     "write" | "wq" => editor.file_alias_candidates(true),
                     _ => Vec::new(),
                 };
@@ -1505,7 +1568,7 @@ impl Executor {
                                 pending_input,
                                 resolved,
                                 candidates,
-                                edit || write || split,
+                                edit || write || create_window,
                             ),
                             Filename::Expand(pattern) => {
                                 editor.expand_ex_filename(pattern, pending_input, resolved)
@@ -1518,7 +1581,7 @@ impl Executor {
                             }
                             Filename::Ready(..) => unreachable!(),
                         }?;
-                        if (name == "read" || write || edit || split)
+                        if (name == "read" || write || edit || create_window)
                             && silence != ExSilence::Inherit
                         {
                             editor.retain_filename_messages(messages);
@@ -1533,13 +1596,20 @@ impl Executor {
                 None
             };
             let operation = match name {
+                "tabnew" => FileCommand::TabNew {
+                    position: window_count
+                        .map(|count| usize::try_from(count).unwrap_or(usize::MAX)),
+                    path,
+                },
                 "split" | "vsplit" => FileCommand::Split {
                     direction: if name == "split" {
                         rv_engine::SplitDirection::Horizontal
                     } else {
                         rv_engine::SplitDirection::Vertical
                     },
-                    size: split_size,
+                    size: window_count
+                        .filter(|&size| size != 0)
+                        .map(|size| u16::try_from(size).unwrap_or(u16::MAX)),
                     path,
                 },
                 "read" => FileCommand::Read {
@@ -1660,7 +1730,7 @@ impl Executor {
                 }
                 result => result?,
             };
-            if (split || name == "quit") && effects.is_empty() {
+            if (create_window || name == "quit") && effects.is_empty() {
                 if let Some(mut command) = plus_command {
                     if !remaining.is_empty() {
                         command.push_text(&" | ".into());

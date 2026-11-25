@@ -2,7 +2,7 @@ use rv_ex::{AddressBase, BarPolicy, RangeSpec, Separator, parse_line, resolve_co
 
 #[test]
 fn native_command_abbreviations_keep_their_existing_meanings() {
-    // Vim 8.2 fullcommand()で採取。特にlaはlast、tabnはtabnextなので受け入れない。
+    // Vim 8.2 fullcommand()で採取。laは未実装のlastを指すため受け入れない。
     for (short, name) in [
         ("w", "write"),
         ("q", "quit"),
@@ -26,6 +26,9 @@ fn native_command_abbreviations_keep_their_existing_meanings() {
         ("sp", "split"),
         ("vs", "vsplit"),
         ("tabnew", "tabnew"),
+        ("tabn", "tabnext"),
+        ("tabp", "tabprevious"),
+        ("tabN", "tabNext"),
         ("rec", "recover"),
         ("p", "print"),
         ("!", "!"),
@@ -68,7 +71,7 @@ fn native_command_abbreviations_keep_their_existing_meanings() {
         assert_eq!(resolve_command(short).unwrap().name, name, "{short}");
         assert_eq!(resolve_command(name).unwrap().name, name);
     }
-    for unsupported in ["la", "tabn", "n", "setx", "Write", ""] {
+    for unsupported in ["la", "n", "setx", "Write", ""] {
         assert!(resolve_command(unsupported).is_none(), "{unsupported}");
     }
 }

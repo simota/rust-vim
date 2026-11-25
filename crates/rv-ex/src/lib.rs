@@ -174,6 +174,9 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("split", "sp", Split),
     command!("vsplit", "vs", Split),
     command!("tabnew", "tabnew", Split),
+    command!("tabnext", "tabn", Split),
+    command!("tabprevious", "tabp", Split),
+    command!("tabNext", "tabN", Split),
     command!("recover", "rec", Split),
     command!("print", "p", Split),
     command!("list", "l", Split),
@@ -590,7 +593,7 @@ fn argument_end(
     }
     let has_filename = matches!(
         definition.name,
-        "write" | "wq" | "read" | "edit" | "split" | "vsplit"
+        "write" | "wq" | "read" | "edit" | "split" | "vsplit" | "tabnew"
     );
     if has_filename {
         // Native consumes ++opt before looking for shell, bar or comment syntax.
@@ -607,7 +610,8 @@ fn argument_end(
         if matches!(definition.name, "write" | "read") && text[start..].starts_with('!') {
             return shell_argument_end(text);
         }
-        if matches!(definition.name, "edit" | "split" | "vsplit") && text[start..].starts_with('+')
+        if matches!(definition.name, "edit" | "split" | "vsplit" | "tabnew")
+            && text[start..].starts_with('+')
         {
             let arguments = &text[start..];
             start =
