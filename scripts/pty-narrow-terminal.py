@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """狭い端末の本文とコマンド行を固定版Vimと比較する。"""
 import importlib.util
+from itertools import chain
+import json
 from pathlib import Path
 import tempfile
 
@@ -35,7 +37,7 @@ WRAPPED_INPUT = [
 
 def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
                      startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None,
-                     startup_ready=None):
+                     startup_ready=None, golden_frames=None):
     case = (label, body, prelude, keys, False)
     native, rust = [
         report.observe(case, b"", side, following=following, initial_size=(height, width),
@@ -46,11 +48,18 @@ def mode_differences(width, label, prelude, keys, following, inserted, saved=Non
     if saved is None:
         saved = b"alpha\n" + inserted + b"abcdefghijklmno\nlast\n"
     assert bytes(native["saved"]) == bytes(rust["saved"]) == saved, (width, label)
+    snapshots = [
+        [side["post"]] + [phase["screen"] for phase in side["following"]]
+        for side in (native, rust)
+    ]
+    if golden_frames is not None:
+        for side, frames in zip(("Vim", "rust-vim"), snapshots):
+            case_name = (width, label, side)
+            assert len(frames) == len(golden_frames), (case_name, len(frames), len(golden_frames))
+            for phase, (actual, expected) in enumerate(zip(frames, golden_frames)):
+                assert actual == expected, ("行番号欄の固定画面", case_name, phase, expected, actual)
     return [
-        i for i, (expected, actual) in enumerate(zip(
-            [native["post"]] + [phase["screen"] for phase in native["following"]],
-            [rust["post"]] + [phase["screen"] for phase in rust["following"]],
-        ))
+        i for i, (expected, actual) in enumerate(zip(*snapshots))
         if expected != actual
     ]
 
@@ -259,7 +268,7 @@ def body_redraw_cases():
             yield 8, label, differences
 
 
-def number_gutter_redraw_cases():
+def number_gutter_redraw_cases(golden):
     lines = [f"row-{line:02}\n".encode() for line in range(1, 37)]
     body = b"".join(lines)
     short_body = b"".join(lines[:3])
@@ -276,6 +285,7 @@ def number_gutter_redraw_cases():
                 yield width, label, mode_differences(
                     width, label, b"", command, following + [b"\x0c"], b"",
                     saved=body, startup_config=config, cwd=root, body=body,
+                    golden_frames=golden.pop((width, label)),
                 )
         for width in (8, 10, 12):
             for label, command, content in (
@@ -285,10 +295,11 @@ def number_gutter_redraw_cases():
                 yield width, label, mode_differences(
                     width, label, b"", b":", [command, b"\r", b"\x0c"], b"",
                     saved=content, startup_config=config, cwd=root, body=content,
+                    golden_frames=golden.pop((width, label)),
                 )
 
 
-def wrapped_option_redraw_cases():
+def wrapped_option_redraw_cases(golden):
     body = b"".join(f"row-{line:02}\n".encode() for line in range(1, 37))
     with tempfile.TemporaryDirectory(prefix="rv-wrapped-option-") as directory:
         root = Path(directory)
@@ -304,10 +315,11 @@ def wrapped_option_redraw_cases():
                 yield width, label, mode_differences(
                     width, label, b"\x0c", b":", [command, response, b"\x0c"], b"",
                     saved=body, startup_config=config, cwd=root, body=body,
+                    golden_frames=golden.pop((width, label)),
                 )
 
 
-def short_number_width_cases():
+def short_number_width_cases(golden):
     body = b"".join(f"row-{line:02}\n".encode() for line in range(1, 37))
     with tempfile.TemporaryDirectory(prefix="rv-short-number-width-") as directory:
         root = Path(directory)
@@ -327,7 +339,22 @@ def short_number_width_cases():
                     yield width, label, mode_differences(
                         width, label, b"\x0c", entered, following + [b"\x0c"], b"",
                         saved=body, startup_config=config, cwd=root, body=body,
+                        golden_frames=golden.pop((width, label)),
                     )
+
+
+def number_gutter_golden_cases():
+    # 固定参照 Vim 8.2.3995 の24行PTYで採取した画面。
+    fixture = Path(__file__).with_name("narrow-number-gutter-native.json")
+    records = json.loads(fixture.read_text(encoding="utf-8"))
+    golden = {(record["geometry"][1], record["label"]): record["phases"] for record in records}
+    assert len(golden) == len(records), "行番号欄の固定画面に重複したケースがあります"
+    yield from chain(
+        number_gutter_redraw_cases(golden),
+        wrapped_option_redraw_cases(golden),
+        short_number_width_cases(golden),
+    )
+    assert not golden, ("未使用の行番号欄の固定画面", list(golden))
 
 
 def narrow_completion_list_cases():
@@ -662,15 +689,7 @@ def main():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
-    for width, label, differences in number_gutter_redraw_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in wrapped_option_redraw_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in short_number_width_cases():
+    for width, label, differences in number_gutter_golden_cases():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
