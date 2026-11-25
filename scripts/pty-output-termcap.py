@@ -32,7 +32,24 @@ cases = [
     ('custom-clear', b':set t_cl=\x16\x1b[1;1H\x16\x1b[0J\r', b'\x0c', []),
     ('reset-clear', b':set t_cl=\x16\x1b[1;1H\x16\x1b[0J t_cl&\r', b'\x0c', []),
     ('empty-clear', b':set t_cl=\r', b'\x0c', []),
+    ('star-lazy-output-name', b':set t_cl=\r', b':set <*t_cl>?\r', [b':set t_cl?\r']),
+    ('star-custom-output-name', b':set <*t_cl>=INPUT\r', b':set <*t_cl>?\r', [b':set t_cl?\r']),
+    ('star-reset-output-name', b':set <*t_cl>=INPUT <*t_cl>&\r', b':set <*t_cl>?\r', [b':set t_cl?\r']),
+    ('star-cleared-input', b':set t_ku=\r', b':set <*t_ku>?\r', [b':set t_ku?\r']),
+    ('star-default-input', b'', b':set <*t_F3>?\r', [b':set t_F3?\r']),
+    ('star-unknown', b'', b':set <*t_zz>?\r', []),
+    ('star-unknown-color-count', b'', b':set <*t_Co>?\r', []),
+    ('star-unknown-silent', b'', b':silent set <*t_zz>?\r', []),
+    ('star-unknown-suppressed', b'', b':silent! set <*t_zz>? | 2\r', []),
+    ('star-known-modifier', b':set t_ku=\r', b':set <C-t_ku>?\r', [b':set t_ku?\r']),
+    ('star-extra-identifier', b':set t_ku=\r', b':set <*t_kuTail>?\r', [b':set t_ku?\r']),
+    ('star-unknown-raw', b'', b':set <*t_\xffx>?\r', []),
 ]
+for key in (b'\xffx', b'x\xff', 'é'.encode()):
+    cases.append((
+        'star-raw-' + key.hex(), b':set <t_' + key + b'>=ABC\r',
+        b':set <*t_' + key + b'>?\r', [b':set <t_' + key + b'>?\r'],
+    ))
 rows = []
 for name, setup, command, follow in cases:
     case = {'name': name}

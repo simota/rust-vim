@@ -345,18 +345,7 @@ pub(crate) fn complete_value(
             let current = editor.terminal_code(name).filter(|value| !value.is_empty());
             bracket_value = current;
             if current.is_none() {
-                let default = editor
-                    .default_terminal_code(name)
-                    .filter(|value| !value.is_empty())
-                    .or_else(|| {
-                        if name == *b"Co" {
-                            // The bracket form asks termcap for a string.
-                            return None;
-                        }
-                        editor.default_output_terminal_code(name)
-                    })
-                    .filter(|value| !value.is_empty());
-                let Some(default) = default else {
+                let Some(default) = default_termcap_entry(editor, name) else {
                     let report = missing_termcap_entry(editor, name);
                     return Some(CommandLineCompletion::InputDiagnostic(
                         report.display().to_owned(),
@@ -423,8 +412,55 @@ pub(super) fn is_name(word: &ByteText) -> bool {
         return direct_name(&bytes)
             .is_ok_and(|name| name.is_some_and(|(_, end)| end == bytes.len()));
     }
+    if let Some((name, modifiers, suffix)) = terminal_alias(word) {
+        return suffix.is_empty() && simplify_terminal_alias(name, modifiers).is_some();
+    }
     split(text, |_| true).is_some_and(|(_, suffix)| suffix.is_empty())
 }
+
+fn terminal_alias(raw: &ByteText) -> Option<([u8; 2], u8, ByteText)> {
+    if !raw.as_str().starts_with('<') {
+        return None;
+    }
+    let bytes = raw.to_bytes();
+    let (name, modifiers, tail) = terminal_name_parts(&bytes)?;
+    let end = tail
+        .iter()
+        .position(|byte| !byte.is_ascii_alphanumeric() && *byte != b'_')?;
+    if tail[end] != b'>' || name.contains(&0) {
+        return None;
+    }
+    // :set uses the first '>' as the suffix boundary, even when the key
+    // lexer consumed a '>' as part of the terminal code name.
+    let closing = bytes.iter().position(|&byte| byte == b'>')?;
+    Some((name, modifiers, ByteText::from_bytes(&bytes[closing + 1..])))
+}
+
+fn simplify_terminal_alias(name: [u8; 2], mut modifiers: u8) -> Option<[u8; 2]> {
+    let name = rv_engine::simplify_terminal_code(name, &mut modifiers);
+    (modifiers == 0).then_some(name)
+}
+
+fn default_termcap_entry(editor: &Editor, name: [u8; 2]) -> Option<&[u8]> {
+    editor
+        .default_terminal_code(name)
+        .filter(|value| !value.is_empty())
+        .or_else(|| {
+            // The termcap string lookup cannot load the numeric color count.
+            if name == *b"Co" {
+                return None;
+            }
+            editor.default_output_terminal_code(name)
+        })
+        .filter(|value| !value.is_empty())
+}
+
+fn restore_termcap_entry(editor: &mut Editor, name: [u8; 2]) -> Result<(), String> {
+    let bytes = default_termcap_entry(editor, name).ok_or("E522: Not found in termcap")?;
+    editor.set_terminal_code(name, bytes.to_vec());
+    Ok(())
+}
+
 pub(super) fn execute(
     editor: &mut Editor,
     raw_text: &rv_engine::ByteText,
@@ -440,15 +476,27 @@ pub(super) fn execute(
     } else {
         None
     };
-    let (name, suffix_text) = if let Some(direct) = direct {
-        direct
-    } else if let Some((name, suffix)) = split(raw, |name| {
-        editor
+    let (name, suffix_text, output) = if let Some((name, suffix)) = direct {
+        (name, suffix, OUTPUT_CODES.contains(&name))
+    } else if let Some((name, modifiers, suffix)) = terminal_alias(raw_text) {
+        if editor
             .terminal_code(name)
-            .is_some_and(|value| !value.is_empty())
-            || editor.reset_terminal_code(name).is_ok()
-    }) {
-        (name, raw_text.slice(raw.len() - suffix.len()..raw.len()))
+            .is_none_or(|value| value.is_empty())
+            && restore_termcap_entry(editor, name).is_err()
+        {
+            if editor.ex_is_interactive() && silence != ExSilence::MessagesAndErrors {
+                messages.push(missing_termcap_entry(editor, name));
+            }
+            return Err("E518: Unknown option".into());
+        }
+        let name = simplify_terminal_alias(name, modifiers).ok_or("E518: Unknown option")?;
+        (name, suffix, false)
+    } else if let Some((name, suffix)) = split(raw, |_| false) {
+        (
+            name,
+            raw_text.slice(raw.len() - suffix.len()..raw.len()),
+            false,
+        )
     } else {
         return Ok(false);
     };
@@ -456,7 +504,7 @@ pub(super) fn execute(
     let trimmed_suffix = suffix.trim_start_matches([' ', '\t']);
     let spaced_query = trimmed_suffix == "!" && trimmed_suffix.len() != suffix.len();
     let suffix = trimmed_suffix;
-    if OUTPUT_CODES.contains(&name) {
+    if output {
         if spaced_query {
             if !hidden {
                 super::emit_option_report(editor, messages, output_code_report(editor, name));
@@ -467,7 +515,7 @@ pub(super) fn execute(
         return Ok(true);
     }
     if matches!(suffix, "&" | "&vi" | "&vim") {
-        let result = editor.reset_terminal_code(name);
+        let result = restore_termcap_entry(editor, name);
         editor.request_terminal_redraw();
         if result.is_err() && editor.ex_is_interactive() && silence != ExSilence::MessagesAndErrors
         {
@@ -756,6 +804,12 @@ pub(super) fn mapping_name(text: &str) -> Option<(&str, &str)> {
 }
 
 pub(crate) fn mapping_terminal_name(raw: &[u8]) -> Option<([u8; 2], u8, usize)> {
+    let (name, modifiers, tail) = terminal_name_parts(raw)?;
+    let tail = tail.strip_prefix(b">")?;
+    Some((name, modifiers, raw.len() - tail.len()))
+}
+
+fn terminal_name_parts(raw: &[u8]) -> Option<([u8; 2], u8, &[u8])> {
     let inner = raw.strip_prefix(b"<")?;
     let inner = inner.strip_prefix(b"*").unwrap_or(inner);
     let start = inner
@@ -768,10 +822,10 @@ pub(crate) fn mapping_terminal_name(raw: &[u8]) -> Option<([u8; 2], u8, usize)> 
     } else {
         modifier_mask(prefixes.strip_suffix(b"-")?)?
     };
-    let [b't', b'_', first, second, b'>', tail @ ..] = &inner[start..] else {
+    let [b't', b'_', first, second, tail @ ..] = &inner[start..] else {
         return None;
     };
-    Some(([*first, *second], modifiers, raw.len() - tail.len()))
+    Some(([*first, *second], modifiers, tail))
 }
 
 pub(crate) fn mapping_terminal_key(

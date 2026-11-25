@@ -1,4 +1,4 @@
-use rv_engine::{CommandLineCompletion, Editor, ExHandler};
+use rv_engine::{ByteText, CommandLineCompletion, Editor, ExHandler};
 use std::rc::Rc;
 
 #[test]
@@ -34,4 +34,19 @@ fn output_capability_values_are_independent_of_input_codes() {
         editor.output_terminal_code(*b"cl"),
         Some(b"DEFAULT".as_slice())
     );
+}
+
+#[test]
+fn input_termcap_aliases_use_the_two_original_name_bytes() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    for name in [[0xff, b'x'], [b'x', 0xff], [0xc3, 0xa9]] {
+        editor.set_terminal_code(name, b"before".to_vec());
+        let assignment = ByteText::from_bytes(&[b"set <*t_", name.as_slice(), b">=after"].concat());
+        editor.execute_ex_text(&assignment);
+        assert_eq!(editor.terminal_code(name), Some(b"after".as_slice()));
+
+        let query = ByteText::from_bytes(&[b"set <*t_", name.as_slice(), b"Tail>?"].concat());
+        editor.execute_ex_text(&query);
+        assert!(editor.message_bytes().unwrap().ends_with(b"after"));
+    }
 }
