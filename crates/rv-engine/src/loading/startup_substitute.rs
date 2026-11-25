@@ -168,14 +168,13 @@ impl Editor {
             pending.binary_override.is_some(),
         );
         self.set_buffer_readonly(pending.buffer, loaded.readonly);
-        if task.options.shows_reports() {
-            self.record_startup_readonly_warning(
+        let warned = task.options.shows_reports()
+            && self.record_startup_readonly_warning(
                 pending.buffer,
                 StartupReadonlyWarning::Substitute {
                     confirmed: task.confirmation.is_some(),
                 },
             );
-        }
         self.buffer_names
             .insert(pending.buffer, pending.path.clone());
         let warning = if loaded.recovery.is_some() {
@@ -223,6 +222,16 @@ impl Editor {
             self.finish_startup_confirmation(*confirmation, inserted);
             if priority || self.message.is_none() {
                 self.message = kept;
+            }
+            if warned {
+                self.suspend_readonly(
+                    pending.request,
+                    crate::readonly_warning::ReadonlyIntent::StartupSubstitute,
+                    true,
+                );
+                return vec![Effect::WarnReadonly {
+                    request: pending.request,
+                }];
             }
             return self.finish_ex_io(pending.request, true, Vec::new());
         }

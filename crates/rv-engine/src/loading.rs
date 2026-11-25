@@ -354,10 +354,12 @@ impl Editor {
         &mut self,
         target: BufferId,
         warning: StartupReadonlyWarning,
-    ) {
+    ) -> bool {
         if self.script_ex_active && self.readonly() && self.readonly_warned.insert(target) {
             self.startup_readonly_warning = Some(warning);
+            return true;
         }
+        false
     }
     pub fn take_startup_readonly_warning(&mut self) -> Option<StartupReadonlyWarning> {
         self.startup_readonly_warning.take()

@@ -97,6 +97,7 @@ pub(super) enum ReadonlyIntent {
         flags: String,
     },
     Confirmation(Box<crate::substitute::confirm::PendingSubstitute>),
+    StartupSubstitute,
 }
 
 impl Editor {
@@ -512,6 +513,9 @@ impl Editor {
             self.readonly_message_preview = None;
             return self.interrupt_input();
         }
+        if let ReadonlyIntent::StartupSubstitute = task.intent {
+            return self.finish_ex_io(request, !interrupted, Vec::new());
+        }
         if let ReadonlyIntent::ShellFilter(effect) = task.intent {
             let Effect::RunFilter { request, .. } = effect.as_ref() else {
                 unreachable!("prepared readonly filter")
@@ -714,7 +718,9 @@ impl Editor {
                         self.windows[self.active_window].alternate = Some(id);
                     }
                 }
-                ReadonlyIntent::ShellFilter(_) => unreachable!("prepared filter handled above"),
+                ReadonlyIntent::ShellFilter(_) | ReadonlyIntent::StartupSubstitute => {
+                    unreachable!("handled before dispatch")
+                }
                 ReadonlyIntent::ExUndo => self.undo_changes(false, 1, true),
                 ReadonlyIntent::History {
                     target,
@@ -1001,7 +1007,9 @@ impl Editor {
                 options,
             } => self
                 .execute_file_command_configured(crate::FileCommand::Read { path, after }, options),
-            ReadonlyIntent::ShellFilter(_) => unreachable!("prepared filter handled above"),
+            ReadonlyIntent::ShellFilter(_) | ReadonlyIntent::StartupSubstitute => {
+                unreachable!("handled before dispatch")
+            }
             ReadonlyIntent::Join { lines, flags } => self
                 .run_prepared_substitute_join(lines, &flags, crate::ExSilence::Inherit)
                 .map(|()| Vec::new()),

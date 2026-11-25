@@ -150,6 +150,7 @@ python3 scripts/pty-append-write.py
 python3 scripts/pty-write-directory.py
 python3 scripts/pty-startup-first-line.py
 python3 scripts/pty-startup-confirm.py
+python3 scripts/pty-startup-confirm-warning.py
 python3 scripts/pty-startup-confirm-resize.py
 python3 scripts/pty-startup-confirm-eof.py
 python3 scripts/pty-startup-ack-key.py

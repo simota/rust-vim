@@ -41,11 +41,14 @@ reload_cases={'reload-near':(1,24,False,False), 'silent-reload-far':(1,48,True,F
 viewport_cases.update(second_file_cases)
 viewport_cases.update(reload_cases)
 cases += [('viewport',label,viewport_resizes.get(label,[]),[],False,b'\r') for label in viewport_cases]
+cases.append(('empty','readonly-second',[],[],False,b'\r'))
+cases.append(('empty','readonly-second-wait',[],[],False,b'\r'))
 for prefix,label,first_plan,second_plan,interrupt,ack in cases:
   viewport=viewport_cases.get(label) if prefix=='viewport' else None
   opens_second_file=prefix=='viewport' and label in second_file_cases
   reloads_file=prefix=='viewport' and label in reload_cases
   label=prefix+'-'+label
+  readonly=label.startswith('empty-readonly-second')
   intervening=prefix in intervening_lengths
   generated=prefix in ('generated','generated-spaces') or intervening
   length=intervening_lengths.get(prefix,1025)
@@ -97,6 +100,7 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
   for who,binary,native in [('native',VIM,True),('rust',BINARY,False)]:
    with tempfile.TemporaryDirectory(prefix='rv-multi-') as directory:
     root=Path(directory);source=root/'source';source.write_bytes(original);rc=root/'init.vim';saved=root/'saved'
+    if readonly:source.chmod(0o444)
     second=root/'second'
     if second_original is not None:second.write_bytes(second_original)
     rc.write_bytes(config.replace(b'@SOURCE@',os.fsencode(source)).replace(b'@SECOND@',os.fsencode(second)))
@@ -130,6 +134,12 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      pump(.15);capture('first-question');resize(first_plan,'first-resize');offset=len(raw)
      if opens_second_file or reloads_file:gate['ARMED'].touch()
      send(b'y\x04')
+     if readonly:
+      deadline=time.monotonic()+5
+      while b'W10: Warning: Changing a readonly file' not in raw[offset:]:
+       assert process.poll() is None and time.monotonic()<deadline,(label,who,screen())
+       pump(.02)
+      capture('readonly-warning')
      if opens_second_file or reloads_file:
       deadline=time.monotonic()+10
       while not gate['WAITING'].exists():
@@ -149,7 +159,13 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
       while ready_sequence not in raw[offset:]:
        assert process.poll() is None and time.monotonic()<deadline,(label,who,screen())
        pump(.02)
-     pump(.3);capture('second-question');resize(second_plan,'second-resize')
+     pump(.3)
+     if label=='empty-readonly-second-wait':
+      deadline=time.monotonic()+5
+      while screen()['cursor']!=[33,23]:
+       assert process.poll() is None and time.monotonic()<deadline,(label,who,screen())
+       pump(.02)
+     capture('second-question');resize(second_plan,'second-resize')
      if interrupt:
       process.send_signal(signal.SIGINT);events.append({'signal':'SIGINT','raw_size':len(raw)});pump(.2);capture('second-signal');send(b'\r')
      else:send(b'y\x04')
@@ -192,6 +208,6 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      if process.poll() is None:process.kill();process.wait()
      os.close(master);os.close(slave)
   row['differences']=[k for k in ['frames','acknowledgements','saved','source','exit','restored'] if row['native'][k]!=row['rust'][k]];results.append(row);OUT.write_text(json.dumps({'version':VERSION,'clock_sha256':hashlib.sha256(CLOCK.read_bytes()).hexdigest(),'observations':results}));print(label,row['differences'],flush=True)
-assert len(results)==59
+assert len(results)==61
 assert not any(r['differences'] for r in results)
 print(f'Startup confirmations: {len(results)} multiple-question Native/Main comparisons passed',flush=True)

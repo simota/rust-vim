@@ -29,7 +29,7 @@ pub struct Startup {
     initial_confirmation_needs_ack: bool,
     initial_confirmation_eof_report: Option<rv_engine::StartupConfirmationReadReport>,
     completed_confirmation_report: Option<rv_engine::StartupConfirmationReadReport>,
-    confirmed_readonly_warning: Option<rv_engine::MessageLine>,
+    confirmed_readonly_warning: Option<usize>,
     initial_confirmation_interrupted: bool,
     initial_command_line_generation: Option<u64>,
     read_report: Option<rv_engine::ByteText>,
@@ -194,11 +194,10 @@ impl Startup {
                     false,
                 ));
             }
-            let warning = rv_engine::MessageLine::from(line);
             if confirmed {
-                self.confirmed_readonly_warning = Some(warning.clone());
+                self.confirmed_readonly_warning = Some(self.reports.len());
             }
-            self.reports.push(warning);
+            self.reports.push(line.into());
             self.source_diagnostic_line = Some(source_line);
             return;
         }
@@ -290,8 +289,10 @@ impl Startup {
     pub(crate) fn printed_after_confirmation(&self) -> bool {
         self.printed_after_confirmation
     }
-    pub(crate) fn confirmed_readonly_warning(&self) -> Option<&rv_engine::MessageLine> {
-        self.confirmed_readonly_warning.as_ref()
+    pub(crate) fn take_confirmation_warning(&mut self) -> Option<Vec<rv_engine::MessageLine>> {
+        self.confirmed_readonly_warning
+            .take()
+            .map(|warning| self.reports.drain(..=warning).collect())
     }
     pub(crate) fn take_reports_before_confirmation(&mut self) -> Vec<rv_engine::MessageLine> {
         if self.printed_stdout.is_empty() {

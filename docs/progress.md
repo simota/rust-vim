@@ -4,6 +4,14 @@
 
 M3は178項目中170項目、全体は336項目中277項目が完了した。置換 `:s` は固定Vimとの各コーパス・実端末比較を終えた。現在は `:set`・`:map` 系と、option値補完、ファイル操作、起動、外部コマンドの残件を扱う。M3の通過条件、M4以降、最新コミットの全CIとリリース検証は未完了。
 
+読み取り専用の起動引数を遅延読込した確認付き置換は、読込と変更の反映後にW10の完了を待つ。Engineは読込要求と同じIDで警告を発行し、同じ行の後続Exを保留する。Rootは通常画面へ切り替える前に警告を表示する。SIGINTでは後続Exと残りの設定行を破棄してEnter確認を表示し、承認済みの置換を保持する。固定Vimとの比較では、同じ行と次の行の強制保存が警告中は開始されず、待機完了で保存し、割り込みで取り消されることを確認した。SIGINTと実Ctrl-Cの各4対で、保存先・元ファイル・置換後の別名保存・診断・端末復元を確認した。
+
+二つ目の確認へ移る場合はW10を先に表示し、次の質問の後はその回答に対応する既存のEnter確認へ戻る。押下を警告中に送る場合と、二つ目の質問への画面移動を待つ場合を別々に確認した。証跡は `/tmp/rv-startup-warning-resume.SAJSMC/` の `red.json`、`final-warning-clean.json`、`control-c.json`、`repeat-cursor-final.json`。明示した `:edit` で先に開いた読み取り専用ファイルに対する置換は、Vimが通常画面の切替前にcanonical入力を保持して警告し、Rustが切替後にraw入力で警告を描く差が残る。証跡は `explicit-phase.json`。
+
+警告の時間を挟むため、既存のEngine統合試験では読込後も要求が保留中であることと、警告完了通知で保存情報・診断の既定の優先順位を保って続行することを検証した。整形、全機能ビルド、全ターゲット・全機能のClippy、Rustテスト2,853件、起動確認164対、改行なしの応答22対が成功した。複数質問は並行実行時に、既存の縦長リサイズでVimが次の回答後まで旧カーソル行を使う差が出た。次の質問で新しい行を待つ試作も固定Vim側で期限切れとなった。同じ入力・採取条件の単独再検証では全61対（追加2対）が一致した。証跡は `workspace-verified.log`、`final-full.json`、`final-eof.json`、`final-multiple.json`、`multiple-serial.json`。
+
+先行コミット `86e2e5c` の全CI監督と子プロセスは終了状態を残さず消滅した。ログは readonly history の61/132件までで、同じ実行の成功は確認できない。証跡は `/tmp/rust-vim-full-ci-termcap.wbnOUF/` の `output.log` と `status.json`。
+
 起動設定の確認付き置換で読み取り専用の起動ファイルを変更する場合にW10を記録し、読込報告と設定ファイルの位置を通常画面へ切り替える前に表示する。承認後のW10の表示を確認応答の端末モードで1,002ms保持してから、E45やEnter確認を表示する。改行なしの回答を用いた先行比較では、固定VimがW10の段階にいるとき初回候補はすでにraw入力でEnterを待っていた。同じ行と次の行での保存拒否を分け、同じ行では行番号の重複を防いだ。実端末の証跡は `/tmp/rv-startup-confirm-readonly.sb9fyf/` の `red.json`、`final-focused.json`、`eof-readonly.json`、`delayed-EOF.json`。
 
 最終候補で起動確認164対（追加6対）、VEOF応答22対（追加2対）、複数質問59対、初回編集35対、端末寸法変更8対、Enter確認後のキー11対が固定Vimと一致した。全機能ビルド、整形、全ターゲット・全機能のClippy、Rustテスト2,853件も通過した。証跡は同じディレクトリの `final-confirm.json`、`delayed-EOF.json`、`final-multiple.json`、`final-first-line.json`、`final-resize.json`、`final-ack.json`、`workspace-final.log`。

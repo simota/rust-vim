@@ -61,6 +61,7 @@ fn poll_with_input(
     let mut response = std::collections::VecDeque::new();
     let mut response_newline = false;
     let mut printed_before_question = false;
+    let mut confirmation_warning_displayed = false;
     let mut initial_edit_prefix_visible = false;
     let mut previous_question: Option<StartupQuestionScreen> = None;
     loop {
@@ -68,6 +69,57 @@ fn poll_with_input(
             effects.extend(startup.handle(editor, Event::Interrupt));
         }
         let Some(prompt) = editor.startup_substitution_prompt() else {
+            if let Some(Effect::WarnReadonly { request }) = effects.first()
+                && io::stdin().is_terminal()
+                && let Some(lines) = startup.take_confirmation_warning()
+            {
+                let request = *request;
+                effects.remove(0);
+                {
+                    let mut out = io::stdout().lock();
+                    let row = rows.saturating_sub(1);
+                    rv_tui::finish_startup_redraw(&mut out, Some((0, row)), (0, row))?;
+                    let report = startup
+                        .take_completed_confirmation_report()
+                        .or_else(|| startup.take_initial_confirmation_report());
+                    if let Some(report) = &report {
+                        let line = confirmation_report_line(report);
+                        rv_tui::write_startup_output_line(&mut out, line.bytes())?;
+                    }
+                    if let Some((warning, earlier)) = lines.split_last() {
+                        write_startup_lines(&mut out, earlier)?;
+                        out.write_all(warning.bytes())?;
+                    }
+                    out.flush()?;
+                }
+                let interrupted = signals.take()
+                    || crate::readonly_warning::wait(
+                        io::stdin(),
+                        std::time::Duration::from_millis(1002),
+                    )?
+                    || signals.take();
+                let event = Event::ReadonlyWarningDone {
+                    request,
+                    interrupted,
+                };
+                if interrupted {
+                    response.clear();
+                    {
+                        let mut out = io::stdout().lock();
+                        out.write_all(b"\r\nInterrupted\r\nInterrupted\r\nInterrupt: Press ENTER or type command to continue")?;
+                        out.flush()?;
+                    }
+                    pending_input = Some(rv_tui::with_raw_input(|| {
+                        read_acknowledgement_key(&mut input, editor, &[])
+                    })?);
+                    effects.extend(editor.handle(event));
+                    effects.extend(startup.interrupt_initial_confirmation(editor));
+                } else {
+                    confirmation_warning_displayed = true;
+                    effects.extend(startup.handle(editor, event));
+                }
+                continue;
+            }
             if matches!(effects.first(), Some(Effect::ContinueInput)) {
                 effects.remove(0);
                 effects.extend(startup.handle(editor, Event::ContinueInput));
@@ -242,13 +294,14 @@ fn poll_with_input(
                 } else {
                     response.make_contiguous()
                 };
+                let output = editor.history_output();
+                let output_lines = output.and_then(|output| output.message_lines());
                 if startup.is_complete()
-                    && (startup.stdout_overflowed()
-                        || startup.printed_after_confirmation()
-                        || startup.confirmed_readonly_warning().is_some())
+                    && (startup.stdout_overflowed() || startup.printed_after_confirmation())
                     && io::stdout().is_terminal()
-                    && let Some(output) = editor.history_output()
-                    && let Some(lines) = output.message_lines()
+                    && let Some(output) = output
+                    && let Some(lines) = output_lines
+                    && !confirmation_warning_displayed
                 {
                     let report = confirmation_ack
                         .flatten()
@@ -258,47 +311,42 @@ fn poll_with_input(
                     } else {
                         0
                     };
-                    let start_output = |out: &mut io::StdoutLock<'_>| -> io::Result<()> {
-                        rv_tui::finish_startup_redraw(out, Some((0, row)), (0, row))?;
-                        if let Some(report) = &report {
-                            let line = confirmation_report_line(report);
-                            rv_tui::write_startup_output_line(out, line.bytes())?;
-                        }
-                        Ok(())
-                    };
-                    let warning = startup
-                        .confirmed_readonly_warning()
-                        .and_then(|warning| lines.iter().position(|line| line == warning));
-                    if let Some(index) = warning {
-                        {
-                            let mut out = io::stdout().lock();
-                            start_output(&mut out)?;
-                            write_startup_lines(&mut out, &lines[..index])?;
-                            out.write_all(lines[index].bytes())?;
-                            out.flush()?;
-                        }
-                        crate::readonly_warning::wait(
-                            io::stdin(),
-                            std::time::Duration::from_millis(1002),
-                        )?;
-                    }
                     pending_input = Some(rv_tui::with_raw_input(|| {
                         {
                             let mut out = io::stdout().lock();
-                            let remaining = if let Some(index) = warning {
-                                out.write_all(b"\r\n")?;
-                                &lines[index + 1..]
-                            } else {
-                                start_output(&mut out)?;
-                                lines
-                            };
-                            write_startup_lines(&mut out, remaining)?;
+                            rv_tui::finish_startup_redraw(&mut out, Some((0, row)), (0, row))?;
+                            if let Some(report) = &report {
+                                let line = confirmation_report_line(report);
+                                rv_tui::write_startup_output_line(&mut out, line.bytes())?;
+                            }
+                            write_startup_lines(&mut out, lines)?;
                             out.write_all(output.prompt().as_bytes())?;
                             out.flush()?;
                         }
                         read_acknowledgement_key(&mut input, editor, buffered)
                     })?);
                     effects.extend(startup.handle(editor, Event::Key(Key::Enter)));
+                } else if startup.is_complete()
+                    && confirmation_warning_displayed
+                    && pending_input.is_none()
+                {
+                    pending_input = Some(rv_tui::with_raw_input(|| {
+                        {
+                            let mut out = io::stdout().lock();
+                            out.write_all(b"\r\n")?;
+                            write_startup_lines(&mut out, output_lines.unwrap_or_default())?;
+                            let prompt = output
+                                .map_or("Press ENTER or type command to continue", |output| {
+                                    output.prompt()
+                                });
+                            out.write_all(prompt.as_bytes())?;
+                            out.flush()?;
+                        }
+                        read_acknowledgement_key(&mut input, editor, buffered)
+                    })?);
+                    if output.is_some() {
+                        effects.extend(startup.handle(editor, Event::Key(Key::Enter)));
+                    }
                 } else if pending_input.is_none()
                     && (confirmation_ack.is_some()
                         || startup.is_complete() && printed_before_question)
@@ -432,6 +480,7 @@ fn poll_with_input(
             }
             continue;
         };
+        confirmation_warning_displayed = false;
         sync_dimensions(editor, &mut cols, &mut rows);
         rewind_initial_edit_read_prefix(editor, &mut initial_edit_prefix_visible)?;
         if previous_question.is_some() {

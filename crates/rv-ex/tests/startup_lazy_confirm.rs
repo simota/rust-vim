@@ -251,7 +251,7 @@ fn confirmation_preserves_loaded_file_state_and_warning_priority() {
         let options = loaded.options.clone();
         let meta = loaded.meta.clone();
         let recovery = loaded.recovery.clone();
-        editor.handle(Event::FileLoaded {
+        let effects = editor.handle(Event::FileLoaded {
             request,
             result: Ok(loaded),
         });
@@ -263,6 +263,13 @@ fn confirmation_preserves_loaded_file_state_and_warning_priority() {
         assert_eq!(file.recovery, recovery);
         assert!(file.roundtrip_warning);
         assert!(editor.readonly());
+        assert_eq!(effects, vec![Effect::WarnReadonly { request }]);
+        assert!(editor.command_is_pending());
+        assert_eq!(editor.option("ic"), Some(&OptionValue::Bool(false)));
+        editor.handle(Event::ReadonlyWarningDone {
+            request,
+            interrupted: false,
+        });
         if tail {
             assert_eq!(editor.message(), None);
         } else {
