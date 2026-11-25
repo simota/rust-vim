@@ -62,6 +62,18 @@ cases += [
     ('cleared-nonempty-up', b':set t_ku=\r', b':setglobal <t_ku>=X',
      [b'\t', b'\x1b', b':set t_ku?\r', b'\r', b'\x1b\x0c']),
 ]
+cases += [
+    ('named-punctuation', b':set t_ku=INPUT\r', b':set <Up-extra>='),
+    ('named-case-and-punctuation', b':set t_ku=INPUT\r', b':setlocal <uP?extra>:'),
+    ('named-utf8-terminator', b':set t_k1=INPUT\r', ':setglobal <F1é>+='.encode()),
+    ('named-identifier-suffix', b':set t_ku=INPUT\r', b':set <Up_extra>='),
+    ('named-unknown-prefix', b':set t_ku=INPUT\r', b':set <foo-Up>='),
+    ('bare-input-before-output', b':set <*t_ce>=INPUT\r', b':set t_ce='),
+    ('bare-input-before-output-scope', b':set <*t_ce>=INPUT\r', b':setglobal t_ce^='),
+    ('bracket-input-before-output', b':set <*t_ce>=INPUT\r', b':set <t_ce>='),
+    ('cleared-input-output-fallback', b':set <*t_ce>=INPUT\r:set <*t_ce>=\r', b':set t_ce='),
+    ('bare-output-fallback', b'', b':set t_ce='),
+]
 
 rows = []
 for name, prelude, command, *steps in cases:
@@ -79,4 +91,4 @@ for name, prelude, command, *steps in cases:
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
-assert len(rows) == 47 and not any(row['differences'] for row in rows)
+assert len(rows) == 57 and not any(row['differences'] for row in rows)

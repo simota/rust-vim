@@ -356,7 +356,11 @@ pub(crate) fn complete_value(
             }
             name
         } else {
-            let Some(key) = lookup::named(key) else {
+            let name = key
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+                .next()
+                .unwrap_or_default();
+            let Some(key) = lookup::named(name) else {
                 return Some(CommandLineCompletion::Literal);
             };
             let code = key.wrapping_neg() as u32;
@@ -369,11 +373,12 @@ pub(crate) fn complete_value(
     let completion = match assignment_value(suffix) {
         Some("") if !boolean => {
             let bytes = bracket_value
+                .or_else(|| editor.terminal_code(name).filter(|value| !value.is_empty()))
                 .or_else(|| {
                     if OUTPUT_CODES.contains(&name) {
                         editor.output_terminal_code(name)
                     } else {
-                        editor.terminal_code(name)
+                        None
                     }
                 })
                 .unwrap_or_default();
