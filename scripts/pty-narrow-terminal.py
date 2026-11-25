@@ -27,6 +27,10 @@ MODE_CASES = [
     ("一括入力からExへ", b"jiX\x1b:", [b"\x1b", b"\x0c"], b"X"),
     ("Insert中の単独Esc", b"j", [b"i", b"X", b"Y", b"\x1b", b":", b"\x1b\x0c"], b"XY"),
 ]
+WRAPPED_INPUT = [
+    ("分割したEx入力", b":echo abc", [b"de", b"f", b"ghi", b"123456789", b"\x08", b"\x1b\x0c"]),
+    ("一括のEx入力", b":echo abcdefghi", [b"123456789", b"\x1b\x0c"]),
+]
 
 
 def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
@@ -139,6 +143,18 @@ def main():
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
+    with tempfile.TemporaryDirectory(prefix="rv-narrow-input-") as directory:
+        config = Path(directory) / "settings.vim"
+        config.write_text("set nowildmenu\n")
+        value_completion = ("現在値補完", b":set wildmode=", [b"\t", b"\t", b"\x1b\x0c"])
+        for width in (8, 10, 11):
+            for label, keys, following in [*WRAPPED_INPUT, value_completion]:
+                differences = mode_differences(
+                    width, label, b"", keys, following, b"", saved=WRAPPED, startup_config=config,
+                )
+                print(width, label, differences, flush=True)
+                if differences:
+                    failures.append((width, label, differences))
     assert not failures, failures
 
 

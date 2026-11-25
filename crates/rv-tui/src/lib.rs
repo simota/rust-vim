@@ -1043,6 +1043,48 @@ pub fn draw_with_terminal_output(
     draw_terminal_output(out, previous, frame, output, None, |_, _| false)
 }
 
+/// Append a single-cell command line to a narrower physical terminal.
+pub fn append_narrow_command_line(
+    out: &mut impl Write,
+    (cols, rows): (u16, u16),
+    prefix_len: usize,
+    mut suffix: &[u8],
+    output: TerminalOutput<'_>,
+) -> io::Result<()> {
+    if suffix.is_empty() {
+        return Ok(());
+    }
+    let last = rows - 1;
+    if let Some(hide) = output.hide_cursor {
+        out.write_all(hide)?;
+    } else {
+        queue!(out, Hide)?;
+    }
+    if prefix_len == 0 {
+        reset_style(out, output.reset_attributes)?;
+        move_cursor(out, 0, last, output.cursor_address)?;
+        out.write_all(output.clear_to_end_of_line.unwrap_or(b"\x1b[K"))?;
+    }
+    let mut room = usize::from(cols - 1) - prefix_len % usize::from(cols);
+    while suffix.len() > room {
+        out.write_all(&suffix[..room])?;
+        // Scroll before writing the character at the logical right edge.
+        out.write_all(b"\r\n")?;
+        move_cursor(out, cols - 1, last - 1, output.cursor_address)?;
+        out.write_all(&suffix[room..room + 1])?;
+        move_cursor(out, 0, last, output.cursor_address)?;
+        suffix = &suffix[room + 1..];
+        room = usize::from(cols - 1);
+    }
+    out.write_all(suffix)?;
+    if let Some(show) = output.show_cursor {
+        out.write_all(show)?;
+    } else {
+        queue!(out, Show)?;
+    }
+    out.flush()
+}
+
 /// Draw the visible body and scroll a mode announcement off the last row.
 pub fn draw_with_mode_scroll(
     out: &mut impl Write,

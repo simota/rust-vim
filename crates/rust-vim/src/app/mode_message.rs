@@ -22,6 +22,63 @@ pub(super) struct ModeMessage {
     retained_body: Option<RetainedBody>,
     skip_redraw: bool,
     shell_command_error: bool,
+    narrow_command: NarrowCommand,
+}
+
+#[derive(Default)]
+enum NarrowCommand {
+    #[default]
+    Closed,
+    Appending(String),
+    Other,
+}
+
+impl NarrowCommand {
+    fn append(&self, editor: &Editor) -> Option<String> {
+        let text = editor.command_line()?;
+        let length = text.len() + 1;
+        let (cols, rows) = editor.dimensions();
+        if !text.bytes().all(|byte| matches!(byte, b' '..=b'~'))
+            || rows < 2
+            || length >= usize::from(cols) * usize::from(rows)
+            || editor.command_line_cursor_column() != length
+            || editor.command_line_display_rows() != length / usize::from(cols) + 1
+            || editor.command_line_echo().is_some()
+            || editor.command_completion_menu().is_some()
+            || editor.command_completion_output().is_some()
+            || editor.history_output().is_some()
+            || editor.search_preview().is_some()
+        {
+            return None;
+        }
+        let command = [editor.command_line_prompt(), text].concat();
+        match self {
+            Self::Closed => Some(command),
+            Self::Appending(previous) if command.starts_with(previous) => Some(command),
+            _ => None,
+        }
+    }
+
+    fn len(&self) -> usize {
+        match self {
+            Self::Appending(command) => command.len(),
+            _ => 0,
+        }
+    }
+
+    fn preserves_body(&self, command: &str, old: &Frame, frame: &Frame) -> bool {
+        let (cols, rows) = frame.dimensions();
+        if old.dimensions() != (cols, rows) || !frame.terminal_scrolls().is_empty() {
+            return false;
+        }
+        let wraps = (command.len() / usize::from(cols)) as u16;
+        let previous_wraps = (self.len() / usize::from(cols)) as u16;
+        let scroll = wraps - previous_wraps;
+        // One input batch can both edit the buffer and open the command line.
+        // Only skip the body redraw if command-line scrolling accounts for it.
+        (0..rows - wraps - 1)
+            .all(|row| (0..cols).all(|col| old.cell(col, row + scroll) == frame.cell(col, row)))
+    }
 }
 
 struct CommandBody {
@@ -291,6 +348,14 @@ impl ModeMessage {
         idle: bool,
     ) -> io::Result<()> {
         let (cols, rows) = frame.dimensions();
+        let narrow_command = std::mem::replace(
+            &mut self.narrow_command,
+            if editor.command_line().is_some() {
+                NarrowCommand::Other
+            } else {
+                NarrowCommand::Closed
+            },
+        );
         if std::mem::take(&mut self.skip_redraw) {
             return Ok(());
         }
@@ -501,6 +566,22 @@ impl ModeMessage {
         }
         if let Some(text) = &scroll {
             rv_tui::draw_with_mode_scroll(out, previous.as_ref(), frame, text, output)?;
+        } else if rv_tui::narrow_physical_columns(cols).is_some()
+            && self.scrolled.is_none()
+            && let Some(command) = narrow_command.append(editor)
+            && previous
+                .as_ref()
+                .is_some_and(|old| narrow_command.preserves_body(&command, old, frame))
+        {
+            let prefix_len = narrow_command.len();
+            rv_tui::append_narrow_command_line(
+                out,
+                (cols, rows),
+                prefix_len,
+                &command.as_bytes()[prefix_len..],
+                output,
+            )?;
+            self.narrow_command = NarrowCommand::Appending(command);
         } else {
             rv_tui::draw_with_terminal_output(out, previous.as_ref(), frame, output)?;
         }
