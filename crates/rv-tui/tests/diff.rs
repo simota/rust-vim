@@ -256,3 +256,68 @@ fn cursorline_underlining_clears_on_normal_cells_and_after_focus_moves() {
     parser.process(&bytes);
     assert!(!parser.screen().cell(0, 0).unwrap().underline());
 }
+
+#[test]
+fn an_enabled_synchronized_update_brackets_each_frame_and_flushes_after_end() {
+    const BEGIN: &[u8] = b"\x1b[?2026h";
+    const END: &[u8] = b"\x1b[?2026l";
+
+    #[derive(Default)]
+    struct Output {
+        bytes: Vec<u8>,
+        flushes: Vec<usize>,
+        fail: bool,
+    }
+    impl std::io::Write for Output {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            if bytes == b"X" && std::mem::take(&mut self.fail) {
+                return Err(std::io::Error::other("cell write failed"));
+            }
+            self.bytes.extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            self.flushes.push(self.bytes.len());
+            Ok(())
+        }
+    }
+
+    let mut frame = Frame::new(4, 2);
+    frame.set_cell(0, 0, Cell::new("X", 1));
+    let terminal = rv_tui::TerminalOutput {
+        synchronized_output: true,
+        ..Default::default()
+    };
+    for (previous, fail) in [(None, false), (Some(Frame::new(4, 2)), false), (None, true)] {
+        let mut output = Output {
+            fail,
+            ..Output::default()
+        };
+        let result =
+            rv_tui::draw_with_terminal_output(&mut output, previous.as_ref(), &frame, terminal);
+        assert_eq!(result.is_err(), fail);
+        assert!(output.bytes.starts_with(BEGIN));
+        assert!(output.bytes.ends_with(END));
+        assert_eq!(
+            output
+                .bytes
+                .windows(BEGIN.len())
+                .filter(|part| *part == BEGIN)
+                .count(),
+            1
+        );
+        assert_eq!(
+            output
+                .bytes
+                .windows(END.len())
+                .filter(|part| *part == END)
+                .count(),
+            1
+        );
+        assert_eq!(output.flushes, [output.bytes.len()]);
+    }
+    let mut plain = Vec::new();
+    draw(&mut plain, None, &frame).unwrap();
+    assert!(!plain.windows(BEGIN.len()).any(|part| part == BEGIN));
+}

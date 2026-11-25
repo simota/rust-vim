@@ -20,7 +20,8 @@ use crossterm::{
         SetForegroundColor,
     },
     terminal::{
-        self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen, ScrollDown, ScrollUp,
+        self, BeginSynchronizedUpdate, Clear, ClearType, EndSynchronizedUpdate,
+        EnterAlternateScreen, LeaveAlternateScreen, ScrollDown, ScrollUp,
     },
 };
 use rv_view::{Cell, Frame, Style};
@@ -488,6 +489,7 @@ pub struct StartupCursorQuery<'a> {
 
 #[derive(Clone, Copy, Default)]
 pub struct TerminalOutput<'a> {
+    pub synchronized_output: bool,
     pub clear_screen: Option<&'a [u8]>,
     pub cursor_address: Option<&'a [u8]>,
     pub clear_to_end_of_line: Option<&'a [u8]>,
@@ -1433,6 +1435,37 @@ fn draw_terminal_output(
     body_draw: BodyDraw,
     force: impl Fn(u16, u16) -> bool,
 ) -> io::Result<()> {
+    if output.synchronized_output {
+        queue!(out, BeginSynchronizedUpdate)?;
+    }
+    let painted = paint_terminal_output(
+        out,
+        previous,
+        frame,
+        output,
+        scrolling_mode,
+        body_draw,
+        force,
+    );
+    if output.synchronized_output {
+        let end = queue!(out, EndSynchronizedUpdate);
+        let flushed = out.flush();
+        painted.and(end).and(flushed)
+    } else {
+        painted?;
+        out.flush()
+    }
+}
+
+fn paint_terminal_output(
+    out: &mut impl Write,
+    previous: Option<&Frame>,
+    frame: &Frame,
+    output: TerminalOutput<'_>,
+    scrolling_mode: Option<&str>,
+    body_draw: BodyDraw,
+    force: impl Fn(u16, u16) -> bool,
+) -> io::Result<()> {
     let TerminalOutput {
         clear_screen,
         cursor_address,
@@ -1766,7 +1799,7 @@ fn draw_terminal_output(
             queue!(out, Show)?;
         }
     }
-    out.flush()
+    Ok(())
 }
 
 /// A blank logical footer can hold the physical continuation of the status row.

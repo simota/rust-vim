@@ -423,7 +423,7 @@
 
 - [x] `rv-view`: カーソル行のスタイルと、構文、カーソル行、検索、Visual選択の順の合成
 - [x] `rv-view`: 異常時の全描画コマンド
-- [ ] `rv-tui`: Synchronized output (仮)
+- [x] `rv-tui`: Synchronized output
 - [ ] `rv-tui`: Bracketed paste と `Event::Paste` (仮)
 - [ ] `rv-tui`: Kitty keyboard protocol (仮)
 - [ ] `rv-tui`: Focus reporting と `Event::FocusGained` (仮)

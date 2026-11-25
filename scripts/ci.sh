@@ -30,6 +30,7 @@ python3 scripts/pty-buffers.py
 python3 scripts/pty-window-navigation.py
 python3 scripts/pty-cursorline.py
 python3 scripts/pty-full-redraw.py
+python3 scripts/pty-synchronized-output.py
 python3 scripts/pty-edit-journal.py
 python3 scripts/pty-edit-workflows.py
 python3 scripts/pty-substitute-confirm.py
