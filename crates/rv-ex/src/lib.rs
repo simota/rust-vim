@@ -68,6 +68,7 @@ impl CommandDef {
                 | "vsplit"
                 | "tabnew"
                 | "recover"
+                | "redraw"
                 | "!"
                 | "map"
                 | "noremap"
@@ -182,6 +183,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("clearjumps", "cle", Split),
     command!("jumps", "ju", Split),
     command!("recover", "rec", Split),
+    command!("redraw", "redr", Split),
     command!("print", "p", Split),
     command!("list", "l", Split),
     command!("number", "nu", Split),

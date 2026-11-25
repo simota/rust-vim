@@ -363,7 +363,7 @@ impl Executor {
                 && !create_window
                 && !tab_move
                 && !file_transition
-                && !matches!(name, "clearjumps" | "jumps" | "wincmd")
+                && !matches!(name, "clearjumps" | "jumps" | "wincmd" | "redraw")
                 && !history
                 && !shell
                 && !global
@@ -425,6 +425,7 @@ impl Executor {
                             | "tabnew"
                             | "buffer"
                             | "wincmd"
+                            | "redraw"
                             | "read"
                             | "write"
                             | "wq"
@@ -769,6 +770,29 @@ impl Executor {
                         error.into(),
                         &crate::text_part(source, input),
                     ));
+                }
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
+            if name == "redraw" {
+                if !command.arguments.is_empty() {
+                    if silence != ExSilence::MessagesAndErrors {
+                        let mut diagnostic = ByteText::from("E488: Trailing characters: ");
+                        diagnostic.push_text(&crate::text_part(source, command.arguments));
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            diagnostic,
+                            &crate::text_part(source, input),
+                        ));
+                    }
+                } else {
+                    if command.force {
+                        editor.request_terminal_redraw();
+                    }
+                    editor.clear_message();
+                    messages.clear();
                 }
                 input = remaining;
                 resolved.clear();
