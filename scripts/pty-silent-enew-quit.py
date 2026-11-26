@@ -146,7 +146,8 @@ def observe_exit(name, setup, command, native):
                 args + ['-i', 'NONE', str(source)], stdin=slave, stdout=slave, stderr=slave,
                 env={**os.environ, 'TERM': 'xterm-256color'})
             deadline = time.monotonic() + 5
-            while termios.tcgetattr(slave)[3] & termios.ISIG or not raw.endswith(b'\x1b[?25h'):
+            frame_end = b'\x1b[?25h' if native else b'\x1b[?25h\x1b[?2026l'
+            while termios.tcgetattr(slave)[3] & termios.ISIG or not raw.endswith(frame_end):
                 assert time.monotonic() < deadline and process.poll() is None, (name, raw)
                 pump()
             command_offset = len(raw)
@@ -171,7 +172,7 @@ def observe_exit(name, setup, command, native):
             return {
                 'exit': process.poll(), 'saved': list(source.read_bytes()),
                 'restored': termios.tcgetattr(slave) == before,
-                'reported_write': b'written' in raw[command_offset:],
+                'reported_write': b'written' in observer.plain(raw[command_offset:]),
                 'range_question': range_question or range_question_visible(),
                 'raw': list(raw),
             }
@@ -185,6 +186,8 @@ def observe_exit(name, setup, command, native):
 
 output = Path(os.environ.get('RV_ENEW_QUIT_PTY_OBSERVATIONS', observer.ROOT / 'target/silent-enew-quit-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('silent-enew-quit-native.json').read_text(encoding='utf-8'))
 results = []
 
 
@@ -193,6 +196,10 @@ def record(name, native, rust, fields):
     results.append({'name': name, 'native': native, 'rust': rust, 'differences': differences})
     output.write_text(json.dumps({'vim_version': observer.VERSION, 'observations': results}))
     print(name, differences, flush=True)
+    expected = fixed.pop(name)
+    for editor, result in [('native', native), ('rust', rust)]:
+        snapshot = {field: result[field] for field in fields}
+        assert snapshot == expected, ('fixed enew and quit', name, editor, expected, snapshot)
 
 
 for name, setup, command, saved in cases:
@@ -224,5 +231,6 @@ for name, setup, command, saved in exit_cases:
         assert bytes(result['saved']) == saved and not result['reported_write'], (name, result)
         assert result['range_question'] == (name == 'quit-reverse-confirmed'), name
 
+assert not fixed, ('unused fixed enew and quit cases', list(fixed))
 assert not any(row['differences'] for row in results)
 print(f'Silent enew/quit: {len(results)} Native/Main PTY pairs matched', flush=True)

@@ -1125,7 +1125,10 @@ impl Editor {
         {
             return Err("前のコマンドの完了をお待ちください".into());
         }
-        if !force && self.is_modified() {
+        let shared = self.current_buffer_is_shared();
+        let keep_original = shared || self.keep_hidden_buffers();
+        let modified = self.is_modified();
+        if !force && !keep_original && modified {
             if self.autowrite_all() {
                 return self.begin_autowrite(crate::saving::AfterAutoWrite::EmptyBuffer(silence));
             }
@@ -1133,8 +1136,10 @@ impl Editor {
         }
         self.disarm_startup_argument();
         let original = self.windows[self.active_window].buffer;
-        let cursor = self.windows[self.active_window].cursor;
-        let reuse = !self.buffer_names.contains_key(&original) && self.buffer().is_empty_buffer();
+        let reuse = !shared
+            && !modified
+            && !self.buffer_names.contains_key(&original)
+            && self.buffer().is_empty_buffer();
         let target = if reuse {
             self.buffers[original] = Buffer::default();
             self.syntax_highlights.remove(&original);
@@ -1143,7 +1148,7 @@ impl Editor {
             self.saved_file_options.remove(&original);
             original
         } else {
-            self.buffers[original].set_mark('"', cursor);
+            self.remember_buffer_position(self.active_window, original);
             self.new_buffer(String::new())
         };
         self.set_buffer_readonly(target, false);
@@ -1160,6 +1165,9 @@ impl Editor {
         window.top_screen_row = 0;
         window.desired_column = None;
         window.context_marks = [Some(Pos::default()), Some(Pos::default())];
+        if !reuse && !keep_original {
+            self.unload_buffer(original);
+        }
         use std::os::unix::ffi::OsStrExt;
         let Some(crate::OptionValue::Str(name)) = self.global_option("fileencoding") else {
             unreachable!("encoding type")
