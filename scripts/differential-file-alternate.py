@@ -26,6 +26,19 @@ commands = [
 ]
 output = Path(os.environ.get('RV_FILE_ALTERNATE_OBSERVATIONS', 'target/file-alternate-differential.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('file-alternate-native.json').read_text(encoding='utf-8'))
+
+
+def fixed_state(state, files, directory):
+    prefix = str(directory) + '/'
+    names = {key: [value[0].replace(prefix, './', 1) if value[0].startswith(prefix) else value[0], *value[1:]]
+             if value is not None else None
+             for key, value in state['registers'].items() if key in '%#'}
+    return {'text': state['text'], 'cursor': state['cursor'], 'names': names,
+            'mark': state['marks']['A'], 'files': files}
+
+
 rows = []
 for label, flag, command in commands:
     for prior in (False, True):
@@ -55,8 +68,14 @@ for label, flag, command in commands:
             differences = sorted(key for key in native.keys() | rust.keys() if native.get(key) != rust.get(key))
             if expected_files != actual_files:
                 differences.append('files')
+            fixture = fixed[len(rows)]
+            assert fixture['input'] == [label, prior, setting]
+            for editor, state, files in (('native', native, expected_files), ('rust', rust, actual_files)):
+                observed = fixed_state(state, files, root)
+                assert observed == fixture['state'], ('fixed file-alternate', len(rows), editor, fixture['state'], observed)
             rows.append({'case': label, 'prior': prior, 'setting': setting, 'native': native, 'rust': rust,
                          'native_files': expected_files, 'rust_files': actual_files, 'differences': differences})
             print(label, prior, repr(setting), differences, flush=True)
 output.write_text(json.dumps(rows, ensure_ascii=False))
 assert len(rows) == len(commands) * 6 and not any(row['differences'] for row in rows)
+assert len(fixed) == len(rows), ('unused fixed file cases', len(fixed), len(rows))
