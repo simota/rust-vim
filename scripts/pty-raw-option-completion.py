@@ -37,6 +37,8 @@ for name, value in [('five', b'U00200000'), ('six', b'U04000000')]:
         (f'quoted-{name}-space-wrap', b'', b':set srr=' + b'a' * 68,
          [b'\x16' + value, b' ', b'xy', b'\x1b\x0c'], b'/bin/sh'),
     ])
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('raw-option-completion-native.json').read_text(encoding='utf-8'))
 rows = []
 for name, payload, command, following, prefix in cases:
     os.environ['SHELL'] = os.fsdecode(prefix + payload)
@@ -51,7 +53,12 @@ for name, payload, command, following, prefix in cases:
     rows.append(row)
     output.write_text(json.dumps(rows))
     print(name, row['differences'], flush=True)
+    expected = fixed.pop(name)
+    for editor in ('native', 'rust'):
+        observed = {field: row[editor][field] for field in ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')}
+        assert observed == expected, ('fixed raw-option-completion', name, editor, expected, observed)
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
 assert len(rows) == 62 and not any(row['differences'] for row in rows)
+assert not fixed, ('unused fixed raw option observations', list(fixed))
