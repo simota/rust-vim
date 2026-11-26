@@ -34,6 +34,8 @@ CASES += [(f'width-{cols}-long-name', DENSE_TEXT) for cols in [8, 9, 10]]
 CASES += [(f'width-{cols}-report-ack', DENSE_TEXT) for cols in [8, 12, 20, 40]]
 CASES += [(f'width-{cols}-report-ack-number', DENSE_TEXT) for cols in [8, 11, 12]]
 CASES += [('width-8-report-ack-search', DENSE_TEXT)]
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('startup-file-report-native.json').read_text(encoding='utf-8'))
 results = []
 for index, (label, original) in enumerate(CASES):
     row = {'label': label}
@@ -150,9 +152,15 @@ for index, (label, original) in enumerate(CASES):
     results.append(row)
     OUTPUT.write_text(json.dumps(results))
     print(label, row['differences'], flush=True)
+    fields = ('initial', 'commands', 'moved', 'resized', 'redrawn', 'saved', 'source', 'exit', 'restored')
+    expected_state = fixed.pop(label)
+    for editor in ('native', 'rust'):
+        snapshot = {field: row[editor][field] for field in fields}
+        assert snapshot == expected_state, ('fixed startup-file-report', label, editor, expected_state, snapshot)
     if index == 14:
         assert len(results) == 15
         assert not any(row['differences'] for row in results)
 assert len(CASES) == 32 and len(results) == 32
 assert not any(row['differences'] for row in results)
 print(f'Startup file report: {len(results)} Main/Native full-screen, cursor and independent saved-byte pairs matched', flush=True)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
