@@ -77,7 +77,8 @@ for name, setup, command, saved, target, copy, completion in cases:
     native, rust = [
         observer.observe(case, b'', side, following=[b'j', b'\x0c'], disable_viminfo=True,
                          ready=ready_for(name, completion, saved), target_files=('other', 'other.copy'),
-                         initial_size=(24, 120 if name.startswith('wq-modified-copy') else 80))
+                         initial_size=(24, 120 if name.startswith('wq-modified-copy') else 80),
+                         wait_for_raw=True)
         for side in (True, False)
     ]
     differences = [field for field in fields if native[field] != rust[field]]

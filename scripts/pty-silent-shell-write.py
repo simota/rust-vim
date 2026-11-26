@@ -30,6 +30,8 @@ for temporary in (True, False):
         ])
 
 cases += [
+    ('slow-write', b':set shell=/bin/sh shelltemp\r', b':silent write !sleep 0.65; ' + redirect,
+     body, body, 'quiet'),
     ('before-print', b'', b':1p|silent write !' + redirect, body, body, 'quiet'),
     ('zero', b'', b':silent 0write !' + redirect, body, b'first\n', 'quiet'),
     ('reverse-range', b'', b':silent 3,2write !' + redirect, body, b'second\nthird\n', 'quiet'),
@@ -70,7 +72,7 @@ for name, setup, command, saved, copied, finish in cases:
         observer.observe(case, b'', side, following=[b'j', b'\x0c'], disable_viminfo=True,
                          ready=lambda screen: ready_for(screen, saved, finish),
                          initial_size=(24, 120 if finish == 'conversion' else 80),
-                         target_files=('other', 'other.copy'))
+                         target_files=('other', 'other.copy'), wait_for_raw=True)
         for side in (True, False)
     ]
     for result in (native, rust):

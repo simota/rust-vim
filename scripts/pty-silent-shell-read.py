@@ -32,6 +32,8 @@ for temporary in (True, False):
                       temporary and modifier == b'silent'))
 
 cases += [
+    ('slow-read', b':set shell=/bin/sh shelltemp\r', b':silent read !sleep 0.65; printf "data\\n"',
+     inserted, False),
     ('force-read', b'', b':silent read! printf "data\\n"', inserted, False),
     ('readonly', b':set ro\r', b':silent read !printf "data\\n"', inserted, False),
     ('addressed-number', b':set number\r', b':silent 2read !printf "data\\n"',
@@ -98,7 +100,7 @@ for name, setup, command, expected, error in cases:
 
     native, rust = [
         observer.observe(case, b'', side, following=[b'j', b'\x0c'], disable_viminfo=True,
-                         ready=ready)
+                         ready=ready, wait_for_raw=True)
         for side in (True, False)
     ]
     for result in (native, rust):
