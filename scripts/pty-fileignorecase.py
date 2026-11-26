@@ -82,6 +82,9 @@ shell_reports = {
     'shell-brace-ignore': '1L, 16B',
     'shell-brace-suffix': '1L, 16B',
 }
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('fileignorecase-native.json').read_text(encoding='utf-8'))
+fixed_names = set(fixed)
 records = []
 fixtures = ('Alpha.txt', 'alpha.c', 'Albanana.txt', 'ALP.o', 'alpha.O', 'alpine.c',
             'Ärger.txt', 'Nested/Name.txt', 'choice.C', 'choice.O', 'Dup.c', 'dup.C',
@@ -138,5 +141,11 @@ for name, settings, keys, following, expected, cleanup in [
         records.append(row)
         output.write_text(json.dumps(records))
         print(name, row['differences'], flush=True)
+        if name in fixed_names:
+            expected_state = fixed.pop(name)
+            for editor in ('native', 'rust'):
+                observed = {field: row[editor][field] for field in expected_state}
+                assert observed == expected_state, ('fixed fileignorecase', name, editor, expected_state, observed)
 assert not any(row['differences'] for row in records)
 print(f'fileignorecase: {len(records)} Native/Main PTY pairs matched', flush=True)
+assert not fixed, ('unused fixed screen observations', list(fixed))
