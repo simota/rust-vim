@@ -64,6 +64,9 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-', dir='
         (fixture / 'numbered' / name).write_bytes(b'alternate\n')
     (fixture / '${PWD}').mkdir()
     (fixture / '${PWD}' / 'alpha literal').write_bytes(b'fixture\n')
+    home = fixture / 'home'
+    home.mkdir()
+    (fixture / 'Cargo.toml').write_bytes(b'fixture\n')
     os.environ['RV_OPTION_FILENAME_FIXTURE'] = str(fixture)
     archive = []
     for path in fixture.rglob('*'):
@@ -74,7 +77,6 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-', dir='
                         'sha': hashlib.sha256(data).hexdigest() if data is not None else None})
     output.with_suffix('.fixture.json').write_text(json.dumps(archive))
     base = b':cd ' + os.fsencode(fixture) + b'\r'
-    relative = os.fsencode(os.path.relpath(Path.cwd(), Path.home()))
     cases = [
         ('cycle', b'', b':e al', [b'\t'] * 6),
         ('wildignore', b':set wildignore=*.o\r', b':e al', [b'\t'] * 5),
@@ -86,8 +88,8 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-', dir='
         ('wildignorecase', b':set wildignorecase\r', b':e al', [b'\t'] * 7),
         ('file-quotes', b'', b':e a*', [b'\t'] * 17),
         ('option-quotes', b'', b':set shell=a*', [b'\t'] * 17),
-        ('home', b'', b':e ~/' + relative + b'/Cargo.t', [b'\t']),
-        ('dollar', b'', b':e $HOME/' + relative + b'/Cargo.t', [b'\t']),
+        ('home', b'', b':e ~/../Cargo.t', [b'\t']),
+        ('dollar', b'', b':e $HOME/../Cargo.t', [b'\t']),
         ('escaped-tilde', b'', b':e \\~l', [b'\t']),
         ('escaped-tilde-dir', b'', b':e \\~d', [b'\t', b'\t']),
         ('current-file', b'', b':e %', [b'\t']),
@@ -143,12 +145,13 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-', dir='
     for name, prelude, command, following in cases:
         cwd = fixture / 'numbered' if name in numbered_cases else fixture
         prelude = prelude if name in numbered_cases else base + prelude
+        child_env = {'HOME': str(home)} if name in ('home', 'dollar') else None
         row = {'name': name, 'prelude': list(prelude), 'command': list(command),
                'following_keys': [list(keys) for keys in following]}
         for side, native in [('native', True), ('rust', False)]:
             row[side] = report.observe((name, b'alpha\nnext\nlast\n', prelude, command, False),
                                       b'', native, following=following + [b'\x1b\x0c'],
-                                      settle_command_escape=False, cwd=cwd)
+                                      settle_command_escape=False, cwd=cwd, child_env=child_env)
             output.write_text(json.dumps(rows + [row]))
         row['differences'] = [key for key in ['post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored']
                               if row['native'][key] != row['rust'][key]]
