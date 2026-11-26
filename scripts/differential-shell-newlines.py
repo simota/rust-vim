@@ -9,6 +9,8 @@ import shutil
 import subprocess
 import tempfile
 
+from native_observation import read_native_json, run_with_idle_stdin
+
 VIM = shutil.which('vim')
 assert subprocess.check_output([VIM, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
 DRIVER = Path(os.environ.get('RV_EX_DRIVER', 'target/debug/examples/ex-driver')).resolve()
@@ -69,9 +71,10 @@ def compare(root, setup, command):
     (root / 'setup').write_text(setup + '\n')
     (root / 'command').write_bytes(command)
     (root / 'observe.vim').write_text(NATIVE)
-    subprocess.run([VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', 'buffer', '-S', 'observe.vim'],
-                   check=True, cwd=root, capture_output=True, timeout=10)
-    native = json.loads((root / 'state').read_text())
+    run_reference = run_with_idle_stdin if setup.endswith(' noshelltemp') else subprocess.run
+    process = run_reference([VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '-es', 'buffer', '-S', 'observe.vim'],
+                            check=True, cwd=root, capture_output=True, timeout=10)
+    native = read_native_json(root / 'state', process, {'setup': setup, 'command': list(command)})
     native.update(saved=file_bytes(source), child=file_bytes(child))
 
     child.unlink(missing_ok=True)

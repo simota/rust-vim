@@ -2,6 +2,9 @@
 """不正byte捕捉とVisual小文字化を原byte/cursor/undo-redoで固定Vimと照合する。"""
 import json,subprocess,tempfile,sys
 from pathlib import Path
+
+from native_observation import read_native_json, run_with_idle_stdin
+
 family=sys.argv[1];assert family in {'capture','visual'};cases=[]
 version=subprocess.check_output(['vim','--version'],text=True)
 assert version.startswith('VIM - Vi IMproved 8.2 ')
@@ -50,8 +53,12 @@ endfor
 call writefile([json_encode(rows)],'native.json')
 qa!
 '''.replace('CAPTURE','1' if family=='capture' else '0')
- (root/'native.vim').write_text(native_code);subprocess.run(['vim','-Nu','NONE','-N','-n','-i','NONE','-es','-S','native.vim'],cwd=root,check=True)
- native=json.loads((root/'native.json').read_text());rows=[];failures=[]
+ (root/'native.vim').write_text(native_code)
+ run_reference=run_with_idle_stdin if family=='capture' else subprocess.run
+ process=run_reference(['vim','-Nu','NONE','-N','-n','-i','NONE','-es','-S','native.vim'],
+                       cwd=root,capture_output=True,check=True)
+ native=read_native_json(root/'native.json',process,{'probe':'native-case','family':family,'cases':len(cases)})
+ rows=[];failures=[]
  for i,(case,expected) in enumerate(zip(cases,native)):
   source=root/str(i);source.write_bytes(b'base\n' if family=='capture' else bytes(case['bytes']))
   commands=['set nostmp','read !cat '+str(root/(str(i)+'.payload'))] if family=='capture' else ['edit! ++enc=utf-8 ++ff=unix %']

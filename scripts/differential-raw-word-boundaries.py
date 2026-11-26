@@ -2,6 +2,9 @@
 """原byte・合成文字・Arabicの単語境界をNativeの範囲/物理captureへ照合する。"""
 import json, subprocess, tempfile
 from pathlib import Path
+
+from native_observation import read_native_json, run_with_idle_stdin
+
 patterns=[r'\<',r'\>',r'\<.\+',r'\w\+',r'\W\+','.',r'\(.\)B',r'.\@=.']
 sources=[]
 for value in range(128,256):
@@ -58,8 +61,9 @@ endfor
 call writefile([json_encode(rows)],'native.json')
 qa!
 """)
- subprocess.run(['vim','-Nu','NONE','-N','-n','-i','NONE','-es','-S','probe.vim'],cwd=root,check=True)
- native=json.loads((root/'native.json').read_text())
+ process=run_with_idle_stdin(['vim','-Nu','NONE','-N','-n','-i','NONE','-es','-S','probe.vim'],
+                             cwd=root,capture_output=True,check=True)
+ native=read_native_json(root/'native.json',process,{'probe':'raw-word-boundaries','cases':len(cases)})
  rust=json.loads(subprocess.check_output(['target/debug/examples/byte-regex-driver',str(root/'cases.json')],text=True))
  observations=[{'input':case,'native':n,'rust':r} for case,n,r in zip(cases,native,rust)]
  failures=[row for row in observations if row['native']!=row['rust']]

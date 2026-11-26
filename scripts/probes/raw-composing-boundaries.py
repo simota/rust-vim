@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
 """pipe由来の不正byteと合成文字をNativeのrange/物理captureへ照合する。"""
-import json, subprocess, tempfile
+import json, subprocess, sys, tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from native_observation import read_native_json, run_with_idle_stdin
+
 patterns=['.','.*','[^x]',r'\w',r'\W','[[:alpha:]]',r'\<',r'\>',r'\(.\)B','\u0301',r'.\@=.']
 cases=[{'bytes':[65,value,204,129,66],'pattern':pattern,'start':start}
        for value in range(128,256) for pattern in patterns for start in [0,1,2]]
@@ -36,8 +40,9 @@ endfor
 call writefile([json_encode(rows)],'native.json')
 qa!
 """)
- subprocess.run(['vim','-Nu','NONE','-N','-n','-i','NONE','-es','-S','probe.vim'],cwd=root,check=True)
- native=json.loads((root/'native.json').read_text())
+ process=run_with_idle_stdin(['vim','-Nu','NONE','-N','-n','-i','NONE','-es','-S','probe.vim'],
+                             cwd=root,capture_output=True,check=True)
+ native=read_native_json(root/'native.json',process,{'probe':'raw-composing-boundaries','cases':len(cases)})
  rust=json.loads(subprocess.check_output(['target/debug/examples/byte-regex-driver',str(root/'cases.json')],text=True))
  observations=[{'input':case,'native':n,'rust':r} for case,n,r in zip(cases,native,rust)]
  failures=[row for row in observations if row['native']!=row['rust']]

@@ -3,13 +3,20 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
-from native_observation import read_native_json
+from native_observation import read_native_json, run_with_idle_stdin
 
 
 class NativeObservationEvidence(unittest.TestCase):
+    def test_idle_standard_input_does_not_signal_end_of_file(self):
+        check_input = "import select, sys\nsys.exit(bool(select.select([0], [], [], 0)[0]))"
+        process = run_with_idle_stdin(
+            [sys.executable, "-c", check_input], capture_output=True, timeout=5)
+        self.assertEqual(process.returncode, 0, process.stderr)
+
     def failed_observation(self, state_bytes, exception):
         with tempfile.TemporaryDirectory() as directory:
             evidence = Path(directory) / 'evidence'
