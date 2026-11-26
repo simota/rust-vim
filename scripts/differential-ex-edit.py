@@ -62,7 +62,11 @@ CASES = [
       for command in (':silent edit\r', ':edit +2\r', ":edit | ''print\r", ":edit\r`'")],
     ('first\nsecond\nlast', 'G$mA:enew\riX\n Y\x1b:write! #\rgg0:edit\r', 'other'),
 ]
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('ex-edit-native.json').read_text(encoding='utf-8'))
+assert len(fixed) == len(CASES)
 for index, (initial, template, other) in enumerate(CASES):
+    assert fixed[index]['input'] == [initial, template, other]
     with tempfile.TemporaryDirectory(prefix='rust-vim-ex-edit-') as temp:
         directory = Path(temp)
         target = directory / 'other'
@@ -82,4 +86,11 @@ for index, (initial, template, other) in enumerate(CASES):
         actual_files = {str(path): path.read_bytes() for path in paths if path.exists()}
         assert actual == expected, {'case': index, 'keys': repr(keys), 'vim': expected, 'rust': actual}
         assert actual_files == expected_files, {'case': index, 'vim_files': expected_files, 'rust_files': actual_files}
+        for editor, state, files in (('native', expected, expected_files), ('rust', actual, actual_files)):
+            observation = {
+                'input': [initial, template, other],
+                'cursor': state['cursor'],
+                'files': {Path(name).name: list(content) for name, content in files.items()},
+            }
+            assert observation == fixed[index], ('fixed Ex edit', index, editor, fixed[index], observation)
 print(f'Ex edit: {len(CASES)} complete states and file bytes matched Vim 8.2')
