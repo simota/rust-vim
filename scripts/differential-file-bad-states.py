@@ -22,7 +22,10 @@ for index,(encoding,bad,ff,data_name,data,verb,tail,temporary) in enumerate(scen
   prefix='majmbgg';keys=prefix+':'+command+'\r'+acknowledge+tail+':write! ++enc=utf-8 ++bad='+bad+' '+str(saved)+'\r'
   row={'encoding':encoding,'bad':bad,'data_name':data_name,'ff':ff,'data':list(data),'verb':verb,'tail':tail,'temporary':temporary,'keys':keys};rows.append(row)
   try:
-   native=native_state(initial,setup+' fileencodings=utf-8,cp932,euc-jp,latin1 nofixeol',keys,root,time_steps={0:1},observed_options=['ff','fenc','eol','bomb'],filter_barriers={len(prefix+':'+command+'\r'+acknowledge):1} if verb.startswith('shell') else None)
+   native=native_state(initial,setup+' fileencodings=utf-8,cp932,euc-jp,latin1 nofixeol',keys,root,
+                       time_steps={0:1},observed_options=['ff','fenc','eol','bomb'],
+                       filter_barriers={len(prefix+':'+command+'\r'+acknowledge):1} if verb.startswith('shell') else None,
+                       finish_normal_observation=True)
    native_options={k:v['local'] for k,v in native.pop('options').items()};tree=native.pop('history');history={k:tree[k] for k in ['seq_cur','seq_last','save_cur','save_last','time_cur']}
    paths=[root/'vim-input',other,saved];native_files={p.name:list(p.read_bytes()) for p in paths};native_child=list(got.read_bytes()) if got.exists() else None
    (root/'vim-input').write_text(initial+'\n');other.write_bytes(data);saved.unlink();got.unlink(missing_ok=True)
