@@ -86,6 +86,8 @@ cases = [
     ('wrapped-write-expanded', 40, b'ru', b'w! ' + b' ' * 41, short_name),
 ]
 
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('file-report-width-native.json').read_text(encoding='utf-8'))
 observations = []
 with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
     cwd = Path(directory)
@@ -170,4 +172,9 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
         observations.append({'label': label, 'native': native, 'rust': rust, 'differences': differences})
         output.write_text(json.dumps(observations, ensure_ascii=False))
         print(label, differences, flush=True)
+        expected_state = fixed.pop(label)
+        for editor, result in zip(('native', 'rust'), results, strict=True):
+            snapshot = {field: result[field] for field in fields}
+            assert snapshot == expected_state, ('fixed file-report width', label, editor, expected_state, snapshot)
 assert len(observations) == len(cases) and not any(row['differences'] for row in observations)
+assert not fixed, ('unused fixed observations', list(fixed))
