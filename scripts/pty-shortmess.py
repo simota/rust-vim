@@ -54,7 +54,12 @@ fileinfo_startup_commands = {
     'startup-fileinfo-open': (b'normal! oZ\n', 1, 'Z'),
     'startup-fileinfo-substitute': (b'normal! iZ\ns/Z/Y/\n', 0, 'Y'),
 }
-fileinfo_post_body = {
+loaded_body = {
+    'edit-long': (0, 'x'),
+    'edit-aggregate': (0, 'x'),
+    'edit-readonly': (0, 'x'),
+    'edit-dos': (0, 'a'),
+    'edit-new': (0, ''),
     'fileinfo-edit': (0, 'z'),
     'fileinfo-restore': (0, 'z'),
     'fileinfo-new': (0, ''),
@@ -104,8 +109,8 @@ for label, prelude, command, footer, expected in cases:
         ready = file_report_ready
     elif label.startswith(('write-', 'append-')) or label == 'fileinfo-write':
         ready = saved_report_ready
-    elif label in fileinfo_post_body:
-        row, text = fileinfo_post_body[label]
+    elif label in loaded_body:
+        row, text = loaded_body[label]
         ready = lambda screen: screen['rows'][row] == text
     sides = []
     for native in (True, False):
