@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare Insert terminal input with and without esckeys against Vim 8.2."""
 import importlib.util
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -17,6 +18,10 @@ TEXT = b"alpha\nabcdef\n"
 LEFT = b"\x1b[D"
 RIGHT = b"\x1b[C"
 ESC = b"\x1b"
+# Recorded with the fixed Vim 8.2.3995.
+FIXED_ESCAPE = json.loads(Path(__file__).with_name("esckeys-native.json").read_text(encoding="utf-8"))
+assert set(FIXED_ESCAPE) == {"disabled-application", "disabled-function", "disabled-split-csi"}
+
 INSERT = [b"0l", b"iX"]
 STAY = b"alpha\naXbcdef\n"
 MOVE = b"alpha\naYXbcdef\n"
@@ -25,6 +30,7 @@ CASES = [
     ("default-left", "", [*INSERT, LEFT, b"Y", ESC], MOVE),
     ("disabled-right", "", [b":set noek\r", *INSERT, RIGHT, b"Y", ESC], STAY),
     ("disabled-batch", "set noek\n", [b"0liX\x1b[CY\x1b"], STAY),
+    ("disabled-split-csi", "", [b":set noek\r", *INSERT, b"\x1b[", b"C", b"Y", ESC], STAY),
     ("disabled-application", "set noek\n", [*INSERT, b"\x1bOD", b"Y", ESC], b"alpha\nDY\naXbcdef\n"),
     ("disabled-function", "set noesckeys\n", [*INSERT, b"\x1bOP", b"Y", ESC], b"alpha\nPY\naXbcdef\n"),
     ("disabled-quoted", "set noek\n", [*INSERT, b"\x16", LEFT, b"Y", ESC], b"alpha\naX\x1b[DYbcdef\n"),
@@ -59,6 +65,12 @@ def compare(case):
     assert bytes(native["saved"]) == bytes(rust["saved"]) == saved, (
         label, bytes(native["saved"]), bytes(rust["saved"]), saved
     )
+    if label in FIXED_ESCAPE:
+        expected = FIXED_ESCAPE[label]
+        for side, observation in [("Vim", native), ("rust-vim", rust)]:
+            assert observation["following"] == expected, (
+                "fixed Insert Escape screens", label, side, expected, observation["following"]
+            )
     differences = []
     for phase, (expected, actual) in enumerate(zip(native["following"], rust["following"], strict=True)):
         if expected == actual:

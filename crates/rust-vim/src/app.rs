@@ -1137,6 +1137,7 @@ pub fn run(
                 .history_output()
                 .is_some_and(rv_engine::HistoryOutput::opening_file_report));
     let startup_cursor_query = (rows >= 3
+        && editor.insert_uses_escape_termcodes()
         && editor
             .history_output()
             .is_none_or(rv_engine::HistoryOutput::opening_file_report))

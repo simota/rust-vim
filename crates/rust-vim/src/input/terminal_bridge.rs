@@ -440,6 +440,57 @@ mod tests {
     }
 
     #[test]
+    fn noesckeys_insert_escape_does_not_wait_for_startup_cursor_reports() {
+        let mut editor = editor(&["set noesckeys"]);
+        let mut input = InputState::default();
+        let mut widths = typeahead::Typeahead::default();
+        input.expect_startup_cursor_reports(true, true);
+        input.push(b"iX");
+        pump(&mut input, &mut editor, &mut widths);
+        assert_eq!(editor.mode(), rv_engine::Mode::Insert);
+        assert_eq!(editor.buffer().text(), "Xabcdef");
+
+        input.push(b"\x1b");
+        pump(&mut input, &mut editor, &mut widths);
+        assert_eq!(editor.mode(), rv_engine::Mode::Normal);
+        assert_eq!(editor.cursor(), (0, 0));
+        assert!(input.bridge.forwarded.is_empty());
+        assert_eq!(widths.pending(), 0);
+
+        input.push(b"\x1b[2;3R");
+        pump(&mut input, &mut editor, &mut widths);
+        assert_eq!(editor.ambiwidth(), rv_engine::Ambiwidth::Double);
+        assert_eq!(editor.buffer().text(), "Xabcdef");
+    }
+
+    #[test]
+    fn noesckeys_insert_partial_csi_does_not_wait_for_startup_cursor_reports() {
+        let mut editor = editor(&["set noesckeys"]);
+        let mut input = InputState::default();
+        let mut widths = typeahead::Typeahead::default();
+        input.expect_startup_cursor_reports(true, true);
+        input.push(b"iX");
+        pump(&mut input, &mut editor, &mut widths);
+        assert_eq!(editor.mode(), rv_engine::Mode::Insert);
+        assert_eq!(editor.buffer().text(), "Xabcdef");
+
+        input.push(b"\x1b[");
+        pump(&mut input, &mut editor, &mut widths);
+        assert_eq!(editor.mode(), rv_engine::Mode::Normal);
+        assert_eq!(editor.cursor(), (0, 0));
+        assert!(input.bridge.forwarded.is_empty());
+        assert_eq!(widths.pending(), 0);
+
+        input.push(b"C");
+        pump(&mut input, &mut editor, &mut widths);
+        assert_eq!(editor.buffer().text(), "Xabcdef");
+        input.push(b"\x1b[2;3R");
+        pump(&mut input, &mut editor, &mut widths);
+        assert_eq!(editor.ambiwidth(), rv_engine::Ambiwidth::Double);
+        assert_eq!(editor.buffer().text(), "Xabcdef");
+    }
+
+    #[test]
     fn startup_cursor_report_respects_explicit_ambiwidth() {
         let mut editor = editor(&["set ambiwidth=single"]);
         assert!(!editor.should_probe_ambiwidth());

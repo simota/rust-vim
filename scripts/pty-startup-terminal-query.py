@@ -135,6 +135,7 @@ def main():
     setups = (("", 2), ("", 3), ("ambiwidth=single", 3), ("t_u7=", 3), ("", None))
     cases = [Case(width, setting, answer)
              for width in (10, 40) for setting, answer in setups]
+    cases += [Case(width, "noesckeys", 3) for width in (10, 40)]
     cases += [Case(width, "number " + setting, None, DENSE, b"\x0c")
               for width in (8, 9, 10, 11, 12)
               for setting in ("", "ambiwidth=single", "t_u7=")]
@@ -161,7 +162,7 @@ def main():
             OUTPUT.write_text(json.dumps(result, ensure_ascii=False, indent=2))
             print(case.width, case.setting, case.answer, case.confirmation,
                   repr(case.before_response), repr(case.after_response), differences, flush=True)
-    assert len(result) == 70
+    assert len(result) == 72
     assert not any(row["differences"] for row in result), result
 
 

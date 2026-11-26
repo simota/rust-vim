@@ -100,6 +100,7 @@ pub struct InputDecoder {
     native_widths: Vec<usize>,
     raw_lengths: Vec<usize>,
     startup_cursor_reports: u8,
+    escape_cursor_reports_enabled: bool,
     kitty_keyboard: bool,
     focus_reporting: bool,
     paste_markers: (Vec<u8>, Vec<u8>),
@@ -166,6 +167,7 @@ impl Default for InputDecoder {
             native_widths: Vec::new(),
             raw_lengths: Vec::new(),
             startup_cursor_reports: 0,
+            escape_cursor_reports_enabled: true,
             kitty_keyboard: false,
             focus_reporting: false,
             paste_markers: Default::default(),
@@ -284,8 +286,15 @@ impl InputDecoder {
     pub fn expect_startup_cursor_reports(&mut self, width: bool, compatibility: bool) {
         self.startup_cursor_reports = (u8::from(width) << 2) | (u8::from(compatibility) << 3);
     }
-    pub fn has_partial_startup_cursor_report(&self) -> bool {
+    pub fn set_escape_cursor_reports_enabled(&mut self, enabled: bool) {
+        self.escape_cursor_reports_enabled = enabled;
+    }
+    fn expects_startup_cursor_report(&self, bytes: &[u8]) -> bool {
         self.startup_cursor_reports != 0
+            && (self.escape_cursor_reports_enabled || bytes.first() != Some(&0x1b))
+    }
+    pub fn has_partial_startup_cursor_report(&self) -> bool {
+        self.expects_startup_cursor_report(&self.pending)
             && matches!(
                 startup_cursor_report(&self.pending, self.startup_cursor_reports),
                 CursorReport::Partial
@@ -473,7 +482,7 @@ impl InputDecoder {
                     }
                 }
             }
-            if complete.is_none() && !partial && self.startup_cursor_reports != 0 {
+            if complete.is_none() && !partial && self.expects_startup_cursor_report(bytes) {
                 match startup_cursor_report(bytes, self.startup_cursor_reports) {
                     CursorReport::Complete { len, row, column } => {
                         self.startup_cursor_reports &= !(1 << row);

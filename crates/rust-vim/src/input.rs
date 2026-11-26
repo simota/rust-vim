@@ -199,6 +199,8 @@ impl InputState {
         self.decoder
             .set_kitty_keyboard(!self.raw_literal_terminal_input);
         self.accepts_terminal_insert_quote = editor.accepts_terminal_insert_quote();
+        self.decoder
+            .set_escape_cursor_reports_enabled(!editor.insert_treats_escape_as_key());
         if !editor.insert_escape_preview_allowed()
             && (self.escape_preview_timer.is_some() || self.escape_preview_visible)
         {
