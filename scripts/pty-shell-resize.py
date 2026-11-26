@@ -142,6 +142,8 @@ def observe(case, native):
 
 
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('shell-resize-native.json').read_text(encoding='utf-8'))
 records = []
 for case in CASES:
     native = observe(case, True)
@@ -154,4 +156,9 @@ for case in CASES:
     records.append({'name': case[0], 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps(records))
     print(case[0], differences, flush=True)
+    expected_state = fixed.pop(case[0])
+    for editor, state in zip(('native', 'rust'), (native, rust), strict=True):
+        snapshot = {field: state[field] for field in ('first', 'second', 'resumed', 'saved', 'exit', 'restored')}
+        assert snapshot == expected_state, ('fixed shell-resize', case[0], editor, expected_state, snapshot)
 assert not any(row['differences'] for row in records)
+assert not fixed, ('unused fixed terminal observations', list(fixed))

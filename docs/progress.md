@@ -28,6 +28,8 @@ M0〜M5の通過条件を満たした。全体は336項目中328項目が完了�
 
 ## マイルストーンの検証記録
 
+シェル実行前後の端末寸法変更の17条件・51画面を固定Vim 8.2.3995に照合した。先頭条件 `during-shrink` の期待カーソルをずらした試験はその比較で失敗し、正しい固定値で全条件が成功した。従来の比較も通過した。証跡は `/tmp/rust-vim-diagnostic-golden-latest` が指す `shell-resize/`。
+
 シェル終了後に画面を保持する入力の18条件・105画面を固定Vim 8.2.3995に照合した。先頭条件 `query` の期待カーソルをずらした試験はその比較で失敗し、正しい固定値で全条件が成功した。従来の比較も通過した。証跡は `/tmp/rust-vim-diagnostic-golden-latest` が指す `shell-ack-retained-screen/`。
 
 数値入力による検索の13条件・60画面を固定Vim 8.2.3995に照合した。先頭条件 `('unicode', False)` の期待カーソルをずらした試験はその比較で失敗し、正しい固定値で全条件が成功した。従来の比較も通過した。証跡は `/tmp/rust-vim-diagnostic-golden-latest` が指す `native-search/`。
