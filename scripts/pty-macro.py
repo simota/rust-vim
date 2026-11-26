@@ -13,7 +13,7 @@ import termios
 import time
 
 
-def run(keys, expected, before_escape, after_escape):
+def run(keys, expected, before_escape, after_escape, *, wait_after_interrupt=False):
     with tempfile.TemporaryDirectory(prefix='rust-vim-macro-pty-') as directory:
         path = Path(directory) / 'input.txt'
         path.write_bytes(b'abcdef\n')
@@ -47,6 +47,17 @@ def run(keys, expected, before_escape, after_escape):
                     data.clear()
                 else:
                     os.write(master, b'\x1bx' if key == '\ue000' else key.encode())
+                    if key == '\x03' and wait_after_interrupt:
+                        deadline = time.monotonic() + 10
+                        channel = Path(f'/proc/{process.pid}/wchan')
+                        while True:
+                            assert process.poll() is None and time.monotonic() < deadline, (keys, data[-1000:])
+                            if select.select([master], [], [], .005)[0]:
+                                data.extend(os.read(master, 65536))
+                            waiting = channel.read_text()
+                            queued, = struct.unpack('i', fcntl.ioctl(slave, termios.FIONREAD, struct.pack('i', 0)))
+                            if not queued and ('poll' in waiting or 'select' in waiting):
+                                break
                     time.sleep(.01)
                     if select.select([master], [], [], 0)[0]:
                         data.extend(os.read(master, 65536))

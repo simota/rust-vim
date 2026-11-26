@@ -13,5 +13,5 @@ for keys, expected, before_escape, after_escape in [
 ]:
     def token(pos):
         return f'\x1b[{pos[0]};{pos[1]}H\x1b[?25h'.encode()
-    run(keys, expected, token(before_escape), token(after_escape))
+    run(keys, expected, token(before_escape), token(after_escape), wait_after_interrupt=True)
 print('pty interrupt: 5 recursive/counted/editing replay, undo and recorded Ctrl-C cases saved; terminal restored')
