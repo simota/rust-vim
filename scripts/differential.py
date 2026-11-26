@@ -71,16 +71,23 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
             time.sleep(.01)
         registers = '"0123456789-abcdefghijklmnopqrstuvwxyz' + observed_registers
         expression = "{'raw_lines':getline(1,'$'),'cursor':getpos('.')[1:2],'registers':{},'marks':{}}"
-        command = (':\x15let g:state=' if clear_observation_range else ':let g:state=') + expression
+        retry_observation = '\x03' in keys
+        command = ':\x15' if clear_observation_range else ':'
+        if retry_observation:
+            command += f'if !filereadable({vim_quote(output)}) | '
+        command += 'let g:state=' + expression
         for register in registers:
             quoted = vim_quote(register)
             command += f' | let g:state.registers[{quoted}]=[getreg({quoted}),getregtype({quoted}),getreg({quoted},1,1)]'
         for name in 'abcdefghijklmnopqrstuvwxyz' + observed_marks:
             position = vim_quote("'" + name)
             command += f' | let g:state.marks[{vim_quote(name)}]=getpos({position})[1:2]'
-        command += f' | call writefile([json_encode(g:state)],{vim_quote(output)})\r'
+        command += f' | call writefile([json_encode(g:state)],{vim_quote(output)})'
+        if retry_observation:
+            command += ' | endif'
+        command += '\r'
         os.write(master, command.encode())
-        wait_file(output, command.encode() if '\x03' in keys else None)
+        wait_file(output, command.encode() if retry_observation else None)
         state = json.loads(output.read_text())
         # Vimの行内NLはファイル中のNUL。行配列から区別を保って採取する。
         state['text'] = '\n'.join(line.replace('\n', '\0') for line in state.pop('raw_lines'))
