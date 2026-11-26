@@ -106,13 +106,19 @@ function! Snapshot(timer)
   call writefile([json_encode({'cursor':getpos('.')[1:2],'pattern':@/,'command':getcmdline(),'painted':painted,'text':join(getline(1,'$'),"\n")})],'state.json')
   qa!
 endfunction
-call timer_start(250,function('Snapshot'))
+function! ArmSnapshot(timer)
+  if filereadable('keys-sent')
+    call timer_stop(a:timer)
+    call timer_start(250,function('Snapshot'))
+  endif
+endfunction
+call timer_start(10,function('ArmSnapshot'),{'repeat':-1})
 call writefile(['ready'],'ready')
 '''
     (root / 'probe.vim').write_text(script)
     for index, case in enumerate(cases):
         (root / 'case.json').write_text(json.dumps(case, ensure_ascii=False))
-        for file in ['ready', 'state.json']:
+        for file in ['ready', 'keys-sent', 'state.json']:
             (root / file).unlink(missing_ok=True)
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
@@ -132,6 +138,7 @@ call writefile(['ready'],'ready')
         try:
             wait_file(root / 'ready')
             os.write(master, case['keys'].encode())
+            (root / 'keys-sent').touch()
             wait_file(root / 'state.json')
             native.append(json.loads((root / 'state.json').read_text()))
             Path('target/incsearch-native-observed.json').write_text(json.dumps({'cases': cases[:len(native)], 'vim': native}, ensure_ascii=False, indent=2))
