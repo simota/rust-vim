@@ -183,6 +183,9 @@ cases.extend([
 ])
 
 
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(path.with_name('wildmode-completion-native.json').read_text(encoding='utf-8'))
+fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
         tempfile.TemporaryDirectory(prefix='rv-wildmode-backslash-') as backslashes:
@@ -210,11 +213,18 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmode-') as directory, \
             )
             assert row[side]['saved'] == row[side]['source'] == list(original)
         normalize = normalize_status_path if status else lambda value: value
-        row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',
-                              'saved', 'exit', 'restored')
-                              if normalize(row['native'][field]) != normalize(row['rust'][field])]
+        observed = {
+            side: {field: normalize(row[side][field]) for field in fields}
+            for side in ('native', 'rust')
+        }
+        row['differences'] = [field for field in fields
+                              if observed['native'][field] != observed['rust'][field]]
         records.append(row)
         output.write_text(json.dumps(records))
         print(name, row['differences'], flush=True)
+        expected = fixed.pop(name)
+        for side, snapshot in observed.items():
+            assert snapshot == expected, ('fixed wildmode completion', name, side, expected, snapshot)
+assert not fixed, ('unused fixed wildmode cases', list(fixed))
 assert len(records) == len(cases) and not any(row['differences'] for row in records)
 print(f'Wildmode completion: {len(records)} Native/Main PTY pairs matched', flush=True)
