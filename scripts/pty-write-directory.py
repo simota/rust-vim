@@ -15,6 +15,9 @@ report.OTHER = b'unused\n'
 BODY = b'original\nlast\n'
 OUTPUT = Path(os.environ.get(
     'RV_WRITE_DIRECTORY_OBSERVATIONS', report.ROOT / 'target/write-directory-pty.json'))
+# Recorded with the fixed Vim 8.2.3995.
+FIXED = {(item['case'], item['cols']): item['phases'] for item in json.loads(
+    Path(__file__).with_name('write-directory-native.json').read_text(encoding='utf-8'))}
 CASES = [
     ('relative', b'write directory'),
     ('absolute', b'write <cwd>/directory'),
@@ -51,9 +54,26 @@ CASES = [
 ]
 
 
+def stable_phases(phases, root):
+    root_name = str(root)
+    masked = root_name[:-8] + '________'
+    result = []
+    for phase in phases:
+        screen = phase['screen']
+        rows = []
+        joined = ''.join(screen['rows']).replace(root_name, masked)
+        offset = 0
+        for row in screen['rows']:
+            rows.append(joined[offset:offset + len(row)])
+            offset += len(row)
+        keys = bytes(phase['keys']).replace(os.fsencode(root_name), os.fsencode(masked))
+        result.append({**phase, 'keys': list(keys), 'screen': {**screen, 'rows': rows}})
+    return result
+
+
 def compare(case, answers=()):
     label, command, cols = case
-    with TemporaryDirectory(prefix='rv-e17-cwd-') as local:
+    with TemporaryDirectory(prefix='rv-e17-cwd-', dir='/tmp') as local:
         root = Path(local)
         target = root / 'directory'
         target.mkdir()
@@ -83,6 +103,10 @@ def compare(case, answers=()):
             assert link.readlink() == Path('directory')
             assert set(root.iterdir()) == {target, link, raw_target}
             observations.append(row['following'])
+        expected = FIXED[(label, cols)]
+        for editor, phases in zip(('native', 'rust'), observations, strict=True):
+            observed = stable_phases(phases, root)
+            assert observed == expected, ('fixed directory write', label, cols, editor, expected, observed)
         return {'case': label, 'cols': cols, 'native': observations[0], 'rust': observations[1]}
 
 
@@ -112,6 +136,7 @@ def main():
                 ((label, command, width) for label, command in reversed_cases
                  for width in (55, 100))))
     OUTPUT.write_text(json.dumps(rows))
+    assert set(FIXED) == {(row['case'], row['cols']) for row in rows}
     failures = [(row['case'], row['cols']) for row in rows if row['native'] != row['rust']]
     assert not failures, failures
     print(f'Directory write errors: {len(rows)} Native/Main comparisons passed')

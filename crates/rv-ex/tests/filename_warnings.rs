@@ -343,3 +343,69 @@ fn warning_waits_for_a_file_alias_before_saving_and_stopping_the_tail() {
         Some(rv_engine::MessageAcknowledgement::Continue)
     );
 }
+
+#[test]
+fn ordinary_write_errors_keep_prior_print_output_after_filename_lookup() {
+    for (command, forced) in [("write", false), ("wq!", true)] {
+        let mut e = editor();
+        e.set_working_directory("/workspace".into());
+        let effects = e.open_file("source".into());
+        let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+            panic!("{effects:?}");
+        };
+        e.handle(Event::FileLoaded {
+            request: *request,
+            result: Ok(Loaded {
+                readonly: false,
+                text: "XY\nlast".into(),
+                options: FileOptions::default(),
+                meta: None,
+                recovery: None,
+                roundtrip_warning: false,
+            }),
+        });
+        e.handle(Event::Resize {
+            cols: 100,
+            rows: 24,
+        });
+        let effects = e.execute_ex(&format!("1print | {command} directory"));
+        let [Effect::MatchFilename { request, path, .. }] = effects.as_slice() else {
+            panic!("expected filename lookup, got {effects:?}");
+        };
+        let effects = e.handle(Event::FilenameResolved {
+            request: *request,
+            result: Ok(rv_engine::ResolvedFilename {
+                value: path.clone(),
+                absolute: "/workspace/directory".into(),
+            }),
+        });
+        let [Effect::SaveFile { request, .. }] = effects.as_slice() else {
+            panic!("expected save, got {effects:?}");
+        };
+        let request = *request;
+        let failure = if forced {
+            e.handle(Event::FileWriteInitialized { request });
+            Event::FileSaved {
+                request,
+                result: Err(IoError("E502: \"directory\" is a directory".into())),
+            }
+        } else {
+            Event::FileWriteRefused {
+                request,
+                diagnostic: "E17: \"directory\" is a directory".into(),
+            }
+        };
+        assert!(e.handle(failure).is_empty());
+        let history = e.history_output().expect("print and diagnostic need Enter");
+        assert_eq!(history.raw_lines().first().map(String::as_str), Some("XY"));
+        let expected_code = if forced { "E502: " } else { "E17: " };
+        assert!(
+            history
+                .raw_lines()
+                .last()
+                .unwrap()
+                .starts_with(expected_code)
+        );
+        assert_eq!(e.buffer().text(), "XY\nlast");
+    }
+}

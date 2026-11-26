@@ -1660,8 +1660,9 @@ impl Executor {
                             }
                             Filename::Ready(..) => unreachable!(),
                         }?;
-                        if (name == "read" || write || edit || create_window)
-                            && silence != ExSilence::Inherit
+                        if write
+                            || (name == "read" || edit || create_window)
+                                && silence != ExSilence::Inherit
                         {
                             editor.retain_filename_messages(messages);
                         }
