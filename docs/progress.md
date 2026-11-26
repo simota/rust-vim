@@ -72,6 +72,8 @@ Insertモード表示からのページ送り125条件で、固定Vimから採�
 
 Ctrl-Dの補完一覧95条件・652画面を固定Vim 8.2.3995から採取して照合した。ページ送りと巻き戻し、候補一覧からの入力復帰、再表示、リサイズ、先行表示がある場合を含む。先頭ケースの期待カーソルを変えた試験は失敗し、正しい期待値では全画面、本文、保存バイト、終了と端末復元が一致した。従来の一時パスの正規化を維持し、各ケースの準備と端末入力を構文木で照合した。証跡は `/tmp/rust-vim-completion-followup-latest` が示す `completion-list/capture.log`、`red.log` と `candidate.log`。
 
+`shortmess` と `report` に関する110条件・331画面を固定Vim 8.2.3995から採取して照合した。検索・置換・ヤンクの報告行、記録表示、確認応答、画面とカーソル、保存バイトが一致した。 先頭の期待カーソルを変更した試験は固定値照合で失敗し、正しい期待値では全条件が終了値0。従来の入力と検査を構文木で照合した。証跡は `/tmp/rust-vim-terminal-golden-followup-latest` が示す `shortmess-input/capture.log`、`red.log` と `candidate.log`。
+
 外部変更照合まで含む `c44ef42` と同じ製品ソースで、固定Vim 8.2.3995との実端末比較4群を再実行した。横・縦分割4条件、バッファ切り替え8条件、タブ5条件、分割間移動と共有4条件の全21条件で本文セルとカーソルが一致した。各群が対象とする保存バイト、元ファイルの保持、端末属性の復元も成功した。証跡は `/tmp/rust-vim-m4-focus-stat-latest` の `m4-window-gate.log` と `m4-window-gate.exit`。
 
 `insta` で4種の `Frame` を固定した。全角・結合文字と折り返し、構文・カーソル行・検索・Visualの合成、タブ内の左右分割と独立カーソル・行番号、本文とコマンド入力を、セルの文字・継続セル・スタイルとカーソル位置が読める形式で保存した。最初は期待スナップショットなしで4試験が失敗した。表示結果を照合して追加し、更新禁止で4試験が通過した。整形、全ターゲット・全機能Clippy、全Rust 452ハーネス・2,963件（失敗・無視0）が成功した。証跡は `/tmp/rust-vim-m4-frame-snapshots-latest` の `red.log`、`review.log`、`green.log`、`frame-snapshots-candidate.sha256` と `workspace-*.log`。

@@ -29,6 +29,8 @@ cases = [
     ('macro-default', timeout + b':set shm+=q\r:set shm-=q\r', b'qa', [b'iX', b'\x1b', b'q', b'@a'],
      ['recording @a', '-- INSERT --recording @a', 'recording @a', '', ''], inserted),
 ]
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('shortmess-input-native.json').read_text(encoding='utf-8'))
 results = []
 
 
@@ -38,6 +40,10 @@ def record(label, native, rust):
     results.append({'label': label, 'native': native, 'rust': rust, 'differences': differences})
     output.write_text(json.dumps(results, ensure_ascii=False))
     print(label, differences, flush=True)
+    expected_state = fixed.pop(label)
+    for editor, result in [('native', native), ('rust', rust)]:
+        snapshot = {field: result[field] for field in fields}
+        assert snapshot == expected_state, ('fixed shortmess-input', label, editor, expected_state, snapshot)
 
 
 for label, prelude, keys, following, footers, expected in cases:
@@ -282,3 +288,4 @@ for label, cols, setup, keys, footer_rows in ex_yank_cases:
 assert len(results) == sum(map(len, (cases, search_count_cases, wrapped_cases, repeat_error_cases,
                                     change_cases, delete_cases, yank_cases, ex_yank_cases)))
 assert not any(row['differences'] for row in results)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
