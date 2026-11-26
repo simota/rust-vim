@@ -59,13 +59,14 @@ def observe_case(golden, case, size, saved, following, native_following_markers=
 
 def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
                      startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None,
-                     startup_ready=None, *, golden=None, native_following_markers=None):
+                     startup_ready=None, *, golden=None, native_following_markers=None,
+                     following_ready=None):
     case = (label, body, prelude, keys, False)
     if saved is None:
         saved = b"alpha\n" + inserted + b"abcdefghijklmno\nlast\n"
     return observe_case(
         golden, case, (height, width), saved, following, startup_config=startup_config, cwd=cwd,
-        source_path=source_path, startup_ready=startup_ready,
+        source_path=source_path, startup_ready=startup_ready, following_ready=following_ready,
         native_following_markers=native_following_markers,
     )
 
@@ -574,6 +575,7 @@ def backtrack_after_edit_report_cases(compare):
                     width, label, b"", b":e buf-seed",
                     [b"\r", b":edit ent", b"\x04", *steps, b"\x1b", b"\x0c"], b"",
                     saved=loaded, cwd=root, body=body, startup_config=config, height=12,
+                    following_ready={b"\r": lambda screen: screen["rows"][0] == "bravo"},
                 )
         for current in (body, loaded):
             (root / "buf-seed").write_bytes(current)
