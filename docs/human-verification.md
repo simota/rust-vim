@@ -30,6 +30,8 @@ Unicodeシェル変換のCI試験は、fixtureの採取時と参照実行ファ�
 
 ## M3 夜間パーサファジング
 
+リリース候補の代替検証では、固定 `920f13e` の正規表現・ExパーサをASan付きで各1,801秒実行した。2,087,417回と18,680,013回を処理し、終了値は両方0、失敗artifactは0。ターゲット、パーサの実行時ソース、ロックファイルは現行候補と一致した。[ローカル実測](../target/verification/fuzz-920f13eb14c3be5ee8c2a9aaddb316b3d2d1e617/)。
+
 - 正規表現とExのパーサを夜間CIで実行
 
 初回の代替検証（履歴）: `.github/workflows/fuzz.yml`と同じ`python3 scripts/fuzz.py <target>`をLinuxで各1801秒実行し、両方passed/終了コード0。regex_parserは6,158,417回、ex_parserは12,307,322回、最大RSS799/514 MiB、失敗artifactは各0。ASanとdebug assertion/overflow checkを使い、source/target/lockのhash、実行条件と結果を`target/fuzz-results/`へ保存した。実行器は1800秒未満の設定を拒否し、固定入力の再現を30分の成功とは数えない。初期seed32件と、更新されたcorpusを保持する。最初に見つかったAST根の深さ制限違反は回帰テストと同じseedを残して修正し、その後の30分実行で検証した。
