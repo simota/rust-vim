@@ -51,6 +51,8 @@ cases = [
      [b'secon', b'd', b'\r', enter_if_waiting, b':set nu?\r']),
 ]
 fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('shell-ack-retained-screen-native.json').read_text(encoding='utf-8'))
 results = []
 output.parent.mkdir(parents=True, exist_ok=True)
 for name, command, key, following in cases:
@@ -73,5 +75,10 @@ for name, command, key, following in cases:
     results.append({**record, 'differences': differences})
     output.write_text(json.dumps(results, ensure_ascii=False))
     print(name, differences, flush=True)
+    expected_state = fixed.pop(name)
+    for editor, state in zip(('native', 'rust'), (record['native'], record['rust']), strict=True):
+        snapshot = {field: state[field] for field in ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')}
+        assert snapshot == expected_state, ('fixed shell-ack-retained-screen', name, editor, expected_state, snapshot)
 
 assert len(results) == 18 and not any(record['differences'] for record in results)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
