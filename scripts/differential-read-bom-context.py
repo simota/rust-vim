@@ -2,6 +2,7 @@
 """既存bufferのbombと++editのBOM検出を228 file/shell/filter条件で比較する。"""
 import hashlib,itertools,json,os,shutil,subprocess,tempfile
 from pathlib import Path
+from native_observation import read_native_json, run_with_idle_stdin
 vim=Path(shutil.which('vim'));assert subprocess.check_output([str(vim),'--version'],text=True).splitlines()[1]=='Included patches: 1-3995'
 cases=[]
 for initial_bom,data,encoding,binary,verb,read_edit in itertools.product([False,True],[b'\xef\xbb\xbfbody\n',b'\xef\xbb\xbf',b'body\n'],[None,'utf-8',''],[False,True],['file','tempfile','pipe'],[False,True]):cases.append((initial_bom,list(data),encoding,binary,verb,read_edit))
@@ -42,7 +43,8 @@ endfor
 call writefile([json_encode(rows)],'result')
 qa!
 ''')
- subprocess.run([str(vim),'-Nu','NONE','-N','-n','-i','NONE','-es','-S','probe'],cwd=root,capture_output=True,timeout=120);refs=json.loads((root/'result').read_text());assert len(refs)==228
+ result=run_with_idle_stdin([str(vim),'-Nu','NONE','-N','-n','-i','NONE','-es','-S','probe'],cwd=root,capture_output=True,timeout=120)
+ refs=read_native_json(root/'result',result,'BOM context');assert len(refs)==228
  for n,ref in enumerate(refs):
   _,data,encoding,binary,verb,read_edit=ref['input'];current=root/('initial'+str(n));saved=root/'saved'/str(n);native_saved=list(saved.read_bytes());saved.unlink()
   opts=(' ++enc='+encoding if encoding is not None else '')+(' ++edit' if read_edit else '')
