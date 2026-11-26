@@ -121,6 +121,9 @@ def normalize_source(value):
     return value
 
 
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('completion-list-native.json').read_text(encoding='utf-8'))
+fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-completion-list-') as directory:
     fixture = Path(directory)
@@ -164,11 +167,18 @@ with tempfile.TemporaryDirectory(prefix='rv-completion-list-') as directory:
             )
             assert row[side]['saved'] == row[side]['source'] == list(original)
         normalize = normalize_source if name.startswith('preceding-output-') else lambda value: value
-        row['differences'] = [field for field in ('post', 'acknowledged', 'following', 'source',
-                              'saved', 'exit', 'restored')
-                              if normalize(row['native'][field]) != normalize(row['rust'][field])]
+        observed = {
+            side: {field: normalize(row[side][field]) for field in fields}
+            for side in ('native', 'rust')
+        }
+        row['differences'] = [field for field in fields
+                              if observed['native'][field] != observed['rust'][field]]
         records.append(row)
         output.write_text(json.dumps(records))
         print(name, row['differences'], flush=True)
+        expected = fixed.pop(name)
+        for side, snapshot in observed.items():
+            assert snapshot == expected, ('fixed completion listing', name, side, expected, snapshot)
+assert not fixed, ('unused fixed completion listings', list(fixed))
 assert len(records) == len(cases) and not any(row['differences'] for row in records)
 print(f'Explicit completion listing: {len(records)} Native/Main PTY pairs matched', flush=True)
