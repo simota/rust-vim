@@ -23,6 +23,8 @@ def shell_chain(command):
     return b'\x15set <t_zz>=Z|' + command + b'\r'
 
 original = b'alpha\nnext\nlast\n'
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('completion-redraw-delay-native.json').read_text(encoding='utf-8'))
 rows = []
 for name, following, expected_isig, *geometry in [
     ('assignment', [b'\t', b'\r', after_delay], [False, True, False]),
@@ -84,5 +86,11 @@ for name, following, expected_isig, *geometry in [
     rows.append(row)
     output.write_text(json.dumps(rows))
     print(name, row['differences'], flush=True)
+    fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+    expected_state = fixed.pop(name)
+    for editor in ('native', 'rust'):
+        snapshot = {field: row[editor][field] for field in fields}
+        assert snapshot == expected_state, ('fixed completion-redraw-delay', name, editor, expected_state, snapshot)
 
 assert len(rows) == 40 and not any(row['differences'] for row in rows)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
