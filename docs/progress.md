@@ -26,6 +26,8 @@ M0〜M5の通過条件を満たした。全体は336項目中328項目が完了�
 
 ## マイルストーンの検証記録
 
+シェル終了後のコマンド・検索入力の24条件・119画面を固定Vim 8.2.3995に照合した。先頭条件 `query` の期待カーソルを変更すると比較が失敗し、正しい固定値で全条件が成功した。従来の画面差分と保存の比較も成功した。証跡は `/tmp/rust-vim-diagnostic-golden-latest` が指す `shell-ack-command-line/`。
+
 過長UTF-8のNUL入力の25条件・124画面を固定Vim 8.2.3995に照合した。先頭条件 `coalesced` の期待カーソルを変更すると比較が失敗し、正しい固定値で全条件が成功した。従来の画面差分と保存の比較も成功した。証跡は `/tmp/rust-vim-diagnostic-golden-latest` が指す `overlong-nul/`。
 
 wildmenu補完の43条件・300画面を固定Vim 8.2.3995に照合した。期待カーソルを変更すると `full` で失敗し、正しい固定値で全条件が通過した。従来の差分比較も通過した。証跡は `/tmp/rust-vim-retained-golden-followup-latest` が指す `wildmenu-completion/`。

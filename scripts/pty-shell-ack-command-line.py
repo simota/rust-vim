@@ -48,6 +48,8 @@ cases = [
     ('wrapped', b'', b':!true', b':', [b'set' + b' ' * 78 + b'nu?', b'\r', enter_if_waiting, b':set nu?\r']),
 ]
 fields = ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('shell-ack-command-line-native.json').read_text(encoding='utf-8'))
 results = []
 output.parent.mkdir(parents=True, exist_ok=True)
 for name, prelude, command, key, following in cases:
@@ -67,5 +69,10 @@ for name, prelude, command, key, following in cases:
     results.append({**record, 'differences': differences})
     output.write_text(json.dumps(results, ensure_ascii=False))
     print(name, differences, flush=True)
+    expected = fixed.pop(record['name'])
+    for editor in ('native', 'rust'):
+        state = {field: record[editor][field] for field in ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')}
+        assert state == expected, ('fixed shell-ack-command-line', record['name'], editor, expected, state)
 
 assert len(results) == 24 and not any(record['differences'] for record in results)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
