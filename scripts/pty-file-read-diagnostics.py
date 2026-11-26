@@ -13,6 +13,8 @@ report.OTHER = b'unused\n'
 original = b'alpha\nnext\nlast\n'
 output = Path(os.environ.get('RV_READ_DIAGNOSTICS_OBSERVATIONS', 'target/read-diagnostics-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('file-read-diagnostics-native.json').read_text(encoding='utf-8'))
 rows = []
 
 with tempfile.TemporaryDirectory(prefix='rv-file-read-diagnostics-') as directory:
@@ -58,5 +60,10 @@ with tempfile.TemporaryDirectory(prefix='rv-file-read-diagnostics-') as director
         rows.append(row)
         output.write_text(json.dumps(rows))
         print(row['name'], row['differences'], flush=True)
+        expected = fixed.pop(row['name'])
+        for editor in ('native', 'rust'):
+            state = {field: row[editor][field] for field in ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')}
+            assert state == expected, ('fixed file-read-diagnostics', row['name'], editor, expected, state)
 
 assert len(rows) == 48 and not any(row['differences'] for row in rows)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
