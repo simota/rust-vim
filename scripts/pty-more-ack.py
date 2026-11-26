@@ -14,7 +14,7 @@ for more in [True,False]:
    else:
     config+=(b'nmap a ' if source=='map' else b'nnoremap a ')+b':!true<CR>'+rhs+b'\n'
     keys=b'Ga'
-   cases.append({'name':str(more)+'-'+source+'-'+name,'config':config,'keys':keys,'suffix':b'x','expected':b'abcdef\next\n' if more else b'bcdef\nnext\n'})
+   cases.append({'name':str(more)+'-'+source+'-'+name,'more':more,'config':config,'keys':keys,'suffix':b'x','expected':b'abcdef\next\n' if more else b'bcdef\nnext\n'})
 assert len(cases)==18
 # 元18入力を先頭に保持し、子が端末へ直接60行出す交差を追加する。
 for original in list(cases):
@@ -48,9 +48,19 @@ for index,case in enumerate(cases):
      assert time.monotonic()<end,(index,label,'timeout',raw[-1200:]);receive()
    try:
     wait(lambda: ''.join(frame()['grid'][0]).startswith('abcdef') and complete())
+    command_start=len(raw)
     os.write(master,case['keys'])
     until=time.monotonic()+.3
     while time.monotonic()<until:receive()
+    # 外部コマンドが終了してから、応答前または画面復帰後を採取する。
+    prompt=b'Press ENTER or type command to continue'
+    wait(lambda: raw.find(prompt,command_start)!=-1)
+    if not case['more']:
+     prompt_end=raw.find(prompt,command_start)+len(prompt)
+     def returned_to_editor():
+      entered=raw.find(b'\x1b[?1049h',prompt_end)
+      return 0<=entered<raw.rfind(b'\x1b[?25h') and complete()
+     wait(returned_to_editor)
     item[label+'_partial']=frame();item[label+'_partial_raw']=list(raw)
     os.write(master,case['suffix'])
     if case.get('wait_line'):
