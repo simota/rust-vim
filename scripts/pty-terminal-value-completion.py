@@ -75,6 +75,8 @@ cases += [
     ('bare-output-fallback', b'', b':set t_ce='),
 ]
 
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('terminal-value-completion-native.json').read_text(encoding='utf-8'))
 rows = []
 for name, prelude, command, *steps in cases:
     row = {'name': name, 'prelude': list(prelude), 'command': list(command)}
@@ -88,7 +90,13 @@ for name, prelude, command, *steps in cases:
     rows.append(row)
     output.write_text(json.dumps(rows))
     print(name, row['differences'], flush=True)
+    fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+    expected_state = fixed.pop(name)
+    for editor in ('native', 'rust'):
+        snapshot = {field: row[editor][field] for field in fields}
+        assert snapshot == expected_state, ('fixed terminal-value-completion', name, editor, expected_state, snapshot)
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
 assert len(rows) == 57 and not any(row['differences'] for row in rows)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
