@@ -345,6 +345,64 @@ fn warning_waits_for_a_file_alias_before_saving_and_stopping_the_tail() {
 }
 
 #[test]
+fn filename_regex_warning_after_alias_lookup_preserves_the_previous_command() {
+    let mut e = editor();
+    e.set_working_directory("/workspace".into());
+    let effects = e.open_file("input".into());
+    let [Effect::LoadFile { request: load, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    e.handle(Event::FileLoaded {
+        request: *load,
+        result: Ok(Loaded {
+            readonly: false,
+            text: "XY".into(),
+            options: FileOptions::default(),
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    let mut effects = Vec::new();
+    for c in ":set number\r"
+        .chars()
+        .chain(r":write! %:s/input/other/:s/\(/X/ | set ignorecase".chars())
+        .chain(['\r'])
+    {
+        effects.extend(e.handle(Event::Key(if c == '\r' {
+            Key::Enter
+        } else {
+            Key::Char(c)
+        })));
+    }
+    let [Effect::MatchFilename { request, path, .. }] = effects.as_slice() else {
+        panic!("expected a filename lookup, got {effects:?}");
+    };
+    assert_eq!(path, std::path::Path::new("other"));
+    let effects = e.handle(Event::FilenameResolved {
+        request: *request,
+        result: Ok(rv_engine::ResolvedFilename {
+            value: path.clone(),
+            absolute: "/workspace/other".into(),
+        }),
+    });
+    let [
+        Effect::SaveFile {
+            request, snapshot, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected to save despite the filename warning, got {effects:?}");
+    };
+    assert!(e.handle(saved(*request, snapshot.version())).is_empty());
+    assert_eq!(
+        e.option("ignorecase"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    assert_eq!(e.special_registers()[":"][0], "set number");
+}
+
+#[test]
 fn ordinary_write_errors_keep_prior_print_output_after_filename_lookup() {
     for (command, forced) in [("write", false), ("wq!", true)] {
         let mut e = editor();
