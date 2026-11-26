@@ -107,6 +107,8 @@ with tempfile.TemporaryDirectory(prefix='rv-file-report-width-') as directory:
             ready = lambda screen: 'PressENTERortypecommandtocontinue' in ''.join(screen['rows']).replace(' ', '')
         elif command.startswith(b'w'):
             ready = lambda screen: 'written' in screen['rows'][-1]
+        elif label == 'wrapped-wide':
+            ready = lambda screen: screen['rows'][-1].endswith(f'{len(body)}B')
         elif label.startswith('footer-interrupt-'):
             if label == 'footer-interrupt-read-30':
                 ready = lambda screen: screen['rows'][5] == 'last'
