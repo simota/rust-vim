@@ -31,7 +31,7 @@ def plain(raw):
     return re.sub(rb'\x1b\[[0-?]*[ -/]*[@-~]', b'', raw)
 
 
-def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False, disable_viminfo=False, target_files=(), expected_source=None, following_local_modes=False, source_path=None):
+def observe(case, signal_byte, native, following=(), ready=None, startup_ready=None, terminal_codes=(), following_ready=None, settle_command_escape=True, acknowledgement=b'\r', initial_size=(24, 80), cleanup=b'', cwd=None, startup_config=None, attribute_cells=(), cursor_visibility=False, disable_viminfo=False, target_files=(), expected_source=None, following_local_modes=False, source_path=None, following_markers=None):
     label, original, prelude, command = case[:4]
     warning_expected = len(case) == 4 or case[4]
     answers = after = b''
@@ -171,7 +171,7 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                 pump(.2)
             acknowledged = screen()
             subsequent = []
-            for keys in following:
+            for index, keys in enumerate(following):
                 if isinstance(keys, float):
                     pump(keys)
                     subsequent.append({'screen': screen()})
@@ -195,8 +195,12 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                     continue
                 if callable(keys):
                     keys = keys(screen())
+                step_start = len(raw)
                 os.write(master, keys)
                 pump(.25)
+                if following_markers is not None and index in following_markers:
+                    marker = following_markers[index]
+                    wait(lambda: raw.find(marker, step_start) != -1)
                 if following_ready is not None and keys in following_ready:
                     wait(lambda: following_ready[keys](screen()))
                 phase = {'keys': list(keys), 'screen': screen()}

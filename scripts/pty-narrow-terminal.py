@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """狭い端末の本文とコマンド行を固定版Vimと比較する。"""
 import importlib.util
+from functools import partial
 from itertools import chain
-import json
 from pathlib import Path
 import tempfile
+
+from pty_golden import check_frames, load_frames
 
 
 spec = importlib.util.spec_from_file_location(
@@ -35,36 +37,40 @@ WRAPPED_INPUT = [
 ]
 
 
-def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
-                     startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None,
-                     startup_ready=None, golden_frames=None):
-    case = (label, body, prelude, keys, False)
+def observe_case(golden, case, size, saved, following, native_following_markers=None, **options):
     native, rust = [
-        report.observe(case, b"", side, following=following, initial_size=(height, width),
-                       disable_viminfo=True, startup_config=startup_config, cwd=cwd,
-                       source_path=source_path, startup_ready=startup_ready)
+        report.observe(case, b"", side, following=following, initial_size=size,
+                       disable_viminfo=True,
+                       following_markers=native_following_markers if side else None, **options)
         for side in (True, False)
     ]
-    if saved is None:
-        saved = b"alpha\n" + inserted + b"abcdefghijklmno\nlast\n"
-    assert bytes(native["saved"]) == bytes(rust["saved"]) == saved, (width, label)
-    snapshots = [
-        [side["post"]] + [phase["screen"] for phase in side["following"]]
-        for side in (native, rust)
-    ]
-    if golden_frames is not None:
-        for side, frames in zip(("Vim", "rust-vim"), snapshots):
-            case_name = (width, label, side)
-            assert len(frames) == len(golden_frames), (case_name, len(frames), len(golden_frames))
-            for phase, (actual, expected) in enumerate(zip(frames, golden_frames)):
-                assert actual == expected, ("行番号欄の固定画面", case_name, phase, expected, actual)
+    label = case[0]
+    assert bytes(native["saved"]) == bytes(rust["saved"]) == saved, (size[1], label)
+    native_frames = [native["post"]] + [phase["screen"] for phase in native["following"]]
+    rust_frames = [rust["post"]] + [phase["screen"] for phase in rust["following"]]
+    fixture = (size, label)
+    if golden is not None:
+        check_frames(fixture, golden.pop(fixture), native_frames, rust_frames)
     return [
-        i for i, (expected, actual) in enumerate(zip(*snapshots))
+        i for i, (expected, actual) in enumerate(zip(native_frames, rust_frames))
         if expected != actual
     ]
 
 
-def open_line_cases():
+def mode_differences(width, label, prelude, keys, following, inserted, saved=None,
+                     startup_config=None, height=24, cwd=None, body=WRAPPED, source_path=None,
+                     startup_ready=None, *, golden=None, native_following_markers=None):
+    case = (label, body, prelude, keys, False)
+    if saved is None:
+        saved = b"alpha\n" + inserted + b"abcdefghijklmno\nlast\n"
+    return observe_case(
+        golden, case, (height, width), saved, following, startup_config=startup_config, cwd=cwd,
+        source_path=source_path, startup_ready=startup_ready,
+        native_following_markers=native_following_markers,
+    )
+
+
+def open_line_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-open-line-") as directory:
         config = Path(directory) / "settings.vim"
         for width in (8, 10, 12):
@@ -74,7 +80,7 @@ def open_line_cases():
                     config.write_text(f"set {option}\n")
                     label = f"{key.decode()} {option}"
                     following = [key, b"X", b"\x1b:", b"\x1b\x0c"]
-                    yield width, label, mode_differences(
+                    yield width, label, compare(
                         width, label, b"", b"j", following, b"", saved=saved, startup_config=config,
                     )
         for width in (8, 12):
@@ -82,46 +88,46 @@ def open_line_cases():
                                (b"o", WRAPPED.replace(b"alpha\n", b"alpha\nX\n", 1))]:
                 config.write_text("set showmode\n")
                 label = f"先頭行の{key.decode()}"
-                yield width, label, mode_differences(
+                yield width, label, compare(
                     width, label, b"", b"gg", [key, b"X", b"\x1b:", b"\x1b\x0c"], b"",
                     saved=saved, startup_config=config,
                 )
         for height, option in [(6, "nomore"), (7, "more")]:
             config.write_text(f"set showmode {option}\n")
             label = f"高さ{height}行で末尾のo"
-            yield 12, label, mode_differences(
+            yield 12, label, compare(
                 12, label, b"", b"G", [b"o", b"X", b"\x1b:", b"\x1b\x0c"], b"",
                 saved=WRAPPED + b"X\n", startup_config=config, height=height,
             )
 
 
-def unique_wildmenu_value_cases():
+def unique_wildmenu_value_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-wildmenu-") as directory:
         config = Path(directory) / "settings.vim"
         config.write_text("set wildmenu\n")
         for width in (8, 10, 11, 12):
             label = "wildmenuでの現在値補完"
-            differences = mode_differences(
+            differences = compare(
                 width, label, b"", b":set wildmode=", [b"\t", b"\t", b"\x1b\x0c"],
                 b"", saved=WRAPPED, startup_config=config,
             )
             yield width, label, differences
 
 
-def narrow_completion_cycle_cases():
+def narrow_completion_cycle_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-completion-") as directory:
         config = Path(directory) / "settings.vim"
         config.write_text("set nowildmenu\n")
         for width in (8, 10, 11):
             label = "補完候補の巡回"
             keys = [b"\t"] * 5 + [b"\x1b[Z", b"\x10", b"\x0e", b"\t\t", b"\t", b"\x1b\x0c"]
-            differences = mode_differences(
+            differences = compare(
                 width, label, b"", b":set wild", keys, b"", saved=WRAPPED, startup_config=config,
             )
             yield width, label, differences
 
 
-def batched_completion_cases():
+def batched_completion_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-batch-") as directory:
         config = Path(directory) / "settings.vim"
         config.write_text("set nowildmenu\n")
@@ -130,14 +136,14 @@ def batched_completion_cases():
                 ("Ex入力と初回Tabを一括送信", b":set wild\t", [b"\t\t", b"\x1b[Z"]),
                 ("Ex入力の続きをTabと一括送信", b":set ", [b"wild\t", b"\t"]),
             ):
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", command, keys + [b"\x1b\x0c"],
                     b"", saved=WRAPPED, startup_config=config,
                 )
                 yield width, label, differences
 
 
-def narrow_wildmenu_cases():
+def narrow_wildmenu_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-menu-") as directory:
         config = Path(directory) / "settings.vim"
         config.write_text("set wildmenu\n")
@@ -147,14 +153,14 @@ def narrow_wildmenu_cases():
                     continue
                 label = "横長メニューでの候補巡回" if not first_key else "横長メニューの初回Tabを一括送信"
                 keys = [b"\t"] * 5 + [b"\x1b[Z", b"\x10", b"\x0e", b"\t\t", b"\t", b"\x1b\x0c"]
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", b":set wild" + first_key, keys,
                     b"", saved=WRAPPED, startup_config=config,
                 )
                 yield width, label, differences
 
 
-def candidate_wrap_cases():
+def candidate_wrap_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-candidate-") as directory:
         config = Path(directory) / "settings.vim"
         for option in ("nowildmenu", "wildmenu"):
@@ -162,14 +168,14 @@ def candidate_wrap_cases():
             for width in (8, 10, 11):
                 label = f"候補入力中の折り返し {option}"
                 keys = [b"\t", b"\t", b"\t", b"\x1b[Z", b"\x1b\x0c"]
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", b":set n", keys,
                     b"", saved=WRAPPED, startup_config=config,
                 )
                 yield width, label, differences
 
 
-def long_wildmenu_cases():
+def long_wildmenu_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-long-menu-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -188,14 +194,15 @@ def long_wildmenu_cases():
             for width in (8, 10, 11):
                 label = f"横長メニューの候補が{logical_rows}論理行" + ("で右端付近" if boundary else "")
                 keys = [b"\t", b"\t", b"\t", b"\x1b[Z", b"\x1b\x0c"]
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", b":edit pre", keys,
                     b"", saved=WRAPPED, startup_config=config, cwd=fixtures,
+                    native_following_markers={0: b"\x1b[?25h"},
                 )
                 yield width, label, differences
 
 
-def status_wildmenu_cases():
+def status_wildmenu_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-status-menu-") as directory:
         config = Path(directory) / "settings.vim"
         body = b"alpha\nnext\nlast\n"
@@ -208,14 +215,14 @@ def status_wildmenu_cases():
             config.write_text(f"set wildmenu laststatus={status} ttimeoutlen=20\n")
             for width in (8, 10, 11, 12):
                 label = f"ステータス行で開く横長メニュー laststatus={status}"
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", b":se", keys, b"",
                     saved=body, startup_config=config, body=body,
                 )
                 yield width, label, differences
 
 
-def existing_status_wildmenu_cases():
+def existing_status_wildmenu_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-existing-status-menu-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -229,14 +236,14 @@ def existing_status_wildmenu_cases():
             config.write_text(f"set wildmenu laststatus=2 ttimeoutlen=20 {option}\n")
             for width in (8, 10, 11, 12):
                 label = f"常設ステータス行で開く横長メニュー {option}"
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", b":se", keys, b"", saved=body,
                     startup_config=config, cwd=root, body=body, source_path=source,
                 )
                 yield width, label, differences
 
 
-def body_redraw_cases():
+def body_redraw_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-redraw-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -250,7 +257,7 @@ def body_redraw_cases():
             for width, length in geometries:
                 label = f"本文を再描画 {option} {length}セル"
                 body = b"abcdefghijklm"[:length] + b"\nnext\nlast\n"
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", b"\x0c", [b":", b"\x1b", b"\x0c"], b"",
                     saved=body, startup_config=config, cwd=root, body=body, source_path=source,
                     startup_ready=lambda frame: "~" in frame["rows"],
@@ -260,7 +267,7 @@ def body_redraw_cases():
         for blank_lines in range(1, 4):
             label = f"折り返した本文の次に空行が{blank_lines}行"
             body = b"abcdefghi" + b"\n" * (blank_lines + 1) + b"next\nlast\n"
-            differences = mode_differences(
+            differences = compare(
                 8, label, b"", b"\x0c", [b":", b"\x1b", b"\x0c"], b"",
                 saved=body, startup_config=config, cwd=root, body=body, source_path=source,
                 startup_ready=lambda frame: "~" in frame["rows"],
@@ -268,7 +275,7 @@ def body_redraw_cases():
             yield 8, label, differences
 
 
-def number_gutter_redraw_cases(golden):
+def number_gutter_redraw_cases(compare):
     lines = [f"row-{line:02}\n".encode() for line in range(1, 37)]
     body = b"".join(lines)
     short_body = b"".join(lines[:3])
@@ -282,24 +289,22 @@ def number_gutter_redraw_cases(golden):
                 ("行番号設定の続きをEnterと送信", b":", [b"set number\r"]),
                 ("行番号設定とEnterを一括送信", b":set number\r", []),
             ):
-                yield width, label, mode_differences(
+                yield width, label, compare(
                     width, label, b"", command, following + [b"\x0c"], b"",
                     saved=body, startup_config=config, cwd=root, body=body,
-                    golden_frames=golden.pop((width, label)),
                 )
         for width in (8, 10, 12):
             for label, command, content in (
                 ("短い本文に行番号を付ける", b"set number", short_body),
                 ("短縮名で行番号を切り替える", b"set nu!", body),
             ):
-                yield width, label, mode_differences(
+                yield width, label, compare(
                     width, label, b"", b":", [command, b"\r", b"\x0c"], b"",
                     saved=content, startup_config=config, cwd=root, body=content,
-                    golden_frames=golden.pop((width, label)),
                 )
 
 
-def wrapped_option_redraw_cases(golden):
+def wrapped_option_redraw_cases(compare):
     body = b"".join(f"row-{line:02}\n".encode() for line in range(1, 37))
     with tempfile.TemporaryDirectory(prefix="rv-wrapped-option-") as directory:
         root = Path(directory)
@@ -312,14 +317,13 @@ def wrapped_option_redraw_cases(golden):
                 ("本文を変えない設定", b"set shiftwidth=6", b"\r"),
                 ("折り返す設定入力を取り消す", b"set numberwidth=6", b"\x1b"),
             ):
-                yield width, label, mode_differences(
+                yield width, label, compare(
                     width, label, b"\x0c", b":", [command, response, b"\x0c"], b"",
                     saved=body, startup_config=config, cwd=root, body=body,
-                    golden_frames=golden.pop((width, label)),
                 )
 
 
-def short_number_width_cases(golden):
+def short_number_width_cases(compare):
     body = b"".join(f"row-{line:02}\n".encode() for line in range(1, 37))
     with tempfile.TemporaryDirectory(prefix="rv-short-number-width-") as directory:
         root = Path(directory)
@@ -336,28 +340,21 @@ def short_number_width_cases(golden):
                     (b":" + command + b"\r", [], "一括入力"),
                 ):
                     label = f"行番号欄を{old_width}列から{new_width}列に変更 {input_label}"
-                    yield width, label, mode_differences(
+                    yield width, label, compare(
                         width, label, b"\x0c", entered, following + [b"\x0c"], b"",
                         saved=body, startup_config=config, cwd=root, body=body,
-                        golden_frames=golden.pop((width, label)),
                     )
 
 
-def number_gutter_golden_cases():
-    # 固定参照 Vim 8.2.3995 の24行PTYで採取した画面。
-    fixture = Path(__file__).with_name("narrow-number-gutter-native.json")
-    records = json.loads(fixture.read_text(encoding="utf-8"))
-    golden = {(record["geometry"][1], record["label"]): record["phases"] for record in records}
-    assert len(golden) == len(records), "行番号欄の固定画面に重複したケースがあります"
+def number_gutter_golden_cases(compare):
     yield from chain(
-        number_gutter_redraw_cases(golden),
-        wrapped_option_redraw_cases(golden),
-        short_number_width_cases(golden),
+        number_gutter_redraw_cases(compare),
+        wrapped_option_redraw_cases(compare),
+        short_number_width_cases(compare),
     )
-    assert not golden, ("未使用の行番号欄の固定画面", list(golden))
 
 
-def narrow_completion_list_cases():
+def narrow_completion_list_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-list-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -368,28 +365,28 @@ def narrow_completion_list_cases():
         for width in (7, 8, 10, 11, 12, 80):
             for label, command in (("コマンド候補の一覧", b":se"),
                                    ("ファイル名候補の一覧", b":edit pre")):
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", command, [b"\x04", b"\x04", b"\x1b", b"\x0c"],
                     b"", saved=body, startup_config=config, cwd=root, body=body,
                 )
                 yield width, label, differences
                 if width in (7, 8, 11):
                     batched = label + "とCtrl-Dを一括入力"
-                    differences = mode_differences(
+                    differences = compare(
                         width, batched, b"", command + b"\x04", [b"\x1b", b"\x0c"],
                         b"", saved=body, startup_config=config, cwd=root, body=body,
                     )
                     yield width, batched, differences
                 if width in (8, 12, 80):
                     interrupted = label + "をCtrl-Cで閉じる"
-                    differences = mode_differences(
+                    differences = compare(
                         width, interrupted, b"", command, [b"\x04", b"\x03", b"j", b"\x0c"],
                         b"", saved=body, cwd=root, body=body, startup_config=config,
                     )
                     yield width, interrupted, differences
 
 
-def completion_list_continuation_cases(label_start, settings, keys,
+def completion_list_continuation_cases(compare, label_start, settings, keys,
                                        commands=(b":se", b":edit pre")):
     with tempfile.TemporaryDirectory(prefix="rv-list-continuation-") as directory:
         root = Path(directory)
@@ -402,70 +399,78 @@ def completion_list_continuation_cases(label_start, settings, keys,
             for width in (8, 10, 11, 12):
                 for command in commands:
                     label = f"{label_start} {option} {command.decode()}"
-                    differences = mode_differences(
+                    differences = compare(
                         width, label, b"", command, keys,
                         b"", saved=body, cwd=root, body=body, startup_config=config,
                     )
                     yield width, label, differences
 
 
-def tab_after_completion_list_cases():
+def tab_after_completion_list_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "候補一覧からTab", "", [b"\x04", b"\t", b"\t", b"\x1b", b"\x0c"],
     )
 
 
-def staged_completion_list_cases():
+def staged_completion_list_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "wildmode=list,full", " wildmode=list,full", [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
     )
 
 
-def same_stage_completion_list_cases():
+def same_stage_completion_list_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "wildmode=list:full", " wildmode=list:full", [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
         commands=(b":se", b":edit pre", b":edit prefix-"),
     )
 
 
-def longest_then_list_cases():
+def longest_then_list_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "wildmode=longest,list,full", " wildmode=longest,list,full",
         [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
     )
 
 
-def longest_then_select_from_list_cases():
+def longest_then_select_from_list_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "wildmode=longest,list:full", " wildmode=longest,list:full",
         [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
         commands=(b":se", b":edit pre", b":edit prefix-"),
     )
 
 
-def list_longest_cases():
+def list_longest_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "wildmode=list:longest", " wildmode=list:longest",
         [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
         commands=(b":se", b":edit pre", b":edit prefix-"),
     )
 
 
-def full_then_list_longest_cases():
+def full_then_list_longest_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "wildmode=full,list:longest", " wildmode=full,list:longest",
         [b"\t", b"\t", b"\t", b"\x1b", b"\x0c"],
         commands=(b":se", b":edit pre", b":edit prefix-"),
     )
 
 
-def repeat_selected_completion_list_cases():
+def repeat_selected_completion_list_cases(compare):
     return completion_list_continuation_cases(
+        compare,
         "候補選択後にCtrl-D", "", [b"\x04", b"\t", b"\x04", b"\t", b"\x1b", b"\x0c"],
     )
 
 
-def narrow_completion_pager_cases():
+def narrow_completion_pager_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-pager-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -478,7 +483,7 @@ def narrow_completion_pager_cases():
                 for command in (b":edit ent", b":edit entry-"):
                     for keys in ([b"q"], [b"G"], [b"j", b" ", b"q"], [b"?", b"q"], [b"\x03"]):
                         label = f"候補一覧のページ送り {height} {command.decode()} {keys}"
-                        differences = mode_differences(
+                        differences = compare(
                             width, label, b"", command, [b"\x04", *keys, b"\x1b", b"\x0c"],
                             b"", saved=body, cwd=root, body=body, startup_config=config,
                             height=height,
@@ -486,7 +491,7 @@ def narrow_completion_pager_cases():
                         yield width, label, differences
 
 
-def resize_narrow_completion_pager_cases():
+def resize_narrow_completion_pager_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-pager-resize-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -513,7 +518,7 @@ def resize_narrow_completion_pager_cases():
             ):
                 for steps in scenarios:
                     label = f"候補一覧中のリサイズ {command.decode()} {steps}"
-                    differences = mode_differences(
+                    differences = compare(
                         width, label, b"", command, [b"\x04", *steps, b"\x1b", b"\x0c"],
                         b"", saved=body, cwd=root, body=body, startup_config=config,
                         height=12,
@@ -521,7 +526,7 @@ def resize_narrow_completion_pager_cases():
                     yield width, label, differences
 
 
-def backtrack_narrow_completion_pager_cases():
+def backtrack_narrow_completion_pager_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-pager-back-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -536,14 +541,14 @@ def backtrack_narrow_completion_pager_cases():
                               [b" ", b" ", b"b", b"G"],
                               [b" ", b"b", (12, 11), b"j", b"q"]):
                     label = f"候補一覧のページ戻り {command.decode()} {steps}"
-                    differences = mode_differences(
+                    differences = compare(
                         width, label, b"", command, [b"\x04", *steps, b"\x1b", b"\x0c"],
                         b"", saved=body, cwd=root, body=body, startup_config=config, height=12,
                     )
                     yield width, label, differences
 
 
-def backtrack_after_edit_report_cases():
+def backtrack_after_edit_report_cases(compare):
     with tempfile.TemporaryDirectory(prefix="rv-narrow-edit-report-") as directory:
         root = Path(directory)
         config = root / "settings.vim"
@@ -555,7 +560,7 @@ def backtrack_after_edit_report_cases():
         for width in (8, 10, 12):
             for steps in ([b"b", b"q"], [b"b", (12, 11), b"j", b"q"]):
                 label = f":edit の読込報告に戻る {steps}"
-                yield width, label, mode_differences(
+                yield width, label, compare(
                     width, label, b":e buf-seed\r", b":edit ent",
                     [b"\x04", *steps, b"\x1b", b"\x0c"], b"", saved=body, cwd=root,
                     body=body, startup_config=config, height=12,
@@ -565,7 +570,7 @@ def backtrack_after_edit_report_cases():
         for width in (8, 10, 12):
             for steps in ([b"b", b"q"], [b"b", (12, 11), b"j", b"q"]):
                 label = f":edit で本文を差し替えた後の読込報告 {steps}"
-                yield width, label, mode_differences(
+                yield width, label, compare(
                     width, label, b"", b":e buf-seed",
                     [b"\r", b":edit ent", b"\x04", *steps, b"\x1b", b"\x0c"], b"",
                     saved=loaded, cwd=root, body=body, startup_config=config, height=12,
@@ -575,7 +580,7 @@ def backtrack_after_edit_report_cases():
             for width in (8, 10, 12):
                 for steps in ([b"b", b"q"], [b"b", (12, 11), b"j", b"q"]):
                     label = f":edit と次のコマンドを同時に入力 {current[:5]!r} {steps}"
-                    yield width, label, mode_differences(
+                    yield width, label, compare(
                         width, label, b"", b":e buf-seed\r:edit ent",
                         [b"\x04", *steps, b"\x1b", b"\x0c"], b"", saved=current, cwd=root,
                         body=body, startup_config=config, height=12,
@@ -583,6 +588,9 @@ def backtrack_after_edit_report_cases():
 
 
 def main():
+    # Fixed Vim 8.2.3995 screens for every existing narrow terminal case.
+    golden = load_frames(Path(__file__).with_name("narrow-terminal-native.json"))
+    compare = partial(mode_differences, golden=golden)
     failures = []
     for width in (8, 10, 12):
         for label, body, keys, following, edited in CASES:
@@ -590,34 +598,23 @@ def main():
                 config = Path(directory) / "settings.vim"
                 config.write_text("set noshowmode\n")
                 case = (label, body, b"", keys, False)
-                native, rust = [
-                    report.observe(case, b"", side, following=following, initial_size=(24, width),
-                                   settle_command_escape=False, startup_config=config,
-                                   disable_viminfo=True)
-                    for side in (True, False)
-                ]
-            saved = body if edited is None else edited
-            assert bytes(native["saved"]) == bytes(rust["saved"]) == saved, (width, label)
-            snapshots = [
-                [side["post"]] + [phase["screen"] for phase in side["following"]]
-                for side in (native, rust)
-            ]
-            differences = [
-                index for index, (expected, actual) in enumerate(zip(*snapshots))
-                if expected != actual
-            ]
+                saved = body if edited is None else edited
+                differences = observe_case(
+                    golden, case, (24, width), saved, following,
+                    settle_command_escape=False, startup_config=config,
+                )
             print(width, label, differences, flush=True)
             if differences:
                 failures.append((width, label, differences))
     for width in (8, 10, 12, 13):
         for label, keys, following, inserted in MODE_CASES:
-            differences = mode_differences(width, label, b"", keys, following, inserted)
+            differences = compare(width, label, b"", keys, following, inserted)
             print(width, label, differences, flush=True)
             if differences:
                 failures.append((width, label, differences))
     for width in (8, 12, 19, 20, 21):
         label = "paste付きInsert"
-        differences = mode_differences(width, label, b":set paste\r", b"j",
+        differences = compare(width, label, b":set paste\r", b"j",
                                        [b"iX", b"\x1b:", b"\x1b\x0c"], b"X")
         print(width, label, differences, flush=True)
         if differences:
@@ -625,19 +622,19 @@ def main():
     for width, mode in [(8, b"v"), (10, b"v"), (12, b"v"), (13, b"v"),
                         (12, b"V"), (17, b"V"), (18, b"V")]:
         label = f"Visual {mode.decode()}"
-        differences = mode_differences(width, label, b"", b"j",
+        differences = compare(width, label, b"", b"j",
                                        [mode, b"l", b"\x1b", b":", b"\x1b\x0c"], b"")
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
     for width in (8, 12, 13):
         label = "Insert表示中のリサイズ"
-        differences = mode_differences(width, label, b"", b"j",
+        differences = compare(width, label, b"", b"j",
                                        [b"iX", (24, 13), (24, 12), b"\x1b:", b"\x1b\x0c"], b"X")
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
-    for width, label, differences in open_line_cases():
+    for width, label, differences in open_line_cases(compare):
         print(width, label, differences, flush=True)
         if differences:
             failures.append((width, label, differences))
@@ -647,105 +644,44 @@ def main():
         value_completion = ("現在値補完", b":set wildmode=", [b"\t", b"\t", b"\x1b\x0c"])
         for width in (8, 10, 11):
             for label, keys, following in [*WRAPPED_INPUT, value_completion]:
-                differences = mode_differences(
+                differences = compare(
                     width, label, b"", keys, following, b"", saved=WRAPPED, startup_config=config,
                 )
                 print(width, label, differences, flush=True)
                 if differences:
                     failures.append((width, label, differences))
-    for width, label, differences in unique_wildmenu_value_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in narrow_completion_cycle_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in batched_completion_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in narrow_wildmenu_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in candidate_wrap_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in long_wildmenu_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in status_wildmenu_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in existing_status_wildmenu_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in body_redraw_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in number_gutter_golden_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in narrow_completion_list_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in tab_after_completion_list_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in staged_completion_list_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in repeat_selected_completion_list_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in narrow_completion_pager_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in same_stage_completion_list_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in longest_then_list_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in longest_then_select_from_list_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in list_longest_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in full_then_list_longest_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in resize_narrow_completion_pager_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in backtrack_narrow_completion_pager_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
-    for width, label, differences in backtrack_after_edit_report_cases():
-        print(width, label, differences, flush=True)
-        if differences:
-            failures.append((width, label, differences))
+    groups = (
+        unique_wildmenu_value_cases,
+        narrow_completion_cycle_cases,
+        batched_completion_cases,
+        narrow_wildmenu_cases,
+        candidate_wrap_cases,
+        long_wildmenu_cases,
+        status_wildmenu_cases,
+        existing_status_wildmenu_cases,
+        body_redraw_cases,
+        number_gutter_golden_cases,
+        narrow_completion_list_cases,
+        tab_after_completion_list_cases,
+        staged_completion_list_cases,
+        repeat_selected_completion_list_cases,
+        narrow_completion_pager_cases,
+        same_stage_completion_list_cases,
+        longest_then_list_cases,
+        longest_then_select_from_list_cases,
+        list_longest_cases,
+        full_then_list_longest_cases,
+        resize_narrow_completion_pager_cases,
+        backtrack_narrow_completion_pager_cases,
+        backtrack_after_edit_report_cases,
+    )
+    for group in groups:
+        for width, label, differences in group(compare):
+            print(width, label, differences, flush=True)
+            if differences:
+                failures.append((width, label, differences))
     assert not failures, failures
+    assert not golden, ("unused fixed screen cases", list(golden))
 
 
 if __name__ == "__main__":
