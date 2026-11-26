@@ -356,17 +356,51 @@ def observe(case, native, root):
             os.close(slave)
 
 
+def stable_observation(observation, directory):
+    # Mask the random part of the temporary path, even when split across rows.
+    nonce = directory.name.removeprefix('rv-startup-write-')
+    assert len(nonce) == 8
+
+    def stable_frame(frame):
+        if frame is None:
+            return None
+        rows = frame['rows']
+        joined = ''.join(rows)
+        for size in range(len(nonce), 0, -1):
+            mask = '_' * size
+            for prefix in ('/tmp/rv-startup-write-', '/tmp/r...artup-write-'):
+                joined = joined.replace(prefix + nonce[:size], prefix + mask)
+            joined = joined.replace(nonce[-size:] + '/fixture/', mask + '/fixture/')
+        offset = 0
+        stable = []
+        for row in rows:
+            stable.append(joined[offset:offset + len(row)])
+            offset += len(row)
+        return {'cursor': frame['cursor'], 'rows': stable}
+
+    return {**observation, 'initial': stable_frame(observation['initial']),
+            'acknowledged': stable_frame(observation['acknowledged'])}
+
+
 assert subprocess.check_output([VIM, '--version']).startswith(b'VIM - Vi IMproved 8.2 ')
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('startup-write-native.json').read_text(encoding='utf-8'))
 results = []
 for case in CASES:
-    with tempfile.TemporaryDirectory(prefix='rv-startup-write-') as directory:
+    with tempfile.TemporaryDirectory(prefix='rv-startup-write-', dir='/tmp') as directory:
         root = Path(directory) / 'fixture'
         native, rust = observe(case, True, root), observe(case, False, root)
+    stable_native = stable_observation(native, root.parent)
+    stable_rust = stable_observation(rust, root.parent)
     differences = [field for field in native if native[field] != rust[field]]
     results.append({'label': case.name, 'native': native, 'rust': rust, 'differences': differences})
     OUTPUT.write_text(json.dumps({'observations': results}))
+    expected = fixed.pop(case.name)
+    assert stable_native == expected, ('fixed startup write state', case.name, 'Vim', expected, stable_native)
+    assert stable_rust == expected, ('fixed startup write state', case.name, 'rust-vim', expected, stable_rust)
     print(case.name, differences, flush=True)
 assert len(results) == 109
 assert not any(row['differences'] for row in results)
+assert not fixed, ('unused fixed startup write cases', list(fixed))
 print(f'Startup write: {len(results)} Main/Native PTY pairs matched', flush=True)
