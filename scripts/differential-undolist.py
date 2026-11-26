@@ -54,7 +54,9 @@ assert len(cases)==191
 out=[];failures=[];output=Path(os.environ.get('RV_UNDOLIST_STATE_OBSERVATIONS','/tmp/rust-vim-undolist-state-differential.json'))
 for index,case in enumerate(cases):
  with tempfile.TemporaryDirectory(prefix='rust-vim-history-time-diff-') as directory:
-  root=Path(directory);native=native_state(case['initial'],'',case['keys'],root,expected_exit=0,time_steps=case['time_steps'])
+  root=Path(directory)
+  native=native_state(case['initial'],'',case['keys'],root,expected_exit=0,
+                      time_steps=case['time_steps'],finish_normal_observation=True)
   native_tree=native.pop('history');source=root/'vim-input';native_file=list(source.read_bytes());source.write_text(case['initial']+('\n' if case['initial'] else ''))
   program={'commands':[],'keys':case['keys']+'\x1b','physical_keys':True,'setup_as_keys':True,'key_delay_ms':10,'time_steps':case['time_steps']};(root/'program.json').write_text(json.dumps(program))
   result=subprocess.run(['target/debug/examples/ex-driver',str(source),str(root/'program.json'),'--commands'],capture_output=True,text=True,timeout=10)
