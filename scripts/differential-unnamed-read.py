@@ -24,6 +24,19 @@ ORIGINAL = 'original\nlast'
 READABLE = b'incoming\nrest\n'
 output = Path(os.environ.get('RV_UNNAMED_READ_OBSERVATIONS', 'target/unnamed-read.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('unnamed-read-native.json').read_text(encoding='utf-8'))
+
+
+def fixed_state(state, files, directory):
+    prefix = str(directory) + '/'
+    names = {key: [value[0].replace(prefix, './', 1) if value[0].startswith(prefix) else value[0], *value[1:]]
+             if value is not None else None
+             for key, value in state['registers'].items() if key in '%#'}
+    return {'text': state['text'], 'cursor': state['cursor'], 'names': names,
+            'mark': state['marks']['A'], 'files': files}
+
+
 rows = []
 for unnamed, flag, command in CASES:
     with tempfile.TemporaryDirectory(prefix='rv-name-read-') as directory:
@@ -50,9 +63,15 @@ for unnamed, flag, command in CASES:
     differences = sorted(key for key in native.keys() | rust.keys() if native.get(key) != rust.get(key))
     if native_files != rust_files:
         differences.append('files')
+    fixture = fixed[len(rows)]
+    assert fixture['input'] == [unnamed, flag, command]
+    for editor, state, files in (('native', native, native_files), ('rust', rust, rust_files)):
+        observed = fixed_state(state, files, root)
+        assert observed == fixture['state'], ('fixed unnamed-read', len(rows), editor, fixture['state'], observed)
     rows.append({'unnamed': unnamed, 'setting': flag, 'command': command,
                  'native': native, 'rust': rust,
                  'native_files': native_files, 'rust_files': rust_files, 'differences': differences})
     print(unnamed, flag, repr(command), differences, flush=True)
 output.write_text(json.dumps(rows, ensure_ascii=False))
 assert len(rows) == len(CASES) and not any(row['differences'] for row in rows)
+assert len(fixed) == len(rows), ('unused fixed file cases', len(fixed), len(rows))
