@@ -1,5 +1,5 @@
-use rv_core::ByteText;
-use rv_engine::{Editor, Event, Key, Register, RegisterKind, RegisterName};
+use rv_core::{ByteText, Loaded};
+use rv_engine::{Editor, Effect, Event, Key, Register, RegisterKind, RegisterName};
 use rv_view::{Frame, Renderer};
 #[test]
 fn raw_bytes_and_unicode_use_the_widths_observed_in_vim() {
@@ -96,4 +96,40 @@ fn overlong_ascii_screen_and_cursor_use_the_distinct_native_widths() {
         };
         assert_eq!(frame.cursor(), Some((column, 0)), "{value}");
     }
+}
+
+#[test]
+fn cursor_on_the_following_line_uses_the_native_height_of_an_overlong_wrap() {
+    let mut bytes = vec![b'A'; 17];
+    bytes.extend_from_slice(b"\xc0\x81B\n012345678901234567890123456789");
+    let mut editor = Editor::default();
+    editor.handle(Event::Resize { cols: 20, rows: 12 });
+    let effects = editor.open_file("bytes".into());
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(Loaded {
+            text: ByteText::from_bytes(&bytes),
+            readonly: false,
+            recovery: None,
+            meta: None,
+            options: Default::default(),
+            roundtrip_warning: false,
+        }),
+    });
+    let mut renderer = Renderer::default();
+    let mut frame = Frame::new(20, 12);
+    renderer.prepare_interactive(&mut editor);
+    renderer.render(&editor, &mut frame);
+    for c in "$hlj".chars() {
+        editor.handle(Event::Key(Key::Char(c)));
+        renderer.prepare_interactive(&mut editor);
+        renderer.render(&editor, &mut frame);
+    }
+    assert_eq!(editor.cursor(), (1, 19));
+    assert_eq!(frame.cell(0, 1).unwrap().text, ">");
+    assert_eq!(frame.cell(0, 2).unwrap().text, "0");
+    assert_eq!(frame.cursor(), Some((19, 1)));
 }

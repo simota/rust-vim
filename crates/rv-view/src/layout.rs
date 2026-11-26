@@ -165,7 +165,9 @@ impl Painter<'_> {
     }
     fn cursor(&mut self, col: u16, row: usize, line_row: usize, base_style: Style) {
         self.logical_cursor = Some((col, row));
-        if row >= self.visible_from && row - self.skip < self.height {
+        // The previous line can occupy more painted rows than native cursor rows.
+        let first_visible_line_row = self.visible_from.saturating_sub(self.line_start);
+        if line_row >= first_visible_line_row && row >= self.skip && row - self.skip < self.height {
             let x = col + self.gutter(line_row);
             self.frame.set_cursor(Some((x, (row - self.skip) as u16)));
             self.frame.set_cursor_base_style(base_style);
