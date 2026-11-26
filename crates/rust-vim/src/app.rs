@@ -1284,6 +1284,10 @@ pub fn run(
             let pending_numbered_redraw = (enters_command && narrow_columns.is_some())
                 .then(|| mode_message.command_before_numbered_redraw(&editor))
                 .flatten();
+            let resolved_narrow_edit = match &event {
+                Event::FilenameResolved { request, .. } => Some(*request),
+                _ => None,
+            };
             let narrow_edit = if enters_command {
                 mode_message.narrow_edit_command(&editor)
             } else {
@@ -1308,8 +1312,9 @@ pub fn run(
             let effects = startup.handle_with_terminal_lookahead(&mut editor, event, lookahead);
             let numbered_redraw =
                 mode_message.begin_numbered_redraw(&editor, pending_numbered_redraw);
+            mode_message.resume_narrow_edit(&editor, resolved_narrow_edit, &effects);
             if let Some(command) = narrow_edit {
-                mode_message.begin_narrow_edit(&editor, command);
+                mode_message.begin_narrow_edit(&editor, command, &effects);
             }
             let completion = editor.completion_generation();
             let redraw_completion =

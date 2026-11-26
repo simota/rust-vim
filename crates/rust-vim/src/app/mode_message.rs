@@ -1,5 +1,6 @@
 use rv_engine::{
-    CompletionListContinuation, Editor, HistoryOutput, HistoryScreenChange, Key, Mode,
+    CompletionListContinuation, Editor, Effect, HistoryOutput, HistoryScreenChange, Key, Mode,
+    RequestId,
 };
 use rv_tui::{TerminalOutput, WildmenuBefore};
 use rv_view::{Cell, Frame, Style};
@@ -40,10 +41,16 @@ pub(super) struct NumberGutterCommand {
 }
 
 struct NarrowEdit {
-    request: rv_engine::RequestId,
+    request: NarrowEditRequest,
     shape: (u16, u16),
     command: String,
     painted: usize,
+}
+
+#[derive(Clone, Copy)]
+enum NarrowEditRequest {
+    Resolve(RequestId),
+    Load(RequestId),
 }
 
 #[derive(Default)]
@@ -306,6 +313,9 @@ impl NarrowCommand {
             return Ok(CommandBodyRestoration::Unchanged);
         }
         let Some(menu) = menu else {
+            if editor.presentation_number_gutter_width() == 0 {
+                return Ok(CommandBodyRestoration::Unchanged);
+            }
             let scroll = command_rows - 1;
             if scroll <= rows.saturating_sub(5) {
                 rv_tui::restore_mode_scroll_rows(out, rows, scroll, false, output)?;
@@ -530,8 +540,29 @@ impl ModeMessage {
         .then_some(command)
     }
 
-    pub(super) fn begin_narrow_edit(&mut self, editor: &Editor, command: String) {
-        if let Some(request) = editor.pending_interactive_edit_report() {
+    fn narrow_edit_request(editor: &Editor, effects: &[Effect]) -> Option<NarrowEditRequest> {
+        editor
+            .pending_interactive_edit_report()
+            .map(NarrowEditRequest::Load)
+            .or_else(|| {
+                effects.iter().find_map(|effect| match effect {
+                    Effect::MatchFilename {
+                        request,
+                        same_file: true,
+                        ..
+                    } => Some(NarrowEditRequest::Resolve(*request)),
+                    _ => None,
+                })
+            })
+    }
+
+    pub(super) fn begin_narrow_edit(
+        &mut self,
+        editor: &Editor,
+        command: String,
+        effects: &[Effect],
+    ) {
+        if let Some(request) = Self::narrow_edit_request(editor, effects) {
             self.narrow_edit = Some(NarrowEdit {
                 request,
                 shape: editor.dimensions(),
@@ -541,8 +572,35 @@ impl ModeMessage {
         }
     }
 
+    pub(super) fn resume_narrow_edit(
+        &mut self,
+        editor: &Editor,
+        resolved: Option<RequestId>,
+        effects: &[Effect],
+    ) {
+        let Some(edit) = &mut self.narrow_edit else {
+            return;
+        };
+        let NarrowEditRequest::Resolve(request) = edit.request else {
+            return;
+        };
+        if resolved == Some(request) {
+            if let Some(next) = Self::narrow_edit_request(editor, effects) {
+                edit.request = next;
+            } else {
+                self.narrow_edit = None;
+            }
+        } else if effects.contains(&Effect::CancelFilename { request }) {
+            self.narrow_edit = None;
+        }
+    }
+
     pub(super) fn completes_narrow_edit(&self, event: &rv_engine::Event) -> bool {
-        let Some(edit) = &self.narrow_edit else {
+        let Some(NarrowEdit {
+            request: NarrowEditRequest::Load(load),
+            ..
+        }) = &self.narrow_edit
+        else {
             return false;
         };
         matches!(
@@ -550,7 +608,7 @@ impl ModeMessage {
             rv_engine::Event::FileLoaded { request, .. }
                 | rv_engine::Event::FileLoadedConfigured { request, .. }
                 | rv_engine::Event::FileLoadedDiagnosed { request, .. }
-                if *request == edit.request
+                if request == load
         )
     }
 
@@ -1312,8 +1370,13 @@ impl ModeMessage {
                 .as_mut()
                 .filter(|old| old.dimensions() == edit.shape)
         {
-            let waiting = editor.pending_interactive_edit_report() == Some(edit.request);
-            let report = editor.edit_file_report_parts(edit.request);
+            let (waiting, report) = match edit.request {
+                NarrowEditRequest::Resolve(_) => (true, None),
+                NarrowEditRequest::Load(request) => (
+                    editor.pending_interactive_edit_report() == Some(request),
+                    editor.edit_file_report_parts(request),
+                ),
+            };
             if waiting || report.is_some() {
                 rv_tui::append_narrow_command_line(
                     out,
