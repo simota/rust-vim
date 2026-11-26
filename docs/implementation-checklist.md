@@ -25,7 +25,7 @@
 - [x] `Editor::handle` を同期・I/Oなしに保つ（現組込み構成の通常19package・型/保存callback/標準乱数初期化を監査。7経路142handleと既知違反control・cold回帰で照合。[受入記録](editor-handle-io-audit.md)。source/依存/callback/toolchain変更時に再監査）
 - [x] 正規表現の初回compileからCPU数照会のcgroup I/Oを除く（固定fancy-regexのpool容量を明示。Linuxの新2テストで独立したunguarded6/guarded6/禁止open・write2条件を検証し、実traceと元Native24群も成功。全handleの監査は上項に残す）
 - [x] Vimと一致させない挙動を[既知の差異リスト](known-differences.md)に理由付きで記録する
-- [ ] 差分テストの不一致を修正するときは、ゴールデンテストとして残す
+- [x] 差分テストの不一致を修正するときは、ゴールデンテストとして残す
 
 ## M0 骨格
 

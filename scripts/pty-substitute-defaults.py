@@ -258,6 +258,9 @@ cases = [
 output = Path(os.environ.get('RV_SUBSTITUTE_DEFAULTS_PTY',
                              report.ROOT / 'target/substitute-defaults-pty.json'))
 output.parent.mkdir(parents=True, exist_ok=True)
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('substitute-defaults-native.json').read_text(encoding='utf-8'))
+fixed_names = set(fixed)
 records = []
 wrapped = {'silent-substitute-confirm-wrapped', 'silent-substitute-bang-confirm-wrapped'}
 for name, settings, keys, ready, following, following_ready, expected in cases:
@@ -285,5 +288,11 @@ for name, settings, keys, ready, following, following_ready, expected in cases:
     output.write_text(json.dumps(records))
     assert bytes(row['native']['saved']) == expected, name
     print(name, row['differences'], flush=True)
+    if name in fixed_names:
+        expected_state = fixed.pop(name)
+        for editor in ('native', 'rust'):
+            observed = {field: row[editor][field] for field in expected_state}
+            assert observed == expected_state, ('fixed substitute-defaults', name, editor, expected_state, observed)
 assert not any(row['differences'] for row in records)
 print(f'substitute defaults: {len(records)} Native/Main PTY pairs matched', flush=True)
+assert not fixed, ('unused fixed screen observations', list(fixed))
