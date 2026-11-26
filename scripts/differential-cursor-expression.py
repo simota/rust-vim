@@ -35,6 +35,8 @@ def argv_at(path):
             if path.is_file() else None)
 
 
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('cursor-expression-native.json').read_text(encoding='utf-8'))
 records = []
 OUTPUT.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(prefix='rv-cursor-expression-') as directory:
@@ -98,9 +100,14 @@ with tempfile.TemporaryDirectory(prefix='rv-cursor-expression-') as directory:
         assert not native['modified'] and (root / 'input').read_bytes() == body + b'\n'
         rust = {'argv': argv_at(root / 'argv'), 'error': (actual['message'] or '').strip(),
                 'modified': actual['modified']}
+        fixture = fixed[len(records)]
+        assert fixture['input'] == [list(text) if raw else text, index, argument, settings]
+        for editor, state in (('native', native), ('rust', rust)):
+            assert state == fixture['state'], ('fixed cursor-expression', len(records), editor, fixture['state'], state)
         records.append({'text': list(text) if raw else text, 'index': index,
                         'argument': argument, 'settings': settings, 'native': native,
                         'rust': rust, 'match': native == rust})
     OUTPUT.write_text(json.dumps(records, ensure_ascii=False))
 assert all(row['match'] for row in records), [row for row in records if not row['match']][:8]
 print(f'Cursor text: {len(records)} Native/Root argv and diagnostic pairs matched', flush=True)
+assert len(fixed) == len(records), ('unused fixed cursor cases', len(fixed), len(records))
