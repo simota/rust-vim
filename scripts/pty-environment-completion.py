@@ -5,6 +5,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -27,6 +28,8 @@ cases += [(case, 'identifier') for case in json.loads((fixtures / 'environment_m
 variables = {profile: json.loads((fixtures / filename).read_text()) for profile, filename in [
     ('default', 'environment_completion_variables.json'), ('identifier', 'environment_identifier_variables.json')]}
 assert len(cases) == 26
+# Vimは補完中の「...」を出し、コマンド行の再描画後にカーソルを戻す。
+native_tab_finished = re.compile(rb'\.\.\..*?\x1b\[\?25h', re.DOTALL)
 with tempfile.TemporaryDirectory(prefix='rv-environment-completion-fixture-') as directory:
     fixture = Path(directory)
     entries = json.loads((fixtures / 'environment_completion_files.json').read_text())
@@ -54,7 +57,8 @@ with tempfile.TemporaryDirectory(prefix='rv-environment-completion-fixture-') as
         row = {**case, 'environment_profile':profile, 'following_keys':[[9],[9],[27,12]]}
         for side, native in [('native',True),('rust',False)]:
             row[side] = report.observe((case['name'],b'alpha\nnext\nlast\n',bytes(case['prelude']),bytes(case['command']),False), b'',native,
-                                      following=[b'\t',b'\t',b'\x1b\x0c'],settle_command_escape=False,cwd=fixture)
+                                      following=[b'\t',b'\t',b'\x1b\x0c'],settle_command_escape=False,cwd=fixture,
+                                      following_markers={0:native_tab_finished,1:native_tab_finished} if native else None)
             output.write_text(json.dumps(rows+[row]))
         row['differences'] = [key for key in ['post','acknowledged','following','source','saved','exit','restored']
                               if row['native'][key] != row['rust'][key]]

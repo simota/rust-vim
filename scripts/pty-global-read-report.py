@@ -200,7 +200,9 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
                 pump(.25)
                 if following_markers is not None and index in following_markers:
                     marker = following_markers[index]
-                    wait(lambda: raw.find(marker, step_start) != -1)
+                    if isinstance(marker, bytes):
+                        marker = re.compile(re.escape(marker))
+                    wait(lambda: marker.search(raw, step_start) is not None)
                 if following_ready is not None and keys in following_ready:
                     wait(lambda: following_ready[keys](screen()))
                 phase = {'keys': list(keys), 'screen': screen()}
