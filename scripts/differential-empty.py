@@ -4,6 +4,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import struct
 import subprocess
@@ -11,6 +12,8 @@ import tempfile
 import termios
 import time
 
+
+ANSI = re.compile(rb'\x1b\[[0-?]*[ -/]*[@-~]')
 
 CASES = [
     ('empty-twice', None, '', ''),
@@ -49,9 +52,9 @@ def saved_bytes(binary, fixture):
             if select.select([master], [], [], .02)[0]:
                 output.extend(os.read(master, 65536))
 
-        def wait_token(token):
+        def wait_token(token, *, plain_text=False):
             deadline = time.monotonic() + 10
-            while token not in output:
+            while token not in (ANSI.sub(b'', output) if plain_text else output):
                 assert time.monotonic() < deadline, (binary, name, bytes(output[-1000:]))
                 receive()
 
@@ -72,7 +75,7 @@ def saved_bytes(binary, fixture):
             output.clear()
             if prefix is not None:
                 send(prefix + ':w\r')
-                wait_token(b'written' if reference else 'し'.encode())
+                wait_token(b'written', plain_text=True)
                 output.clear()
             send(suffix + ':wq\r')
             deadline = time.monotonic() + 10
