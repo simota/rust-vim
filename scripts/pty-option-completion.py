@@ -216,6 +216,8 @@ def bound_native_reset_diagnostic(observation, code):
                 assert row.startswith(prefix) and row.endswith(suffix), (code, 'unexpected E436 row')
                 frame['rows'][index] = prefix + suffix
 
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('option-completion-native.json').read_text(encoding='utf-8'))
 rows = []
 for name, prelude, command, *options in cases:
     row = {'name': name, 'prelude': list(prelude), 'command': list(command)}
@@ -235,6 +237,13 @@ for name, prelude, command, *options in cases:
     rows.append(row)
     output.write_text(json.dumps(rows))
     print(name, row['differences'], flush=True)
+    expected_state = fixed.pop(name)
+    for editor in ('native', 'rust'):
+        snapshot = {
+            field: row[editor][field]
+            for field in ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+        }
+        assert snapshot == expected_state, ('fixed option completion', name, editor, expected_state, snapshot)
     for side in ['native', 'rust']:
         assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
         assert row[side]['exit'] == 0 and row[side]['restored']
@@ -242,3 +251,4 @@ for name, prelude, command, *options in cases:
             raw = report.plain(bytes(row[side]['raw'])).replace(b' ', b'')
             assert transient_reports[name] in raw, (name, side)
 assert len(rows) == 134 and not any(row['differences'] for row in rows)
+assert not fixed, ('unused fixed observations', list(fixed))
