@@ -22,7 +22,29 @@ output.parent.mkdir(parents=True, exist_ok=True)
 output.with_suffix('.reference.json').write_text(json.dumps({
     'path': str(reference), 'sha': hashlib.sha256(reference.read_bytes()).hexdigest(), 'version': version,
 }))
-with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as directory:
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('filename-completion-native.json').read_text(encoding='utf-8'))
+
+
+def check_fixed(row, fixture):
+    expected = fixed.pop(row['name'])
+    # Keep the width of the displayed fixture path and retain the cursor.
+    masked = str(fixture)[:-8] + '________'
+
+    def stable(screen):
+        return {**screen, 'rows': [line.replace(str(fixture), masked) for line in screen['rows']]}
+
+    for side in ('native', 'rust'):
+        observation = row[side]
+        snapshot = {field: observation[field] for field in ('source', 'saved', 'exit', 'restored')}
+        snapshot['post'] = stable(observation['post'])
+        snapshot['acknowledged'] = stable(observation['acknowledged'])
+        snapshot['following'] = [{**step, 'screen': stable(step['screen'])}
+                                 for step in observation['following']]
+        assert snapshot == expected, ('fixed filename completion', row['name'], side, expected, snapshot)
+
+
+with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-', dir='/tmp') as directory:
     fixture = Path(directory)
     for name in [
         b'alpha', b'alpine', b'Alpha', b'alpha.o', b'alpha.bak', b'.alpha', b'a b',
@@ -133,6 +155,7 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         rows.append(row)
         output.write_text(json.dumps(rows))
         print(name, row['differences'], flush=True)
+        check_fixed(row, fixture)
         for side in ['native', 'rust']:
             assert row[side]['source'] == row[side]['saved'] == list(b'alpha\nnext\nlast\n')
             assert row[side]['exit'] == 0 and row[side]['restored']
@@ -167,6 +190,7 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
         rows.append(row)
         output.write_text(json.dumps(rows))
         print(name, row['differences'], flush=True)
+        check_fixed(row, fixture)
     assert len(rows) == 51 and not any(row['differences'] for row in rows)
 
     # 端末から受け取った完全な非スカラーUTF-8列を補完と実行へ渡す。
@@ -189,6 +213,7 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
             rows.append(row)
             output.write_text(json.dumps(rows))
             print(label, differences, flush=True)
+            check_fixed(row, fixture)
             for side in ['native', 'rust']:
                 observed = row[side]
                 after_tab = observed['following'][0]['screen']['rows'][-1]
@@ -196,3 +221,4 @@ with tempfile.TemporaryDirectory(prefix='rv-filename-completion-fixture-') as di
                 assert bytes(observed['saved']) == expected, (label, side, observed['saved'])
                 assert bytes(observed['source']) == original and observed['restored'], (label, side)
     assert len(rows) == 55 and not any(row['differences'] for row in rows)
+    assert not fixed, ('unused fixed filename completion cases', list(fixed))
