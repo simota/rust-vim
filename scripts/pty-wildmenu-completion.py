@@ -84,6 +84,8 @@ def make_fixture(directory, extra=()):
     return fixture
 
 
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('wildmenu-completion-native.json').read_text(encoding='utf-8'))
 records = []
 with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory, \
         tempfile.TemporaryDirectory(prefix='rv-wildmenu-paths-') as paths:
@@ -109,5 +111,11 @@ with tempfile.TemporaryDirectory(prefix='rv-wildmenu-') as directory, \
         records.append(row)
         output.write_text(json.dumps(records))
         print(name, row['differences'], flush=True)
+        fields = ('post', 'acknowledged', 'following', 'saved', 'source', 'exit', 'restored')
+        expected_state = fixed.pop(name)
+        for editor in ('native', 'rust'):
+            snapshot = {field: row[editor][field] for field in fields}
+            assert snapshot == expected_state, ('fixed wildmenu-completion', name, editor, expected_state, snapshot)
 assert len(records) == len(inputs) and not any(row['differences'] for row in records)
 print(f'Wildmenu completion: {len(records)} Native/Main PTY pairs matched', flush=True)
+assert not fixed, ('unused fixed terminal observations', list(fixed))

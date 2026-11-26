@@ -22,6 +22,8 @@ M0〜M5の通過条件を満たした。全体は336項目中328項目が完了�
 
 ## マイルストーンの検証記録
 
+wildmenu補完の43条件・300画面を固定Vim 8.2.3995に照合した。期待カーソルを変更すると `full` で失敗し、正しい固定値で全条件が通過した。従来の差分比較も通過した。証跡は `/tmp/rust-vim-retained-golden-followup-latest` が指す `wildmenu-completion/`。
+
 端末コード値補完の57条件・307画面を固定Vim 8.2.3995に照合した。期待カーソルを変更すると `operator-0` で失敗し、正しい固定値で全条件が通過した。従来の差分と保存内容の検証も通過した。証跡は `/tmp/rust-vim-retained-golden-followup-latest` が指す `terminal-value-completion/`。
 
 ディレクトリへの保存失敗を調べる86条件のうち、通常保存と強制終了付き保存の計4条件で直前の `:1print` が消えた。保存名の別名解決を待つ経路で、非silent時の出力も継続状態へ引き継ぐ。先行Rust試験はEnter待ちの欠落で失敗し、修正後はE17とE502の両経路で成功した。元の86条件で画面と保護対象の内容が一致し、固定Vim 8.2.3995の276画面も両実装で一致した。一時パスのランダムな接尾辞だけを画面と入力から同じ長さで正規化する。期待カーソルをずらした試験は `prior-output` の100列画面で失敗した。整形・全機能Clippy・全Rust 3,012件が成功、失敗と無視は0。証跡は `/tmp/rust-vim-write-prior-output-latest` が指す `red.log`、`green-pty.log`、`tests.log`、`golden/`。
