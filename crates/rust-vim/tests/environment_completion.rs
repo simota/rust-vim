@@ -3,7 +3,13 @@ use rust_vim::fileio::{
 };
 use rv_engine::{Editor, Effect, Event, Key};
 use rv_view::{Frame, Renderer};
-use std::{collections::VecDeque, fs, path::Path, rc::Rc};
+use std::{
+    collections::VecDeque,
+    fs,
+    os::unix::fs::{PermissionsExt, symlink},
+    path::Path,
+    rc::Rc,
+};
 fn controlled(test: &str) -> bool {
     controlled_variables(
         test,
@@ -200,6 +206,17 @@ fn compare_native_candidates(cases: &[serde_json::Value]) {
         OptionValue,
     };
     let dir = fixture();
+    // Preserve the executable inventory used to capture the Vim candidates.
+    let commands = tempfile::tempdir().unwrap();
+    let executable = commands.path().join("executable");
+    fs::File::create(&executable).unwrap();
+    fs::set_permissions(&executable, fs::Permissions::from_mode(0o755)).unwrap();
+    let search_path = commands.path().join("bin");
+    fs::create_dir(&search_path).unwrap();
+    for name in include_str!("fixtures/environment_completion_path.txt").lines() {
+        fs::hard_link(&executable, search_path.join(name)).unwrap();
+    }
+    symlink(".", search_path.join("X11")).unwrap();
     let mut differences = Vec::new();
     for (index, case) in cases.iter().enumerate() {
         let mut editor = Editor::default();
@@ -250,7 +267,7 @@ fn compare_native_candidates(cases: &[serde_json::Value]) {
                 identifiers: editor.identifier_characters(),
                 filename_characters: Default::default(),
                 kind,
-                search_path: Some("/usr/bin:/bin".into()),
+                search_path: Some(search_path.as_os_str().to_owned()),
                 current_file: None,
                 alternate_file: None,
                 shell: "/bin/sh".into(),
