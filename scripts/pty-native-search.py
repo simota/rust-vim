@@ -22,6 +22,8 @@ domains = [('unicode', b'u00ff', b'\xc3\xbf'),
            ('above', b'U00110000', b'\xf4\x90\x80\x80'),
            ('five', b'U00200000', b'\xf8\x88\x80\x80\x80'),
            ('six', b'U7fffffff', b'\xfd\xbf\xbf\xbf\xbf\xbf')]
+# Recorded with the fixed Vim 8.2.3995.
+fixed = {tuple(entry['case']): entry['state'] for entry in json.loads(Path(__file__).with_name('native-search-native.json').read_text(encoding='utf-8'))}
 rows = []
 
 def verify(name, original, prelude, command, following, expected, cursor=None, **metadata):
@@ -41,6 +43,10 @@ def verify(name, original, prelude, command, following, expected, cursor=None, *
     rows.append(row)
     output.write_text(json.dumps({'fingerprints': fingerprints, 'rows': rows}))
     print(metadata.get('pending'), name, row['differences'], flush=True)
+    expected_state = fixed.pop((name, metadata.get('pending')))
+    for editor, state in zip(('native', 'rust'), (row['native'], row['rust']), strict=True):
+        snapshot = {field: state[field] for field in ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')}
+        assert snapshot == expected_state, ('fixed native-search', (name, metadata.get('pending')), editor, expected_state, snapshot)
 
 for pending in [False, True]:
     for name, literal, pattern in domains:
@@ -72,3 +78,4 @@ assert len(rows) == 13 and not any(row['differences'] for row in rows)
 assert all(hashlib.sha256(Path(path).read_bytes()).hexdigest() == value['sha256']
            and Path(path).stat().st_mode == value['mode'] for path, value in fingerprints.items())
 print(f'Native numeric search: {len(rows)} Main/Native PTY pairs matched')
+assert not fixed, ('unused fixed terminal observations', list(fixed))
