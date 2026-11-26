@@ -68,18 +68,72 @@ impl Drop for MessageSignals {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::atomic::AtomicUsize;
+    use std::{
+        fs::{File, OpenOptions},
+        os::fd::{AsRawFd, FromRawFd, OwnedFd},
+        os::unix::{fs::OpenOptionsExt, process::CommandExt},
+        sync::atomic::AtomicUsize,
+    };
     static PREVIOUS_CALLS: AtomicUsize = AtomicUsize::new(0);
     extern "C" fn previous(_: libc::c_int) {
         PREVIOUS_CALLS.fetch_add(1, Ordering::Relaxed);
     }
+
+    fn test_terminal() -> (File, OwnedFd) {
+        let master = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .custom_flags(libc::O_NOCTTY)
+            .open("/dev/ptmx")
+            .unwrap();
+        // SAFETY: master is a live PTY master and ioctl opens its unlocked peer.
+        let slave = unsafe {
+            assert_eq!(libc::unlockpt(master.as_raw_fd()), 0);
+            let fd = libc::ioctl(
+                master.as_raw_fd(),
+                libc::TIOCGPTPEER,
+                libc::O_RDWR | libc::O_NOCTTY | libc::O_CLOEXEC,
+            );
+            assert!(fd >= 0, "{}", io::Error::last_os_error());
+            OwnedFd::from_raw_fd(fd)
+        };
+        let (cols, rows) = rv_engine::Editor::default().dimensions();
+        rustix::termios::tcsetwinsize(
+            &slave,
+            rustix::termios::Winsize {
+                ws_col: cols,
+                ws_row: rows,
+                ws_xpixel: 0,
+                ws_ypixel: 0,
+            },
+        )
+        .unwrap();
+        (master, slave)
+    }
+
     #[test]
     fn more_waits_coalesce_interrupts_and_restore_the_previous_handler() {
         const CHILD: &str = "RV_MORE_SIGNAL_TEST_CHILD";
         if std::env::var_os(CHILD).is_none() {
-            let output = std::process::Command::new(std::env::current_exe().unwrap())
+            // Keep the master open in the parent until the child exits.
+            let (_master, slave) = test_terminal();
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
                 .args(["--exact", "message_signals::tests::more_waits_coalesce_interrupts_and_restore_the_previous_handler"])
-                .env(CHILD, "1").output().unwrap();
+                .env(CHILD, "1")
+                .stdin(std::process::Stdio::from(slave));
+            // SAFETY: the callback only creates a session and assigns its private
+            // PTY slave, already installed as stdin, as the controlling terminal.
+            unsafe {
+                child.pre_exec(|| {
+                    if libc::setsid() < 0 || libc::ioctl(libc::STDIN_FILENO, libc::TIOCSCTTY, 0) < 0
+                    {
+                        return Err(io::Error::last_os_error());
+                    }
+                    Ok(())
+                });
+            }
+            let output = child.output().unwrap();
             assert!(
                 output.status.success(),
                 "{}{}",
