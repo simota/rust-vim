@@ -13,6 +13,8 @@ subprocess.run(['cc','-Wall','-Wextra','-Werror','-shared','-fPIC',str(ROOT/'scr
 subprocess.run(['python3','-c','import time; assert time.time()==1000; before=time.monotonic(); time.sleep(.02); assert time.monotonic()-before>=.02'],env={**os.environ,'LD_PRELOAD':str(CLOCK)},check=True)
 TEXT=b'abc\nnext\nlast\nend\n'
 plans=[('first-shrink',[(12,40)],[],False),('first-grow',[(30,100)],[],False),('second-shrink',[],[(12,40)],False),('second-grow',[],[(30,100)],False),('second-interrupt',[],[],True),('second-shrink-interrupt',[],[(12,40)],True)]
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('startup-multiple-confirm-native.json').read_text(encoding='utf-8'))
 results=[]
 cases=[(prefix,label,first,second,interrupt,b'\r') for prefix in ['empty','io'] for label,first,second,interrupt in plans]
 cases += [(prefix,'second-interrupt-'+label,[],[],True,ack) for prefix in ['empty','io'] for label,ack in [('x',b'x'),('command',b':normal! iQ\r')]]
@@ -208,6 +210,12 @@ for prefix,label,first_plan,second_plan,interrupt,ack in cases:
      if process.poll() is None:process.kill();process.wait()
      os.close(master);os.close(slave)
   row['differences']=[k for k in ['frames','acknowledgements','saved','source','exit','restored'] if row['native'][k]!=row['rust'][k]];results.append(row);OUT.write_text(json.dumps({'version':VERSION,'clock_sha256':hashlib.sha256(CLOCK.read_bytes()).hexdigest(),'observations':results}));print(label,row['differences'],flush=True)
+  expected_state = fixed.pop(label)
+  for editor in ('native', 'rust'):
+    for field, expected in expected_state.items():
+      observed = row[editor][field]
+      assert observed == expected, ('fixed startup confirmation', label, editor, field, expected, observed)
+assert not fixed, ('unused startup confirmation cases', list(fixed))
 assert len(results)==61
 assert not any(r['differences'] for r in results)
 print(f'Startup confirmations: {len(results)} multiple-question Native/Main comparisons passed',flush=True)
