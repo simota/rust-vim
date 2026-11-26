@@ -46,6 +46,7 @@ cases = [
     ('range-status-pipe', b':set noshelltemp\r', b':silent! 1!printf "result\\n"; exit 4',
      b'result\nsecond\nthird\n'),
     ('range-readonly', b':set ro\r', b':silent 1!tr a-z A-Z', upper_first),
+    ('range-readonly-slow', b':set ro\r', b':silent 1!sleep 0.45; tr a-z A-Z', upper_first),
     ('range-report', b':set report=0\r', b':silent 1,2!tr a-z A-Z', b'FIRST\nSECOND\nthird\n'),
     ('range-reverse', b'', b':silent 3,2!tr a-z A-Z', b'first\nSECOND\nTHIRD\n'),
     ('range-uncaptured', b':set shellredir=>%s\r', b':silent 1!printf \'raw-\'stderr >&2; cat', body),
@@ -93,7 +94,8 @@ for name, setup, command, saved in cases:
                          following=[b'j', b'\x0c'], disable_viminfo=True,
                          ready=lambda screen: ready_for(screen, name, saved),
                          cleanup=b':set ma\r' if name.startswith('range-nomodifiable') else b'',
-                         target_files=('other', 'other.copy'), expected_source=source)
+                         target_files=('other', 'other.copy'), expected_source=source,
+                         wait_for_raw=True)
         for native in (True, False)
     ]
     for result in (native, rust):
