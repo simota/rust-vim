@@ -79,6 +79,8 @@ termcap_cases = [
 ]
 cases += termcap_cases
 output=Path(os.environ.get('RV_MAPPING_LIST_PTY_OBSERVATIONS','target/mapping-list-pty.json'));rows=[]
+# Recorded with the fixed Vim 8.2.3995.
+fixed = json.loads(Path(__file__).with_name('mapping-list-native.json').read_text(encoding='utf-8'))
 for name,commands,query in cases:
     prelude=b''.join((':'+command+'\r').encode() for command in commands)
     case=(name,original,prelude,(':'+query+'\r').encode(),False)
@@ -106,4 +108,9 @@ for name,commands,query in cases:
         expected = expected.replace(b'\n', b'\r')
     for value in [native,rust]:assert bytes(value['source'])==original and bytes(value['saved'])==expected and value['exit']==0 and value['restored']
     print(name,differences,flush=True)
+    expected_state = fixed.pop(name)
+    for editor, state in zip(('native', 'rust'), (native, rust), strict=True):
+        snapshot = {field: state[field] for field in ('post', 'acknowledged', 'following', 'source', 'saved', 'exit', 'restored')}
+        assert snapshot == expected_state, ('fixed mapping-list', name, editor, expected_state, snapshot)
 assert len(rows)==59 and not any(row['differences'] for row in rows)
+assert not fixed, ('unused fixed terminal observations', list(fixed))
