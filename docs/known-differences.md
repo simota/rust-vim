@@ -23,6 +23,7 @@
 | Luaフック | Luaプラグインの `BufWrite` を設定して `:w<CR>` | rust-vimは設計に従いLua 5.4のフックを実行する。Vim 8.2の自動コマンドとはプラグインAPIが異なる |
 | 構文規則 | `syntax` featureのビルドで `source.rs` を開く | rust-vimはRustのtree-sitter文法を使う。VimLのsyntaxファイルには依存しない |
 | Vi互換モード | `:set compatible<CR>` | 固定VimはVi互換モードに切り替わる。rust-vimはE518を返す。設計でVi互換モードを対象外としているため |
+| `noesckeys` と左矢印の診断 | `abcdef` の行で `:set noesckeys<CR>0liX` の後に端末から左矢印の元バイト `1b 5b 44`、続けて `Y<Esc>` を送る | 挿入モードを抜け、続く `[D` は通常モードで受け取る。VimはCマクロ定義の検索結果がないためE388を表示する。設計の通常モードの対象操作にCマクロ定義の検索は含まれず、`noesckeys` の互換性はモード遷移、本文、カーソル、保存結果で確認する。`scripts/pty-esckeys.py` は指定の3画面でVimのE388とrust-vimの空欄を個別に固定し、同じ条件の他の観測値も照合する |
 
 上記は仕様であり、未実装機能を許容するリストではない。
 

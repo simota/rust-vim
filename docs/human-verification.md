@@ -8,17 +8,19 @@
 - 毎コミットの `cargo test` をCIで実行
 - CI上でVimとの比較が1件通る
 
-代替検証: ローカルのVim 8.2で `sh scripts/ci.sh` が成功。ビルド・fmt・clippy・全テスト・pty smoke・差分3件を含む。DockerfileはVim v8.2.3995のソースをSHA-256で固定し、同じスクリプトを実行する。Docker上の結果はprogressに記録する。
+ローカルでは、`a88eaf5` の新規クローンで固定Vim 8.2.3995を使い、`sh scripts/ci.sh` が終了コード0で完走した。ビルド、整形、Clippy、Rustテスト2,995件、保存の障害注入、端末試験、固定Vimとの差分テストを実行した。DockerfileはVim 8.2.3995のソースをSHA-256で固定し、同じCIスクリプトを使用する。[全CIの検証記録](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/ci.log)
 
 参照版の補足: 旧ローカル実行の/usr/bin/vimはUbuntu security patch付きだった。上流3995と件数境界が異なるため、現在はscripts/ci.shの先頭でcheck-vim-reference.pyがpatch範囲1-3995と保存byte対照を要求する。Dockerfileと同じSHAのソースからビルドしたvimをPATHへ選ぶ。Ubuntu版の過去の成功はその版での証拠として残し、上流版の全CI成功へ読み替えない。上流版での全CI再検証はローカルで行う残作業であり、新たな人待ち項目ではない。
 
 Unicodeシェル変換のCI試験は、fixtureの採取時と参照実行ファイルのハッシュが異なる場合、対象の実行ファイルで同じ版・保存バイト検査を行う。実行パス、ハッシュ、属性を検査結果と照合し、756件の固定期待値、保存保護、実行前後のハッシュ検査を適用する。単独実行では採取時のハッシュを要求し、CIと同じ検査を使う場合は `--verify-reference-build` を明示する。
 
-追加回帰の確認点: `scripts/differential-write-errors.py`はroot実行で権限失敗を迂回しないよう、検証子プロセスをUID/GID65534へ落とす。ローカルUID1000では元fixture/別fixtureの各29件を検証したが、UID0分岐自体は未実走。既存のDocker/CI実行時にこの29件と全fixture/file/権限比較の成功も確認する。新しい人待ちカテゴリではなく、上記CI/container確認の一部とする。
+ローカルでは、`a88eaf5` の追跡ファイルからDockerfileをビルドした。依存関係とVimのレイヤはキャッシュを再利用した。イメージ内の追跡ファイル1,560件のハッシュがコミットと一致し、固定Vim 8.2.3995で保存バイトの基準4件が一致した。制御端末と `TERM` を外したコンテナでRustテスト2,995件が通過し、失敗・無視は0だった。[Docker検証記録](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/docker/)
 
-2026-11-16のローカル全CI追補: 固定30d7062の元jobはencoding名比較757件のassertで終了1となった。source1144/runtime39/helper5の最終監査差異0で、全CI成功ではない。fenc/空本文は全757一致・Native error0だが、Rootの正常な[New]報告を空と要求していた。NormalのNative PTYで正常報告を採取する候補は元757入力を全成功し、元batchのinput/fenc/error/textとの同一性も要求した。恒久scriptへ反映し、現行版でも元757失敗→757全一致と標準2319Rustを検証した。現行版の全CI再実行は引き続きローカルの残作業で、新しい人待ちへ分類しない。
+`9e5daca` のローカルDocker検証では、UID 0で同コミットの実行ファイルとスクリプトを起動し、保存エラー29件と読込エラー99件を照合した。子プロセスをUID/GID 65534に落とした状態で、診断、保存結果と検証用ファイルの権限が一致した。[権限テストの記録](../target/verification/release-9e5dacad1b11df7a3b148512e9d50402310c0831/exact-preflight/container-permissions/container-root-complete.tsv)
 
-人の手順: GitHub ActionsのCIワークフローを実行し、docker buildとdocker runの成功、Vimバージョンと差分3件の成功をログで確認する。自動実行の確認には以後の各コミットで同じジョブが起動することも確認する。この作業ではpush・外部公開は行わない。
+2026-11-16のローカル全CI追補: 固定30d7062の元jobはencoding名比較757件のassertで終了1となった。source1144/runtime39/helper5の最終監査差異0で、全CI成功ではない。fenc/空本文は全757一致・Native error0だが、Rootの正常な[New]報告を空と要求していた。NormalのNative PTYで正常報告を採取する候補は元757入力を全成功し、元batchのinput/fenc/error/textとの同一性も要求した。恒久scriptへ反映し、現行版でも元757失敗→757全一致と標準2319Rustを検証した。その後、`a88eaf5` のローカル全CIで同じ比較が通過した。
+
+人の手順: GitHub ActionsのCIワークフローを実行し、docker buildとdocker runの成功、固定Vimの版、保存バイトの基準試験、差分テストの成功をログで確認する。自動実行の確認には以後の各コミットで同じジョブが起動することも確認する。この作業ではpush・外部公開は行わない。
 
 ## M1 夜間性能計測
 
