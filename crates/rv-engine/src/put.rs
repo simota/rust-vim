@@ -285,7 +285,7 @@ impl Editor {
     fn linewise_put_plan(&self, mut text: ByteText, at: usize, before: Pos, last: bool) -> PutPlan {
         let inserted = text.as_str().bytes().filter(|&b| b == b'\n').count();
         let offset = if last { inserted - 1 } else { 0 };
-        let line = text.split('\n').nth(offset).expect("inserted line");
+        let line = text.slice(text.split_ranges('\n').nth(offset).expect("inserted line"));
         let byte = line
             .as_str()
             .char_indices()

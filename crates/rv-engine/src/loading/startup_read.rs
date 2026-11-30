@@ -106,7 +106,7 @@ impl Editor {
         let count = if empty {
             0
         } else {
-            loaded.text.split('\n').count()
+            loaded.text.split_count('\n')
         };
         let flags = self.file_report_flags(
             loaded.options.format,
@@ -173,7 +173,7 @@ impl Editor {
                 self.loaded_file_report(path, &loaded).unwrap_or_default()
             });
         let after = read.pending.after.expect("read address");
-        let count = read.loaded.text.split('\n').count();
+        let count = read.loaded.text.split_count('\n');
         assert!(
             !empty.unwrap_or_else(|| loaded.is_empty_file()) || loaded.text.is_empty(),
             "empty buffer contains text"

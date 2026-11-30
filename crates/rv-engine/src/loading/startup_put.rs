@@ -47,7 +47,12 @@ impl Editor {
             return self.drain_input();
         }
         let modelines = self.file_modelines(&loaded.text);
-        let first_end = loaded.text.split('\n').next().expect("first line").len();
+        let first_end = loaded
+            .text
+            .split_ranges('\n')
+            .next()
+            .expect("first line")
+            .end;
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
                 edits: vec![Edit {
@@ -98,7 +103,7 @@ impl Editor {
         self.record_read_eol(
             target,
             (!loaded.is_empty_file() && !loaded.options.endofline)
-                .then_some(loaded.text.split('\n').count()),
+                .then_some(loaded.text.split_count('\n')),
         );
         self.buffer_names.insert(target, pending.path.clone());
         self.files.insert(

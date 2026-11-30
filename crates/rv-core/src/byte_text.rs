@@ -31,12 +31,29 @@ impl ByteText {
         crate::NativeCodepoint::new(value).map(Self::from)
     }
     pub(super) fn c1_controls(&self) -> BTreeSet<usize> {
-        self.utf8
-            .char_indices()
-            .filter_map(|(at, c)| {
-                (('\u{80}'..='\u{9f}').contains(&c) && !self.raw.contains(&at)).then_some(at)
-            })
-            .collect()
+        // U+0080..=U+009F are exactly the UTF-8 sequences C2 80..=C2 9F, and
+        // C2 is always a lead byte, so a byte scan finds the same characters
+        // as decoding every char. Chunks without C2 are skipped in bulk.
+        const CHUNK: usize = 64;
+        let bytes = self.utf8.as_bytes();
+        let mut found = BTreeSet::new();
+        for (index, chunk) in bytes.chunks(CHUNK).enumerate() {
+            if !chunk.iter().fold(false, |any, &byte| any | (byte == 0xc2)) {
+                continue;
+            }
+            let base = index * CHUNK;
+            for (offset, _) in chunk.iter().enumerate().filter(|(_, byte)| **byte == 0xc2) {
+                let at = base + offset;
+                if bytes
+                    .get(at + 1)
+                    .is_some_and(|next| (0x80..=0x9f).contains(next))
+                    && !self.raw.contains(&at)
+                {
+                    found.insert(at);
+                }
+            }
+        }
+        found
     }
     pub fn from_bytes(bytes: &[u8]) -> Self {
         let mut value = Self {
@@ -249,6 +266,11 @@ impl ByteText {
         self.utf8.ends_with(c)
     }
     pub fn split(&self, separator: char) -> impl Iterator<Item = Self> + '_ {
+        self.split_ranges(separator)
+            .map(move |range| self.slice(range))
+    }
+    /// Byte ranges of the pieces `split` yields, without copying them.
+    pub fn split_ranges(&self, separator: char) -> impl Iterator<Item = Range<usize>> + '_ {
         let mut next = Some(0);
         std::iter::from_fn(move || {
             let start = next?;
@@ -261,8 +283,32 @@ impl ByteText {
             } else {
                 Some(end + separator.len_utf8())
             };
-            Some(self.slice(start..end))
+            Some(start..end)
         })
+    }
+    /// The number of pieces `split` yields, without copying them.
+    pub fn split_count(&self, separator: char) -> usize {
+        // Raw bytes are stored as U+0080..=U+00FF, so they never match an
+        // ASCII separator; counting its bytes equals counting the pieces.
+        if let Ok(byte) = u8::try_from(separator)
+            && byte.is_ascii()
+        {
+            // Count per chunk in a u8 so the comparison loop vectorizes.
+            let count: usize = self
+                .utf8
+                .as_bytes()
+                .chunks(255)
+                .map(|chunk| {
+                    usize::from(
+                        chunk
+                            .iter()
+                            .fold(0u8, |count, &b| count + u8::from(b == byte)),
+                    )
+                })
+                .sum();
+            return count + 1;
+        }
+        self.split_ranges(separator).count()
     }
     pub fn strip_suffix(&self, c: char) -> Option<Self> {
         self.utf8
@@ -331,4 +377,68 @@ pub(super) fn raw_utf8_at(
         value = (value << 6) | u32::from(next & 63);
     }
     Some((value, 2 * width))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The original per-character scan, kept as the reference behavior.
+    fn reference_c1_controls(text: &ByteText) -> BTreeSet<usize> {
+        text.utf8
+            .char_indices()
+            .filter_map(|(at, c)| {
+                (('\u{80}'..='\u{9f}').contains(&c) && !text.raw.contains(&at)).then_some(at)
+            })
+            .collect()
+    }
+
+    fn samples() -> Vec<ByteText> {
+        let mut long = "x".repeat(63);
+        long.push('\u{85}');
+        long.push_str(&"あ".repeat(30));
+        long.push('\u{9f}');
+        long.push('\u{a0}');
+        long.push('\u{7f}');
+        long.push('\u{80}');
+        let mut values = vec![
+            ByteText::from(""),
+            ByteText::from("\n"),
+            ByteText::from("a\nb\n"),
+            ByteText::from("日本語\n\u{80}\u{9f}\u{a0}\u{c2}\n😀"),
+            ByteText::from(long),
+            ByteText::from_bytes(b"\xc2\x80\x80\xc2\n\xff\x9f\xc2"),
+            ByteText::from_bytes(b"\xc2\n\x85"),
+        ];
+        // Place a C1 control on each side of every chunk boundary.
+        for at in 60..70 {
+            let mut text = "a".repeat(at);
+            text.push('\u{81}');
+            text.push_str("b\nc");
+            values.push(ByteText::from(text));
+        }
+        values
+    }
+
+    #[test]
+    fn c1_controls_match_the_character_scan() {
+        for text in samples() {
+            assert_eq!(text.c1_controls(), reference_c1_controls(&text), "{text:?}");
+        }
+    }
+
+    #[test]
+    fn split_count_and_ranges_match_split() {
+        for text in samples() {
+            for separator in ['\n', 'a', '\u{80}', 'あ', '\u{c2}'] {
+                let pieces: Vec<_> = text.split(separator).collect();
+                assert_eq!(text.split_count(separator), pieces.len(), "{text:?}");
+                let sliced: Vec<_> = text
+                    .split_ranges(separator)
+                    .map(|range| text.slice(range))
+                    .collect();
+                assert_eq!(sliced, pieces, "{text:?}");
+            }
+        }
+    }
 }
