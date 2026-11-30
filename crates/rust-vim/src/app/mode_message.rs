@@ -1746,7 +1746,7 @@ impl ModeMessage {
             }
         }
         self.scrolled = scroll;
-        *previous = Some(frame.clone());
+        frame.store_in(previous);
         Ok(())
     }
 
