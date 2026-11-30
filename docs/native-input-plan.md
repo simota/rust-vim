@@ -1,33 +1,33 @@
-# 原バイトのEx Normal入力（作業中の計画）
+# Original-byte Ex Normal input (work in progress)
 
-目標は、原バイト付き`+command`を既存のEx処理へ渡し、Normal本文ではNativeの文字値へ復号して、挿入・置換・再生まで保持すること。全体のM0〜M5目標やM3親の完了条件は縮めない。
+The goal is to pass original-byte `+command` into existing Ex processing, decode Normal bodies into Native character values, and preserve them through insertion, replacement, and replay. The overall M0–M5 goal and M3 parent completion criteria retain their scope.
 
-`/tmp/rust-vim-raw-plus-1dd9d7f`のNative18観測では、setは元byteを保持するが、Normalの挿入とrはFFをC3BF、overlong slashをslashへ変換し、surrogate・Unicode上限超過・5byte値も保持した。現行driverの12観測ではUTF8の2対照だけが一致した。
+In 18 Native observations in `/tmp/rust-vim-raw-plus-1dd9d7f`, set kept original bytes, while Normal insertion and r converted FF to C3BF and overlong slash to slash, and preserved surrogates, values above the Unicode limit, and 5-byte values. Only the 2 UTF8 controls matched in the current driver's 12 observations.
 
-`Key::Char(char)`と`Command::Replace.replacement: char`（rv-engineのlib.rs/parser.rs）、`execute_normal_text`のstr（ex_normal.rs）が表せる範囲を越える。BodyをStringへ変換したりU+FFFDへ置き換えたりするとNativeと違う結果になる。
+These exceed what `Key::Char(char)` and `Command::Replace.replacement: char` (rv-engine lib.rs/parser.rs), and the str in `execute_normal_text` (ex_normal.rs), can represent. Converting the body to String or substituting U+FFFD differs from Native.
 
-Coreに0〜0x7fffffffの`NativeCodepoint`を置く。既存の`ByteText::from_native_codepoint`と検証・符号化を共有する。通常のcharキーを保ちつつ非scalarキーを追加し、置換の文字値も同じ型へ接続する。u32を無検査で渡す案は、範囲外値を作れるため採らない。挿入専用の迂回はrの6観測を満たさないため採らない。
+Add `NativeCodepoint` to Core with range 0–0x7fffffff. Share validation and encoding with existing `ByteText::from_native_codepoint`. Retain regular char keys, add nonscalar keys, and connect replacement character values to the same type. Unchecked u32 would allow out-of-range values. An insertion-only workaround would miss the 6 r observations.
 
-流れは、Ex ByteText → plus語の引用除去 → set等は元byte／NormalはNative文字値へ復号 → 所有入力キュー → 挿入・置換 → Buffer::applyと記録・再生。I/O完了・取消・外側barの所有は既存のplus継続を使う。
+Flow: Ex ByteText → plus-word unquoting → original bytes for set and similar commands / decode to Native character values for Normal → owned input queue → insertion/replacement → Buffer::apply and recording/replay. Existing plus continuation owns I/O completion, cancellation, and outer bars.
 
-接続済みの範囲と残る境界を以下に記録する。
+The connected scope and remaining boundaries are recorded below.
 
-Coreの文字値と既存ByteText変換の共通化は31a1942で受入済み。次の接続ではキー・挿入・r・dot repeat・マクロ記録/文字列再生と、Ex NormalのByteText入口を実装した。Normalはlegacy UTF8を文字へ復号するが、通常のset等は元byteを保持する。既存のstr入口は互換wrapperとして残す。
+Core character values and shared existing ByteText conversion were accepted in 31a1942. The next connection implemented keys, insertion, r, dot repeat, macro recording/string replay, and the Ex Normal ByteText entry point. Normal decodes legacy UTF8 to characters, while regular set and similar commands retain original bytes. Existing str entry points remain compatibility wrappers.
 
-非scalarキーを含むmappingの補完候補もByteTextで保持する。一覧の翻訳は補完と異なり、Nativeのmb_unescape（src/mbyte.c）の4byte上限とstr2special（src/message.c）のfallbackに従う。D800/110000/200000/7fffffffの実Native一覧byteと補完候補を保存し、Engine APIで設定したmappingの回帰へ対応付けた。Exの数値キー定義そのものを全領域へ拡張したという受入ではない。
+Completion candidates for mappings containing nonscalar keys also retain ByteText. Listing translation, unlike completion, follows Native mb_unescape (src/mbyte.c)'s 4-byte limit and str2special (src/message.c)'s fallback. We saved actual Native listing bytes and completion candidates for D800/110000/200000/7fffffff and mapped them to regressions with mappings set via the Engine API. This acceptance does not extend Ex numeric key definitions themselves to every range.
 
-追加5Rust testを含む標準10commandは2326passed/failed0/ignored0。新Native比較は7領域×挿入/rの14件について保存byte・cursor・エラー・dot registerを一致させた。最初の比較はNative silent batchの初期行が末尾、driverが先頭という準備差で14不一致だった。同じNormal commandに元のgg0を追加して開始位置を明示し、全field/領域/期限とsource保護は維持した。元失敗は証跡へ保持する。
+The 10 standard commands passed with 2326 Rust tests, 0 failed and 0 ignored, including 5 new tests. New Native comparisons matched saved bytes, cursor, errors, and dot register in 14 cases for 7 categories × insert/r. The first comparison had 14 mismatches because Native silent batch started at the last line while the driver started at the first. Adding the original gg0 to the same Normal command made the start position explicit and preserved all fields, categories, timeouts, and source protections. Retain the original failure as evidence.
 
-残る接続は原byteの診断とload後のraw plus実行。早期拒否はまだ残し、set/Normalの個別成功だけで除かない。未知command・検索番地の原byte診断、コピーしたdot tapeの特殊byte再生、物理入力decoderの全Native領域も、この接続だけで完了とはしない。型・保存・全状態・実PTY、標準gateとI/O境界を元の受入条件で検証し続ける。
+Remaining connections are original-byte diagnostics and raw plus execution after load. Keep early rejection for now. Individual success for set/Normal does not justify removing it. This connection also leaves open original-byte diagnostics for unknown commands and search addresses, special-byte replay of copied dot tapes, and all Native ranges in the physical input decoder. Continue verifying types, saves, all states, real PTY, standard gates, and the I/O boundary under the original acceptance criteria.
 
-次の診断境界をNativeで3件採取した。`+bogus`の後へFF/D800/110000の元byteを付けると、v:errmsgとredirのE492末尾はそのbyteを保持する（`native-plus-error/observations.json`）。したがってStringへ投影したエラーだけでは足りない。EngineにはMessageLineの元byte/表示と、既存file報告へ同じlinesを合成する経路がある。既存の文字列errorとline.textの対応を保ち、単なる原byte拒否の削除で済ませない。
+We captured 3 Native cases for the next diagnostic boundary. With original FF/D800/110000 bytes after `+bogus`, E492 tails in v:errmsg and redir retain those bytes (`native-plus-error/observations.json`). A projected String error is insufficient. Engine already has MessageLine original bytes/display and a path to compose the same lines into an existing file report. Preserve correspondence between existing string errors and line.text. Removing original-byte rejection alone is insufficient.
 
-この設計は「setにもNormalと同じ文字復号を適用すべき」と判明したら誤りになる。現在の6領域×2経路の実byte観測は両者の違いを示す。検索番地や未知commandの原byte診断も元byteが必要で、Normal入力型だけで解決したとは扱わない。
+The design is wrong if set should decode characters the same way as Normal. Actual byte observations for 6 categories × 2 paths currently show different behavior. Search addresses and unknown command diagnostics also require original bytes and remain open after adding the Normal input type.
 
-作業範囲から、参照版/backend変更、テスト削減、入力の一律lossy変換、未対応の既知差異への分類は除く。未接続の経路と親MVP・最新全CIは引き続き未完了として扱う。
+The work excludes changing the reference or backend, reducing tests, uniformly lossy input conversion, and classifying missing support as a known difference. Unconnected paths, the parent MVP, and latest full CI remain open.
 
-E492の直接/Normal内エラーはbacf08d基点の次の修正でMessageLineへ接続した。元byteの代理文字化を新2Rust testでred→green、Native14と実PTY3で全field一致、旧4群99比較と全2328Rust/標準10commandも成功。一般の原byte診断やraw plus全体の完了とはしない。
+Direct and in-Normal E492 errors were connected to MessageLine in the next fix based on bacf08d. Two new Rust tests for original bytes turning into replacement characters went red to green. All fields matched in Native14 and 3 real PTY cases, and the old 4 groups with 99 comparisons and all 2328 Rust tests/10 standard commands passed. General original-byte diagnostics and raw plus overall remain open.
 
-検索番地のNative4件ではFF/C3BFが2行目、D800が3行目、110000が4行目へ移り、検索registerは各入力の元byteを保持した。次はsearch_addressとRegex::compileのstr入口、Expr::Literal/ClassItemのcharという境界を接続する。検索本文側がNative文字値を読めることだけでは、patternの非scalarと元byte履歴を表現したことにならない。
+In 4 Native search-address cases, FF/C3BF moved to line 2, D800 to line 3, and 110000 to line 4, and the search register retained the original input bytes in each case. Next connect the str entry points in search_address and Regex::compile and the char boundary in Expr::Literal/ClassItem. Reading Native character values on the search text side alone does not represent nonscalar patterns or original-byte history.
 
-検索patternのNative32条件と、元byte位置/文字値/列幅を分ける接続方針を[native-pattern-plan.md](native-pattern-plan.md)へ置いた。これはNative側のgoldenと設計であり、Rustの新入口・検索番地・raw plusの実装完了ではない。
+The 32 Native search pattern conditions and connection plan separating original-byte position, character value, and column width are in [native-pattern-plan.md](native-pattern-plan.md). This supplies the Native golden data and design. The new Rust entry, search address, and raw plus remain unimplemented.

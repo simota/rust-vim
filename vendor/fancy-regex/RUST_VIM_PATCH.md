@@ -1,7 +1,7 @@
-# rust-vim向けの固定設定
+# Pinned configuration for rust-vim
 
-fancy-regex 0.20.0の配布crateをローカルに保持します。元archiveのSHA-256は `20ed7f62ce0ae0da1a8b93c3c7104ab7e0760a74491e097c701fff966e945390` です。元のLICENSEとソースを保持し、実処理の変更は `src/compile.rs` の `options_to_raconfig` にある `RaConfig::new().pool_capacity(1)` の1行です。このAPIを持つ`regex-automata` 0.4.18を最低版にし、vendorの単体テスト用lockも同版へ合わせています。プロジェクト本体の解決版は元から0.4.18です。
+We keep a local copy of the published fancy-regex 0.20.0 crate. The original archive's SHA-256 is `20ed7f62ce0ae0da1a8b93c3c7104ab7e0760a74491e097c701fff966e945390`. We retain the original LICENSE and source with a 1-line runtime change in `src/compile.rs`, adding `RaConfig::new().pool_capacity(1)` in `options_to_raconfig`. We require at least `regex-automata` 0.4.18, which provides this API, and pin the vendored unit-test lockfile to the same version. The main project already resolved 0.4.18.
 
-既定pool容量のCPU数照会はLinuxのcgroupファイルを読み、同期・I/OなしのEditor内で起こります。明示容量にするとその照会を行わずにpoolを構築できます。容量1はpoolのキャッシュライン数で、複数スレッドでの競合に影響し得ます。照合規則やバックトラック上限の設定は変えていません。
+The default pool capacity queries the CPU count, reading Linux cgroup files inside Editor, which runs synchronously without I/O. An explicit capacity allows the pool to be built without the query. A capacity of 1 is the number of cache lines in the pool and can affect contention across threads. Matching rules and backtracking limit settings are unchanged.
 
-`crates/rust-vim/tests/editor_handle_io.rs` が、冷えた検索/置換をfd I/O禁止下で検証します。依存更新時はこの差分と元配布内容を再照合します。
+`crates/rust-vim/tests/editor_handle_io.rs` checks cold search and substitution with fd I/O forbidden. When updating dependencies, compare this patch again with the original distribution.

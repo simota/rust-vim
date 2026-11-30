@@ -1,84 +1,84 @@
-# 人の確認待ち
+# Awaiting human verification
 
 ## M0 CI
 
-次の項目は実際のCI実行を伴うため `[ ]` のまま残す。
+Leave the following items `[ ]` because they require an actual CI run.
 
-- CIイメージでVim 8.2を固定
-- 毎コミットの `cargo test` をCIで実行
-- CI上でVimとの比較が1件通る
+- Pin Vim 8.2 in the CI image
+- Run `cargo test` in CI on every commit
+- Pass one comparison against Vim in CI
 
-ローカルでは、`a88eaf5` の新規クローンで固定Vim 8.2.3995を使い、`sh scripts/ci.sh` が終了コード0で完走した。ビルド、整形、Clippy、Rustテスト2,995件、保存の障害注入、端末試験、固定Vimとの差分テストを実行した。DockerfileはVim 8.2.3995のソースをSHA-256で固定し、同じCIスクリプトを使用する。[全CIの検証記録](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/ci.log)
+Locally, `sh scripts/ci.sh` ran to completion with exit code 0 in a fresh clone of `a88eaf5` using pinned Vim 8.2.3995. It ran the build, formatting checks, Clippy, 2,995 Rust tests, save fault injection, terminal tests, and differential tests against pinned Vim. The Dockerfile pins the Vim 8.2.3995 source by SHA-256 and uses the same CI script. [Full CI verification record](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/ci.log)
 
-参照版の補足: 旧ローカル実行の/usr/bin/vimはUbuntu security patch付きだった。上流3995と件数境界が異なるため、現在はscripts/ci.shの先頭でcheck-vim-reference.pyがpatch範囲1-3995と保存byte対照を要求する。Dockerfileと同じSHAのソースからビルドしたvimをPATHへ選ぶ。Ubuntu版の過去の成功はその版での証拠として残し、上流版の全CI成功へ読み替えない。上流版での全CI再検証はローカルで行う残作業であり、新たな人待ち項目ではない。
+Reference version note. Older local runs used /usr/bin/vim with Ubuntu security patches. Because count boundaries differ from upstream 3995, check-vim-reference.py now requires patch range 1-3995 and a saved-byte control at the start of scripts/ci.sh. Select a vim on PATH built from source with the same SHA as the Dockerfile. Earlier Ubuntu successes remain evidence for that build only. Full CI verification against upstream remains local work and adds no item awaiting human verification.
 
-Unicodeシェル変換のCI試験は、fixtureの採取時と参照実行ファイルのハッシュが異なる場合、対象の実行ファイルで同じ版・保存バイト検査を行う。実行パス、ハッシュ、属性を検査結果と照合し、756件の固定期待値、保存保護、実行前後のハッシュ検査を適用する。単独実行では採取時のハッシュを要求し、CIと同じ検査を使う場合は `--verify-reference-build` を明示する。
+When the executable hash differs from the one used to capture fixtures, the Unicode shell conversion CI test checks the same version and saved bytes for the target executable. It cross-checks execution path, hash, and attributes with the check results, applies 756 fixed expectations and save protections, and checks hashes before and after execution. Standalone execution requires the capture-time hash. Specify `--verify-reference-build` to use the same checks as CI.
 
-ローカルでは、`a88eaf5` の追跡ファイルからDockerfileをビルドした。依存関係とVimのレイヤはキャッシュを再利用した。イメージ内の追跡ファイル1,560件のハッシュがコミットと一致し、固定Vim 8.2.3995で保存バイトの基準4件が一致した。制御端末と `TERM` を外したコンテナでRustテスト2,995件が通過し、失敗・無視は0だった。[Docker検証記録](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/docker/)
+Locally, we built the Dockerfile from tracked files at `a88eaf5`, reusing cached dependency and Vim layers. Hashes of all 1,560 tracked files in the image matched the commit, and 4 saved-byte controls matched with pinned Vim 8.2.3995. All 2,995 Rust tests passed in a container without a controlling terminal or `TERM`, with 0 failed and 0 ignored. [Docker verification record](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/docker/)
 
-`9e5daca` のローカルDocker検証では、UID 0で同コミットの実行ファイルとスクリプトを起動し、保存エラー29件と読込エラー99件を照合した。子プロセスをUID/GID 65534に落とした状態で、診断、保存結果と検証用ファイルの権限が一致した。[権限テストの記録](../target/verification/release-9e5dacad1b11df7a3b148512e9d50402310c0831/exact-preflight/container-permissions/container-root-complete.tsv)
+Local Docker verification at `9e5daca` launched that commit's executable and scripts as UID 0 and compared 29 save errors and 99 read errors. Diagnostics, save results, and verification file permissions matched after dropping child processes to UID/GID 65534. [Permission test record](../target/verification/release-9e5dacad1b11df7a3b148512e9d50402310c0831/exact-preflight/container-permissions/container-root-complete.tsv)
 
-2026-11-16のローカル全CI追補: 固定30d7062の元jobはencoding名比較757件のassertで終了1となった。source1144/runtime39/helper5の最終監査差異0で、全CI成功ではない。fenc/空本文は全757一致・Native error0だが、Rootの正常な[New]報告を空と要求していた。NormalのNative PTYで正常報告を採取する候補は元757入力を全成功し、元batchのinput/fenc/error/textとの同一性も要求した。恒久scriptへ反映し、現行版でも元757失敗→757全一致と標準2319Rustを検証した。その後、`a88eaf5` のローカル全CIで同じ比較が通過した。
+Local full CI follow-up on 2026-11-16. The original job on pinned 30d7062 exited 1 on an assertion in the 757 encoding-name comparisons. The final audit found 0 differences across 1144 source/39 runtime/5 helper files, but full CI failed. All 757 fenc and empty-text observations matched with 0 Native errors, but the assertion expected Root's normal [New] report to be empty. The candidate that captured normal reports from Native PTY in Normal mode passed all original 757 inputs and also required equality with the original batch's input/fenc/error/text. After updating the permanent script, we verified the original 757 failures became 757 matches and that 2319 standard Rust tests passed on the current version. The same comparison subsequently passed in local full CI at `a88eaf5`.
 
-人の手順: GitHub ActionsのCIワークフローを実行し、docker buildとdocker runの成功、固定Vimの版、保存バイトの基準試験、差分テストの成功をログで確認する。自動実行の確認には以後の各コミットで同じジョブが起動することも確認する。この作業ではpush・外部公開は行わない。
+Manual steps. Run the GitHub Actions CI workflow and confirm from logs that docker build and docker run succeed, the Vim version is pinned, and the saved-byte controls and differential tests pass. To verify automatic execution, confirm the same job starts for each subsequent commit. This work does not push or publish externally.
 
-## M1 夜間性能計測
+## M1 nightly performance measurement
 
-- 夜間の性能計測をCIで実行
+- Run nightly performance measurement in CI
 
-代替検証: `.github/workflows/nightly.yml` を作成し、同じ `sh scripts/bench.sh` をローカルで実行してexit 0。release・全featureで、3種の100 MBファイルを含む全10条件×100件の性能ゲートとCriterionの全10条件の統計計測を通過した。最大の起動2.993 ms、開く時間219.110 ms、入力の最大p99 0.715 ms。詳細と全サンプルはperformance.md/performance-indexed.jsonに記録した。
+Substitute verification. We created `.github/workflows/nightly.yml` and ran the same `sh scripts/bench.sh` locally with exit 0. The release build with all features passed the performance gates for all 10 conditions × 100 samples, including 3 types of 100 MB files, and all 10 Criterion measurements. Maximum startup time was 2.993 ms, open time was 219.110 ms, and maximum input p99 was 0.715 ms. Details and all samples are in performance.md/performance-indexed.json.
 
-人の手順: GitHub Actionsの `Nightly performance` を手動またはスケジュールで実行する。ジョブ成功とperformance artifact内のobservations.jsonが全10条件・各100件以上・passed=trueであること、Criterionの結果があることを確認する。スケジュールは18:17 UTC（翌日03:17 JST）。この作業ではワークフローを実行・送信していない。
+Manual steps. Run GitHub Actions `Nightly performance` manually or on its schedule. Confirm job success and that observations.json in the performance artifact contains all 10 conditions, at least 100 samples each, and passed=true, along with Criterion results. It runs at 18:17 UTC (03:17 JST the next day). This work did not run or submit the workflow.
 
-## M3 夜間パーサファジング
+## M3 nightly parser fuzzing
 
-リリース候補の代替検証では、固定 `920f13e` の正規表現・ExパーサをASan付きで各1,801秒実行した。2,087,417回と18,680,013回を処理し、終了値は両方0、失敗artifactは0。ターゲット、パーサの実行時ソース、ロックファイルは現行候補と一致した。[ローカル実測](../target/verification/fuzz-920f13eb14c3be5ee8c2a9aaddb316b3d2d1e617/)。
+In substitute verification for the release candidate, the pinned `920f13e` regex and Ex parsers ran with ASan for 1,801 seconds each. They processed 2,087,417 and 18,680,013 cases, both exited 0, and produced 0 failure artifacts. Targets, parser runtime source, and lockfile matched the current candidate. [Local measurements](../target/verification/fuzz-920f13eb14c3be5ee8c2a9aaddb316b3d2d1e617/).
 
-- 正規表現とExのパーサを夜間CIで実行
+- Run the regex and Ex parsers in nightly CI
 
-初回の代替検証（履歴）: `.github/workflows/fuzz.yml`と同じ`python3 scripts/fuzz.py <target>`をLinuxで各1801秒実行し、両方passed/終了コード0。regex_parserは6,158,417回、ex_parserは12,307,322回、最大RSS799/514 MiB、失敗artifactは各0。ASanとdebug assertion/overflow checkを使い、source/target/lockのhash、実行条件と結果を`target/fuzz-results/`へ保存した。実行器は1800秒未満の設定を拒否し、固定入力の再現を30分の成功とは数えない。初期seed32件と、更新されたcorpusを保持する。最初に見つかったAST根の深さ制限違反は回帰テストと同じseedを残して修正し、その後の30分実行で検証した。
+Initial substitute verification (historical). We ran `python3 scripts/fuzz.py <target>`, as in `.github/workflows/fuzz.yml`, on Linux for 1801 seconds each. Both passed with exit code 0. regex_parser ran 6,158,417 times and ex_parser 12,307,322 times, with maximum RSS 799/514 MiB and 0 failure artifacts each. We used ASan, debug assertions, and overflow checks, and saved source/target/lock hashes, conditions, and results in `target/fuzz-results/`. The runner rejects durations below 1800 seconds, and a fixed-input reproduction does not count as a successful 30-minute run. Keep the 32 initial seeds and updated corpus. We fixed the first AST root depth-limit violation while preserving the same seed alongside a regression test, then verified it with a 30-minute run.
 
-2026-11-16の再検証: commit `9f11802` の独立checkoutで、元の30分・16 KiB・入力10秒・RSS1024 MiB制限とseed/target/assertを変えず逐次実行した。
+Reverification on 2026-11-16. In an independent checkout of commit `9f11802`, we ran both sequentially with the original 30-minute duration, 16 KiB input limit, 10-second per-input timeout, and 1024 MiB RSS limit, preserving the seed/target/assertions.
 
-| target | libFuzzer実行秒 | 実行回数 | 最大RSS | 失敗artifact |
+| Target | libFuzzer runtime (seconds) | Executions | Peak RSS | Failure artifacts |
 | --- | ---: | ---: | ---: | ---: |
 | regex_parser | 1801 | 8,043,311 | 676 MiB | 0 |
 | ex_parser | 1801 | 21,829,461 | 518 MiB | 0 |
 
-両方passed/終了0、ASan/debug assertionの実build flagsと実行ELFを確認した。source1146file・実行物2・監督helper・lockは不変。初期corpusの41,563/23,704件は全て欠落/変更0で保持し、新規968/2031件をRootのcorpusにも追加した。最終corpusは42,531/25,735件。この受入時点のe78f492までのsource差分はEngineのfilename registerとExの実行処理だけで、当時のparser定義/target/lockには変更がない。最新commit全体のCIと夜間remote実行の確認は別である。全source・実行物・最終corpus・結果・生logを[再検証の証跡](../target/verification/parser-fuzz-9f11802.tar.gz)へ保存した（SHA256 `4ef6767a55658d99d7ad2e899094e3f691a16ba1b137e9d9fa5682c06870f4e0`）。同一archiveを`/tmp/rust-vim-evidence-cache/`にも保持する。
+Both passed and exited 0. We verified actual build flags for ASan/debug assertions and the executed ELFs. The 1146 source files, 2 executables, supervisor helper, and lockfile were unchanged. The 41,563/23,704 initial corpus entries had 0 missing or changed files. We also added the 968/2031 new entries to Root's corpora, reaching 42,531/25,735. At acceptance, source changes through e78f492 were limited to Engine filename registers and Ex execution, with parser definitions/targets/lock unchanged. CI for the entire latest commit and remote nightly runs require separate verification. All source, executables, final corpora, results, and raw logs are in [reverification evidence](../target/verification/parser-fuzz-9f11802.tar.gz) (SHA256 `4ef6767a55658d99d7ad2e899094e3f691a16ba1b137e9d9fa5682c06870f4e0`). The same archive is also in `/tmp/rust-vim-evidence-cache/`.
 
-追補: `:edit +command` の単語を外側のbar/commentより先に走査する修正でEx parser定義を変更した。上記9f11802の成功は履歴として保持し、この変更後のファジング受入とはしない。91f1729の独立コピーで同じ元30分ずつの再実行が両方成功した。regexは1801秒/6,902,799回/peak670MiB、Exは1801秒/16,916,406回/peak531MiB、両終了0・artifact0・lock不変。source1150/runtime2/helperの前後監査差異0、元corpus42,531/25,735件は全hashで欠落/変更0を確認し、増分857/2425fileをRootへ非破壊追加した。最終corpusは43,388/28,160件。実targetのbuild fingerprintでASan/debug assertions、同じ実ELFでASan/coverage symbolを確認した。証跡は[91f1729の全検証](../target/verification/parser-fuzz-91f1729.tar.gz)（39,290,454byte、SHA256 `40d5dd04eb8c47acee56c1e6be189c32e7fe78238fc646e323852ca96e5f0150`）と同一cacheに保持する。さらに後のload後実行変更を、この固定91f1729の受入へ読み替えない。
+Follow-up. The fix that scans the `:edit +command` word before outer bars/comments changed the Ex parser definitions. The 9f11802 success remains historical evidence only. Both original 30-minute runs passed again in an independent copy of 91f1729. Regex ran for 1801 seconds, 6,902,799 executions, peak 670 MiB. Ex ran for 1801 seconds, 16,916,406 executions, peak 531 MiB. Both exited 0, produced 0 artifacts, and left the lock unchanged. The pre/post audit of 1150 source files, 2 runtimes, and helper found 0 differences. Hashes confirmed 0 missing or changed files in the original 42,531/25,735 corpus entries, and 857/2425 files were added to Root without overwriting existing entries. Final corpora reached 43,388/28,160. Actual target build fingerprints confirmed ASan/debug assertions, and those ELFs contained ASan/coverage symbols. Evidence is in [full verification of 91f1729](../target/verification/parser-fuzz-91f1729.tar.gz) (39,290,454 bytes, SHA256 `40d5dd04eb8c47acee56c1e6be189c32e7fe78238fc646e323852ca96e5f0150`) and the same cache. This pinned acceptance of 91f1729 does not cover later post-load execution changes.
 
-2026-11-17の再検証: filenameのraw検索・置換構文を含むcommit `cbd7b06` の独立worktreeで、元の各30分・最大16 KiB・入力10秒・RSS1024 MiBと固定seedを維持して逐次実行した。regexは1801秒/2,120,500回/peak645MiB、Exは1801秒/54,600,477回/peak577MiB、両終了0・artifact0・lock不変。固定source1210と初期corpus（regex47,937/Ex32,026にfilename pattern34を追加）は全hash/属性で欠落/変更0。実ELF2個のASan symbolを確認した。build fingerprintがこのcheckoutに存在しないため、debug assertionsの設定は実commandの-O/--releaseなしとインストール済みcargo-fuzz0.13.2の設定sourceから確認し、そのsourceも保存した。実binaryの検査と設定sourceの根拠を区別する。
+Reverification on 2026-11-17. In an independent worktree at commit `cbd7b06`, which includes raw filename search and substitution syntax, we ran both sequentially with the original 30 minutes each, 16 KiB maximum, 10 seconds per input, 1024 MiB RSS, and fixed seed. Regex ran for 1801 seconds, 2,120,500 executions, peak 645 MiB. Ex ran for 1801 seconds, 54,600,477 executions, peak 577 MiB. Both exited 0, produced 0 artifacts, and left the lock unchanged. Checks of all hashes and attributes found 0 missing or changed entries across 1210 pinned source files and the initial corpora (regex 47,937/Ex 32,026 plus 34 filename patterns). We confirmed ASan symbols in both actual ELFs. Since the build fingerprint was absent in this checkout, we verified debug assertion settings from the absence of -O/--release in the actual command and the installed cargo-fuzz 0.13.2 configuration source, which we also saved. These checks distinguish binary inspection from configuration-source evidence.
 
-Rootの既存corpusを保持し、新規1824/1158fileのみ追加した。最終corpusは49,761/33,184件。全source・実runtime・最終corpus・初期/最終監査・実行結果を[cbd7b06の全検証](../target/verification/parser-fuzz-cbd7b06.tar.gz)へ保存した（64,186,108byte、SHA256 `d8ffcc632cdbdba1ab273d75903ec73fcb21f90c1131382bb0a232f0738ad968`）。archive全84,182entryを再読込し、source/corpus/runtime84,157entryのhash/属性がmanifestと一致した。同一archiveを`/tmp/rust-vim-evidence-cache/`へ保存した。後続のI/O/readonly等の実行処理、最新全CI、夜間remote実行の受入とは区別する。
+We retained Root's existing corpora and added only 1824/1158 new files. Final corpora were 49,761/33,184. All source, actual runtimes, final corpora, initial/final audits, and results are in [full verification of cbd7b06](../target/verification/parser-fuzz-cbd7b06.tar.gz) (64,186,108 bytes, SHA256 `d8ffcc632cdbdba1ab273d75903ec73fcb21f90c1131382bb0a232f0738ad968`). We reread all 84,182 archive entries and confirmed hashes and attributes of 84,157 source/corpus/runtime entries matched the manifest. The same archive is in `/tmp/rust-vim-evidence-cache/`. Acceptance of subsequent I/O/readonly execution changes, latest full CI, and remote nightly runs is separate.
 
-2026-11-19のローカル再検証では、固定コミット `a4ddea5` の独立checkoutで、前回と同じ入力サイズ・期限・メモリ上限と固定seedを使った。Exパーサは1801秒で19,860,103回、最大RSS 576 MiB。正規表現パーサは1801秒で1,926,258回、最大RSS 577 MiB。両方とも終了コード0、失敗artifactなし、lock不変。実行物のASanとカバレッジのシンボルを確認した。
+In local reverification on 2026-11-19, an independent checkout of pinned commit `a4ddea5` used the same input size, timeout, memory cap, and fixed seed as before. The Ex parser ran for 1801 seconds and 19,860,103 executions, with maximum RSS 576 MiB. The regex parser ran for 1801 seconds and 1,926,258 executions, with maximum RSS 577 MiB. Both exited 0, had no failure artifacts, and left the lock unchanged. We verified ASan and coverage symbols in the executables.
 
-固定ソース1382件と初期コーパス82,945件は欠落・変更なし。Exに1318件、正規表現に1091件を非破壊で取り込み、最終コーパスは34,502件と50,852件になった。全86,751項目の内容と属性を再読込検証した。アーカイブは49,216,237バイト、SHA-256は `62d7f8b0b2ef95fcf713a87ef0e9b0dd04235504adb6c8cd26740775f1f16dde`。[ローカル再検証の証跡](../target/verification/parser-fuzz-a4ddea5.tar.gz)
+None of the 1382 pinned source files or 82,945 initial corpus entries went missing or changed. We merged 1318 Ex and 1091 regex entries without overwriting existing entries, reaching final corpora of 34,502 and 50,852. We reread and verified content and attributes for all 86,751 entries. The archive is 49,216,237 bytes with SHA-256 `62d7f8b0b2ef95fcf713a87ef0e9b0dd04235504adb6c8cd26740775f1f16dde`. [Local reverification evidence](../target/verification/parser-fuzz-a4ddea5.tar.gz)
 
 
-2026-11-26のローカル再検証は、固定コミット `0f98e37` の隔離環境で元の固定シード、16 KiB上限、入力10秒、RSS 1,024 MiB、ASanを使った。
+Local reverification on 2026-11-26 used an isolated environment at pinned commit `0f98e37`, with the original fixed seed, 16 KiB limit, 10 seconds per input, RSS 1,024 MiB, and ASan.
 
-| 対象 | 実行時間 | 実行回数 | 最大RSS | 失敗artifact |
+| Target | Runtime | Executions | Peak RSS | Failure artifacts |
 | --- | ---: | ---: | ---: | ---: |
-| Ex | 1,801秒 | 34,231,536 | 580 MiB | 0 |
-| 正規表現 | 1,801秒 | 2,316,058 | 623 MiB | 0 |
+| Ex | 1,801 seconds | 34,231,536 | 580 MiB | 0 |
+| Regex | 1,801 seconds | 2,316,058 | 623 MiB | 0 |
 
-両方とも終了値0。初期コーパス85,354件、ソース1,455点、ロックファイルのハッシュが一致した。ローカルの結果JSONと実行ログは `/tmp/rust-vim-m3-final-fuzz-latest` が指すディレクトリにある。
+Both exited 0. Hashes matched for 85,354 initial corpus entries, 1,455 source files, and the lockfile. Local result JSON and run logs are in the directory referenced by `/tmp/rust-vim-m3-final-fuzz-latest`.
 
-人の手順: GitHub Actionsの`Nightly parser fuzzing`を手動またはスケジュールで実行し、両matrix jobの成功を確認する。artifactのresult.jsonでstatus=passed、returncode=0、fuzz_seconds>=1800、lock_unchanged=trueを確認し、run.logとcorpus/artifactsも保存されていることを確かめる。スケジュールは18:47 UTC（翌日03:47 JST）。この作業では外部のworkflow起動やpushを行っていない。
+Manual steps. Run GitHub Actions `Nightly parser fuzzing` manually or on its schedule and confirm both matrix jobs succeed. Check the artifact's result.json for status=passed, returncode=0, fuzz_seconds>=1800, and lock_unchanged=true, and confirm that run.log and corpus/artifacts were saved. It runs at 18:47 UTC (03:47 JST the next day). This work did not start an external workflow or push.
 
-## M4 端末文字幅
+## M4 terminal character widths
 
-- 主要端末で文字幅を手動確認する
+- Manually verify character widths on major terminals
 
-代替検証では `rv-view` の描画スナップショット4件と `rv-tui` の差分描画12件を実行した。全角文字を1セルの文字に置き換える試験では、全描画と差分描画の文字、全角文字の継続セル、色・反転・下線、カーソル位置と表示状態を `vt100` の全セルで比較した。全角文字を含む実端末PTYで `Ctrl-L` と `:redraw!` による画面復元も確認した。
+Substitute verification ran 4 `rv-view` rendering snapshots and 12 `rv-tui` differential rendering tests. When replacing a full-width character with a single-cell character, we compared every `vt100` cell for characters, full-width continuation cells, colors, reverse video, underline, and cursor position and visibility between full and differential rendering. We also verified screen restoration with `Ctrl-L` and `:redraw!` in a real terminal PTY containing full-width characters.
 
-人の手順
+Manual steps
 
-1. Linuxで普段使用する端末を開く。xterm系と使用中の別実装の端末でそれぞれ実行し、端末名・版・フォントを記録する。起動前に `stty -g` の出力を控える。
-2. UTF-8の一時ファイルに `abc日本語`、U+0065とU+0301を並べた結合文字、幅が曖昧な `·`、絵文字 `🙂` を入れ、`rust-vim -u NONE ファイル名` で開く。狭いウィンドウで全角文字が右端をまたいで折り返すように幅を変える。
-3. `:set ambiwidth=single` と `:set ambiwidth=double` で `·` の後のカーソル位置を確認する。通常モードで `l` を押し、全角文字の後半セルや結合文字の途中に止まらないことを確認する。
-4. 全角文字を `v` で選び、`c`、`Z`、Escapeで置き換える。後半セルに旧文字や色が残らないこと、`Ctrl-L` と `:redraw!` の前後で本文とカーソルが一致することを確認する。
-5. `:q!` で終了し、カーソル表示、代替画面、`stty -g` の出力が起動前の状態に戻ることを確認する。
+1. Open your usual terminal on Linux. Run the steps in an xterm-family terminal and another terminal implementation you use, recording the name, version, and font. Record the output of `stty -g` before launch.
+2. Put `abc日本語`, the combining sequence U+0065 followed by U+0301, the ambiguous-width `·`, and the emoji `🙂` in a temporary UTF-8 file and open it with `rust-vim -u NONE filename`. Resize a narrow window so a full-width character wraps across the right edge.
+3. Check the cursor position after `·` with `:set ambiwidth=single` and `:set ambiwidth=double`. In Normal mode, press `l` and confirm it does not stop on the second cell of a full-width character or inside a combining sequence.
+4. Select a full-width character with `v` and replace it using `c`, `Z`, and Escape. Confirm that no old character or color remains in the second cell and that text and cursor match before and after `Ctrl-L` and `:redraw!`.
+5. Exit with `:q!` and confirm cursor visibility, the alternate screen, and `stty -g` output return to their pre-launch states.

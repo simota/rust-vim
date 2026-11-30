@@ -1,66 +1,66 @@
-# 中断した保存の復元
+# Recovering interrupted saves
 
-保存中の強制終了から元データを守るため、M1で保存バックアップの復元を実装した。M4では未保存の編集を別のジャーナルからバッファへ戻す。
+M1 implemented save backup recovery to protect original data from forced termination during a save. M4 restores unsaved edits to the buffer from a separate journal.
 
-直接書き込みではリンクを保つため元のinodeを書き換える。強制終了の瞬間に保存先が部分内容になることはあるが、変更前の全バイト列を同期済みの独立ファイル `original` に残す。起動時には部分内容を通常の本文として開かず、検出した完全な保存前データをバッファへ読み込む。これは保存先への自動上書きではなく、`:recover` で明示的に同じinodeへ戻す。復元前の`:w!`と通常の`:q`は拒否し、`:q!`はバックアップを残して終了する。別名への書き出しは可能。
+A direct write modifies the original inode to preserve links. Forced termination can leave partial data at the destination, but all pre-change bytes are kept in the independent, synced file `original`. At startup, the editor loads the complete detected pre-save data into the buffer without opening partial data as normal text. Use `:recover` to explicitly restore to the same inode. Before recovery, `:w!` and regular `:q` are rejected, and `:q!` exits leaving the backup. Writing to another name is allowed.
 
-復元前に編集した内容はバッファに残る。`:recover`は保存前の生バイト列を復元し、現在の編集を保存済み扱いにはしない。文字コードの往復警告も保持する。復元後に編集して`:wq`で保存する流れは実ptyで検証済み。
+Edits made before recovery stay in the buffer. `:recover` restores the pre-save raw bytes without marking the current edits saved. Encoding round-trip warnings are also retained. An actual PTY test verified editing after recovery and saving with `:wq`.
 
-## 記録と同期順序
+## Records and sync order
 
-0700の `.rust-vim-backup-*` ディレクトリに次を置く。保存先の親へ作れない場合はシステムの一時ディレクトリ（TMPDIRを含む）を使う。
+Store the following in a mode 0700 `.rust-vim-backup-*` directory. If it cannot be created in the destination parent, use the system temporary directory (including TMPDIR).
 
-| ファイル | 内容 |
+| File | Contents |
 | --- | --- |
-| original | 保存前の独立した全バイト列 |
-| target | 実体を解決した保存先の絶対パス。Linuxの生バイト |
-| lock | 保存・復元中の排他ロック。プロセス終了で解放 |
-| ready | 同期済みバックアップの記録 |
-| restore-mode | 明示復元で所有ファイルの書き込み権限を一時的に追加する場合の元モード |
-| save-mode | 追記の準備で所有者の読み込みまたは書き込み権限を一時的に追加する場合の記録 |
+| original | Independent copy of all pre-save bytes |
+| target | Resolved absolute path of the destination, as raw Linux bytes |
+| lock | Exclusive lock during save/recovery, released on process exit |
+| ready | Record of a synced backup |
+| restore-mode | Original mode when explicit recovery temporarily adds write permission to an owned file |
+| save-mode | Record of temporarily granting the owner read or write permission while preparing an append |
 
-readyはmagic `RVBACK01` と、little endian u64のdevice、inode、長さ、FNV-1a 64 bitチェック値。チェック値は破損検出用で、暗号学的な認証には用いない。
+ready contains magic `RVBACK01` and little endian u64 device, inode, length, and FNV-1a 64 bit checksum. The checksum detects corruption and provides no cryptographic authentication.
 
-originalとtarget、バックアップディレクトリと親のfsyncを終え、保存前のmtime・サイズ・inodeを再照合してからreadyを一時ファイルへ書く。ready自体をfsyncしてrenameし、バックアップディレクトリを同期する。その後に元ファイルをtruncateする。readyの部分書き込みを有効な記録として見せない。
+After fsync of original, target, backup directory, and parent, recheck the pre-save mtime, size, and inode before writing ready to a temporary file. Fsync and rename ready, then sync the backup directory. Only then truncate the original file. A partial ready write is never exposed as a valid record.
 
-書き込み・復元が完了し、保存先のfsyncが終わったらreadyを先に削除してディレクトリを同期する。その後に残りのバックアップを削除し、親も同期する。後片付けの途中で強制終了しても、既に完全な保存先が残っており、途中まで消えたoriginalを復元元として読み込まない。
+After write/recovery completes and the destination is fsynced, remove ready first and sync the directory. Then remove the rest of the backup and sync the parent. If forcibly terminated during cleanup, the complete destination already exists and a partly removed original is never read as recovery input.
 
-## 検出と競合
+## Detection and races
 
-検出対象は保存先の親と現在のシステム一時ディレクトリ。同じ所有者・0700のディレクトリだけを調べ、通常ファイルの種類・inodeを開いたハンドルでも照合する。シンボリックリンクは実体へ解決し、検出範囲内のハードリンク別名もinodeで照合する。異なるTMPDIRへ設定を変えた場合や、別ディレクトリのハードリンク名だけで開いた場合に、元の検出範囲外を総当たりして探すことはしない。保存に使ったパスと一時ディレクトリの記録を保持する。
+Scan the destination parent and current system temporary directory. Inspect only directories with the same owner and mode 0700, and verify regular file type and inode on the open handle too. Resolve symlinks to their targets and match hard-link aliases within the detection scope by inode. Changing TMPDIR or opening only through a hard-link name in a different directory does not trigger an exhaustive search outside the original detection scope. Retain a record of the save path and temporary directory used.
 
-使用中のバックアップはロックで判別し、途中の保存先を読む代わりにエラーを返す。複数候補は自動で選ばない。復元時はoriginalの長さ・チェック値と保存先inodeを再検証し、起動時に観測したmtime・サイズも照合する。起動後の外部変更やinodeの置換、バックアップ破損は上書きせず拒否する。
+Use the lock to identify backups in use and return an error instead of reading a partial destination. Never select automatically among multiple candidates. On recovery, revalidate original length and checksum and the destination inode, and compare mtime and size observed at startup. Reject external changes after startup, inode replacement, or corrupt backups without overwriting.
 
-直接追記でエラーが起きたときは、短い書き込みも含めて成功したバイト数を使い、現在の長さと追記されたバイトを照合してから切り戻す。長さ、追記範囲、照合中のmetadataに外部変更を検出した場合は、現在の保存先と同期済みバックアップを保持し、バックアップの場所を報告する。排他はadvisory lockであり、ロックを使わない書き手は最終照合と切り戻しの間にも変更できる。
+If direct append fails, use the count of successfully written bytes, including short writes, to check current length and appended bytes before truncating back. If length, appended range, or metadata changes externally during verification, retain the current destination and synced backup and report the backup location. The lock is advisory. Writers that ignore it can still change the file between final verification and truncation.
 
-復元は64 KiBごとに書き、途中のエラーや再強制終了ではoriginalとreadyを残す。失敗後はファイルを開き直すと、現在の保存先状態を観測して再度復元できる。確定後の後片付けエラーでは保存先が既に復元済みの場合があり、戻り値だけから未復元とは判断しない。
+Recovery writes in 64 KiB chunks. Intermediate errors and forced termination leave original and ready intact. Reopen after failure to observe the current destination state and retry recovery. Cleanup errors after commit can leave the destination already restored, so the return value alone does not establish that recovery failed.
 
-所有者の書き込み権限がない場合の明示復元は、待機中のバックアップと保存先inodeを照合し、元モードを `restore-mode` にlittle endian u32で同期してから所有者の書き込みビットを一時的に追加する。書き込み用FDを同じinodeから開き、元モードを同期して記録を除去した後に本文を復元する。記録が残った場合、次の明示復元は現在の権限が記録されたモードか一時モードのときに再開できる。
+To explicitly recover without owner write permission, verify the pending backup and destination inode, sync the original mode to `restore-mode` as little endian u32, then temporarily add the owner's write bit. Open a writable FD on the same inode, sync the restored mode, remove the record, and restore content. If the record remains, the next explicit recovery can resume when current permissions match the recorded or temporary mode.
 
-追記前のFD取得では、本文のバックアップとは別の専用ディレクトリに `target`、`lock`、`save-mode` を同期してから一時的に権限を追加する。記録にはmagic `RVSAVE01`、little endian u64のdeviceとinode、little endian u32の元モードと追加するビットを保存する。元モードを同期してこの記録を除去した後に、通常のバックアップと追記に進む。中断したファイルを開き直すと、同じ所有者とinodeを照合し、現在の権限が元モードか一時モードであれば元モードへ戻して記録を片付ける。保存先の本文は維持する。外部の権限変更や別inodeを検出した場合は記録を保持して報告する。
+To obtain an FD before append, sync `target`, `lock`, and `save-mode` in a dedicated directory separate from the content backup before adding temporary permission. Record magic `RVSAVE01`, little endian u64 device and inode, and little endian u32 original mode and bits to add. Sync the restored mode and remove this record before regular backup and append. On reopening an interrupted file, verify the same owner and inode, and restore the original mode and remove the record if permissions match the original or temporary mode. Keep destination content intact. Retain and report the record if external permission changes or a different inode are detected.
 
-旧形式のoriginal/targetだけが残る場合は、完全性とinodeを保証できないため自動適用せず、元データの場所を通知する。既存データやバックアップを削除しない。
+If only legacy original/target remain, report the original data location and avoid automatic application because integrity and inode cannot be guaranteed. Retain all existing data and backups.
 
-## 障害注入の証拠
+## Fault injection evidence
 
-通常の原子的保存6段階、直接書き込み10段階（エラー時の復元を含む）、明示復元5段階で、子プロセスが該当段階へ到達したことを確認してSIGKILLする。通常の保存先の旧/新完全性テストと、直接書き込み先が部分状態になるテストは維持した。その上で次を検証する。
+Confirm that the child reached the relevant stage before sending SIGKILL at each of 6 regular atomic save stages, 10 direct-write stages (including error recovery), and 5 explicit recovery stages. Keep existing tests for complete old/new atomic destinations and partial direct-write destinations. Verify the following as well.
 
-- 直接書き込みの破壊前は元パスが完全。破壊後はoriginalが元データと全バイト一致し、読み込みでもその完全な内容を得る。
-- 明示復元後は元パスとハードリンクが元データと全バイト一致する。通常の読み込みと追記準備の権限復元では本文を維持する。inodeも維持する。
-- 復元を再強制終了してもoriginalは完全に残り、開き直して復元を完了できる。
-- 確定後の強制終了では完成した保存先を読み、取り残された後片付け中の記録を適用しない。
-- 通常の直接書き込みエラーは元パスへ戻す。復元元がない・競合・破損の場合は拒否して保持する。
+- Before destructive direct writing, the original path is complete. After destruction, original matches every original byte, and loading retrieves that complete content.
+- After explicit recovery, the original path and hard links match every original byte. Regular reads and append preparation permission recovery preserve content. The inode stays the same.
+- Forced termination during recovery leaves original complete, and recovery can finish after reopening.
+- Forced termination after commit loads the complete destination and leaves cleanup records unapplied.
+- Regular direct-write errors restore the original path. A missing recovery source, conflict, or corruption is rejected and retained.
 
-書き込み不能ディレクトリの経路は非特権UIDで実際に検証する。rootのDockerでも同じテストをUID/GID 65534で実行し、skipしない。実ptyでの起動時検出・q拒否・recover・編集・wq・CRLF保持・termios復元も検証する。
+Verify the unwritable-directory path as a real unprivileged UID. Even in a root Docker container, run the same test as UID/GID 65534 without skipping. Also verify startup detection, q rejection, recover, editing, wq, CRLF preservation, and termios restoration in an actual PTY.
 
-## 未保存の編集の復元
+## Recovering unsaved edits
 
-起動時に対象ファイルを読み、同じパスと読み込み時の本文に一致する編集ジャーナルが残っていれば、`:recover` を案内する。未命名バッファは引数なしで起動すると照合する。元のファイルはそのまま開き、`:recover` による復元結果は未保存の編集としてバッファに入る。`u` で取り消せる。ディスクへ保存するには `:write` を使う。
+At startup, read the target and offer `:recover` if a remaining edit journal matches both the path and the loaded text. For unnamed buffers, launch without arguments to check for a match. The original file opens as usual, and `:recover` adds the result to the buffer as unsaved edits. Undo with `u`. Save to disk with `:write`.
 
-ジャーナルはシステムの一時ディレクトリ（`TMPDIR` を含む）にある、実効ユーザーだけが使えるディレクトリに追記する。記録には編集前のバージョンと本文のチェック値、適用順の変更、編集後の位置を含む。各記録に長さとチェック値を付け、ワーカーが同期する。別プロセスがロック中の記録は復元候補から外す。末尾に不完全な記録がある場合は、正常に読み取れた最後の記録までを使う。本文が一致しないジャーナルは保持する。
+Append journal entries in a directory under the system temporary directory (including `TMPDIR`) accessible only to the effective user. Each record contains the pre-edit version and text checksum, changes in application order, and the post-edit position. The worker syncs records, each with a length and checksum. Exclude records locked by other processes from recovery candidates. For an incomplete final record, use entries through the last valid record. Retain journals with mismatched text.
 
-起動設定の `:read` や置換が対象ファイルの読込と同じ処理を通る場合、読込直後のディスク本文を基準にして起動コマンドから記録する。新しいセッションでは同じ設定または `-u NONE` で対象ファイルを開き、`:recover` を実行できる。提案時から本文・版・パスが変わった場合は現在の編集を保持する。
+When startup configuration `:read` or substitution uses the same path as target loading, begin recording with the startup command using the text just loaded from disk as the baseline. In a new session, open the target with the same configuration or `-u NONE` and run `:recover`. Preserve current edits if text, revision, or path changed since the recovery prompt.
 
-同じファイルへ全体を保存した後は次の編集で新しいジャーナルを作る。正常終了時にはそのセッションで作ったジャーナルを削除する。復元を実行した場合は、新しいジャーナルを同期してから前の記録を削除する。書き込み中断のバックアップがある場合は、先にそちらを `:recover` で復元する。
+After saving the entire buffer to the same file, the next edit creates a new journal. Normal exit deletes journals created in that session. On recovery, sync the new journal before deleting the old record. If there is an interrupted-write backup, restore it first with `:recover`.
 
-この形式は rust-vim 専用である。Vim 8.2 と比較する際は、両方で同じファイルを開き、`iX<Esc>` の後にプロセスを強制終了し、同じファイルを再び開く。rust-vim は `:recover` を案内し、Vim はスワップファイルの警告を表示する。形式と復元の案内は設計上の差異である。
+This format is specific to rust-vim. To compare with Vim 8.2, open the same file in both, forcibly terminate the process after `iX<Esc>`, and open the same file again. rust-vim offers `:recover`, while Vim displays a swap file warning. The format and recovery prompts differ by design.

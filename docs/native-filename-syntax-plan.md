@@ -1,47 +1,47 @@
-# filename置換構文の元byte接続計画
+# Plan to preserve original bytes in filename substitution syntax
 
-状態: T2 / 改訂3。本文replacementの比較用worktreeを固定し、別のdetached worktree `/tmp/rust-vim-filename-syntax-1216ac8`で先行Engine実装を行う。Rootへの持ち戻しは本文replacementの固定Native19群と受入commitの後に行う。goal全体の範囲はM0–M5とリリース確認のまま。
+Status: T2 / revision 3. Freeze the comparison worktree for text replacement and do preliminary Engine implementation in a separate detached worktree `/tmp/rust-vim-filename-syntax-1216ac8`. Bring the change back to Root after the 19 pinned Native groups for text replacement and the acceptance commit. The overall goal still covers M0–M5 and release verification.
 
-## 判断と根拠
+## Decision and evidence
 
-問いは「filenameの`:s`/`:gs`のpatternとreplacementを、どの境界で元byteのまま渡せば、file要求・shell展開・補完を同じ規則にできるか」。調査範囲はEngine文字列置換、Ex filename/shell/補完、既存driverと各回帰。Rootの非同期I/O実装の変更は不要と判断した。`crates/rv-engine/src/ex.rs:598`は元commandをByteTextで既に保持する。Effectのpathは既存PathBufのままとする。
+The question is where to pass the original pattern and replacement bytes for filename `:s`/`:gs` so file requests, shell expansion, and completion use the same rules. Investigation covers Engine string substitution, Ex filename/shell/completion, the existing driver, and respective regressions. Root asynchronous I/O implementation needs no changes. `crates/rv-engine/src/ex.rs:598` already retains the original command as ByteText. Effect paths remain existing PathBuf.
 
-現在は`crates/rv-engine/src/substitute.rs:308`の文字列APIがpattern/replacementをstrで受け、`crates/rv-ex/src/filename.rs:108`のparserもstr sliceを持つ。Ex filename入口`crates/rv-ex/src/executor.rs:1001`とshell展開`crates/rv-ex/src/shell.rs:121`は消費したraw修飾子を拒否する。補完`crates/rv-ex/src/filename_completion.rs:42`もsuffixをstrへ投影している（以上inspected）。
+The string API in `crates/rv-engine/src/substitute.rs:308` currently takes pattern/replacement as str, and the parser at `crates/rv-ex/src/filename.rs:108` holds str slices. The Ex filename entry point at `crates/rv-ex/src/executor.rs:1001` and shell expansion at `crates/rv-ex/src/shell.rs:121` reject consumed raw modifiers. Completion at `crates/rv-ex/src/filename_completion.rs:42` also projects suffixes to str (all inspected).
 
-Native `/tmp/rust-vim-native-filename-syntax-1216ac8/native.json`（SHA256 `6880285e578a731c448f36f2f802f2c14b8cf9ab1844403b0fb775ed399f3354`）に8領域×replacement9形の72と、pattern4形×global有無の64、計136入力を保存した。固定Big Vim 8.2.3995の`substitute()`と`fnamemodify()`は全136の結果byte/errorが一致した（executed）。overlong NULをcapture括弧内へ入れる130/131番はE54で元入力を返す。Native processはこの既知2エラーによりexit1。初回observerのexit0固定による失敗と、verboseによるE54診断はfirst-native-failureへ保持した。修正版は136件・エラー位置2件・E54全文を検査する。
+Native `/tmp/rust-vim-native-filename-syntax-1216ac8/native.json` (SHA256 `6880285e578a731c448f36f2f802f2c14b8cf9ab1844403b0fb775ed399f3354`) holds 136 inputs, 72 from 8 categories × 9 replacement forms and 64 from 4 pattern forms × with/without global. Pinned Big Vim 8.2.3995 `substitute()` and `fnamemodify()` matched result bytes/errors in all 136 (executed). Cases 130/131, overlong NUL inside capture parentheses, return the original input with E54. Native exits 1 for those 2 known errors. The first observer's failure from requiring exit 0 and the verbose E54 diagnostic are in first-native-failure. The corrected observer checks all 136 cases, the 2 error positions, and full E54 text.
 
-追加の実Ex基線は`/tmp/rust-vim-native-filename-syntax-1216ac8/ex-baseline.json`。元commandの同じ7 literal入力でNativeは全7の期待pathへbodyを保存し、凍結中のRoot driverはUnicode対照1一致・元byte6不一致だった（executed）。元Sourceは不変。空結果になるoverlong NULはこの実保存7には含めず、上の136に保持する。
+The additional actual Ex baseline is `/tmp/rust-vim-native-filename-syntax-1216ac8/ex-baseline.json`. With the same 7 literal inputs in original commands, Native saved the body to all 7 expected paths, while the frozen Root driver matched the 1 Unicode control and differed for 6 original-byte cases (executed). Original Source was unchanged. Overlong NUL yielding an empty result stays in the 136 above and is excluded from the 7 actual saves.
 
-## 選ぶ方式
+## Chosen approach
 
-ByteTextの所有・storage offsetをpattern/replacementまで通す。`as_str()`は構文走査にだけ使い、切り出しは元ByteTextのsliceを使う。既存の本文置換と同じ方式であり、別のraw位置配列を追加しない。
+Carry ByteText ownership and storage offsets through pattern/replacement. Use `as_str()` only to scan syntax and slice the original ByteText to extract fields. This follows existing text substitution with no separate raw position array.
 
-- Engineに静的`substitute_filename_text(name: &[u8], pattern: &ByteText, replacement: &ByteText, global: bool, ignore_case: bool) -> Result<FilenameSubstitution, String>`を追加。既存`substitute_filename_bytes`とstr APIは変換wrapperとして維持する。Regexの既存`compile_string_text`とReplacementの既存`compile_text_mode(..., string_mode=true)`を使う。
-- Exの`Substitution`はpattern/replacementのByteTextを所有し、`used`は元suffixのstorage offsetを返す。`modify`/`modify_with`/`valid_unnamed`へsuffixのByteTextを渡す。lexical/path修飾子のASCII走査は維持する。消費したrawが許可したpattern/replacementの外にあれば実行前に拒否する。
-- filename入口、shell展開、補完は元sourceからsuffixをsliceして同じparserへ渡す。Ioで要求する`:p`等は従来のASCII Stringのまま。再開時は元commandを再parseし、返却pathの個数と既存request ID照合を維持する。結果の`used`で元sourceを進め、出力byte長で進めない。
-- 回復可能なregex診断は元filename/valueと診断の両方を保持し、後続`:t`等と既存の表示/ACKへ伝える。未対応regex/式置換は従来どおり失敗にし、空の展開結果も従来どおりエラーとする。
+- Add static Engine `substitute_filename_text(name: &[u8], pattern: &ByteText, replacement: &ByteText, global: bool, ignore_case: bool) -> Result<FilenameSubstitution, String>`. Keep existing `substitute_filename_bytes` and str APIs as conversion wrappers. Use Regex's existing `compile_string_text` and Replacement's existing `compile_text_mode(..., string_mode=true)`.
+- Ex `Substitution` owns pattern/replacement ByteText, and `used` returns the original suffix storage offset. Pass suffix ByteText to `modify`/`modify_with`/`valid_unnamed`. Retain ASCII scanning of lexical/path modifiers. Reject before execution if consumed raw bytes fall outside the allowed pattern/replacement.
+- Filename entry, shell expansion, and completion slice the suffix from original source and pass it to the same parser. Io requests such as `:p` remain ASCII String. Reparse the original command on resume and keep returned path count and existing request ID checks. Advance original source by result `used`, independent of output byte length.
+- Recoverable regex diagnostics retain both original filename/value and diagnostic, passing them to subsequent modifiers such as `:t` and the existing display/ACK. Unsupported regex/expression substitution and empty expansions still fail as before.
 
-費用はEngine1、Regex2、Ex4、既存driver1とテスト/CI。比較案の「str APIの横へraw位置配列を付加」は呼出し元ごとのoffset同期と継続状態を増やし、同じByteText所有を二重化するため採用しない。既存の拒否を外すだけの案は元byteを失うので採用しない。永続形式・依存crate・外部通信を増やさない。
+Cost is 1 Engine, 2 Regex, 4 Ex, and 1 existing driver file, plus tests/CI. Adding a raw position array next to the str API would require caller-specific offset synchronization and more continuation state, duplicating ByteText ownership. Simply removing existing rejection would lose original bytes. No new persistent format, dependency crate, or external communication.
 
-## 不変条件と範囲
+## Invariants and scope
 
-buffer、検索/置換履歴、registerをfilename置換で変更しない。name入力のNUL終端、CR/LF/string-mode、raw literal/引用/大小変換/capture、0幅前進はNativeの既存規則を維持する。str wrapperの既存利用者と返却形式を壊さない。原raw拒否3入力のうちfilename replacementの1入力はNative positiveへ移し、file optionと+commandの同じ2入力は拒否回帰のまま維持する。
+Filename substitution does not change the buffer, search/substitution history, or registers. Name input NUL termination, CR/LF/string-mode, raw literals/quoting/case conversion/captures, and zero-width advancement follow existing Native rules. Keep existing str wrapper callers and return formats compatible. Of the 3 original raw rejection inputs, move the 1 filename replacement input to a Native positive case and retain the same 2 file option and +command inputs as rejection regressions.
 
-raw delimiter、raw file option、raw +command、全producer/表示交差、Native UB10、M4/M5はこの接続の完了に含めない。これらは未達のまま別途進め、既知差異へ移さない。open_questionsは0（goalの規定どおり、未記載事項はNative観測で判断する）。
+Raw delimiters, raw file options, raw +command, all producer/display combinations, Native UB10, and M4/M5 are outside this connection's completion. Continue these separately as unmet work without moving them to known differences. open_questions is 0 (as directed by the goal, decide unspecified points from Native observations).
 
-## 実装順と検証
+## Implementation order and verification
 
-1. Native136をfixtureとして固定し、既存str投影経路の先行失敗を確認する。型付きEngine入口と既存wrapperを実装し、同じ136の値/診断、履歴不変、既存string-mode/Native UTF8 6120を検査する。
-2. parserとfile要求を接続し、raw pattern/replacement、連鎖修飾、`:p`の往復、stale応答、後続barを検査する。shellと補完を同じ所有型へ接続し、元filename回帰を保持する。
-3. 既存driverに明示的byte入力だけを追加し、通常str入力の出力を維持する。Native136の実driver比較と、file編集/保存・shell argv・補完の実Main比較を追加する。fixture期待を1か所破損した対照が失敗することも確認する。
-4. fmt/clippy/全Rust test・拡張有無build・debug例/releaseを実行。比較source/runtime/helperを固定し、既存string-mode179/bytes回帰/Native UTF8 6120とfilenameのPTY群、新入力を比較する。監査後に証跡保存・文書・commit。
+1. Pin Native136 as fixtures and confirm preliminary failures through the existing str projection path. Implement the typed Engine entry and existing wrappers, then check values/diagnostics for the same 136, history preservation, and existing string-mode/Native UTF8 6120.
+2. Connect parser and file requests, testing raw pattern/replacement, chained modifiers, `:p` round trips, stale responses, and following bars. Connect shell and completion to the same owning type and retain original filename regressions.
+3. Add only explicit byte input to the existing driver and preserve regular str output. Add an actual driver comparison for Native136 and actual Main comparisons for file editing/saving, shell argv, and completion. Confirm a control with one corrupted fixture expectation fails.
+4. Run fmt/clippy/all Rust tests, builds with and without extensions, and debug examples/release. Pin comparison source/runtime/helper and compare existing string-mode179/byte regressions/Native UTF8 6120, filename PTY groups, and new inputs. After auditing, preserve evidence, update docs, and commit.
 
-この計画が誤りなのは、同じByteText fieldでもfilename parserの消費位置がNativeと異なる場合、または136で既存string-modeと共通化できない差が出る場合。その時は該当入力を保存してparser/文字列モードの境界を診断し、拒否を無条件に外さない。現在のNative136は製品の受入ではなくoracleである。実装後は本書の手順を検証結果へ置換し、型/APIの唯一の定義はコードへ戻す。
-
-
-改訂2の隔離規則: 新worktreeはRootのtracked/untracked 1229fileをcopy2し、非doc1199file一致をsource-before.jsonへ保存した。独立targetだけでRustをbuildする。本文比較のfollowup source/runtime/helperへ変更しない。Rust buildは同時1本とし、比較は既存followupの同じ監督1534231を継続する。元19群の完了前に次の修正をRootへ持ち戻したり、元19群の受入へ読み替えたりしない。
+The plan fails if filename parser consumption differs from Native for the same ByteText fields, or if any of the 136 cases cannot share existing string-mode behavior. In that event, preserve the input and diagnose the parser/string-mode boundary before removing rejection. Current Native136 is the oracle. Product acceptance is separate. After implementation, replace these steps with verification results and leave the definitive type/API definitions in code.
 
 
-改訂3: 既存compile_string_textを呼ぶだけで136全件が通るという前提は先行検証で反証された。ByteText API接続では128一致・過長A/NULの8差。最初のparser幅補正は新136を通したが、既存の過長star/結合記号2回帰を壊したので撤回した。固定tagのregexp_nfa.c:2139–2173/6356–6420とregexp.cのgetchr/skipchrを読み、pattern側のcanonical幅による継続byteのatom化は維持し、入力側のmarks照合を同じcanonical幅のsource歩進へ直す。raw NULのpattern終端はlexerで維持する。修正後にNative136、追加のmatchstrpos48、既存Native32/負lookahead、Regex/Engine全852が成功した。旧matcherへ実際に再compileした48対照はexit101、修正へ戻すと成功。copy2の古いmtimeにより再compileされなかった最初の対照は無効として保存している。
+Revision 2 isolation rule: The new worktree used copy2 for 1229 tracked/untracked Root files and recorded 1199 matching non-doc files in source-before.json. Build Rust only in the separate target. Leave text comparison followup source/runtime/helper intact. Limit Rust builds to 1 at a time and continue comparison with the same existing followup supervisor 1534231. Wait for the original 19 groups before bringing the next fix back to Root, and keep the next fix separate from the 19-group acceptance.
 
-Exの原raw拒否はfile3＋shell1の計4入力だった。fileのreplacement1とshell1を、同じ元入力のNative実write/printf観測後にpositiveへ移し、file option/+commandの元2を維持した。raw delimiter拒否を別途追加。Native実writeのreplacement7＋元拒否1＋raw pattern16は計24のfixtureとして保存先/補完/shell要求で検査する。パス解決後のraw保持/stale IDも検査する。実Main・実driver136/既存6120・標準全gateはこの段階では未検証である。
+
+Revision 3: Preliminary verification falsified the assumption that calling existing compile_string_text alone passes all 136 cases. The ByteText API connection matched 128, with 8 overlong A/NUL differences. The first parser width fix passed new136 but broke 2 existing regressions for overlong star/combining marks, so it was reverted. After reading regexp_nfa.c:2139–2173/6356–6420 and getchr/skipchr in regexp.c at the pinned tag, retain atomization of pattern continuation bytes by canonical width and fix input-side marks matching to advance through source by the same canonical width. Retain raw NUL pattern termination in the lexer. Native136, additional matchstrpos48, existing Native32/negative lookahead, and all 852 Regex/Engine tests passed after the fix. The 48-case control actually recompiled with the old matcher exited 101 and passed again after restoring the fix. The first control, which did not recompile due to the old copy2 mtime, is preserved as invalid.
+
+Original Ex raw rejection was 4 inputs, file3 + shell1. After observing Native actual write/printf with the same original inputs, move 1 file replacement and 1 shell case to positive coverage and retain the original 2 file option/+command cases. Add separate raw delimiter rejection. Preserve Native actual write replacement7 + original rejection1 + raw pattern16 as 24 fixtures and check save destinations, completion, and shell requests. Also check raw preservation after path resolution and stale IDs. Actual Main, actual driver136/existing6120, and all standard gates remain unverified at this stage.

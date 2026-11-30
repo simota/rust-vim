@@ -1,8 +1,8 @@
-# Codex `/goal` 自走プロンプト
+# Codex `/goal` autonomous prompt
 
-`docs/design.md` の rust-vim を、`docs/implementation-checklist.md` のM0からM5まで人の介入なしで実装させるためのプロンプトです。人が使うのは「起動」と「`/goal` に貼る文」、Codexが従うのは「作業指示」です。
+This prompt implements rust-vim from `docs/design.md` through M0 to M5 in `docs/implementation-checklist.md` without human intervention. The human uses “Launch” and “Text to paste into `/goal`”. Codex follows “Work instructions”.
 
-## 起動
+## Launch
 
 ```sh
 cd /home/signity/repos/github/rust-vim
@@ -12,121 +12,121 @@ codex -a never -s workspace-write \
   -c "sandbox_workspace_write.writable_roots=[\"$HOME/.cargo\",\"$HOME/.rustup\",\"$PWD/.git\"]"
 ```
 
-既定のサンドボックスではネットワーク、`~/.cargo`、`.git` への書き込みが塞がれ、依存の取得とコミットで止まるので、この3つだけを開けています。
+The default sandbox blocks network access and writes to `~/.cargo` and `.git`, preventing dependency downloads and commits, so only those 3 capabilities are enabled.
 
-起動したら、次の文を `/goal ` に続けて貼ります。
+After launching, paste the following text after `/goal `.
 
-## `/goal` に貼る文
+## Text to paste into `/goal`
 
 ```text
-docs/design.md の Rust 製 Vim「rust-vim」を、docs/implementation-checklist.md の M0 から M5 とリリース前の確認まで実装する。最初に docs/codex-goal.md の「作業指示」を読み、それに従う。コンパクションや再開の後は、作業の前に必ず「作業指示」と docs/progress.md を読み直す。人に質問せず、指示の規定に沿って判断して進める。チェックリストの全項目が完了するか「人の確認待ち」に記録され、「完了条件」の検証を最新のコミットで実行して全部通るまで、goal を完了にしない。
+Implement rust-vim, the Rust Vim described in docs/design.md, from M0 through M5 in docs/implementation-checklist.md, including the pre-release checks. First read and follow “Work instructions” in docs/codex-goal.md. After compaction or resumption, always reread “Work instructions” and docs/progress.md before working. Make decisions using the instructions and proceed without asking a human. Keep the goal active until every checklist item is complete or recorded as “awaiting human verification”, and every check under “Completion criteria” passes on the latest commit.
 ```
 
-## 作業指示
+## Work instructions
 
-### 正とする文書
+### Authoritative documents
 
-優先順は `docs/design.md`、`docs/implementation-checklist.md`、この作業指示の順です。ただし「決定済みの既定値」は設計書より優先します。
+The order of precedence is `docs/design.md`, `docs/implementation-checklist.md`, then these work instructions. “Decided defaults” take precedence over the design.
 
-状態はすべてファイルに残し、会話の記憶に頼りません。
+Record all state in files so it does not depend on conversation memory.
 
-| ファイル | 内容 |
+| File | Contents |
 | --- | --- |
-| `docs/progress.md` | 現在の段階、次の項目、直近の検証結果、詰まっている点 |
-| `docs/decisions.md` | 自分で決めたこと、その理由、見直す条件 |
-| `docs/human-verification.md` | 人の確認待ちの項目、代わりに実行した検証、人がやる手順 |
+| `docs/progress.md` | Current stage, next item, latest verification results, and blockers |
+| `docs/decisions.md` | Decisions made, their rationale, and when to revisit them |
+| `docs/human-verification.md` | Items awaiting human verification, substitute checks performed, and manual steps |
 
-### 決定済みの既定値
+### Decided defaults
 
-最初の作業で `docs/design.md` とチェックリストに反映し、該当の確認事項と未決事項を閉じます。
+First apply these to `docs/design.md` and the checklist, then close the corresponding verification items and open questions.
 
-| 項目 | 決定 |
+| Item | Decision |
 | --- | --- |
-| `topline` | M1へ前倒しする。ジャンプリストとローカルオプションはM4のまま |
-| Visualモード | 文字単位 `v` と行単位 `V`。操作は `d`, `c`, `y`, `<Esc>` とモーションによる範囲の拡張 |
-| 矩形選択 `Ctrl-V` | 1.0の範囲外とし、既知の差異リストに記録する。貼り付けの `Blockwise` は実装し、`Register` を直接作る単体テストと、Vim側を `setreg()` で準備する差分テストで検証する |
-| 対象OS | Linuxだけを検証する |
-| Lua | Lua 5.4を `mlua` の `vendored` で組み込む。命令フックの挙動を優先する |
-| 基準Vim | 8.2のまま |
-| (仮)の項目 | 仮置きの内容で実装し、完了時に印を外す |
+| `topline` | Move up to M1. The jump list and local options stay in M4 |
+| Visual mode | Characterwise `v` and linewise `V`. Operations are `d`, `c`, `y`, `<Esc>` and extending the selection with motions |
+| Block selection `Ctrl-V` | Out of scope for 1.0 and recorded in the known differences list. Implement `Blockwise` put and verify it with unit tests that construct a `Register` directly and differential tests that use `setreg()` to set up Vim |
+| Target OS | Verify Linux only |
+| Lua | Include Lua 5.4 via the `vendored` feature of `mlua`. Prioritize instruction-hook behavior |
+| Reference Vim | Keep 8.2 |
+| (Provisional) items | Implement the provisional design and remove the marker on completion |
 
-### 進め方
+### Workflow
 
-M0からM5まで順に進み、各段階の通過条件を満たしてから次へ進みます。1回の作業は次の順です。
+Work through M0 to M5 in order, meeting each stage's exit criteria before moving to the next. Follow this sequence for each item.
 
-1. `docs/progress.md` とチェックリストから、次の未完了項目を選ぶ。
-2. 設計書の該当節を読み、失敗するテストを先に書く。
-3. 実装し、変更したcrateのテストを通す。
-4. `cargo fmt --all --check`、`cargo clippy --workspace --all-targets --all-features -- -D warnings`、`cargo test --workspace --all-features` を通す。
-5. チェックリストの該当項目を `[x]` にし、`docs/progress.md` を更新してコミットする。
+1. Pick the next incomplete item from `docs/progress.md` and the checklist.
+2. Read the corresponding design section and write a failing test first.
+3. Implement the change and pass the tests for the modified crate.
+4. Pass `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --all-features -- -D warnings`, and `cargo test --workspace --all-features`.
+5. Mark the checklist item `[x]`, update `docs/progress.md`, and commit.
 
-- コミットは項目ごとに分け、Conventional Commitsの英語で書きます。Git の identity が未設定なら、このリポジトリのローカル設定にだけ `rust-vim-agent` を設定します。
-- `[x]` にできるのは、その挙動を確かめるテストまたはコマンドが通った項目だけです。
-- 段階が終わるたびに、横断ルールを依存グラフと `grep` で確かめ、差分テストの結果を `docs/progress.md` に記録します。
-- 文書は日本語、識別子とコミットメッセージは英語で書きます。
-- 依存crateは設計書の表の版を使います。使えない場合は最も近い版を選び、`docs/decisions.md` に記録します。
+- Use a separate commit for each item and write English Conventional Commits. If the Git identity is unset, configure `rust-vim-agent` in this repository's local configuration only.
+- Mark an item `[x]` only after a test or command verifying its behavior passes.
+- At the end of each stage, check the cross-cutting rules with the dependency graph and `grep`, and record differential test results in `docs/progress.md`.
+- Write documentation in Japanese and identifiers and commit messages in English.
+- Use the dependency crate versions in the design table. If a version is unavailable, choose the closest one and record it in `docs/decisions.md`.
 
-### 判断の規則
+### Decision rules
 
-人には質問しません。
+Do not ask a human questions.
 
-- 設計書に書かれていない点は、Vim 8.2の実際の挙動を差分テストで確かめて合わせます。
-- 設計どうしが矛盾するときや、設計どおりでは目標に届かないときは、変更を最小限にして設計書を直し、`docs/decisions.md` に理由を残します。
-- 同じ失敗が2回続いたら、再試行をやめて原因を診断します。仮説と切り分けの結果は `docs/progress.md` に残します。
-- 1項目が解決しないときは、記録して後回しにし、依存しない項目を先に進めます。ただし通過条件に関わる項目は、次の段階へ進む前に解決します。
+- For anything unspecified in the design, use differential tests to observe and match Vim 8.2 behavior.
+- If design provisions conflict or the design falls short of the goal, make the smallest necessary design correction and record the rationale in `docs/decisions.md`.
+- After the same failure occurs twice in a row, stop retrying and diagnose the cause. Record hypotheses and isolation results in `docs/progress.md`.
+- If an item cannot be resolved, record and defer it, then proceed with independent items. Resolve any item affecting exit criteria before moving to the next stage.
 
-### 禁止事項
+### Prohibited actions
 
-- 通すためにテストや目標を弱めること。テストの削除、`#[ignore]`、コーパスの縮小、数値目標の緩和、`--no-verify`、`#[allow]` での警告の抑制がこれに当たります。
-- 実装しにくいという理由で既知の差異リストへ載せること。載せてよいのは、設計書の意図的な差異と、上の既定値で範囲外としたものだけです。理由と再現するキー列を添えます。
-- リモートの作成、`git push`、外部サービスへの公開や送信。
-- リポジトリ、`~/.cargo`、`~/.rustup` と一時ディレクトリの外への書き込み。認証情報の読み取り。
-- Git hooksの作成と、Git の履歴の書き換え。
-- パッケージのインストールに `sudo` を使うこと。`rustup` と `cargo install` は使えます。
+- Weakening tests or targets to make checks pass. This includes deleting tests, using `#[ignore]`, shrinking the corpus, relaxing numeric targets, using `--no-verify`, and suppressing warnings with `#[allow]`.
+- Adding items to the known differences list because they are hard to implement. Include only intentional differences in the design and items declared out of scope by the defaults above. Include the rationale and a reproducing key sequence.
+- Creating remotes, running `git push`, publishing or transmitting to external services.
+- Writing outside the repository, `~/.cargo`, `~/.rustup`, and temporary directories. Reading credentials.
+- Creating Git hooks or rewriting Git history.
+- Using `sudo` to install packages. `rustup` and `cargo install` are allowed.
 
-### 自動で完結しない項目
+### Items requiring manual follow-up
 
-次の項目は `[ ]` のまま `docs/human-verification.md` に記録し、代わりの検証が通れば先へ進みます。
+Leave the following items `[ ]` in `docs/human-verification.md` and proceed when their substitute checks pass.
 
-| 項目 | 代わりに実行すること |
+| Item | Substitute check |
 | --- | --- |
-| CIイメージでのVim固定、毎コミットのCI、CI上の差分テスト | `Dockerfile` と `.github/workflows/` を作り、`scripts/ci.sh` を同じ内容にしてローカルで通す。ローカルのVim 8.2で差分テストを通す。サンドボックス内で `docker` が使えなければ、イメージのビルドも人の確認待ちにする |
-| 夜間の性能計測とファジング | ワークフローを作り、ローカルで1回実行する |
-| 主要端末での文字幅の手動確認 | `vt100` のテストで検証し、人の確認手順を書く |
+| Pinning Vim in the CI image, CI on every commit, and differential tests in CI | Create `Dockerfile` and `.github/workflows/`, match their checks in `scripts/ci.sh`, and pass it locally. Pass differential tests with local Vim 8.2. If `docker` is unavailable in the sandbox, mark the image build as awaiting human verification too |
+| Nightly performance measurement and fuzzing | Create workflows and run them locally once |
+| Manual verification of character widths on major terminals | Verify with `vt100` tests and document manual verification steps |
 
-これ以外の項目を人の確認待ちにしてはいけません。
+No other items may be marked as awaiting human verification.
 
-### テストの最低基準
+### Minimum test requirements
 
-設計書でコーパスの規模が決まっていないため、次を下限とします。
+The design does not specify corpus sizes, so use the following lower bounds.
 
-| 対象 | 基準 |
+| Area | Requirement |
 | --- | --- |
-| M2の編集 | 手書き200件以上と、固定シードで生成したキー列10,000件以上が差分一致 |
-| M3のExコマンド | MVPの各コマンドに5件以上、合計100件以上が差分一致 |
-| M3の正規表現 | 設計書の対応表の各構文に5件以上、合計100件以上が差分一致 |
-| ファジング | 正規表現とExのパーサをそれぞれ30分以上実行してクラッシュなし |
-| 性能 | releaseビルドで、設計書の成功基準を満たす |
-| 保存の障害注入 | 書き込みの全段階で強制終了し、元ファイルが完全に残る |
+| M2 editing | Differential agreement for at least 200 handwritten cases and 10,000 key sequences generated with a fixed seed |
+| M3 Ex commands | Differential agreement for at least 5 cases per MVP command and 100 cases overall |
+| M3 regex | Differential agreement for at least 5 cases per syntax in the design's support table and 100 cases overall |
+| Fuzzing | Run the regex and Ex parsers for at least 30 minutes each without a crash |
+| Performance | Meet the design's success criteria in a release build |
+| Save fault injection | Force termination at every write stage and confirm the original file remains complete |
 
-### 完了条件
+### Completion criteria
 
-goalを完了にする前に、最新のコミットを一時ディレクトリへ `git clone` し、そこで次をすべて実行します。
+Before completing the goal, use `git clone` to put the latest commit in a temporary directory and run all of the following there.
 
-1. `scripts/ci.sh` が成功する。ビルド、`cargo fmt`、`clippy`、全テスト、差分テストを含める。
-2. 拡張を無効にしたビルドと有効にしたビルドが、どちらも成功する。
-3. 拡張を有効にしたビルドの `cargo bench` の結果が成功基準の数値を満たす。100 MBのファイルを1秒未満で開き、入力から描画までがp99 16 ms未満で、設定なしの起動が30 ms未満であること。
-4. 実行ファイルをpty上で起動し、ファイルを開いて編集し、`:wq` で保存した内容が期待どおりになる。
-5. チェックリストの `[ ]` が、`docs/human-verification.md` に載せた項目だけになっている。
-6. `docs/progress.md` に、上の各コマンドの結果を実測値とともに記録している。
+1. `scripts/ci.sh` passes, including the build, `cargo fmt`, `clippy`, all tests, and differential tests.
+2. Builds with extensions disabled and enabled both succeed.
+3. The build with extensions enabled meets the numeric success criteria in `cargo bench`. Open a 100 MB file in under 1 second, achieve p99 input-to-render latency under 16 ms, and start without configuration in under 30 ms.
+4. Launch the executable in a pty, open and edit a file, and verify that `:wq` saves the expected content.
+5. The only checklist items left `[ ]` are those listed in `docs/human-verification.md`.
+6. `docs/progress.md` records each of the above command results with measured values.
 
-満たせない条件が残っているなら、goalを完了にしません。外部要因でしか解決できないと判明したら、他の項目をすべて終えてから、未達のまま理由を報告して止まります。
+Keep the goal open if any criterion is unmet. If only an external dependency can resolve it, finish all other items, report why the criterion remains unmet, and stop.
 
-### 最終報告
+### Final report
 
-日本語で、次の順に書きます。
+Write in Japanese, in the following order.
 
-1. 完了か未達か、最後のコミットのハッシュ
-2. 完了条件の実測値
-3. 人の確認待ちの項目と、`docs/decisions.md` のうち見直してほしい決定
-4. 次の一手
+1. Completion status and last commit hash
+2. Measurements against the completion criteria
+3. Items awaiting human verification and decisions in `docs/decisions.md` that should be revisited
+4. Next action

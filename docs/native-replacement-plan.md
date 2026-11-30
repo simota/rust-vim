@@ -1,69 +1,69 @@
-# 原byte置換文字列の接続計画（改訂2）
+# Plan to connect original-byte replacement strings (revision 2)
 
-対象はM3の置換文字列・置換履歴・確認表示。現行global/検索式の17群比較が終わり受入commitを作るまでは製品source/runtimeを変更しない。質問はせず、基準Big Vim 8.2.3995の実測を判断に使う。filename用string modeのraw引数、raw plus、元置換UB10、M3親/M4/M5の完了はこの段階へ含めない。
+Covers M3 replacement strings, substitution history, and confirmation display. Leave product source/runtime intact until the current 17 global/search expression comparison groups finish and an acceptance commit is made. Decide without asking using observations from reference Big Vim 8.2.3995. This phase excludes raw arguments in filename string mode, raw plus, the original substitution UB10, and completion of the M3 parent/M4/M5.
 
-## 判断に使った実行済み基線
+## Executed baselines used for decisions
 
-/tmp/rust-vim-native-replacements-8fdf8f0にNativeの36領域×7構文=252条件、元source/command/保存byte/cursor/検索registerを保持する。現行の同じex-driverはUnicode対照14一致/raw238不一致。通常84条件の7一致/77不一致の記録も残す。いずれもsource/参照/driverのhashと属性を保持した。実装済みとは扱わない。
+/tmp/rust-vim-native-replacements-8fdf8f0 preserves 36 Native categories × 7 syntaxes = 252 conditions, plus original source/command/saved bytes/cursor/search register. The same current ex-driver matched 14 Unicode controls and differed in 238 raw cases. The regular 84-condition record also retains 7 matches and 77 mismatches. Both preserve source/reference/driver hashes and attributes. Implementation remains pending.
 
-- FF literalはUTF8ÿへ再符号化する。引用したD800は元の先頭EDの文字íとなり、元unit全体を消費する。
-- overlong 0は以降の置換展開を切り、overlong LFは行内NUL、overlong CRは改行となる。overlong backslashは最後の引用除去にも作用し、後続captureや改行を変える。
-- `A`に続くoverlong U+0345は元3byteのまま残る。先頭のoverlong U+0345だけなら通常UTF8へ再符号化され、大小変換でΙとなる。各scalarを一律に再符号化する案はこの反例で棄却する。
-- 不正単独FFと正規UTF8ÿに続くoverlong U+0345も区別する。前者は後続を別の基底文字として再符号化し、後者は結合部分の元byteを保つ。Arabic lam/alefの後続raw部分も保持する。
-- programmaticな確認8PTYではFF質問は`<ff>`、D800は`<d800>`、overlong 0は`^@`。5/6byte値は元commandの背景文字とcursorが残る。数値引用6PTYとregister入力の経路はこれと同じではない。入力経路での変換を置換rendererの変換へ混ぜない。
+- Literal FF reencodes to UTF8 ÿ. Quoted D800 becomes í from original leading ED and consumes the whole original unit.
+- Overlong 0 ends replacement expansion, overlong LF becomes an in-line NUL, and overlong CR becomes a line break. Overlong backslash also affects final unquoting and changes subsequent captures or line breaks.
+- Overlong U+0345 after `A` remains in its original 3 bytes. A leading overlong U+0345 alone reencodes to regular UTF8 and case-converts to Ι. This counterexample rules out uniformly reencoding every scalar.
+- Distinguish overlong U+0345 after invalid standalone FF from the same mark after canonical UTF8 ÿ. In the former case the following unit reencodes as a separate base character. In the latter the combining part retains original bytes. The raw continuation of Arabic lam/alef is also retained.
+- In 8 programmatic confirmation PTYs, FF prompts show `<ff>`, D800 shows `<d800>`, and overlong 0 shows `^@`. 5/6-byte values retain original command background characters and cursor. The 6 numeric quoting PTYs and register input follow different paths. Keep input-path conversion separate from replacement-renderer conversion.
 
-## 選択する所有と入口
+## Chosen ownership and entry points
 
-既存ByteTextを使う。Stringにsidecarを足す案は、PreviousSubstitute/previous_replacement/tilde/確認の所有を別々に同期する必要があり棄却する。parse時の全面canonical化は引用の先頭byteと後続結合byteの区別を失うため棄却する。永続format/依存crate/スレッド境界を増やさない。
+Use existing ByteText. A String sidecar would require independent synchronization for PreviousSubstitute/previous_replacement/tilde/confirmation. Full parse-time canonicalization would lose the distinction between a quoted leading byte and following combining bytes. Add no persistent format, dependency crate, or thread boundary.
 
-1. `substitute.rs:22`のPreviousSubstitute.replacement、Replacement.source、ReplacementPart::Literal、`lib.rs:555`のprevious_replacementをByteTextへ移す。元str公開APIとfilename用compile_modeはwrapperで残す。現行のpatternだけtypedなsubstitute_textも残し、pattern/replacement両方を受け取るsubstitute_bytes/without_lines_bytesとprepare_substitute_textを設ける。private compileは元ByteTextを受け取る。
-2. tilde展開は元ByteTextをpush_textし、backslashに続くNative unitも元sliceを保つ。compileの引用は変換済み文字をLiteralへ混ぜず、新しいQuoted(ByteText)として元の基底文字/結合範囲を保持する。render時に元unitの先頭byteを文字として出し、元の結合sliceをそのまま付ける。raw_utf8_atの基底unit全体を消費する。通常scalar/数字capture/既存escape/式置換拒否の順序は変えない。
-3. `case.rs:75`のcapture経路を一括変更しない。literal専用経路で`substitute.rs:195`の既存native_string_stepを利用し、基底文字だけを再符号化/大小変換し、後続の結合文字/Arabic連結の元sliceをコピーする。raw UTF8の制御値は既存finishへの直接出力、通常escapeから作った制御値は既存write_quotedを使う。これを混ぜるとoverlong CR/LF/0/backslashが壊れる。
-4. `confirm.rs:79,723`の質問を、元source byte・表示・physical cursorへ分ける。質問全体を共有formatterへ渡し、先頭結合文字をsource単体の表示へ変換して空白を余分に追加しない。legacy値の背景とcursorは既存CommandLineEcho/NativeScreenの純粋な描画を再利用する。通常/readonly/起動時・長い質問の既存中央省略とcanonical入力の所有を保つ。
-5. EngineのNative252と既存capture/string-mode検証が通ってから、Exのreplacementを元sourceのsliceとしてprepare/実行へ渡す。pattern/replacementのparse済み範囲だけrawを許可し、delimiter/flags/count等の未接続raw拒否は残す。現行のraw拒否testを消すのではなく、同じreplacement入力をNativeの正しい保存byteのpositive回帰へ移し、flagsの拒否は保持する。
+1. Move PreviousSubstitute.replacement, Replacement.source, and ReplacementPart::Literal in `substitute.rs:22`, and previous_replacement in `lib.rs:555`, to ByteText. Retain original public str APIs and filename compile_mode as wrappers. Keep substitute_text with only a typed pattern and add substitute_bytes/without_lines_bytes and prepare_substitute_text, taking both pattern and replacement. Private compile accepts original ByteText.
+2. Tilde expansion uses push_text with original ByteText and keeps the original slice for a Native unit after backslash. Compile a quote as new Quoted(ByteText) retaining original base character/combining range, without mixing converted characters into Literal. During rendering, emit the leading byte of the original unit as a character and append the original combining slice unchanged. Consume the complete base unit in raw_utf8_at. Keep the order of regular scalar/numeric capture/existing escape/expression substitution rejection.
+3. Keep the capture path at `case.rs:75` intact. In the literal-only path, use existing native_string_step at `substitute.rs:195` to reencode/case-convert only the base and copy original following combining/Arabic joining slices. Emit raw UTF8 control values directly to existing finish, and use existing write_quoted for control values produced by regular escapes. Mixing them breaks overlong CR/LF/0/backslash.
+4. Separate prompts at `confirm.rs:79,723` into original source bytes, display, and physical cursor. Feed the full prompt to the shared formatter to avoid adding an extra space by displaying a leading combining character as a standalone source. Reuse pure existing CommandLineEcho/NativeScreen rendering for legacy background and cursor. Preserve existing middle truncation and canonical input ownership for regular, readonly, startup, and long prompts.
+5. After Engine Native252 and existing capture/string-mode checks pass, pass the Ex replacement to prepare/execution as a slice of original source. Allow raw bytes only within parsed pattern/replacement and retain rejection for unconnected raw delimiter/flags/count and similar fields. Move the same replacement input from the current raw rejection test to a positive regression with Native saved bytes, keeping flags rejection.
 
-## 順序と受入
+## Sequence and acceptance
 
-① Engineの型・展開・literal経路と先行redの252 golden → ② 質問と旧str/string-mode/readonly/canonical回帰 → ③ Ex入口と同じ252比較・物理入力/継続/undo → ④ 標準fmt/clippy/全test/拡張有無build → ⑤ source/全実行物を固定したNative比較と証跡保存 → ⑥ 文書・commit。
+① Engine types, expansion, and literal path plus 252 preliminary red golden cases → ② Prompts and old str/string-mode/readonly/canonical regressions → ③ Ex entry and same 252 comparisons plus physical input/continuation/undo → ④ Standard fmt/clippy/all tests/builds with and without extensions → ⑤ Native comparisons with source/all executables pinned and evidence saved → ⑥ Docs and commit.
 
-①〜②の間はEx raw guardを残す。③でraw replacementを許可する前に、確認・readonly・非同期再開へByteTextが届くことを実行で確かめる。失敗やCtrl-Cは元の入力queueとTyped応答の処理を使い、後続Exを独自queueへ移さない。
+Keep the Ex raw guard during ①–②. Before allowing raw replacement in ③, verify at runtime that ByteText reaches confirmation, readonly, and asynchronous resumption. Failure and Ctrl-C use original input queue and Typed response handling without moving subsequent Ex to a separate queue.
 
-予測は、元Native252の保存byte/cursor/検索register、確認画面/physical cursor・回答後/後続操作・実保存・終了/TTYが一致し、既存の置換963/引用465/確認480/Native UTF8 2890と関連PTYが不変であること。最大の未証明点は、literalのunit境界と質問のphysical投影が全入力経路で既存helperだけで表せるか。①のgoldenと②のNative画面比較で反証し、差が出たらguardを外さず原因を分離する。
+Predicted matches are saved bytes/cursor/search register for original Native252, confirmation screens/physical cursor, post-answer and subsequent operations, actual saves, exit, and TTY. Existing substitution963/quoting465/confirmation480/Native UTF8 2890 and related PTY cases should remain unchanged. The largest unproven point is whether existing helpers alone can represent literal unit boundaries and physical prompt projection through all input paths. Use ① golden and ② Native screen comparisons to falsify the assumption. Isolate any difference before removing the guard.
 
-#TODO(agent): UNVERIFIED — 実装前の計画。programmatic/数値/registerの確認画面差と長いlegacy質問は受入未達。raw置換guardの解除やM3完了をこの計画で主張しない。見直し対象はNative252と確認PTYに対する反例。
+#TODO(agent): UNVERIFIED — Pre-implementation plan. Acceptance is pending for programmatic/numeric/register confirmation differences and long legacy prompts. This plan does not establish raw replacement guard removal or M3 completion. Revisit on counterexamples to Native252 and confirmation PTY.
 
-## 改訂2の反証と最小probe
+## Revision 2 counterexamples and minimal probe
 
-初案をRootに触れない/tmpの独立Rustプログラムで実行したところ、Native252のうちliteral/引用/大小変換/改行の対象180に先立つ150条件で4差が出た。FF/C3の引用後にraw U+0345を誤って結合し、lamの引用後には元のArabic連結を失っていた。変換後の文字だけでgroupingし直すことが原因で、Quotedは元unitのgroupingを持つ必要がある。
+Running the first proposal in an independent Rust program under /tmp without touching Root produced 4 differences in the 150 preliminary conditions before the 180 Native252 literal/quoting/case conversion/newline cases. It incorrectly attached raw U+0345 after quoted FF/C3 and lost original Arabic joining after quoted lam. Regrouping solely by converted characters caused both. Quoted must retain original unit grouping.
 
-Quoted(ByteText)を追加した2版目は元150と追加escape/結合30の180条件すべての出力byteが一致した。入力252行を生成中に読む誤ったprobe実行は100行分の部分結果とJSON読取失敗として別保存し、完了済みデータの全hash/252行数を確認後に180を再実行した。これはliteral変換方式のprobeであり、Engine/Ex/cursor/history/確認/実保存の受入ではない。Rootのsource/targetを変更せず、既存Core/tableを読み、実行物は/tmpへ出力した。
+The second version adding Quoted(ByteText) matched output bytes in all 180 cases, the original 150 plus 30 escape/combining cases. A mistaken probe that read the 252 input lines while generation was ongoing was saved separately with partial results for 100 lines and a JSON read failure. We reran 180 after verifying all hashes and the 252-line count in completed data. This probes literal conversion only, separate from Engine/Ex/cursor/history/confirmation/actual save acceptance. It read existing Core/table and wrote executables to /tmp without changing Root source/target.
 
-programmaticの確認8は全保存/TTYを採取済み。register入力は最初の7でFF→Unicodeÿ、5/6byteの質問cursor等の差を確認し、8番目のoverlong 0では予測が外れた。追加観測でregister経由は行内NULを挿入し、raw source C080の置換出力なしとは異なることを確認。入力による変換をraw rendererで補正せず、元sourceが何かをfixtureごとに保持する。設定ファイルのUTF8制限はdesign.mdの規定であり、これを迂回してrawを渡す方法は作らない。
+All saves/TTY were captured in the 8 programmatic confirmation cases. In the first 7 register-input cases, we confirmed FF → Unicode ÿ and prompt cursor differences for 5/6-byte values. The 8th case, overlong 0, contradicted the prediction. Further observation confirmed that register input inserts an in-line NUL, unlike raw source C080, which yields no replacement output. Keep the actual original source in each fixture without compensating for input conversion in the raw renderer. The UTF8 restriction on configuration files comes from design.md and remains in force for raw input.
 
 
-## 確認表示の追加診断（改訂3）
+## Additional confirmation display diagnosis (revision 3)
 
-Engine本文252は成功したが、確認の先行testはoverlong Aのlogical byteがC181のままでNativeの41と異なった。画面へ出す時点ではcanonical再符号化が必要で、これは置換本文の元slice保持とは別のconsumerである。Native質問alias8ではlam＋raw alefはFEFBへ整形される。元byteを保持する所有は変えず、質問を作る時だけNative unitを走査し、画面用canonical値とArabic presentation formへ変換する。
+Engine text252 passed, but the preliminary confirmation test kept overlong A logical bytes as C181 versus Native 41. Screen output requires canonical reencoding and is a separate consumer from original slice retention in replacement text. In Native question alias8, lam plus raw alef shapes to FEFB. Retain original-byte ownership and scan Native units only when building the prompt, converting them to canonical screen values and Arabic presentation forms.
 
 ```text
-元replacement ─┬─本文renderer → 元引用group/結合slice保持
-               └─全caption → 画面unit＋結合列 → Arabic形/UTF8再符号化
+Original replacement ─┬─Text renderer → Preserve original quote grouping/combining slice
+               └─Full caption → Screen unit and combining sequence → Arabic form/UTF8 reencoding
                                   ↓                      ↓
-                       invalid byteのrun境界保持    logical message bytes
+                       Preserve invalid-byte run boundaries    Logical message bytes
                                   ↓
-                        属性を含むNativeScreen cache → physical cells/cursor
-回答 → gotocmdline相当の質問消去 → 次候補 → 次の質問
+                        NativeScreen cache with attributes → Physical cells/cursor
+Answer → Clear prompt as in gotocmdline → Next candidate → Next prompt
 ```
 
-Vim v8.2.3995のex_cmds.c:4302はprefix/source/suffixを一つのsmsg_attrで出す。別々の呼出とする仮説は棄却し、full captionを維持する。message.cの翻訳によるrun境界とscreen.cのglyph/属性cacheは保持する。常に描くStream案は撤回し、message属性をcellに含める。既存E486のmessage_displayは元cached動作へ戻す。質問の回答後はVimのgotocmdline(TRUE)に対応して消去し、同じ5byte質問でも初回cursor33/残留uと2回目cursor32/残留なしを区別する。
+Vim v8.2.3995 ex_cmds.c:4302 emits prefix/source/suffix in one smsg_attr. Keep the full caption after rejecting the separate-call hypothesis. Preserve translation run boundaries in message.c and glyph/attribute cache in screen.c. Revert the always-draw Stream proposal and include message attributes in cells. Restore cached behavior for existing E486 message_display. Clear answered prompts as in Vim gotocmdline(TRUE), distinguishing initial cursor33/remaining u from second cursor32/no residue even for the same 5-byte prompt.
 
-参照（公開上流のreadのみ）: https://github.com/vim/vim/blob/v8.2.3995/src/ex_cmds.c 、同じtagのmessage.c / screen.c / mbyte.c / arabic.c。Unicode presentation formの数値表はUnicodeDataの分解値から生成し、Vimの対象文字集合とjoin条件へ限定する。新依存は増やさない。
+References (public upstream, read only) are https://github.com/vim/vim/blob/v8.2.3995/src/ex_cmds.c and message.c / screen.c / mbyte.c / arabic.c at the same tag. Generate numeric Unicode presentation form tables from UnicodeData decomposition values and limit them to Vim's affected characters and joining conditions. Add no dependency.
 
-予測: question-alias-red.logのlam/alef byte差を画面専用整形で解消し、追加8質問と既存8質問のbytes/cells/cursor/回答後本文が通る。repeat-questionのNative3条件は、質問を消さない現状ではfiveの2回目cells/cursorに差を生じ、回答時消去で全一致する。長い質問/readonly/起動時/実Mainの比較、Ex guard解除は依然UNVERIFIED。
+Prediction: screen-only shaping resolves the lam/alef byte difference in question-alias-red.log and passes bytes/cells/cursor/post-answer text in the 8 new and 8 existing prompts. In repeat-question's 3 Native conditions, failing to clear the prompt changes the second five cells/cursor, and clearing on answer matches all. Long prompts, readonly, startup, actual Main comparisons, and Ex guard removal remain UNVERIFIED.
 
 
-### 本文consumerのArabic投影（followup）
+### Arabic projection in the text consumer (follow-up)
 
-基準Vimの本文9と起動3により、質問だけでなく本文の表示にもArabic字形選択が必要と判明した。保存/検索のByteTextは保持し、元Lineのnative_character/native_previous_byte/native_next_byteから前後を読むarabic_displayを既存shape表へ接続する。TextMetricsとViewが同じ投影を使い、隣接するlam/alefだけを1セルへまとめる。markが間にある場合は別形、ligature後のmarkはNativeと同じ消費とする。0セルalefのcursorは先行ligatureセルへ投影する。一般messageのcontrol翻訳/canonical化全体を本文へ流用しない。
+Reference Vim text9 and startup3 showed that Arabic glyph selection is required for text as well as prompts. Keep save/search ByteText and connect arabic_display, which reads adjacent values through original Line native_character/native_previous_byte/native_next_byte, to existing shaping tables. TextMetrics and View share the projection, combining only adjacent lam/alef into 1 cell. An intervening mark yields separate forms. A mark after a ligature is consumed as in Native. Project the zero-cell alef cursor onto the preceding ligature cell. Do not apply general message control translation/canonicalization to text wholesale.
 
-検証: Native9本文goldenと別採取9末尾cursor、実Main起動Arabic3/numeric6の全画面・保存・TTYが成功。恒久PTY22/起動39と全標準gateは追加後の実行待ち。初期runtime3の未整形本文と全ソース/実行物はthird-runtimeに保存済み。
+Verification: Native9 text golden and 9 separately captured end cursors passed, as did all screens/save/TTY for actual Main startup Arabic3/numeric6. Permanent PTY22/startup39 and standard gates await execution after the additions. Unshaped text from initial runtime3, all source, and executables are preserved in third-runtime.

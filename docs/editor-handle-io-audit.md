@@ -1,83 +1,83 @@
-# Editor::handleのI/O境界監査
+# Editor::handle I/O boundary audit
 
-対象は2e26196時点の実行ファイルが組み立てるEditor、組込みExHandler、通常依存である。横断チェックの受入資料として、現構成の静的境界と実行による観測を併記する。
+This audit covers the Editor assembled by the executable at 2e26196, its built-in ExHandler, and normal dependencies. It records both static boundaries and runtime observations for acceptance of the cross-cutting check.
 
-## 境界とデータ
+## Boundaries and data
 
-`rv-engine/src/lib.rs:833`のhandleは同期関数で、Eventを受けてEffectのVecを返す。undoの時刻同期は`rv-engine/src/undo.rs:11`で注入済みclockをBufferへコピーする。時刻取得は行わない。
+The handle at `rv-engine/src/lib.rs:833` is synchronous. It takes an Event and returns a Vec of Effects. Undo time synchronization in `rv-engine/src/undo.rs:11` copies the injected clock into Buffer and performs no time query.
 
-Editorの保存callbackは`Rc<dyn ExHandler>`である（`rv-engine/src/lib.rs:454`）。実製品は`rust-vim/src/app.rs:522`で`rv_ex::Executor`を注入する。Event/Effectのpath、Snapshot、FileMeta、文字列、識別子、ExitStatusはデータで、開いたfile/socketやI/O callbackを渡す型ではない。Snapshot/BufferはCoreのmemory内Rope、Arc、履歴等を保持する。
+Editor's save callback is an `Rc<dyn ExHandler>` (`rv-engine/src/lib.rs:454`). The product injects `rv_ex::Executor` at `rust-vim/src/app.rs:522`. Event/Effect paths, Snapshot, FileMeta, strings, identifiers, and ExitStatus are data types that carry no open files, sockets, or I/O callbacks. Snapshot/Buffer hold Core's in-memory Rope, Arc, history, and related data.
 
-組込みExecutorのtrait実装は`rv-ex/src/executor.rs:52`以降にあり、解析・補完・再開をEditorの値と所有した要求へ変換する。filename補完では`expression`がdescriptorを返す。別の`expand_completion_filename_pattern`はresolve callbackを取るが、呼出し元はRootの`rust-vim/src/fileio/completion.rs`である。termcode設定の検索/reset callbackはEditorの所有する現在値/既定値のmapを見る。
+The built-in Executor trait implementation starts at `rv-ex/src/executor.rs:52` and translates parsing, completion, and resumption into Editor values and owned requests. For filename completion, `expression` returns a descriptor. The separate `expand_completion_filename_pattern` takes a resolve callback, and its caller is Root's `rust-vim/src/fileio/completion.rs`. Termcode lookup and reset callbacks consult Editor's maps of current and default values.
 
-実I/OはRootのEffect処理へ分離される。`rust-vim/src/app.rs`のsubmitはRunShell、SearchHighlights、Clipboard、SaveFile、CompleteFilename、LoadFile、SetTimerを処理する。初期環境/terminal profile/configもRootで取得してから注入する。
+Root's Effect handling performs actual I/O. The submit function in `rust-vim/src/app.rs` handles RunShell, SearchHighlights, Clipboard, SaveFile, CompleteFilename, LoadFile, and SetTimer. Root also obtains and injects the initial environment, terminal profile, and configuration.
 
-任意の外部ExHandlerを同期traitへ渡せること自体は純粋性を保証しない。外部実装もこの契約を守る必要があり、callbackの実装や注入先を変えたら再監査する。
+The ability to pass any external ExHandler to the synchronous trait does not itself guarantee purity. External implementations must honor the contract. Reaudit after changing a callback implementation or injection site.
 
-## 通常依存の候補分類
+## Classification of normal dependency candidates
 
-offline/locked/all-featuresのmetadataから、Engine/Core/Ex/Regexを含む通常到達集合は**19package**。過去の20という集計は誤記で、旧metadataとの名前集合の差はない。dev依存はこの通常到達集合へ混ぜない。host API、別名import、unsafe/FFI、path検査、時計、process/thread、出力等の候補を検索し、次のように分類した。これは静的に読んだ証拠であり、文字列検索の件数を到達可能I/Oの件数とはしない。
+Offline, locked, all-features metadata shows **19 packages** normally reachable, including Engine/Core/Ex/Regex. The earlier count of 20 was a typo. The set of names matches the old metadata. Dev dependencies are excluded. We searched for host APIs, aliased imports, unsafe/FFI, path checks, clocks, process/thread operations, output, and similar candidates, then classified them below. This is static evidence. Counts of string matches do not measure reachable I/O.
 
-| 対象 | 判定 |
+| Component | Assessment |
 | --- | --- |
-| rv-core / rv-engine / rv-ex / rv-regex | 直接host endpointなし。EngineのExitStatusとReadonlyWriteはデータ型/識別子 |
-| fancy-regex 0.20.0 | 実使用delegateはoptions_to_rabuilderからoptions_to_raconfigを通る。vendorの明示pool_capacity(1)でCPU照会を回避。VMのtrace出力は通常captures_inputが渡す0では無効。未使用のRegexSetや任意Write expanderへ保証を広げない |
-| regex-automata 0.4.18 | Config既定pool容量のCPU照会は上記明示値で通らない。with_available_parallelism_capacityは通常呼出し元なし |
-| regex-cursor 0.1.5 | memoryのSnapshotCursorを使用。cacheのthread_localはthread生成ではない。poolの既定容量は固定8、host入力候補はtest内 |
-| regex-syntax 0.8.11 | thread Builderはcfg(test)。canonicalizeはUnicode/intervalの正規化でPath操作ではない |
-| aho-corasick 1.1.5 | stream APIは呼出し側のRead/Writeを必要とする。現経路はmemory Inputで、I/O objectを供給しない |
-| ropey 1.6.1 | from_reader/write_toは呼出し側のRead/Writeを必要とする。Coreはmemory上のRope操作を使う |
-| log 0.4.35 | featuresなし、既定NopLogger/max level 0。製品はlogger/levelを設定していない。将来loggerを導入する場合は再監査 |
-| memchr 2.8.3 | libc候補は文書、出力はtest。SIMD/CPUIDはmemory検索のCPU feature判定でfile読込ではない |
-| smallvec 1.16.4 | io Write feature無効。Write実装自体もmemoryへextendしflushはOk |
-| bit-set 0.8.0 / bit-vec 0.8.0 / slotmap 1.1.1 | 出力候補はrustdoc。memoryの集合/arena操作 |
-| str_indices 0.4.4 / unicode-segmentation 1.13.3 / unicode-width 0.2.3 | memory文字列の索引/分割/幅。出力候補はrustdoc |
+| rv-core / rv-engine / rv-ex / rv-regex | No direct host endpoints. Engine's ExitStatus and ReadonlyWrite are a data type and an identifier |
+| fancy-regex 0.20.0 | The delegate in use passes from options_to_rabuilder through options_to_raconfig. Vendored explicit pool_capacity(1) avoids CPU queries. VM trace output is disabled by the 0 normally passed by captures_input. The guarantee does not extend to unused RegexSet or arbitrary Write expanders |
+| regex-automata 0.4.18 | The explicit value above bypasses the CPU query for Config's default pool capacity. No normal callers of with_available_parallelism_capacity |
+| regex-cursor 0.1.5 | Uses an in-memory SnapshotCursor. The cache's thread_local does not create a thread. The default pool capacity is fixed at 8, and host input candidates are in tests |
+| regex-syntax 0.8.11 | Thread Builder is cfg(test). canonicalize normalizes Unicode/intervals and does no Path operations |
+| aho-corasick 1.1.5 | Stream APIs need caller-supplied Read/Write. The current path uses in-memory Input and supplies no I/O object |
+| ropey 1.6.1 | from_reader/write_to need caller-supplied Read/Write. Core uses in-memory Rope operations |
+| log 0.4.35 | No features, default NopLogger and max level 0. The product sets no logger or level. Reaudit if a logger is introduced |
+| memchr 2.8.3 | libc candidates are in docs and output is in tests. SIMD/CPUID checks CPU features for memory searches and reads no files |
+| smallvec 1.16.4 | io Write feature disabled. The Write implementation itself extends in memory and flush returns Ok |
+| bit-set 0.8.0 / bit-vec 0.8.0 / slotmap 1.1.1 | Output candidates are in rustdoc. In-memory set and arena operations |
+| str_indices 0.4.4 / unicode-segmentation 1.13.3 / unicode-width 0.2.3 | Indexing, segmentation, and width of in-memory strings. Output candidates are in rustdoc |
 
-metadata、検索候補、分類前の原結果は`/tmp/rust-vim-handle-io-audit-db6b860`に保存する。
+Metadata, search candidates, and raw results before classification are in `/tmp/rust-vim-handle-io-audit-db6b860`.
 
-## 実行による境界観測
+## Runtime boundary observations
 
-Linux/x86_64のGDBでhandle入口と実returnを対応付け、その間のsyscall entry/returnを観測した。heap/anonymous memory/private同期は許可候補だが、下記7caseでは内部syscall自体が0だった。syscall停止はentryとreturnの両方を数えるため、件数を一意なsyscall数とはしない。
+With GDB on Linux/x86_64, we paired handle entries with actual returns and observed syscall entries and returns in between. Heap, anonymous memory, and private synchronization are candidates to allow, but the 7 cases below made 0 syscalls inside handle. Syscall stops count both entry and return and are not a count of unique syscalls.
 
-| 経路 | handle入口/return | 確認した結果 |
+| Path | handle entry/return | Verified result |
 | --- | --- | --- |
-| Insert後に保存 | 10/10 | X挿入後の本文と実保存byte |
-| read後に独立保存 | 30/30 | alpha/gamma/betaと保存byte、元file/other不変 |
-| edit後に独立保存 | 30/30 | gammaと保存byte、元file/other不変 |
-| filter後に独立保存 | 33/33 | uppercase本文と保存byte、元file不変 |
-| filename Tab補完 | 14/14 | otherへの切替とgamma本文、元file/other不変 |
-| shell | 21/21 | 実process起動、本文/元file不変 |
-| 検索不一致 | 4/4 | 検索失敗の診断、本文/元file不変 |
+| Save after Insert | 10/10 | Text after inserting X and actual saved bytes |
+| Independent save after read | 30/30 | alpha/gamma/beta and saved bytes, original file and other unchanged |
+| Independent save after edit | 30/30 | gamma and saved bytes, original file and other unchanged |
+| Independent save after filter | 33/33 | Uppercase text and saved bytes, original file unchanged |
+| Filename Tab completion | 14/14 | Switch to other and gamma text, original file and other unchanged |
+| Shell | 21/21 | Actual process launch, text and original file unchanged |
+| Search miss | 4/4 | Search failure diagnostic, text and original file unchanged |
 
-全7caseの違反/errorsは0、exitは0。外側ではopen/read/fsync/rename、directory走査、process生成等を観測した。同じ監視v3を修正前のcold regexpへ適用すると13/13でcgroup読込等の42違反を検出し、監視が既知の違反を見逃さないことを確認した。実製品/監視scriptのSHAを前後で照合した。
+All 7 cases had 0 violations/errors and exit 0. Outside handle, we observed open/read/fsync/rename, directory traversal, process creation, and other calls. Applying the same v3 monitor to the pre-fix cold regexp case detected 42 violations, including cgroup reads, across 13/13 entries and returns. This confirmed the monitor catches the known violation. Product and monitor script SHAs matched before and after.
 
-別途、commit444d24cのLinux regressionはunguarded6/guarded6を独立processで実行し、禁止open/writeのcontrol2も確認済み。元Native24比較群は全成功している。これはcold compile修正の受入であり、全handleの全入力列を動的に列挙したという意味ではない。
+Separately, the Linux regression at commit 444d24c ran 6 unguarded and 6 guarded cases in independent processes and verified 2 controls for forbidden open/write. All original 24 Native comparison groups passed. This accepts the cold compile fix and does not enumerate every input sequence for handle dynamically.
 
-## 失敗資料と限界
+## Failed runs and limitations
 
-最初の追加監査は未作成TMPDIRを指定しており、通常実行でもfile操作が失敗した。原結果を保存し、directoryを作成してから再検証した。GDBの表示とinferiorのstdoutも交差したため、v3ではfd1 writeのentry bufferを別保存して完全な状態JSONを検証した。
+The first supplemental audit specified a TMPDIR that did not exist, so file operations failed even during regular execution. We kept the original results, created the directory, and reran the audit. GDB output also interleaved with inferior stdout, so v3 saved fd1 write entry buffers separately and verified the full state JSON.
 
-straceのunwindは既知の違反でもhandle frameへ届かなかった。stackにhandleがないことを純粋性の証明には使わない。GDBの結果も選んだ7経路の実行証拠であり、任意callbackや未使用公開APIへ一般化しない。
+strace unwinding failed to reach the handle frame even for a known violation. Absence of handle on the stack is not evidence of purity. GDB results likewise provide runtime evidence for the selected 7 paths and do not generalize to arbitrary callbacks or unused public APIs.
 
-原結果、negative、7経路、source検索とmetadataは`target/verification/named-input-and-io-audit-96b1584.tar.gz`にも保存した（SHAは隣接sidecar）。静的台帳と現source/通常依存の対応、保存callbackの契約、再監査条件を最終照合した。
+Raw results, the negative control, 7 paths, source searches, and metadata are also in `target/verification/named-input-and-io-audit-96b1584.tar.gz` (SHA in the adjacent sidecar). We cross-checked the static inventory against current source and normal dependencies, the save callback contract, and the conditions for reaudit.
 
-## 標準HashMapのseed取得と受入照合
+## Standard HashMap seed retrieval and acceptance check
 
-標準ライブラリの間接I/Oも監査した。実使用rustc 1.92.0/ded5c06cfのローカルrustdoc sourceでは、std/hash/random.rs:68のRandomStateは最初のseedをthread-localへ取得し、その後はk0をmemory上で加算する。Linuxのstd/sys/random/linux.rs:164はこの初回seedをgetrandomから取得する。
+We also audited indirect I/O from the standard library. In the local rustdoc source for the rustc 1.92.0/ded5c06cf in use, RandomState at std/hash/random.rs:68 obtains its first seed into thread-local storage, then increments k0 in memory. On Linux, std/sys/random/linux.rs:164 obtains the initial seed from getrandom.
 
-Editor::defaultはrv-engine/src/lib.rs:587でOptions::defaultを呼び、options.rs:354のHashMap collectで同じthreadのseedを初期化する。EditorはRc<dyn ExHandler>を保持してSendではなく、安全なAPIでこのEditorを別threadへ移動できない。後続のhandle内でstd HashMap/HashSetを新しく作っても同じthread-local seedを使い、OS乱数の取得を繰り返さない。
+Editor::default calls Options::default at rv-engine/src/lib.rs:587, initializing the same thread's seed via HashMap collect at options.rs:354. Editor contains Rc<dyn ExHandler> and is not Send, so safe APIs cannot move it to another thread. New std HashMap/HashSet instances inside subsequent handle calls use the same thread-local seed without fetching OS randomness again.
 
-GDBのgetrandom entry時stackでも、RandomState::new→Options::default→Editor::default→ex_driver::mainを実観測した。乱数取得は全てhandle外で、後続10入口/10return・内部syscall0/errors0/exit0、期待するX挿入と保存byteを確認した。これは現標準ライブラリの実装への依存であり、toolchain更新時に再監査する。
+The GDB stack at getrandom entry confirmed RandomState::new → Options::default → Editor::default → ex_driver::main. Randomness retrieval occurred entirely outside handle, followed by 10 entries/10 returns, 0 internal syscalls, 0 errors, exit 0, and the expected X insertion and saved bytes. This relies on the current standard library implementation. Reaudit when updating the toolchain.
 
-最終照合で通常19packageのsource397fileのSHA/modeを保存した。下位4crateのsource111fileとRootの実6runtimeはcold compile修正の元Native24群受入時と同一である。直前の同製品sourceの標準8gate/2292Rust・failed0/ignored0も全成功しており、今回の変更は受入文書とチェック印だけである。全CIは2e26196の固定checkoutで別途実行中であり、この横断項目の受入をM3-M5や全CIの成功へ読み替えない。
+The final check saved SHA/mode for 397 source files across the 19 normal packages. The 111 source files in the 4 lower-level crates and 6 actual Root runtimes match acceptance of the original 24 Native groups for the cold compile fix. The preceding 8 standard gates on the same product source all passed with 2292 Rust tests, 0 failed, and 0 ignored. This change only updates the acceptance documents and checkmarks. Full CI is running separately on a pinned 2e26196 checkout. Acceptance of this cross-cutting item is distinct from success for M3-M5 or full CI.
 
-実行資料のcase名invalid-regexは元資料として保持するが、実際に観測した診断は検索不一致である。構文compile errorの検証としては数えない。最終受入JSONはhandle-final-acceptance.json、標準ライブラリ資料と追加traceはstd-source/およびhost-boundary-v3/write/random-v4-result.jsonへ保存する。
+The case name invalid-regex is retained in the original runtime evidence, but the observed diagnostic was a search miss. It does not count as verification of a syntax compile error. The final acceptance JSON is handle-final-acceptance.json. Standard library evidence and the additional trace are in std-source/ and host-boundary-v3/write/random-v4-result.json.
 
 
-## 端末コード名補完追加後の再監査（基点55776d2）
+## Reaudit after adding terminal code name completion (base 55776d2)
 
-Exのcompletion.rs/terminal_codes.rsと新completion_names.rsを再監査した。追加経路は固定84termcap名・144キー名とEditor所有のeffective入力名から候補を組み立てる。名前のsort、空値除外、大小文字比較はmemory上で完結し、型/保存callback/Root dispatcher/依存方向は変わらない。include_strの読込はcompile時である。通常19packageのsourceは398fileとなり、前受入397fileのうちExの2fileだけが変更、新1file以外の395fileはSHA/mode同一だった。
+We reaudited Ex's completion.rs/terminal_codes.rs and new completion_names.rs. The new path constructs candidates from 84 fixed termcap names, 144 key names, and effective input names owned by Editor. Name sorting, empty value exclusion, and case comparisons are in memory. Types, the save callback, Root dispatcher, and dependency direction are unchanged. include_str reads at compile time. The 19 normal packages now have 398 source files. Of the 397 files in the previous acceptance, only 2 Ex files changed, and the other 395 retained their SHA/mode, alongside 1 new file.
 
-再buildした実6runtimeとnon-doc source1123file、固定Native2実行物を凍結して、元7経路に端末名補完を加えた8経路167entry/167returnを再実行した。内部syscall0/違反0/errors0、期待する本文/保存byteと全exit0を確認した。端末名19実PTYと元端末値36実PTYも全観測field/独立保存/TTYが一致し、同sourceの標準8gate・2296Rust/failed0/ignored0も成功した。旧Native24群の記録は2e26196構成の受入資料として保持する。
+We froze the 6 rebuilt actual runtimes, 1123 non-doc source files, and 2 pinned Native executables, then reran the original 7 paths plus terminal name completion, totaling 8 paths with 167 entries/167 returns. We confirmed 0 internal syscalls, 0 violations, 0 errors, expected text and saved bytes, and exit 0 throughout. All observed fields, independent saves, and TTY state matched in 19 real PTY cases for terminal names and the original 36 real PTY cases for terminal values. The same source passed the 8 standard gates with 2296 Rust tests, 0 failed, and 0 ignored. The old 24 Native groups remain acceptance evidence for the 2e26196 configuration.
 
-新記録は/tmp/rust-vim-dynamic-termcode-55776d2/acceptance.jsonとhandle-finalに保存する。source/runtime/Nativeの終了監査は差異0。全CIは別の2e26196 checkoutでreadonly PTY観測に失敗しており、今回の再監査や新機能の通過を全CI成功へ数えない。
+New records are in /tmp/rust-vim-dynamic-termcode-55776d2/acceptance.json and handle-final. The final source/runtime/Native audit found 0 differences. Full CI on a separate 2e26196 checkout failed the readonly PTY observation. This reaudit and the new feature's passing checks do not count as full CI success.

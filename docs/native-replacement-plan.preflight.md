@@ -1,116 +1,116 @@
-# 原byte置換文字列計画の事前点検（初案のsnapshot）
+# Original-byte replacement string plan preflight (initial proposal snapshot)
 
-対象はnative-replacement-plan.md。製品実装は未着手。規則はR1「元byte/文字値/描画を分ける」、R2「slot/tilde/非同期を通して元sourceを持つ」、R3「literalとcaptureの規則を混同しない」、R4「未検証経路のguardを外さない」、R5「古い公開str APIとI/O依存方向を保つ」。計画の①〜⑥は全図で同じ順序を表す。
+Covers native-replacement-plan.md. Product implementation has not started. Rules are R1 “Separate original bytes, character values, and rendering”, R2 “Retain original source through slots, tilde expansion, and asynchronous work”, R3 “Distinguish literal and capture rules”, R4 “Keep guards on unverified paths”, and R5 “Preserve the old public str API and I/O dependency direction”. The plan's ①–⑥ have the same order in every diagram.
 
-## 使用・依存・データ
+## Usage, dependencies, and data
 
 ```text
-使用: str利用者 ──既存wrapper──▶ ① typed Engine [new]
-      Exの元source ──③ slice───▶ ① pattern/replacement bytes
-      filename string mode ────▶ ① UTF8 wrapper（rawを許可しない）
+Usage: str callers ──existing wrapper──▶ ① typed Engine [new]
+      Original Ex source ──③ slice───▶ ① pattern/replacement bytes
+      filename string mode ────▶ ① UTF8 wrapper (rejects raw bytes)
 
-依存: ③ rv-ex ───▶ ①② rv-engine ───▶ rv-core ByteText
+Dependencies: ③ rv-ex ───▶ ①② rv-engine ───▶ rv-core ByteText
                        │    │
-                       │    └──▶ ② 純粋なNativeScreen
-                       └───────▶ rv-regex（既存capture）
-      ② rv-view / startup_terminal ──▶ Engineの質問
-      filesystem I/O ──▶ Root（Engineから依存を増やさない）
+                       │    └──▶ ② Pure NativeScreen
+                       └───────▶ rv-regex (existing captures)
+      ② rv-view / startup_terminal ──▶ Engine prompt
+      filesystem I/O ──▶ Root (no additional Engine dependency)
 
-データ: 元sourceのbyte
-          ↓ ③ parse済み範囲をslice
-        ① PreviousSubstitute ──▶ tilde展開/previous_replacement
-          ↓ 元unitの先頭byteと全幅
-        ① Literal ByteText ──▶ 基底だけ再符号化＋後続slice
+Data: Original source bytes
+          ↓ ③ Slice parsed range
+        ① PreviousSubstitute ──▶ Tilde expansion/previous_replacement
+          ↓ Leading byte and full width of original unit
+        ① Literal ByteText ──▶ Reencode only base and append following slice
           ↓                        ↓
-        既存capture経路           finishの引用/行分割
-          └─────────▶ 変更済み本文/実保存byte
-        元source ──② formatter──▶ logical byte
-                         └───────▶ 物理cell＋cursor
+        Existing capture path           finish quoting/line splitting
+          └─────────▶ Edited text/actual saved bytes
+        Original source ──② formatter──▶ Logical bytes
+                         └───────▶ Physical cells and cursor
 ```
 
-既存の所在はsubstitute.rs:22,32,195,451、case.rs:75、lib.rs:555、confirm.rs:79,723、ex/substitute.rs:61,141。新規はtyped replacement入口とliteral専用経路。R1/R2/R3/R5を点検した。攻撃例はraw FF/UTF8ÿ、overlong 0、A＋overlong U+0345。全体canonical化やcapture再利用では既にNative210の反例があるため計画はそれらを棄却している。
+Existing locations are substitute.rs:22,32,195,451, case.rs:75, lib.rs:555, confirm.rs:79,723, and ex/substitute.rs:61,141. The additions are the typed replacement entry and literal-only path. Reviewed R1/R2/R3/R5. Failure probes use raw FF/UTF8ÿ, overlong 0, and A plus overlong U+0345. Native210 already supplies counterexamples to wholesale canonicalization and capture reuse, so the plan rejects both.
 
-## 実行順・状態・失敗
+## Execution order, state, and failure
 
 ```text
-順序: ③ Ex parse → ① prepare → compile → 既存候補列挙
-                                      ├─同期変更→既存undo
-                                      ├─②質問→Typed回答→既存継続
-                                      └─readonly/Load→既存要求ID→再開
+Order: ③ Ex parse → ① prepare → compile → Existing candidate enumeration
+                                      ├─Synchronous edit→Existing undo
+                                      ├─② Prompt→Typed answer→Existing continuation
+                                      └─readonly/Load→Existing request ID→Resume
 
-状態: 待機なし → compile済み
-                   ├─不一致→既存E486→後続bar停止
-                   ├─質問中→y/n/a/q/l→変更/次候補/終了
-                   ├─readonly待ち→応答/割込→既存再開/取消
-                   └─Compile失敗→型付き報告→後続bar停止
-      質問中/待機中 ──実Ctrl-C──▶ 既存queue取消/確定分保持
+State: Idle → Compiled
+                   ├─No match→Existing E486→Stop following bar
+                   ├─Prompt active→y/n/a/q/l→Edit/next candidate/exit
+                   ├─Waiting for readonly→Response/interrupt→Existing resume/cancel
+                   └─Compile failure→Typed report→Stop following bar
+      Prompt active/waiting ──Actual Ctrl-C──▶ Cancel existing queue and retain committed edits
 
-失敗: ① compile ──エラー──▶ 既存順で保存したslot/報告を保持
-      ① 展開   ──0値─────▶ 置換出力を切る（外側の本文tailは保持）
-      ② 描画   ──legacy───▶ physical cellとcursorを別々に照合
-      ③ parse  ──未接続raw▶ guardで拒否（本文を変更しない）
-      ④⑤ gate ──不一致──▶ source/実行物/失敗を保持、guard解除保留
+Failure: ① compile ──Error──▶ Retain slots/reports saved in existing order
+      ① Expansion ──Zero value──▶ End replacement output (retain outer text tail)
+      ② Rendering ──legacy───▶ Compare physical cells and cursor separately
+      ③ parse ──Unconnected raw input▶ Reject at guard (leave text intact)
+      ④⑤ gate ──Mismatch──▶ Preserve source/executables/failures and defer guard removal
 ```
 
-R2/R4を質問→割込→継続と、raw replacement→flagsの境目で攻撃した。先行query/error合成は今回pattern段階のMessageLineを再利用し、ByteTextをStringから再構成しない。状態や要求IDの新しい所有者は増やさない。元のreadonly/Load応答の順序、候補列挙の量子・Ctrl-Cを継承する。
+Challenged R2/R4 at the prompt → interrupt → continuation and raw replacement → flags boundaries. Preliminary query/error composition reuses MessageLine from the pattern phase and does not reconstruct ByteText from String. Add no new owner for state or request IDs. Preserve the original readonly/Load response order, candidate enumeration quantum, and Ctrl-C behavior.
 
-## 入力境界・負荷・構築・証明
+## Input boundaries, load, build, and proof
 
 ```text
-入力: 外部byte → 既存parse → ③ pattern/replacement範囲
-                           └→ それ以外のrawは拒否
-      数値引用/レジスタ入力 → 既存入力変換 → Engine元source
-      programmatic入力 → 元source（前者と同じ値とは限らない）
+Input: External bytes → Existing parse → ③ Pattern/replacement ranges
+                           └→ Reject other raw bytes
+      Numeric quoting/register input → Existing input conversion → Original Engine source
+      Programmatic input → Original source (may have different values)
 
-負荷: ① 展開文字列 → 一回のByteText走査 → 元unit/結合slice
-      既存regex候補数・入力量子・実行上限を増やさない
-      ② 端末幅 → 既存の中央省略 → 幅に応じたcell/位置
+Load: ① Expanded string → One ByteText scan → Original unit/combining slice
+      Preserve existing regex candidate count, input quantum, and execution limit
+      ② Terminal width → Existing middle truncation → Width-dependent cells/positions
 
-構築: ① typed所有/展開/golden
+Build: ① Typed ownership/expansion/golden
         ↓
-      ② 質問/capture/string-mode/readonly回帰
+      ② Prompt/capture/string-mode/readonly regressions
         ↓
-      ③ Ex slice/guard/Native210/物理入力
+      ③ Ex slice/guard/Native210/physical input
         ↓
-      ④標準gate → ⑤固定比較 → ⑥証跡/commit
+      ④ Standard gates → ⑤ Pinned comparisons → ⑥ Evidence/commit
 
-証明: R1 → ① Native210＋②質問/physical cursor
-      R2 → ①履歴＋③再利用/undo/継続/割込
-      R3 → ①control/composing＋旧2890/capture/string mode
-      R4 → ③negative flags＋④⑤の完了前はguard維持
-      R5 → ④旧str利用者/拡張有無build＋依存graph
+Proof: R1 → ① Native210 + ② Prompt/physical cursor
+      R2 → ① History + ③ Reuse/undo/continuation/interrupt
+      R3 → ① Control/composing + Existing 2890/capture/string mode
+      R4 → ③ Negative flags + Keep guard until ④⑤ are complete
+      R5 → ④ Old str callers/builds with and without extensions + dependency graph
 ```
 
-入力変換と置換rendererの境界を攻撃した。register/数値のFFはUnicodeÿの質問、programmatic FFは`<ff>`となる実測があり、入力側を同じbyteだと仮定する案は不可。負荷図のO(n)走査は設計であり性能達成の証明ではない。最終の100MB/p99/起動目標は別の未達条件として残す。
+Challenged the boundary between input conversion and the replacement renderer. Observations show that register/numeric FF yields a Unicode ÿ prompt and programmatic FF yields `<ff>`, ruling out an assumption of identical input bytes. The O(n) scan in the load diagram is a design property. Performance remains to be demonstrated, with the final 100 MB/p99/startup targets tracked as separate unmet criteria.
 
-## 画面・操作・画面遷移
+## Screens, operations, and transitions
 
 ```text
-画面: [1 本文preview/候補強調]
-      [2 replace with <元sourceの表示> (y/n/a/q/l/^E/^Y)?]
-      [3 物理cursor（表示Stringの長さとは別に照合）]
+Screen: [1 Text preview/candidate highlighting]
+      [2 replace with <display of original source> (y/n/a/q/l/^E/^Y)?]
+      [3 Physical cursor (compare independently of display String length)]
 
-操作: 1 ← 既存snapshot/候補/確定prefix
-      2 ← ② full captionの元byte/Native formatter/背景
-      3 ← ② NativeScreen＋通常/起動時の既存位置規則
-      y/n/a/q/l/^E/^Y ← 既存Typed応答/要求ID、独自readerを作らない
+Operations: 1 ← Existing snapshot/candidates/committed prefix
+      2 ← ② Original bytes of full caption/Native formatter/background
+      3 ← ② NativeScreen + Existing regular/startup positioning rules
+      y/n/a/q/l/^E/^Y ← Existing Typed responses/request IDs, no separate reader
 
-遷移: 通常本文 → 質問 → 受理/拒否 → 次質問/本文
-                     ├─Ctrl-E/Y→既存scroll要求→同じ質問
-                     ├─実Ctrl-C→確定分を保って本文へ
-                     └─起動時canonical→改行/VEOF→既存ACK→本文
+Transition: Regular text → Prompt → Accept/reject → Next prompt/text
+                     ├─Ctrl-E/Y→Existing scroll request→Same prompt
+                     ├─Actual Ctrl-C→Return to text and retain committed edits
+                     └─Startup canonical→Newline/VEOF→Existing ACK→Text
 
-運用: ④⑤失敗 → 原source/runtime/入力/出力を保存
-               → 同じ入力で診断 → ①〜③へ戻る
-      ⑥ローカルcommit → 次の固定clone全CI（最終完了は別判定）
+Operation: ④⑤ fail → Preserve original source/runtime/input/output
+               → Diagnose with the same input → Return to ①–③
+      ⑥ Local commit → Full CI in next pinned clone (final completion judged separately)
 ```
 
-R1/R4を質問中/回答後/ACK/後続編集で攻撃した。programmaticの5/6byte質問は末尾に旧commandの`u`が残る一方、数値/registerは空白となる。物理cellだけでなくcursorまで照合する要件を計画へ含めた。中央省略・readonly・canonicalは既存経路の全回帰を維持する。
+Challenged R1/R4 during prompts, after answers, at ACK, and during follow-up edits. Programmatic 5/6-byte prompts retain the prior command's `u` at the end, while numeric/register prompts leave a space. The plan requires comparing physical cells and the cursor. Preserve all existing regressions for middle truncation, readonly, and canonical.
 
-## 点検結果
+## Review results
 
-依存、使用、data flow、sequence、states、failure、trust、load、build、proof、screen design/spec/flow、operationsの14視点を上で描いた。永続data lifetime、DB table/ER、networkは、保存format/DB/通信を変更しないため対象外。data lifetimeはメモリ所有についてデータ図で扱う。
+The diagrams cover 14 perspectives: dependencies, usage, data flow, sequence, states, failure, trust, load, build, proof, screen design/spec/flow, and operations. Persistent data lifetime, DB tables/ER, and networking are outside scope because storage format, DB, and communication are unchanged. The data diagram covers in-memory lifetime and ownership.
 
-最大の未証明点はliteralのgroupingと質問のphysical投影。前者には既存native_string_stepを再利用する具体案とNative210の反証入力がある。後者は既存NativeScreenにcell/cursorの所有があることを読取確認したが、Raw captionへの適用結果は未実行である。計画の①〜②で実測し、③のguard解除の前に解決する。事前点検を実装成功と扱わない。
+The largest unproven points are literal grouping and physical prompt projection. Literal grouping has a concrete proposal using existing native_string_step and Native210 counterexamples. Reading existing NativeScreen confirmed ownership of cells/cursor, but applying it to raw captions remains untested. Measure both in ①–② and resolve before guard removal in ③. Preflight is separate from implementation success.
 
-#TODO(agent): UNVERIFIED — ②のlong/readonly/canonicalを含むlegacy質問描画は未検証。guard解除前にNativeのcell/cursorと比較する。計画・点検はローカルのみで、外部への送信や代理agentによる確認は行っていない。
+#TODO(agent): UNVERIFIED — Legacy prompt rendering in ②, including long/readonly/canonical, is unverified. Compare with Native cells/cursor before removing the guard. Planning and review were local only, with no external transmission or delegated agent checks.

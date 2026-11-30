@@ -1,199 +1,199 @@
-# M3 Exコーパスの監査
+# M3 Ex Corpus Audit
 
-2026-11-11、初回監査の実装基点 `8165766`、quit追加検証の基点 `79cedcc`。設計書「Ex」のMVP表と作業指示の「各コマンド5件以上、合計100件以上」を対象とする。段階の通過条件は別途、全MVPの差分一致を必要とする。件数はコマンドの出現回数ではなく、そのコマンドを対象にした独立fixtureで数える。同じfixture内の反復・後始末の `qa!`・観測用Exは加算しない。
+2026-11-11. Initial audit implementation baseline `8165766` and additional quit verification baseline `79cedcc`. This audit covers the design document's Ex MVP table and the work instruction to have at least 5 cases per command and at least 100 total. The milestone exit criteria separately require differential agreement for all MVP commands. Counts use independent fixtures targeting a command. Repetitions within one fixture, cleanup `qa!`, and Ex commands used for observation do not count.
 
-## 今回再実行した範囲
+## Scope Rerun in This Audit
 
-次の5スクリプトを変更せず実行した。全て実Ex入口を通り、本文・cursor・register・markの辞書をNativeと比較する。`:e`/`:r`/`:w`は同じファイル操作でも比較する物理ファイルの範囲が異なるため、下表へ明記する。全てCIから呼び出される。
+The following 5 scripts ran unchanged. All use real Ex entry points and compare text, cursor, register, and mark dictionaries with Native. `:e`/`:r`/`:w` are all file operations with different physical file comparison scopes, as shown below. CI calls all 5 scripts.
 
-| コマンド | 永久スクリプト（scripts/以下） | fixture数 | 当該コマンドの保守的な下限 | 物理ファイルの比較 |
+| Command | Permanent script (under scripts/) | Fixture count | Conservative lower bound per command | Physical file comparison |
 | --- | --- | ---: | ---: | --- |
-| `:d`, `:y` | differential-ex-lines.py | 170 | 各48（先頭の2本文×6範囲×4引数） | 元ファイルのbyte保持 |
-| `:m`, `:t` | differential-ex-transfer.py | 194 | 各72（先頭の3本文×6範囲×4宛先） | 元ファイルのbyte保持 |
-| `:e` | differential-ex-edit.py | 36 | 36 | 元・別・欠損pathの存在/byte |
-| `:r` | differential-ex-read.py | 87 | 87 | 物理保存byteの比較なし |
-| `:w` | differential-ex-write-range.py | 27 | 27 | 元と別名保存先の存在/byte |
+| `:d`, `:y` | differential-ex-lines.py | 170 | 48 each (first 2 text bodies × 6 ranges × 4 arguments) | Original file byte preservation |
+| `:m`, `:t` | differential-ex-transfer.py | 194 | 72 each (first 3 text bodies × 6 ranges × 4 destinations) | Original file byte preservation |
+| `:e` | differential-ex-edit.py | 36 | 36 | Existence and bytes for original, alternate, and missing paths |
+| `:r` | differential-ex-read.py | 87 | 87 | No comparison of physical saved bytes |
+| `:w` | differential-ex-write-range.py | 27 | 27 | Existence and bytes of original and alternate save destination |
 
-計514fixture。エラー条件・空buffer・undo/redoも数に含む。下限の組合せは生成コードを直接読み、ファイル全体の件数はfixture生成部分だけをASTで評価して確認した。行操作の下限にはエラーとなる範囲も含むため、成功操作だけを48/72件証明したという意味ではない。いずれも成功操作とエラーの両方を含むコーパスである。
+514 fixtures total, including error conditions, empty buffers, and undo/redo. The lower-bound combinations were checked by reading the generation code directly, and total file counts by evaluating only fixture generation through the AST. The line-operation lower bounds include ranges that produce errors. The corpus covers successful and failed operations, and the figures 48/72 count both.
 
-`differential-ex-read.py`は元ファイルをNativeへ読み込ませた後、Rootも同じ元ファイルを読み込んで全状態を比較するが、保存byteのassertはない。読込後の実保存や元file不変をこの87件で証明したとはしない。全状態は各スクリプトの観測契約に従い、別のoption/history/error-message辞書まで全て比較したとはしない。
+`differential-ex-read.py` has Native read the original file, then has Root read the same file, and compares full state without asserting saved bytes. Actual saves after reading and preservation of the original file are unverified by these 87 cases. Full state follows each script's observation contract. Separate option/history/error-message dictionaries fall outside these comparisons.
 
-## 未確定の範囲
+## Scope Pending Verification
 
-次は所在の確認までで、今回の実行済み514件へ加算しない。以前の成功履歴があっても、最新のコマンド別集計と実行が揃うまで、この監査では未検証とする。
+The following identifies existing entry points and contributes zero cases to the 514 run in this audit. Earlier passes remain unverified for this audit until current per-command counts and executions are both available.
 
-| MVPコマンド | 既存の入口 | 次に必要な証拠 |
+| MVP command | Existing entry point | Evidence needed next |
 | --- | --- | --- |
-| `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py / probe-substitute-counts.py / pty-substitute-counts.py | 2026-11-14、固定Big 8.2.3995で元112件数入力の全状態・実PTY全8fieldが一致。飽和long・訪問行なし・colon・診断と成功報告/ACKを検証し、引用465と旧963/126/480/global969の3003状態も再一致。2273Rust/標準8gate、既存14群と関連端末370/open99も成功。件数112をCI接続済み。固定実行物の加算観測を一般Cの定義済み動作とはせず、最新の置換検証は[下記](#置換コマンドの再検証) |
-| `:earlier`, `:later`の時刻指定 | differential-ex-history-time.py | 2026-11-14、実装基点2105bfe・固定Big3995で元410入力の全基本状態/履歴5値/元fileが再一致。数値/保存単位は下記の別490契約 |
-| `:undolist`の実端末表示 | pty-ex-history.py / pty-undolist-screen.py | 2026-11-14、同基点/基準で元54入力の独立保存/全TTYと、42入力208全画面/footer/cursor/全TTYが再一致。下記191状態と区別する |
-| `:set`全体 | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | 下記322値袋と42実Ex状態が成功。未対応のtermcode照会等は残件として確認する |
-| `:map`系の照会/表示等 | differential-mapping.py / pty-mapping.py / pty-silent-mapping.py | 下記で32形各5件の下限を確認。照会/特殊キー/表示の残実装と実端末比較は別途継続 |
-| `:!`全体 | differential-shell-command-argv.py / pty-shell.py | 下記argv17と実TTY17が成功。基本下限を全外部コマンド機能の通過としない |
-| `:b`, `:sp`, `:vs`, `:tabnew` | rv-exのparser tests | M3は解析だけ。実体の差分成功には数えず、M4で検証 |
+| `:s` | differential-substitute.py / differential-replacement-history.py / differential-substitute-confirm.py / probe-substitute-counts.py / pty-substitute-counts.py | On 2026-11-14, all states for the original 112 count inputs and all 8 real PTY fields matched on pinned Big 8.2.3995. Verified saturated long, no visited line, colon, diagnostics, and success reports/ACK, and reconfirmed 3003 states from quoted 465 and old 963/126/480/global969. The 2273 Rust tests, 8 standard gates, 14 existing suites, and related terminal 370/open99 also passed. The 112 count cases are connected to CI. Addition observed in the pinned executable establishes behavior for that executable only. See [below](#substitution-command-reverification) for the latest substitution verification. |
+| Time arguments for `:earlier`, `:later` | differential-ex-history-time.py | On 2026-11-14, implementation baseline 2105bfe and pinned Big3995 again matched all basic state, 5 history values, and original files for the original 410 inputs. Numeric and save-unit arguments have a separate 490-case contract below. |
+| Real terminal display of `:undolist` | pty-ex-history.py / pty-undolist-screen.py | On 2026-11-14, the same baseline and reference again matched independent saved contents and full TTY for the original 54 inputs, and 208 full screens, footers, cursors, and full TTY for 42 inputs. This is separate from the 191 states below. |
+| All of `:set` | differential-typed-options.py / differential-scoped-options.py / pty-ex.py | The 322 value sets and 42 real Ex states below passed. Unsupported termcode queries and similar cases remain open. |
+| Queries, display, and related `:map` forms | differential-mapping.py / pty-mapping.py / pty-silent-mapping.py | The lower bound of 5 cases for each of 32 forms is confirmed below. Remaining query, special key, and display implementation and real terminal comparison continue separately. |
+| All of `:!` | differential-shell-command-argv.py / pty-shell.py | The 17 argv and 17 real TTY cases below passed. The basic lower bound covers only part of external command behavior. |
+| `:b`, `:sp`, `:vs`, `:tabnew` | rv-ex parser tests | M3 covers parsing only. Count implementation differential passes when verifying them in M4. |
 
-総数514だけでは各MVPコマンドの下限を証明できないため、チェックリストの「Exコマンドの差分コーパス」とM3通過条件は未完了のまま保持する。`:q`/`:wq`は下記の追加検証で下限を確認した。`:g`/`:v`と`:normal`の下限は下記で確認した。時刻指定とundolist表示の現在証拠は末尾で更新した。set/外部コマンド等の残る監査と、設定等の残件と照合を継続する。
+The total of 514 alone cannot prove each MVP command meets its lower bound. The checklist's Ex command differential corpus and M3 exit criteria remain open. Additional verification below confirmed the `:q`/`:wq` lower bounds and the lower bounds for `:g`/`:v` and `:normal`. Current evidence for time arguments and undolist display is updated at the end. Continue the remaining audits for set and external commands and check against outstanding configuration and related work.
 
-## 証跡
+## Evidence
 
-`/tmp/rust-vim-ex-coverage-8165766/`へ実行前の5スクリプト・共通Native observer・ex-driver、SHA、実行stdout/stderr、終了値、AST生成件数を保存する。実行前後のsource/runtime SHAが同一であることを確認する。元の5スクリプトは成功時に各fixtureの全辞書を永続保存しないため、今回の保存証拠は全fixtureの実比較assertとterminal 0のログであり、514件の全辞書JSONを保存したとは扱わない。これは対象5群の再検証で、最新全CI・clean clone・性能・fuzzの成功ではない。
-
-
-## quitの追加検証（基点79cedcc）
-
-単一windowの先頭番号と後置countを一律拒否する欠陥を修正した。新Ex2testを含む1914Rust・標準8gateは成功。元main86fixtureの完全な前置を保ってquit31を追加し、後段40も維持する。主要118と後段39の全157がterminal0で成功した。
-
-quit31は受理14/拒否17。0/1/current/last/offset・正count/巨大count・未保存拒否・余分な引数・無効range・後続write停止・undo後終了を扱う。各条件でNativeとRootへ同じ入力を送り、それぞれ独立の期待file bag/exit0/全termios復元をassertする。wqは既存mainの0始まりindex11/12/55/56/57/58の6条件を下限とする（wq/wq!、別名保存の未保存拒否/force、範囲保存と終了/拒否）。観測のための後始末quitを下限へ含めない。
-
-PTYは終了・保存byte・拒否時の継続停止・全TTY属性を比較し、全register/mark・全frame・エラー文面の完全一致を証明しない。既存の設計上のLatin1拒否1条件も別の期待のまま維持する。最新全MVP/CIの成功へ広げず、M3の各コマンド監査は継続する。複数windowの選択はM4、逆順rangeの対話確認は未検証である。
-
-追加検証のsource/runtime/SHA・原126と最終157のログ・終了値・Native sourceと探索結果は`/tmp/rust-vim-ex-exit-79cedcc/`へ保存した。実行中runtimeと文書以外のsourceは不変。元observerは成功時の全raw/各fixtureの状態を永続保存しないため、157条件の全rawを保存したとは扱わない。
-
-`differential-quit.py` は50形式を通常・`silent`・`silent!` と保存済み・未保存の組み合わせで実行し、300状態の終了、診断バイト、後続設定、カーソル、変更フラグ、元ファイルを固定Vim 8.2.3995と照合する。逆順範囲の対話確認と抑止、引数・件数・範囲診断、終了および端末属性は `pty-silent-enew-quit.py` の追加8対で比較する。
+Save the 5 pre-run scripts, shared Native observer, ex-driver, SHAs, stdout/stderr, exit values, and AST generation counts in `/tmp/rust-vim-ex-coverage-8165766/`. Confirm that source/runtime SHAs match before and after execution. The 5 original scripts do not persist every fixture's full dictionaries on success. The saved evidence consists of actual comparison assertions for all fixtures and terminal 0 logs. Full dictionary JSON for all 514 was not saved. This reverification covers the 5 target suites only. Latest full CI, clean clone, performance, and fuzz passes are outside its scope.
 
 
-## global/Normal/マッピング/履歴（基点3604e40）
+## Additional Quit Verification (Baseline 79cedcc)
 
-2026-11-11開始、11-12まで継続。既存4群の入力は変更せず、生成値とコマンド別下限を監査した。
+Fixed blanket rejection of leading window numbers and trailing counts for a single window. The 1914 Rust tests, including 2 new Ex tests, and 8 standard gates passed. Added 31 quit cases after the full original prefix of 86 main fixtures and retained the later 40. All 157, comprising 118 main and 39 later cases, passed with terminal 0.
 
-| 対象 | fixture総数 | コマンド別の保守的下限 | 比較する状態とファイル |
+The 31 quit cases include 14 accepted and 17 rejected. They cover 0/1/current/last/offset, positive and huge counts, unsaved rejection, extra arguments, invalid ranges, suppressed subsequent writes, and exit after undo. Each case sends identical input to Native and Root, with independently expected file sets, exit 0, and full termios restoration asserted for each. The wq lower bound uses six existing main cases at zero-based indices 11/12/55/56/57/58 (wq/wq!, unsaved rejection and force when saving under another name, and range saves with exit or rejection). Observer cleanup quits are excluded from the lower bound.
+
+The PTY compares exit, saved bytes, continuation stopping on rejection, and all TTY attributes. Full registers and marks, all frames, and exact error wording remain unverified. The existing designed Latin1 rejection case retains its separate expectation. The per-command M3 audit continues, and current MVP and CI passes as a whole remain open. Multiple window selection belongs to M4, and interactive reversed-range confirmation is unverified.
+
+Additional verification source, runtime, SHAs, original 126 and final 157 logs, exit values, Native source, and search results were saved to `/tmp/rust-vim-ex-exit-79cedcc/`. Runtime and source other than documentation stayed fixed during execution. The original observer does not persist all raw data or all fixture states on success, so the record lacks the complete raw results for the 157 cases.
+
+`differential-quit.py` runs 50 forms across ordinary, `silent`, and `silent!` execution with saved and unsaved files, and compares exit, diagnostic bytes, subsequent settings, cursor, modified flag, and original files for 300 states against pinned Vim 8.2.3995. The additional 8 pairs in `pty-silent-enew-quit.py` compare interactive reversed-range confirmation and suppression, argument/count/range diagnostics, exit, and terminal attributes.
+
+
+## Global, Normal, Mapping, and History (Baseline 3604e40)
+
+Started 2026-11-11 and continued through 11-12. The 4 existing suites kept their inputs while generated values and per-command lower bounds were audited.
+
+| Scope | Total fixtures | Conservative per-command lower bound | States and files compared |
 | --- | ---: | --- | --- |
-| global | 969 | `g`/`global`各144で合計288、`v`/`vglobal`各144で合計288。`g!`144は別枠 | 本文/cursor/43register/71mark、実source bytes |
-| Normal | 1288 | `normal`/`norm`/`normal!`/`norm!`各297で合計1188 | 同上 |
-| mapping | 591 | 空/n/v/x/o/i/cの7prefix×map/noremap/unmap/mapclear、bang4形の計32形について各5 | 同上と補助file bags、Native observer終了値/全TTY復元 |
-| earlier/later | 490 | `earlier`366、`later`238。両方を含むfixtureは重複するため合算しない | 本文/cursor/43register/71mark、実source bytes、Native observer終了値/全TTY復元 |
+| global | 969 | 144 each for `g`/`global`, totaling 288, and 144 each for `v`/`vglobal`, totaling 288. 144 `g!` cases counted separately | Text/cursor/43 registers/71 marks and actual source bytes |
+| Normal | 1288 | 297 each for `normal`/`norm`/`normal!`/`norm!`, totaling 1188 | Same as above |
+| mapping | 591 | 5 each across 32 forms from 7 prefixes (empty/n/v/x/o/i/c) × map/noremap/unmap/mapclear plus 4 bang forms | Same as above plus auxiliary file sets, Native observer exit values, and full TTY restoration |
+| earlier/later | 490 | 366 `earlier` and 238 `later`. Fixtures containing both overlap and are counted only once in the total | Text/cursor/43 registers/71 marks, actual source bytes, Native observer exit values, and full TTY restoration |
 
-global/Normal/mapping初回はterminal0、履歴初回は4差でterminal1。履歴の観測完了待ち修正後の490と、既定falseのmapping591もterminal0で成功し、4群3338状態と実file bytesが一致した。
+The first global/Normal/mapping runs returned terminal 0. The first history run returned terminal 1 with 4 differences. After fixing the wait for history observation completion, the 490 history cases and the 591 mapping cases with the default false also returned terminal 0. All 3338 states and actual file bytes matched across the 4 suites.
 
-globalの先頭720の綴りを抽出して各144を確認した。後段81はglobalを使わないVisual対照であり、969全てをg/vの下限へ加算しない。Normalの先頭1188は実際に内側のEx normalを呼ぶ行列で、後段のNormal wrapperだけのcaseを下限から除外した。SourceのNormal wrapperと、その後にTypedで送るundo/redoの境界も元のまま維持する。
+Extracted the spellings of the first 720 global cases and confirmed 144 each. The later 81 are Visual mode controls without global, so the g/v lower bounds use only their eligible subsets of the 969. The first 1188 Normal cases form a matrix that actually calls inner Ex normal. Later cases with only a Normal wrapper are excluded. Preserve the existing boundary between the Source Normal wrapper and subsequent undo/redo sent as Typed.
 
-mappingの各5件はfixtureのcommand metadataを分類し、生成コードも確認した。履歴は各fixtureの入力に含まれる正式名を数え、同じfixture内で何度も実行しても1件とする。件数には拒否/未完の操作の対照を含むため、全てが本文を変更する成功操作という意味ではない。全体件数だけから下限を推定しない。
+For the 5 cases per mapping form, the fixture command metadata was classified and the generation code was checked. History counts full command names in each fixture input once per command, even when repeated within a fixture. Counts include controls for rejected and incomplete operations alongside successful edits. Total counts alone do not establish lower bounds.
 
-履歴初回のcase301/382/383/385は全てNative mode=cで、colon registerが最後の履歴Exでなく前のwriteだった。最終Enterを保留する独立対照では、旧timerは入力途中を採取し、Normalかつgetchar(1)==0を待つtimerは最終履歴を実行した後に採取した。回帰テストはNative callback実行のmarkerを待ってから同じ保留byteを配送し、旧誤観測/修正後の完了状態を両方assertする。history490だけ完了待ちを指定し、他の観測の最終modeを一律に変えない。10秒期限、入力490、全状態/byte比較は維持する。
+History cases 301/382/383/385 on the first run all had Native mode=c, with the preceding write in the colon register instead of the final history Ex command. In an independent control that held back the last Enter, the old timer sampled partial input, while the timer waiting for Normal mode and getchar(1)==0 sampled after executing the last history command. The regression waits for a marker confirming execution of the Native callback, then sends the same held-back byte and asserts both the old incorrect observation and the corrected completed state. Only history490 requests completion waiting. Other observations retain their final mode behavior. The 10-second deadline, 490 inputs, and full state and byte comparisons are preserved.
 
-これらのRoot側はex-driverであり、実アプリの全画面・診断文・全option/history metadataまでを今回の比較範囲には含めない。数値/保存単位の履歴を時刻指定の再検証として扱わない。Nativeのtimer終了値は別に保存する。mappingの既存case19はNative observer終了値1を明示期待する入力であり、検査プロセスの失敗を無視しているのではない。
+Root uses ex-driver for these comparisons. Full real application screens, diagnostic wording, and all option/history metadata fall outside this scope. Numeric and save-unit history are separate from reverification of time arguments. Native timer exit values are saved separately. Existing mapping case 19 explicitly expects Native observer exit 1 as part of the fixture.
 
-実行前source/runtime・fixture全生成値・全観測JSON・原4差・独立診断・回帰テスト結果・標準8gateのログとSHAを`/tmp/rust-vim-ex-global-normal-3604e40/`へ保存した。Rust1914/全8gateは成功し、ex-driverは初回と同SHAである。今回の追加で最新全CI/clean clone/性能/fuzzやM3全体を完了とはしない。
+Pre-run source and runtime, all generated fixture values, observed JSON, the original 4 differences, independent diagnostics, regression results, and 8 standard gate logs and SHAs were saved to `/tmp/rust-vim-ex-global-normal-3604e40/`. The 1914 Rust tests and all 8 gates passed, and ex-driver has the same SHA as the first run. Latest full CI, clean clone, performance, fuzz, and M3 overall remain open.
 
-修正前後のcross-run監査ではfixture directoryの文字列だけを正規化し、mapping591の全観測、履歴のRoot490状態、初回に差のなかったNative486の全観測が不変であることも確認した。run内のNative/Root辞書と実byteは無加工で比較する。global/Normalが使うobserver/fixture/Rust sourceとex-driverも実行前後同SHAである。履歴初回4差と失敗終了値1は別保存し、最終成功へ置き換えない。
+The cross-run audit before and after the fix normalized only fixture directory strings and confirmed that all 591 mapping observations, all 490 Root history states, and all 486 Native observations without an initial difference stayed unchanged. Within each run Native/Root dictionaries and actual bytes were compared directly. The observer, fixtures, Rust source, and ex-driver used by global/Normal also had the same SHAs before and after. The first history run's 4 differences and exit 1 remain separately recorded.
 
 
-## 残る基本コーパス下限（基点37360a4、2026-11-12）
+## Remaining Basic Corpus Lower Bounds (Baseline 37360a4, 2026-11-12)
 
-入力・期待・期限を変えず、undolist191、scoped option42、typed option322、shell argv/cwd17、実shell PTY17が全terminal0で成功した。置換963と既存ファイル/行操作5群514も現行実行物で再検証し全成功。実行前後のsource870と4実行物のSHAは不変である。
+With inputs, expectations, and deadlines unchanged, undolist191, scoped option42, typed option322, shell argv/cwd17, and real shell PTY17 all passed with terminal 0. Substitution963 and the 514 cases in the existing 5 file and line operation suites were reverified on the current executables and all passed. The 870 source entries and 4 executables had identical SHAs before and after.
 
-| 検査 | コマンド別下限 | 比較契約 |
+| Check | Per-command lower bound | Comparison contract |
 | --- | ---: | --- |
-| undolist191 | 先頭の通常入力行列120 | 本文/cursor/43register/71mark、履歴seq_cur/seq_last/save_cur/save_last/time_cur、source bytes。Native test_settimeとRootの時刻eventを使用 |
-| scoped option42 | setを含む42fixture | 同じ基本状態とnu/sw/icのlocal/global値、元/別file bytes |
-| typed option322 | setを含む322fixture | 8 optionの値袋・成功時の照会文字列・エラー有無。エラー文面の一致ではない |
-| shell argv17 | 外部コマンド17 | 実argv/cwdのbyte配列 |
-| shell PTY17 | 外部コマンド17 | 子のTTY/入力/終了診断token、ACK後の編集/保存byte、親exit0、全termios復元。全frame比較ではない |
-| substitute963 | 先頭の通常置換48 | 本文/cursor/43register/71mark/source bytes |
-| file/line514 | 初回表の下限を現行実行物で再検証 | 各スクリプトの従来契約。read87に保存byte比較は追加していない |
+| undolist191 | Initial matrix of 120 ordinary inputs | Text/cursor/43 registers/71 marks, history seq_cur/seq_last/save_cur/save_last/time_cur, and source bytes. Uses Native test_settime and Root time events |
+| scoped option42 | 42 fixtures including set | Same basic state plus local/global values of nu/sw/ic and original/alternate file bytes |
+| typed option322 | 322 fixtures including set | Values for 8 options, query string on success, and whether an error occurred. Error wording is outside the contract |
+| shell argv17 | 17 external commands | Actual argv/cwd byte arrays |
+| shell PTY17 | 17 external commands | Child TTY, input, and exit diagnostic tokens, edited/saved bytes after ACK, parent exit 0, and full termios restoration. Full frames are outside the contract |
+| substitute963 | First 48 ordinary substitutions | Text/cursor/43 registers/71 marks/source bytes |
+| file/line514 | Lower bounds from the initial table reverified on current executables | Each script's existing contract. read87 still excludes saved bytes |
 
-これでM3実体対象の19コマンド（w/q/wq/e/r/s/g/v/d/m/t/y/normal/earlier/later/undolist/set/map系/!）について各5件以上の基本fixtureを特定・検証した。map系は別途32形それぞれ5件。合計100件以上はex-linesの170組が初期本文/打鍵の組としても全て異なることを確認して証明し、コマンドが重複するfixtureの加算には頼らない。b/sp/vs/tabnewの実体はM4であり、ここへ含めない。
+This identifies and verifies at least 5 basic fixtures each for the 19 commands implemented in M3 (w/q/wq/e/r/s/g/v/d/m/t/y/normal/earlier/later/undolist/set/map family/!). The map family separately has 5 cases for each of 32 forms. The total of at least 100 is established by confirming that all 170 ex-lines pairs of initial text and keystrokes are distinct, without counting overlapping command fixtures twice. Implementation of b/sp/vs/tabnew belongs to M4 and is outside this count.
 
-q/wqの保存・終了と前段3338状態については既存証跡を参照し、前段のfinal-source870が今回実行前の全sourceと同SHA、q/wqを実行したCLIも今回と同SHAであることを直接確認した。記録するのは基本コーパス下限の完了であり、全Vim挙動やMVP通過条件の完了ではない。置換の境界保護は既知の差異として保持する。設定・外部コマンド等の残件は別項に記録する。
+Existing evidence covers q/wq saving and exit and the earlier 3338 states. The earlier final-source870 was checked directly against all source before the current run, and the CLI that ran q/wq also matched the current SHA. This completes the basic corpus lower bound. Full Vim behavior and MVP exit criteria remain open. Keep the substitution boundary guard as a known difference. Record remaining configuration and external command work separately.
 
-証跡は`/tmp/rust-vim-ex-remaining-37360a4/`。undolist/scoped/substituteとshellの全観測を保存した。typed option322とfile/line514は従来scriptが全観測JSONを保存しないため、成功ログ・実行source・fixture生成値の契約として扱い、全JSONを保存したとはしない。補助auditの初回はsubstituteのNative欄がnativeではなくvimというschemaの違いで停止し、元結果を変えずschemaに合わせて再監査した。Rust/CI/test sourceは今回変更していない。
-
-
-## 上流3995への参照固定後の確認置換
-
-基点f4de1a9で上流3995の旧963/126/969/引用区切り465とPTY26は成功したが、確認480には終了cursor14・undo後の前位置mark10の24差があった。終了時のclampはUbuntu修正版に合わせたものだった。独立timerのq/Escape/Ctrl-C/yqを根拠に仮想EOLを保持し、Typed Ctrl-CのInterruptedは既存の本文cursor報告APIへ渡す。
-
-修正後の同じ480入力/全state/file比較は全件一致した。新Main4は終了直後と後続queryの全24行/cursor・独立保存/終了/TTY、既存145は質問到達/保存/TTY、W10 30は既存の全phase比較が一致した。Rust2002件/標準8gate、最終audit954項目/errors=[]。証跡は/tmp/rust-vim-confirm-canonical-f4de1a9/final。先の2523状態は修正前の上流結果であり、全3003を最終実行物で再実行したとはしない。Native UB10、112件数診断の28差、全MVP/最新clone全CI/性能/fuzzの残件は維持する。
-
-more/nomore: pty-more-ack.pyの18条件はtyped/map/noremapとb/k/Upの全画面・独立保存・TTYを比較する。pty-nomore-output.pyの15条件はrange/global print/global readとEnter/k/Up/dd/Ctrl-Dの全phase・保存/元file・TTYを比較する。長いreadonly混在/resizeの全組合せは未検証。
-
-Moreナビゲーション: pty-more-navigation.pyはpending/完了ACK×Up/Down/PageUp/PageDownの8条件を比較し、元のfollowing差8件を修正した。pty-nomore-output.pyは元15条件を保持してreadonly30回read×応答5を加えた20条件。全phase・保存/元file・終了/TTYが一致しCIへ登録した。
-
-外部長出力ACK: pty-more-ack.pyは元18入力を先頭に保持し、seq 1 60の長出力18を追加した36条件。more/nomore×typed/map/noremap×b/k/Upの全partial/final frame・独立保存/TTYが一致する。基点3ebad39のRust/Cargoと6runtimeは不変で、旧ACK16/shell17・実argv17も再検証した。69PTY条件のうちshell17は元のTTY/保存/診断契約であり、全frame比較52条件とは区別する。
-
-Select所属データのEx更新: differential-select-mapping.pyは4コマンド×global/buffer×3変種の24に省略4・優先/拒否/clear/script8を加え36入力。各コマンド6以上で、mapargの6mode有効定義・rhs/remap/script/buffer・error有無を比較する。新mapping-state-driverはASCII fixture専用であり、Select編集UIや全画面の証拠ではない。原36差を修正後に全件一致、旧mapping591全状態/元byte・PTY47保存/TTY復元も成功した。
-
-Mapping照会: differential-mapping-list.pyは9 mode指定×remap/script×scopeの54、文字/キー名17、ambiwidth3、所属/順序/prefix/未定義14の元88に、raw C1複数行2を加えた90。Native redir原文を保持し先頭改行だけを除いて全空白/行順を比較する。pty-mapping-list.pyは元4を保ちbar取消/完了・nomore・79/80/81桁の6、C1 mapping3と既存termcode2を加え15。全24行/cursor・ACK後/後続・独立保存/元file/退出/TTYを比較する。原88・元4・80桁・C1の全失敗は別名保持し全件修正した。旧Select36/mapping591/termcode1122と既存PTY47/range21/resize26も再検証、最終2019Rust/標準8gate/audit3565が成功した。属性色や任意混在の証拠ではない。
-
-## 時刻履歴・undolist表示の現在証拠（基点2105bfe、2026-11-14）
-
-固定Big8.2.3995（SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe）で、既存3scriptを無変更・同じ期限で直列実行し、時刻410・履歴PTY54・undolist42入力208画面が全exit0で成功した。実8runtimeと追加のhistory-screen/terminal-app-driverを含む実使用10本、全source、基準Vim、helperのSHA/modeを比較前後で照合した。
-
-時刻410は本文/cursor/43register/71markとseq_cur/seq_last/save_cur/save_last/time_cur、元file byteを比較し、Native全undotreeとobserver終了値も保持する。Native全undotreeをRoot全treeとの一致とは扱わない。54PTYはそれぞれ独立期待保存と全TTY復元を比較し、全画面比較とはしない。undolist42は208個の全cell/footer/cursorと端末復元を比較する。Nativeの元fileを保存するが、Rootの実保存の証拠には加算しない。
-
-証跡/tmp/rust-vim-history-audit-2105bfe。監査21611/errors=[]、予測hit、全worker/childの終了とOS handle消滅を確認。製品コード変更0、Rust2273/標準8gateは2105bfe受入時の成功を保持し今回再実行したとはしない。M3親、set/file/外部の残る契約、Native UB10、最新clone全CI/性能/fuzzと全goalは未達のまま維持する。
-
-基点 `111b38e` の隔離再監査では、case 404で保存直後、キューにあるCtrl-Rを処理する前の固定Vimを採取して410件中1件が差になった。100ms・250msの保存遅延を加えた対照で再現し、Normalモードに加えて未処理入力を確認する既存の採取条件を時刻指定にも適用した。元の410件の入力、時刻注入、本文・カーソル・レジスタ・マーク・履歴5値・ファイルバイトの全比較を通過した。一時ディレクトリ名の違いを揃えると、再実行間で変化した採取は固定Vimのcase 404だけだった。証跡は `/tmp/rv-m3-corpus-111b38e.xPxKVO/` の `differential-ex-history-time.original.json`、`differential-ex-history-time.fixed.json`、`history-404-delayed-write.json`、`history-observer-barrier-*-timed-redo.json`。
-
-## 通常確認質問の原4画面（実装基点7f1aa7e、2026-11-14）
-
-全CIを止めた待機testを修正した後の追加監査で、通常確認だけ日本語の質問文が残る4差を発見した。元4入力の全回収後にinitial questionの等値をassertし、Engineのexact文面unitとともに先行redを保存した。literal1箇所の修正後、原Nativeを変えず初期4/回答後/後続queryの全frame/cursor・独立保存/TTYが一致した。
-
-既存480全状態/元fileと、確認保存145/readonly30/報告180も再成功。後者210の画面は従来のstatus行投影を保持し、145は質問到達/独立保存/TTYの契約である。2274Rust/標準8gate・実8runtimeが成功、監査41219/errors=[]。証跡/tmp/rust-vim-confirm-prompt-7f1aa7e。全MVP/全CIの成功とはしない。
+Evidence is in `/tmp/rust-vim-ex-remaining-37360a4/`. All undolist/scoped/substitute and shell observations were saved. Existing scripts for typed option322 and file/line514 do not save full observation JSON, so their evidence is the success logs, executed source, and fixture generation contract. The first auxiliary audit stopped because substitute used vim for its Native field instead of native. It was rerun against the actual schema with original results intact. Rust, CI, and test source stayed fixed.
 
 
-## 置換コマンドの再検証
+## Confirmed Substitution After Pinning the Reference to Upstream 3995
 
-`3bda06d` の実行物を固定し、Vim 8.2.3995で通常987、確認付き480、引用区切り465、原バイト区切り237、置換履歴126、件数112の各コーパスが一致した。実端末では確認待ちと保存145件、パターン診断10件、既定フラグ121件、区切り13件、件数112件と件数専用13件がそれぞれ成功した。確認後のカーソルと完了報告の比較も成功した。
+At baseline f4de1a9, the upstream 3995 runs for the old 963/126/969, quoted delimiter 465, and PTY26 passed. The 480 confirmation cases had 24 differences, comprising 14 exit cursors and 10 previous-position marks after undo. Clamping on exit had followed the Ubuntu-patched version. Keep virtual EOL based on independent timer observations for q/Escape/Ctrl-C/yq and pass Typed Ctrl-C Interrupted to the existing text cursor reporting API.
 
-大小無視の異常な一致終端は12条件で境界保護を検証した。大小変換の別比較では、本文12条件と保存10条件が一致し、Latin1保存を拒否する2条件も確認した。[既知の差異](known-differences.md)
+The same 480 inputs matched all states and files after the fix. The new Main4 matched all 24 lines and the cursor just after exit and after the following query, with independent saved contents, exit, and TTY. The existing 145 matched prompt arrival, saved contents, and TTY, and W10 30 matched all phases under its existing contract. 2002 Rust tests and 8 standard gates passed. Final audit had 954 entries/errors=[]. Evidence is in /tmp/rust-vim-confirm-canonical-f4de1a9/final. The earlier 2523 states are upstream results before the fix. A run of all 3003 with the final executable remains outstanding. Keep the 10 Native UB cases, 28 differences in 112 count diagnostics, all MVP, full CI on a current clone, performance, and fuzz open.
 
-スクリプト・実行物・基準VimのSHA-256を照合した。件数112の状態、実端末の全8項目、件数専用13件も同じ実行物で再実行した。証跡は `/tmp/rv-substitute-audit-3bda06d.8IVGfK/`。M3の通過条件はチェックリストで追跡する。
+more/nomore. The 18 pty-more-ack.py cases compare full screens, independent saved contents, and TTY for typed/map/noremap and b/k/Up. The 15 pty-nomore-output.py cases compare all phases, saved contents and original files, and TTY for range/global print/global read and Enter/k/Up/dd/Ctrl-D. Arbitrary combinations of long output mixed with readonly and resize remain unverified.
 
-## 外部コマンドの履歴・引用・応答画面
+More navigation. pty-more-navigation.py compares 8 cases for pending/completed ACK × Up/Down/PageUp/PageDown and the original 8 following-screen differences were fixed. pty-nomore-output.py retains the original 15 and adds 30 readonly reads × 5 responses for 20 cases. All phases, saved contents and original files, exits, and TTY matched and were added to CI.
 
-| 対象 | 比較した項目 | 結果 |
+External long output ACK. pty-more-ack.py keeps the original 18 inputs first and adds 18 long-output cases with seq 1 60, totaling 36. All partial/final frames, independent saved contents, and TTY match for more/nomore × typed/map/noremap × b/k/Up. Rust/Cargo and 6 runtime executables are unchanged from 3ebad39, and old ACK16/shell17 and real argv17 were reverified. Of the 69 PTY cases, shell17 follows its original TTY/save/diagnostics contract and is separate from the 52 full-frame cases.
+
+Ex updates to Select membership data. differential-select-mapping.py uses 24 inputs from 4 commands × global/buffer × 3 variants, plus 4 abbreviations and 8 precedence/rejection/clear/script cases, for 36. Each command has at least 6 cases. It compares effective maparg definitions in 6 modes, rhs/remap/script/buffer, and whether errors occur. The new mapping-state-driver is specific to ASCII fixtures, leaving Select editing UI and full screens outside its evidence. All original 36 differences were fixed, and old mapping591 full state and original bytes and PTY47 saved contents and TTY restoration passed.
+
+Mapping queries. differential-mapping-list.py adds 2 multiline raw C1 cases to the original 88, for 90. The original cases include 54 from 9 mode selections × remap/script × scope, 17 characters/key names, 3 ambiwidth cases, and 14 membership/order/prefix/undefined cases. It retains original Native redir output and removes only the leading newline to compare all whitespace and line order. pty-mapping-list.py retains the original 4 and adds 6 for bar cancellation/completion, nomore, and columns 79/80/81, 3 C1 mappings, and 2 existing termcode cases, for 15. It compares all 24 rows and cursor, post-ACK and following state, independent saved contents, original files, exit, and TTY. All original 88, original 4, column 80, and C1 failures were retained separately and fixed. Old Select36/mapping591/termcode1122 and existing PTY47/range21/resize26 were reverified. Final 2019 Rust tests, 8 standard gates, and audit3565 passed. Attribute colors and arbitrary combinations remain outside this evidence.
+
+## Current Time-Based History and Undolist Display Evidence (Baseline 2105bfe, 2026-11-14)
+
+The 3 existing scripts ran serially without changes and with their original deadlines on pinned Big Vim 8.2.3995 (SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe). Time410, history PTY54, and undolist42 inputs with 208 screens all returned exit 0. SHAs and modes were checked before and after comparison for all 10 used executables, including the 8 actual runtime executables and additional history-screen/terminal-app-driver, all source, reference Vim, and helpers.
+
+Time410 compares text/cursor/43 registers/71 marks, seq_cur/seq_last/save_cur/save_last/time_cur, and original file bytes. It also retains Native's full undotree and observer exit value, with full Native/Root tree agreement outside the contract. Each of the 54 PTY cases compares independently expected saved contents and full TTY restoration. Full frames are outside that contract. Undolist42 compares all cells, footers, and cursors for 208 screens along with terminal restoration. Native original files are saved separately from evidence of actual Root saves.
+
+Evidence is in /tmp/rust-vim-history-audit-2105bfe. Audit 21611/errors=[], prediction confirmed, and all workers and children exited with OS handles gone. Product code changes totaled 0. The prior 2273 Rust tests and 8 standard gates passed at 2105bfe acceptance and were not rerun here. The M3 parent, remaining set/file/external contracts, 10 Native UB cases, full CI on a current clone, performance, fuzz, and the overall goal remain open.
+
+The isolated re-audit at baseline `111b38e` captured pinned Vim for case 404 just after save and before queued Ctrl-R was processed, yielding 1 difference out of 410. Controls with save delays of 100ms and 250ms reproduced it. The existing capture condition that checks for pending input as well as Normal mode was applied to time arguments. All 410 original inputs passed with time injection and full comparison of text, cursor, registers, marks, 5 history values, and file bytes. After normalizing temporary directory names, pinned Vim case 404 was the only observation that changed between runs. Evidence in `/tmp/rv-m3-corpus-111b38e.xPxKVO/` includes `differential-ex-history-time.original.json`, `differential-ex-history-time.fixed.json`, `history-404-delayed-write.json`, and `history-observer-barrier-*-timed-redo.json`.
+
+## Original 4 Ordinary Confirmation Screens (Implementation Baseline 7f1aa7e, 2026-11-14)
+
+An additional audit after fixing the waiting test that blocked full CI found 4 differences where the prompt stayed in Japanese only for ordinary confirmation. Initial prompt equality was asserted after collecting all 4 original inputs, and the initial failing results were saved with the exact wording unit test in Engine. After fixing 1 literal and keeping the original Native observations, all frames and cursors for the initial 4, after answering, and after the following query matched, along with independent saved contents and TTY.
+
+The 480 existing full states and original files, and confirmation save145/readonly30/report180 also passed again. The latter 210 screens retain the existing status line projection, and the 145 follow the prompt arrival, independent save, and TTY contract. The 2274 Rust tests, 8 standard gates, and 8 actual runtime executables passed. Audit 41219/errors=[]. Evidence is in /tmp/rust-vim-confirm-prompt-7f1aa7e. The full MVP and full CI remain open.
+
+
+## Substitution Command Reverification
+
+With the `3bda06d` executables fixed, the ordinary987, confirmation480, quoted delimiter465, original byte delimiter237, substitution history126, and count112 corpora matched Vim 8.2.3995. Real terminal runs passed 145 cases for awaiting confirmation and save, 10 pattern diagnostics, 121 default flags, 13 delimiters, 112 count cases, and 13 count-specific cases. Cursor and completion report after confirmation also matched.
+
+Boundary guards for anomalous case-insensitive match endpoints were verified in 12 cases. A separate case conversion comparison matched 12 text and 10 save cases and confirmed 2 Latin1 save rejections. [Known differences](known-differences.md)
+
+SHA-256 values were compared for scripts, executables, and reference Vim. The 112 count states, all 8 real terminal fields, and 13 count-specific cases were rerun with the same executables. Evidence is in `/tmp/rv-substitute-audit-3bda06d.8IVGfK/`. The checklist tracks the M3 exit criteria.
+
+## External Command History, Quoting, and Response Screens
+
+| Scope | Items compared | Result |
 | --- | --- | --- |
-| 範囲なしの `:!` と履歴 | 空・未設定・原バイトを含む履歴と、連続する `!`、バックスラッシュ。子に渡った引数と起動回数 | `3e1c7c5` の315件で一致。実端末26対では端末属性の復元も照合 |
-| 範囲フィルタ・`:read !`・`:write !` | 一時ファイルとパイプ、空の引数から通常のコマンドまで、`shellquote`・`shellxquote`。子の引数と標準入力、本文、カーソル、変更フラグ、元ファイル | `403b009` の72対で一致。実際の `/bin/sh` を通る実端末6対でも保存バイト、端末復元と書き出し入力を照合 |
-| シェル後の `E486` | Enter・Ctrl-L・移動、分割入力した `:set nu`・`:set nu?`、確定後の画面 | `403b009` で前者3手順は全段階一致。後者は待機の境目の途中画面に差があり、確定後に120 msを追加して採取した画面と以後の画面が一致 |
+| `:!` without a range and history | Empty and unset history and history with original bytes, consecutive `!`, and backslashes. Child arguments and launch counts | 315 matches at `3e1c7c5`. 26 real terminal pairs also checked terminal attribute restoration |
+| Range filters, `:read !`, and `:write !` | Temporary files and pipes, empty arguments through ordinary commands, and `shellquote` and `shellxquote`. Child arguments and stdin, text, cursor, modified flag, and original files | 72 pairs matched at `403b009`. 6 real terminal pairs through actual `/bin/sh` also checked saved bytes, terminal restoration, and input sent on write |
+| `E486` after shell | Enter, Ctrl-L, and movement, split input of `:set nu` and `:set nu?`, and screen after submission | At `403b009` all phases matched for the first 3 sequences. For split input the intermediate screen at the waiting boundary differed, while the screen captured with another 120 ms after submission and all later screens matched |
 
-応答画面の再調査では `:q!` で終了し、画面・カーソルと元ファイルの不変、端末復元を比較した。この調査の件数は保存検証に含めない。既知の入力順については確定後の状態まで一致し、発生時刻が揃うことは未確認。外部コマンド全体の差分とM3の通過条件はチェックリストで追跡する。
+The follow-up on response screens exited with `:q!` and compared screen, cursor, preservation of original files, and terminal restoration. These cases are outside the save verification count. For the known input order the state matched through submission. Matching event timing remains unverified. The checklist tracks differential coverage of external commands overall and M3 exit criteria.
 
-証跡は `/tmp/rv-m3-shell-history.2jEyet/`、`/tmp/rv-m3-filter-shellquote.sbO9Ze/`、`/tmp/rv-m3-serialized-ci.a0foFn/` の比較結果と実端末ログ。
+Evidence consists of comparisons and real terminal logs in `/tmp/rv-m3-shell-history.2jEyet/`, `/tmp/rv-m3-filter-shellquote.sbO9Ze/`, and `/tmp/rv-m3-serialized-ci.a0foFn/`.
 
 
-## 2026-11-26 ファイル名とExの再監査
+## 2026-11-26 Filename and Ex Re-Audit
 
-作業ディレクトリを使った相対・絶対表記の照合候補で、固定Vim 8.2.3995との12群、延べ5,303状態を再検証した。両試験ディレクトリのex-driverと固定VimのSHA-256は同じだった。通常置換の大文字小文字境界データと比較スクリプトも実行前後で照合した。
+A candidate that compares relative and absolute names using the working directory was reverified against pinned Vim 8.2.3995 in 12 suites covering 5,303 states in total. SHA-256 matched for ex-driver and pinned Vim across both test directories. The ordinary substitution case boundary data and comparison scripts were checked before and after execution.
 
-| 対象 | 検証数 | 各群で比較した項目 |
+| Scope | Cases verified | Items compared in each suite |
 | --- | ---: | --- |
-| 編集・読込・範囲保存・終了 | 116・87・27・300 | 本文、移動、状態。編集・範囲保存・終了は各スクリプトが検査する保存先、終了は診断も比較 |
-| 行の削除・ヤンクと移動・複製 | 170・194 | 観測状態と元ファイルの不変 |
-| global・Normal・マッピング | 969・1,288・591 | 観測状態と各スクリプトが検査する元ファイル、補助ファイル |
-| 履歴・局所設定・通常置換 | 490・84・987 | 本文、カーソル、マーク等。履歴は履歴番号、局所設定は局所値とグローバル値、通常置換は元ファイルの不変も比較 |
+| Edit, read, range write, and quit | 116, 87, 27, 300 | Text, movement, and state. Edit, range write, and quit also compare destinations checked by their scripts, and quit compares diagnostics |
+| Line deletion and yank, move and copy | 170, 194 | Observed state and original file preservation |
+| Global, Normal, and mapping | 969, 1,288, 591 | Observed state and the original and auxiliary files checked by each script |
+| History, local options, and ordinary substitution | 490, 84, 987 | Text, cursor, marks, and other state. History also compares history numbers, local options compare local and global values, and ordinary substitution compares original file preservation |
 
-証跡は `ex-audit-replay-latest` と `buffer-path-identity-latest` の `file-audit-latest`。別名の同一inode照合を加えた実装の検証と、最新コミットからの全CIは進捗記録で追跡する。
-
-
-同じバッファ照合候補を使った外部コマンド比較では、引数17、読込・保存75、リダイレクト96、改行54と実端末2対、入出力・遅延読込150、ファイル名代入468件が一致した。実端末のTTY・保存26対、コマンド表示・原バイト12対、画面、コマンド継続、保持画面、リサイズの各群も固定Vimと比較した。
-
-コマンド表示と実TTYの試験は通常ディスクの初回に各1条件で止まった。コマンド表示は200 ms後の端末属性の検査、実TTYは子の完了後の保存待ちだった。tmpfsで全入力を通過後、同じ入力・比較・期限のまま通常の `/tmp` で12対・26対を再実行し、成功した。保存待ちの単独対照は通常ディスクで3回の同期が0.143・0.280・0.301秒で完了した。証跡は `shell-audit-latest` の `disk-final-status.tsv`、出力JSONと `sync-traces`。
+Evidence is in `ex-audit-replay-latest` and `file-audit-latest` under `buffer-path-identity-latest`. The progress record tracks verification of the implementation that adds same-inode comparison for alternate names and full CI from the latest commit.
 
 
-### 外部コマンドの追加比較
+External command comparisons on the same buffer identity candidate matched 17 argument, 75 read/write, 96 redirection, 54 newline and 2 real terminal pairs, 150 I/O and delayed read, and 468 filename substitution cases. The real terminal TTY/save26 pairs, command display/original bytes12 pairs, and screen, command continuation, retained screen, and resize suites were also compared with pinned Vim.
 
-`0f90e1b` の製品実行物で、追加入力17群を固定Vim 8.2.3995と比較した。通常の外部コマンド、名前引用49、名前の文字と診断225、カーソル参照36、シェル設定70、起動フラグ42、実行失敗9、一時ファイル・パイプの原バイト28、空シェルの状態144と実端末32対、単独の空シェル7対、silentの実端末38対、読込46対、保存27対、端末コード・無名ファイル・シェル補完を含む。
-
-通常ディスクで使う一時ファイル名の期待値を照合する群は `/tmp` で再実行した。補完の比較データを確認した。空シェルとsilentの実端末試験は、診断、シェルからの復帰、本文とカーソルの復帰を従来と同じ上限で待ち、元の画面比較をすべて通した。証跡は `shell-supplement-latest`、`empty-filter-ready-latest` と `silent-autowrite-ready-latest`。先行比較と合わせて外部コマンドの29群を通過した。
+The command display and real TTY tests each stopped on 1 case in the first run on regular disk. Command display stopped at a terminal attribute check after 200 ms, and real TTY stopped waiting for a save after child completion. After all inputs passed on tmpfs, the 12 and 26 pairs were rerun on ordinary `/tmp` with identical inputs, comparisons, and deadlines and passed. In the standalone save-wait control, 3 syncs on regular disk completed in 0.143, 0.280, and 0.301 seconds. Evidence is in `disk-final-status.tsv`, output JSON, and `sync-traces` under `shell-audit-latest`.
 
 
-### オプション値補完
+### Additional External Command Comparisons
 
-宣言済み数値・文字列36種を固定Vim 8.2.3995のコマンド行から採取した。正式名・短縮名、3スコープ、5演算子について既定値1,065件と明示設定1,065件を比較した。既定値は設計の `fileencodings` の違い30件を照合し、明示設定は全件一致した。wildcharmの数値は527件、shellとviminfofileの入力済みファイル名補完は原バイト・空白・HOME・環境変数を含む360件が一致した。
+The product executable at `0f90e1b` was compared with pinned Vim 8.2.3995 on 17 additional input suites. They include ordinary external commands, 49 filename quoting cases, 225 filename character and diagnostic cases, 36 cursor references, 70 shell settings, 42 launch flags, 9 execution failures, 28 temporary file/pipe original byte cases, 144 empty shell states and 32 real terminal pairs, 7 standalone empty shell pairs, 38 silent real terminal pairs, 46 read pairs, 27 write pairs, terminal codes, unnamed files, and shell completion.
 
-補完の既存12群は、値・端末コード名と値・診断後の再描画・特殊起動キー・候補巡回と一覧・環境変数と識別子を含む。環境変数と識別子を必要な比較データとともに再実行し、全群が通過した。証跡は `/tmp/rust-vim-m3-option-matrix-latest` と `/tmp/rust-vim-m3-option-path-latest` の参照先。
-### 設定とマッピング
+Suites that check expected temporary names on regular disk were rerun in `/tmp`. The completion comparison data was checked. Real terminal tests for empty shell and silent waited for diagnostics, return from the shell, and text and cursor restoration with the existing limits, and passed all original screen comparisons. Evidence is in `shell-supplement-latest`, `empty-filter-ready-latest`, and `silent-autowrite-ready-latest`. With the earlier comparisons, 29 external command suites passed.
 
-`0f90e1b` の製品実行物を固定Vim 8.2.3995と比較した。16群は設定の型・スコープ・復元・一括リセット・原バイト、固定端末コード、モードとマッピング属性、照会・補完・実端末出力を対象とする。設定出力138対では画面・保存・端末復元を比較した。設定の値袋と診断322状態、マッピングのキーレクサ336状態、端末コードの既定84件と操作36件、マッピングの実端末56件も通過した。端末コードの定義ソースと端末ドライバの複製が不足した2群は、固定入力を補って同じ試験を完走した。結果と入力は `/tmp/rust-vim-m3-settings-scope-latest` が指すディレクトリの `status.tsv`、`replay-status.tsv`、ハッシュ一覧、各ログに保存した。
 
-### 同じファイルの別名への保存
+### Option Value Completion
 
-相対・絶対表記、`..`、シンボリックリンク、ハードリンクと別ファイルへの保存を比較した。既存の範囲保存27状態と追加22状態は、保存内容、変更フラグ、現在と代替のファイル名、診断と後続Ex、inodeとリンク構成が一致した。実端末では同じ実体を指す4種の名前に `:wq` と `:wq!` を実行し、8対で保存、終了、リンク構成、端末復元まで確認した。通常ディスクでの `:wq` の完了待ちを保存し、実端末8対は一時メモリで完走した。証跡は `/tmp/rust-vim-m3-write-alias-latest` が指すディレクトリの `verify-latest` にある。
+Collected 36 declared numeric and string options from the command line in pinned Vim 8.2.3995. Compared 1,065 default and 1,065 explicit settings across full and abbreviated names, 3 scopes, and 5 operators. The default checks verified 30 designed `fileencodings` differences, and all explicit settings matched. Numeric wildcharm matched 527 cases and entered filename completion for shell and viminfofile matched 360 cases including original bytes, whitespace, HOME, and environment variables.
 
-### M3対象19コマンドの統合比較
+The 12 existing completion suites include values, terminal code names and values, redraw after diagnostics, special startup keys, candidate cycling and listing, and environment variables and identifiers. Environment variables and identifiers were rerun with the required comparison data, and all suites passed. Evidence is at the targets of `/tmp/rust-vim-m3-option-matrix-latest` and `/tmp/rust-vim-m3-option-path-latest`.
+### Settings and Mapping
 
-固定Vim 8.2.3995と19コマンドを既存の17群で照合した。`0f98e37` で読込・編集・終了、行操作、global、Normal、履歴の数値・ファイル・時刻、undolist、設定、マッピング、shellのargvと実TTY等の15群が一致した。置換は隔離先に上流由来の大小文字表が不足していたため、同じコミットの表を入力に固定して再実行し、全987状態で一致した。対象コマンドと下限は[基本コーパスの表](#残る基本コーパス下限基点37360a42026-11-12)に対応する。
+The product executable at `0f90e1b` was compared with pinned Vim 8.2.3995. The 16 suites cover settings types, scope, restoration, bulk reset, original bytes, pinned terminal codes, modes and mapping attributes, queries, completion, and real terminal output. The 138 settings output pairs compared screens, saves, and terminal restoration. Also passed were 322 option value and diagnostic states, 336 mapping key lexer states, 84 terminal code defaults and 36 operations, and 56 real terminal mapping cases. The 2 suites missing terminal code definitions and a copy of the terminal driver ran to completion with the same tests after supplying the fixed inputs. Results and inputs are saved in `status.tsv`, `replay-status.tsv`, hash listings, and logs in the directory pointed to by `/tmp/rust-vim-m3-settings-scope-latest`.
 
-実端末の `pty-ex.py` で判明したファイル名警告の回帰は、別名照合中に警告を保持する修正を加えた。修正を含む候補で保存55状態と警告のRust試験12件が通過し、`pty-ex.py` の119条件、文字コード、Normal・globalの継続、Visual変換も完走した。入力・固定Vim・実行物は各証跡ディレクトリでハッシュを照合した。基点の結果は `/tmp/rust-vim-m3-mvp-latest`、修正後の結果とソースは `/tmp/rust-vim-m3-warned-alias-latest` が指す場所にある。
+### Saving to Another Name for the Same File
+
+Compared saving through relative and absolute paths, `..`, symbolic links, hard links, and a different file. The 27 existing range-save states and 22 additional states matched in saved contents, modified flag, current and alternate filenames, diagnostics and subsequent Ex, inode, and link layout. Real terminal runs used `:wq` and `:wq!` with 4 path forms pointing to the same file. The 8 pairs verified save, exit, link layout, and terminal restoration. The `:wq` completion wait on regular disk was preserved, and the 8 real terminal pairs ran to completion in temporary memory. Evidence is in `verify-latest` under the directory pointed to by `/tmp/rust-vim-m3-write-alias-latest`.
+
+### Integrated Comparison of the 19 M3 Commands
+
+Compared 19 commands against pinned Vim 8.2.3995 using 17 existing suites. At `0f98e37`, 15 suites matched, including read, edit and quit, line operations, global, Normal, numeric/file/time history, undolist, settings, mapping, and shell argv and real TTY. The isolated substitution run lacked the upstream case table. It was rerun with the same commit's table as a fixed input and matched all 987 states. The commands and lower bounds correspond to the [basic corpus table](#remaining-basic-corpus-lower-bounds-baseline-37360a4-2026-11-12).
+
+A filename warning regression found by real terminal `pty-ex.py` was fixed by retaining the warning during alias matching. In the candidate with the fix, 55 save states and 12 Rust warning tests passed. All 119 `pty-ex.py` conditions, encodings, Normal and global continuation, and Visual mode conversion ran to completion. Input, pinned Vim, and executable hashes were compared in each evidence directory. The baseline results are at the target of `/tmp/rust-vim-m3-mvp-latest`, and the corrected results and source are at the target of `/tmp/rust-vim-m3-warned-alias-latest`.

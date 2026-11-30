@@ -1,35 +1,35 @@
-# 固定Vimの置換範囲の境界調査
+# Substitution range boundaries in pinned Vim
 
-固定Vim 8.2.3995の単一行置換を対象に、不正な一致終端を調査した。行の境界を守る現在の仕様とその検証は、本ページの末尾に記す。
+We investigated invalid match ends in single-line substitution in pinned Vim 8.2.3995. The current line-boundary guarantee and its verification are at the end of this page.
 
-## 調査対象と同一性
+## Scope and identity
 
-`scripts/probe-substitute-bytes.py` の元44ケースを変更せず、その入力byteとコマンドをすべてGDBで実行した。元スクリプトのケース生成ASTから再生成した44組と観測入力の完全一致を確認した。スクリプトSHA256は `7946cd66b61352f7d1a978372da44ac75e9733a01cb8dfc0813fbecf7ec4d83a`。
+We kept the original 44 cases in `scripts/probe-substitute-bytes.py` intact and ran all their input bytes and commands in GDB. All observations exactly matched the 44 pairs regenerated from the original script's case generation AST. The script SHA256 is `7946cd66b61352f7d1a978372da44ac75e9733a01cb8dfc0813fbecf7ec4d83a`.
 
-参照は既存のVim 8.2.3995 Big ELFを同一byte・modeで独立directoryへコピーしたもの。実行前後のSHA256は `d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe`。再build、backend変更、基準版変更は行っていない。環境は所有directoryのHOME/TMPDIRとPATH/SHELL/LC_ALL/TERMのみ。GDBの初期化・auto-load・debuginfodを無効にした。
+The reference is the existing Vim 8.2.3995 Big ELF copied to an independent directory with identical bytes and mode. SHA256 before and after was `d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe`. There was no rebuild, backend change, or reference version change. The environment was limited to HOME/TMPDIR in owned directories and PATH/SHELL/LC_ALL/TERM. GDB initialization, auto-load, and debuginfod were disabled.
 
-ソースはDockerfileが固定する上流tag `v8.2.3995` のarchive（SHA256 `0ee1c1dd0269939e67a9904174b4f6cc8c1767c415ceb7a836c17a2db5185adb`）から読み出したもの。
+Source came from the Dockerfile-pinned upstream tag `v8.2.3995` archive (SHA256 `0ee1c1dd0269939e67a9904174b4f6cc8c1767c415ceb7a836c17a2db5185adb`).
 
-## 実測した機構
+## Observed mechanism
 
-`src/regexp_nfa.c:5657` の `find_match_text` は、先頭候補を見つけた後の幅 `len2` を入力文字ではなく `MB_CHAR2LEN(regstart)` で初期化する。case0の入力 `k` に `%s/K/X/gi` を実行すると、cleanup直前で `regstart=8490`、`col=0`、`len2=3`、`reg_ic=1`、入力は `6b 00`。NFAのreturnは成功1、start/end列は0/3だった。したがって置換のcopy処理より前に不正な終端が成立している。
+`find_match_text` in `src/regexp_nfa.c:5657` initializes width `len2` after locating the leading candidate using `MB_CHAR2LEN(regstart)` instead of the input character. With `%s/K/X/gi` on case0 input `k`, just before cleanup we observed `regstart=8490`, `col=0`, `len2=3`, `reg_ic=1`, and input `6b 00`. NFA returned success 1 and start/end columns 0/3. The invalid end therefore already exists before substitution copying.
 
-| 元case番号 | 観測した終端 |
+| Original case numbers | Observed end |
 | --- | --- |
-| 0–3 | 1byteの `k` に対して3、行末超過 |
-| 8–11 | 1byteの `s` に対して2、行末超過 |
-| 16–19 | `kKX` の列3、`K` のUTF-8の途中 |
+| 0–3 | 3 for 1-byte `k`, past end of line |
+| 8–11 | 2 for 1-byte `s`, past end of line |
+| 16–19 | Column 3 of `kKX`, inside UTF-8 for `K` |
 
-既存の保存byte不一致10件（0–3、8–11、17、18）はすべてこの12件に含まれる。残り32ケースでは同じ種類の成功終端を検出しなかった。16と19は従来Rustとの保存byteが一致していたケースであり、この調査で不一致へ読み替えない。
+All 10 existing saved-byte mismatches (0–3, 8–11, 17, 18) fall within these 12 cases. The other 32 showed no successful end of the same kind. Cases 16 and 19 already matched Rust saved bytes and remain matches in this investigation.
 
-`&` / `\0` でE43となる元6件は追加のbreakpointで確認した。`src/regexp.c:2288` の損傷判定時、case1/2は残長2、9/10は1、17/18は−2で、すべて `copy=1`、`*s=0`。文字単位のcopyが不正なbyte終端を通り越し、NULで停止していた。`src/ex_cmds.c:4532` 付近ではend列をcopycolへ渡し、4649付近で残りの文字列を連結するため、行外終端は入力外のメモリを文字列として読む経路にも達する。
+Additional breakpoints checked the 6 original E43 cases using `&` / `\0`. At the damage check in `src/regexp.c:2288`, remaining lengths were 2 for cases 1/2, 1 for 9/10, and −2 for 17/18, with `copy=1` and `*s=0` throughout. Character-wise copying passed the invalid byte end and stopped at NUL. Near `src/ex_cmds.c:4532`, the end column is passed to copycol, and near 4649 the remaining string is appended, so an end past the line can reach a path that reads bytes beyond the input as a string.
 
-## 証跡と限界
+## Evidence and limits
 
-証跡は `/tmp/rust-vim-native-boundary-c5082c1/`。`debug/all44-boundaries.json`、`debug/damaged6-boundaries.json`、`debug/analysis.json` と各ケースの生GDBログ・保存fileを保持する。最初の単発診断では起動時の非buffer検索のNULL位置情報を読む観測エラーがあり、そのログも保持した。元44件の本観測ではNULLを除外し、観測エラー0だった。2つの実行前予測はいずれも実測で確認した。
+Evidence is in `/tmp/rust-vim-native-boundary-c5082c1/`. Retain `debug/all44-boundaries.json`, `debug/damaged6-boundaries.json`, `debug/analysis.json`, and each case's raw GDB log and saved file. The initial single diagnostic hit an observation error reading NULL location data from a non-buffer search during startup, and that log was retained. The full original 44 excluded NULL and had 0 observation errors. Both pre-run predictions were confirmed.
 
-入力外byteの値は安定した期待値にできない。元44比較の入力、assert、失敗結果を診断の証跡として保持する。
+Bytes beyond the input cannot serve as stable expected values. Retain the original 44 comparison inputs, assertions, and failed results as diagnostic evidence.
 
-## 現在の境界保証
+## Current boundary guarantee
 
-`docs/design.md` の単一行置換と `docs/decisions.md` の2026-11-24の判断に従い、編集は対象行の末尾に収め、不正な範囲全体を参照する置換はE43を返す。この仕様を既知の差異に記録した。恒久試験は固定Vimの `match()` と `matchend()` で数値終端を採取する。括弧付きの正しい1バイト終端も対照にし、件数専用の `n` で双方が一致を1件と数えることを確認する。rust-vimでは同じ3入力の各4置換で、診断、元ファイルの保持、別名保存のバイト列を固定する。[既知の差異](known-differences.md)
+Per single-line substitution in `docs/design.md` and the 2026-11-24 decision in `docs/decisions.md`, edits stay within the target line and replacements referencing an invalid whole match return E43. This behavior is recorded as a known difference. Permanent tests capture numeric ends using pinned Vim's `match()` and `matchend()`. They include a valid 1-byte end with parentheses as a control and confirm both count 1 match with count-only `n`. For rust-vim, pin diagnostics, original file preservation, and saved bytes under another name across 4 substitutions for each of the same 3 inputs. [Known differences](known-differences.md)

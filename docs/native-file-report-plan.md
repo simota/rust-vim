@@ -1,38 +1,38 @@
-# 元byte file報告の修正計画
+# Plan to preserve original bytes in file reports
 
-状態: T2 / PARTIAL。全goalはM0–M5とリリース条件のまま。質問・外部送信・subagentは既存の作業指示に従い行わない。
+Status: T2 / PARTIAL. The overall goal still covers M0–M5 and release criteria. Per existing work instructions, do not ask questions, send data externally, or use subagents.
 
-## 決定と根拠
+## Decision and evidence
 
-起動/edit/read/writeの名前をPathの元OS byteからByteTextへ渡し、報告全文もByteTextで所有する。screenには既存CommandLineEcho::message_echo、termcap前には未shapeのNative変換を使う。文字列化を最後まで遅らせる。MessageLineは元byteと表示投影を持つ既存の境界として使う。PathBufと実I/O先は変更しない。
+Pass startup/edit/read/write names from the original OS bytes in Path into ByteText, and own the full report as ByteText. Use existing CommandLineEcho::message_echo for screens and unshaped Native conversion before termcap. Defer stringification until the last stage. Use MessageLine as the existing boundary for original bytes and display projection. Keep PathBuf and actual I/O destinations unchanged.
 
-- inspected: loading/startup_read.rsのfile_report_nameでHOME短縮後にPath::displayを使い、loading.rsの報告生成前に元byteを失う。options.rsのTextCursorMessageはbytes/display/linesを既に所有するが完全な物理echoはない。
-- executed: main-firstの4差と旧Main対照。追加collect-startup.pyは14領域×幅80/40/20の42対を全採取し、30対のinitial/movedに差、全42の元file/終了/TTY/再描画は一致。red/に元Source/実runtime/helper/全出力をhash・属性付きで保存した。
-- inspected: 固定上流vim-message.c:941のmsg_may_truncは先にbyte長を調べ、vim_strsizeで全幅を計算、先頭からmb_ptr2cellsを引きmb_ptr2lenで進み、残幅がroom未満となるまで削る。mbyte.c:1617のutf_ptr2cellsは単独不正byte/過長NULを4セルとする。表示後Stringの幅では再現できない。
+- Inspected: file_report_name in loading/startup_read.rs uses Path::display after shortening HOME, losing original bytes before loading.rs generates the report. TextCursorMessage in options.rs already owns bytes/display/lines but lacks a complete physical echo.
+- Executed: 4 differences in main-first and a control with old Main. The additional collect-startup.py captured all 42 pairs across 14 categories × widths 80/40/20. 30 pairs differed on initial/moved, while original file/exit/TTY/redraw matched in all 42. Original Source, actual runtimes, helpers, and all outputs were preserved with hashes and attributes in red/.
+- Inspected: pinned upstream vim-message.c:941 msg_may_trunc checks byte length first, computes full width with vim_strsize, subtracts mb_ptr2cells from the front, and advances by mb_ptr2len until remaining width is less than room. utf_ptr2cells in mbyte.c:1617 assigns 4 cells to an invalid standalone byte or overlong NUL. Rendered String width cannot reproduce this.
 
-String名だけNative表示へ置換する案は元byteの退避・printf・長さを失うため採らない。新たな描画器を作る案は既存NativeScreenと重複するため採らない。既存String public APIはwrapperとして残し、Rootはtyped APIへ移す。
+Replacing only the String name with Native display would lose the original bytes for saved reports, printf, and length. A new renderer would duplicate existing NativeScreen. Keep existing public String APIs as wrappers and switch Root to typed APIs.
 
-## 順と検証
+## Sequence and verification
 
-1. 原byteの名前/報告生成、左省略、TextCursorMessage内の物理echoを接続する。先行42のNative画面をfixtureとして固定し、旧実装で失敗するtestを追加してから実装する。
-2. startup read/insert/put/substituteの退避、Root config、確認/printf/割込の実consumerをtyped報告へ移す。String wrapperをRootでは使わない。
-3. read/write/range/global/readonly報告の同じ損失を接続し、元の報告/ACK/警告優先/古いID/解除を維持する。初期4例のみで完了とはしない。
-4. 元Main20、追加42、既存startup/edit/read/設定/確認PTY、必須fmt/clippy/全testを通す。比較中はsource/runtime/helperを固定し、前後監査を行う。
+1. Connect original-byte name/report generation, left truncation, and physical echo in TextCursorMessage. Pin the 42 preliminary Native screens as fixtures and add tests that fail on the old implementation before implementing.
+2. Move actual consumers for saved startup read/insert/put/substitute, Root config, confirmation, printf, and interrupts to typed reports. Root uses no String wrapper.
+3. Fix the same loss in read/write/range/global/readonly reports while retaining existing reports, ACK, warning precedence, stale ID handling, and clearing. The initial 4 cases alone do not establish completion.
+4. Pass the original Main20, additional 42, existing startup/edit/read/config/confirmation PTY, and required fmt/clippy/all tests. Pin source/runtime/helper during comparisons and audit before and after.
 
-前提が誤りとなる条件は、Nativeの幅またはprintfが既存formatter/NativeScreenと異なること。先行42と設定内read/confirmの追加Native観測で確認し、異なれば原因を調べてから変更する。
+The assumption fails if Native width or printf differs from the existing formatter/NativeScreen. Check against the 42 preliminary cases and additional Native observations for configuration read/confirm. Diagnose any differences before making changes.
 
-## 状態と図
+## State and diagrams
 
 ```mermaid
 flowchart LR
-  P[PathBuf元byte] --> H[HOME prefix短縮]
-  H --> B[ByteText名前＋suffix]
-  B --> T[Native幅で左省略]
-  T --> R[所有する報告ByteText]
-  R --> M[MessageLineと物理echo]
+  P[Original PathBuf bytes] --> H[Shorten HOME prefix]
+  H --> B[ByteText name and suffix]
+  B --> T[Left truncate by Native width]
+  T --> R[Owned ByteText report]
+  R --> M[MessageLine and physical echo]
   M --> V[View]
-  R --> S[startup継続とRoot config]
-  S --> F[printf用未shapeの出力]
+  R --> S[Startup continuation and Root config]
+  S --> F[Unshaped output for printf]
 ```
 
 ```mermaid
@@ -42,160 +42,160 @@ sequenceDiagram
   participant S as Startup
   participant V as View/Tui
   IO->>E: request ID + Loaded
-  E->>E: 所有ID/警告優先を検査
-  E->>E: 元byte全文を生成
-  E->>S: typed報告をtake
-  alt 通常画面
-    E->>V: 現messageと一致する物理echo
-  else 初期確認
-    S->>V: typed報告のprintf
-  else 古い応答/警告優先
-    E->>E: 既存の無視/警告を維持
+  E->>E: Check owned ID and warning precedence
+  E->>E: Generate full original-byte report
+  E->>S: Take typed report
+  alt Regular screen
+    E->>V: Physical echo matching current message
+  else Initial confirmation
+    S->>V: Printf typed report
+  else Stale response or higher-priority warning
+    E->>E: Keep existing ignore/warning behavior
   end
 ```
 
-除外は実I/Oの名前変更、filename構文の再設計、別M4/M5機能。これらを全goalの範囲外にはしない。open: 上の実装・全検証はUNVERIFIED。実装後にこの計画の各状態を実行結果へ更新する。
+This plan excludes changing actual I/O names, redesigning filename syntax, and separate M4/M5 features. All remain within the overall goal as applicable. Open: implementation and full verification above are UNVERIFIED. Update each state in this plan to reflect execution results after implementation.
 
-## 第1段階の実行結果
+## Phase 1 results
 
-- `native_file_reports.rs`の先行testはFFの名前で旧String投影を検出してexit101。新しい生成/左省略/物理echoでは42例が成功した。
-- `first-runtime`のMain42は全一致。元20のfive/writeは保存完了前に画面を採取してexit1。元helper/入力/全画面/raw/eventを保存し、writtenのoffsetが最初のCtrl-Lより後であること、Rootも保存中表示であることを確認した。
-- 観測の完了条件だけを補った`second-runtime`では42＋20が全一致。Source1207/runtime4/helper3の前後差異0。両実行の全Source/実runtime/helperを各preservedへ保存した。
-- 恒久2scriptと元byteのtake/Resize解除assertを追加後、Rootの標準10commandと恒久位置からのNative比較は実行中。従って最新版全体の受入はまだUNVERIFIED。
-- 第2/3段階は未実装。旧String public wrapperをRoot configが呼ぶ状態、startup_substituteとread/write/range側の元byte消失は残る。初期4差の解消をfile報告全体やM3の完了へ読み替えない。
+- The preliminary test in `native_file_reports.rs` detected the old String projection with an FF name and exited 101. All 42 examples passed with new generation, left truncation, and physical echo.
+- All Main42 cases matched in `first-runtime`. The original 20's five/write case captured a screen before save completion and exited 1. We preserved the original helper, inputs, all screens, raw data, and events, and confirmed that written's offset followed the first Ctrl-L and Root was also displaying the save in progress.
+- With only the observation completion condition added, `second-runtime` matched all 42 + 20. There were 0 pre/post differences in Source1207/runtime4/helper3. All Source, actual runtimes, and helpers for both runs are in their respective preserved directories.
+- After adding 2 permanent scripts and assertions for original-byte take and Resize clearing, Root's 10 standard commands and Native comparison from permanent locations are running. Acceptance of the full latest version remains UNVERIFIED.
+- Phases 2/3 are unimplemented. Root config still calls the old public String wrapper, and original bytes are still lost in startup_substitute and read/write/range. Resolving the initial 4 differences does not complete file reporting or M3.
 
-## 第2段階で判明した起動の状態境界
+## Startup state boundary found in phase 2
 
-追加の環境変数経由edit後確認は、Rootと最初のtyped継続実装の双方で6対差。`startup_terminal::poll_with_input`はContinueInput/LoadFile/LoadFileConfiguredだけを待ち、ExpandFilenameで戻る。その後appがTerminal::enterを行うため、後続の確認がNativeのcooked入力ではなくraw入力になる。ASCII対照を加えた14対では旧Rootのio-first7対が同じ差となり、元byteに限定されない原因であることを確認した。
+Additional confirmation after edit via environment variables differed in 6 pairs on both Root and the initial typed continuation implementation. `startup_terminal::poll_with_input` waits only for ContinueInput/LoadFile/LoadFileConfigured and returns at ExpandFilename. The app then calls Terminal::enter, so the subsequent confirmation uses raw input instead of Native's cooked input. Across 14 pairs including ASCII controls, 7 old Root io-first pairs had the same differences, confirming the cause extends beyond original bytes.
 
-隔離修正では通常appと起動でfilename workerのsubmit処理を共有し、起動中のExpandOption/CompleteFilename/ExpandFilename/ModifyFilename/ResolveFilenameの所有request IDの完了を待つ。CancelFilenameは同じregistryへ流し、割込時は既存Startup::handleへ戻す。通常端末の開始を急がず、後続の質問/Loadへ起動ループ内で進む。
+The isolated fix shares filename worker submission between the regular app and startup, and waits during startup for the owned request IDs of ExpandOption/CompleteFilename/ExpandFilename/ModifyFilename/ResolveFilename. Send CancelFilename to the same registry and return to existing Startup::handle on interrupt. Keep running the startup loop through the subsequent question/Load before entering regular terminal mode.
 
 ```mermaid
 stateDiagram-v2
   [*] --> Source
-  Source --> Filename: 名前解決を要求
-  Filename --> Source: 所有IDの完了
+  Source --> Filename: Request name resolution
+  Filename --> Source: Owned ID completes
   Filename --> Cancel: SIGINT
-  Cancel --> Source: 既存の中断処理と取消効果
-  Source --> Load: ファイル読込要求
-  Load --> Source: 所有IDの完了
-  Source --> CookedQuestion: 起動中の確認
-  CookedQuestion --> Source: 回答とEnter
-  Source --> Terminal: 起動処理完了
+  Cancel --> Source: Existing interrupt handling and cancellation effect
+  Source --> Load: Request file load
+  Load --> Source: Owned ID completes
+  Source --> CookedQuestion: Startup confirmation
+  CookedQuestion --> Source: Answer and Enter
+  Source --> Terminal: Startup processing completes
 ```
 
-`config3`の14対では旧Rootが7対差/exit1、修正後の隔離Mainが全14一致/exit0。両Source/runtime/helperの前後差異0で、全観測と隔離実装をconfig3-preservedへ保存した。一般診断の改行はfile名中の制御文字と区別し、既存MessageLineで保持する。新しい一般診断改行testとraw file名の起動履歴testを含むconfig31testは全成功。
+In `config3`'s 14 pairs, old Root had 7 differences and exit 1, while fixed isolated Main matched all 14 and exited 0. Both sets of Source/runtime/helper had 0 pre/post differences, and all observations and isolated implementation are in config3-preserved. Regular diagnostic newlines differ from control characters in filenames and are preserved by existing MessageLine. All 31 config tests passed, including new tests for regular diagnostic newlines and raw filename startup history.
 
-恒久起動確認は元39をそのまま残して14を加えた53対へ拡張。隔離worktreeで全標準gates2実行中、成功後のみNative12群を起動する。全受入・Rootへの持ち戻し・第3段階は未達。Root docsを正とし、隔離worktreeへコピーした古いdocsを進捗判断に使わない。
+Permanent startup confirmation grew from the original 39 unchanged pairs to 53 by adding 14. All standard gates2 are running in the isolated worktree, with 12 Native groups to follow only on success. Full acceptance, integration into Root, and phase 3 remain pending. Root docs are authoritative. Do not use old docs copied into the isolated worktree to judge progress.
 
-## 起動/edit部分のRoot受入
+## Root acceptance of startup/edit
 
-Root持ち戻しと診断後報告の修正後、標準gates3は全10command0・2389Rust/failed0/ignored0。Root実runtimeのNative4は起動53/起動42/Main20/config11/起動IO割込の5群が全0、source1210/runtime41/helper2監査差異0。新しい実driverでもfilename136のgolden/再Native/driverが全一致した。全Source/実runtime/helper・5群・gates3をroot-final-preservedへ保存した。
+After Root integration and the post-diagnostic report fix, standard gates3 passed all 10 commands with 2389 Rust tests, 0 failed and 0 ignored. Native4 on actual Root runtimes passed all 5 groups (startup53/startup42/Main20/config11/startup I/O interrupt), with 0 source1210/runtime41/helper2 audit differences. filename136 golden, rerun Native, and driver also matched with the new actual driver. All Source, actual runtimes, helpers, 5 groups, and gates3 are in root-final-preserved.
 
-これは第1/2段階の受入であり、第3段階を完了にしない。追加I/O42の17表示差とrange/global/readonly/失敗経路、全producer表示交差は未解決として保持する。
+This accepts phases 1/2. Phase 3 remains open, including 17 display differences in the additional I/O42, range/global/readonly/failure paths, and display interactions across all producers.
 
-## 原byte状態と出力byteの区別
+## Original-byte state and output bytes
 
-固定Nativeの追加probeでは、FF名のv:statusmsgは元FFを含むが、redirは<ff>へ変換されたbyteを含む。5byte値は両方で元byteを保ち、Arabicのstatus/redirは未shapeのbyteである（message-bytes/status-vs-redir.json）。従って、Editorのfile message_bytesと退避する報告は元byte、printf/画面/収集された出力の投影はそのconsumerで行う。新しいraw保持testを、redirの見た目へ合わせて書き換えない。rangeの完了出力をtyped化するときも、この2つを混同せずNativeから採取する。
+In a supplemental pinned Native probe, v:statusmsg for an FF name includes original FF, while redir contains bytes converted to <ff>. Both preserve the original bytes for 5-byte values, and Arabic status/redir contain unshaped bytes (message-bytes/status-vs-redir.json). Therefore, Editor's file message_bytes and saved reports hold original bytes, and printf, screen, and collected output projections happen at their consumers. Keep the new raw preservation test independent of redir appearance. When typing range completion output, distinguish the two and capture both from Native.
 
-## 第3段階: 通常I/Oと逆順範囲
+## Phase 3: Regular I/O and reversed ranges
 
-通常read/writeの報告はByteTextで生成し、保存の成功報告も既存Native echoを使う。逆順範囲のCompletionReportはByteText、退避するquestionsはMessageLineへ移し、一般診断の改行と元byteを混同しない。外へ収集するrange完了byteだけはNativeの未shape変換を通す。global/readonlyと失敗経路の残るString生成はこの段階の完了へ含めない。
+Generate regular read/write reports as ByteText and use existing Native echo for successful saves. Move reversed-range CompletionReport to ByteText and saved questions to MessageLine, distinguishing regular diagnostic newlines from original bytes. Only externally collected range completion bytes pass through the unshaped Native conversion. Remaining String generation for global/readonly and failure paths is outside this phase's completion.
 
-- Native基線: 通常42と逆順範囲28の双方が17表示差で失敗。データ/保存/終了/TTYは全一致。
-- 最初の修正: 通常42は全一致、逆順28は5/6byte値のread/write4差を残した。全Source/runtime/helperと結果をio-runtime1-preservedへ保存。
-- 追加原因: Nativeの確認文→file名opening→完了報告のlogical/physicalキャッシュを捨てると、確認文から残るeが失われる。既存CommandLineEchoで同じ順序を実行してNativeのeを再現した。PendingRangeConfirmationがfile_echoを所有し、完了文に一致するときだけ再利用する。ID/取消/古い応答の既存規則は変更しない。
-- 新しい統合testは28 Native入力についてwriteの初期化通知有無も検証する42条件。通常I/Oの新testは42入力。既存範囲/保存/読込も成功。Native再比較は通常42/範囲28/既存81が全0・監査差異0。
-- 恒久scripts/pty-native-file-io-report.pyは同じ70対の全phase/元file/独立保存/終了/TTYと実行物hashを比較し、CIへ追加。恒久位置の70も全一致。標準gates4は全10command0・2391Rust/failed0/ignored0。
+- Native baseline: regular42 and reversed-range28 each failed with 17 display differences. Data/save/exit/TTY matched throughout.
+- First fix: regular42 matched throughout, while reversed-range28 retained 4 read/write differences for 5/6-byte values. All Source/runtime/helper and results were preserved in io-runtime1-preserved.
+- Additional cause: discarding Native's logical/physical cache across question → filename opening → completion report loses the e left over from the question. Reproduce Native's e with the same sequence in existing CommandLineEcho. PendingRangeConfirmation owns file_echo and only reuses it when it matches the completion text. Existing ID/cancellation/stale response rules stay intact.
+- The new integration test covers 42 conditions across 28 Native inputs, also checking whether write initialization notification occurs. The new regular I/O test has 42 inputs. Existing range/save/read tests also passed. Native reruns all exited 0 for regular42/range28/existing81, with 0 audit differences.
+- Permanent scripts/pty-native-file-io-report.py compares all phases, original files, independent saves, exit, TTY, and executable hashes for the same 70 pairs and was added to CI. All 70 from the permanent location matched. Standard gates4 passed all 10 commands and 2391 Rust tests, with 0 failed and 0 ignored.
 
-最新runtimeのNative7群はio-runtime4で進行中。全群成功と最終実runtimeの保存は未達。global/readonly/失敗経路、startupの一般messages退避など、残るconsumerは引き続き扱う。M3親や全goalを完了にしない。
-
-
-## readonly通常readの次の修正
-
-- executed: special-io-baselineの28対ではglobal14・readonly2の表示差を保存済み。Nativeの5/6byte名では、globalのcommand→opening→報告が `"~/inputtail" a3L, 16B`、readonlyのW10→opening→報告が `"~/inputtail" C[readonly] 3L, 16B` になる。単なるHOME短縮だけではglobalのキャッシュ差を解決しない。
-- executed: context-echo-probeはRootの固定rlibを読み、出力だけを/tmpに作成した。既存CommandLineEcho::message_echoで各背景からopeningを描き、repaint_messageで報告へ移ると両方のNative表示に一致した。比較中のRoot source/runtimeは変更していない。
-- executed: readonly-native-redは14領域のNative fixtureを使用し、現在の固定rlibでfiveの期待Cが失われてexit101。元byte報告と本文も同じtestで確認する。根拠は/tmp/rust-vim-native-file-report-ecc2e98/readonly-native-red.log。
-- 予測: PendingLoad.read_warningが真の成功readだけ、W10→元byte opening→完了報告のechoを引き継げば、同じ14領域が成功する。新しいフラグは作らず、既存request IDの所有・古い応答・取消・警告優先を維持する。通常read以外のglobal/readonly履歴は別の残作業として保持する。
-- UNVERIFIED: 上の製品修正、元14対のPTY再比較、関連readonly/範囲testと標準gate。io-runtime5の全群終了・保存まではRoot source/runtimeを固定する。
+Native7 groups on the latest runtimes are running in io-runtime4. Full group success and final runtime preservation are pending. Continue with remaining consumers such as global/readonly/failure paths and saved regular startup messages. Keep the M3 parent and overall goal open.
 
 
-## 通常I/O・逆順範囲の最終受入
+## Next fix for regular readonly read
 
-追加保存エラー回帰の修正後、標準gates5は全10command0・2392Rust/failed0/ignored0。io-runtime5の通常I/O/逆順70・従来逆順81・global-read15・起動53・起動42は全0、source1215/runtime41/helper2監査差異0で終了。全Source/実runtime/helper/結果とgates5をio-runtime5-preservedへ保存した。readonly通常readの上記修正はまだ未実装であり、global/readonly履歴/残る失敗経路と第3段階全体はPARTIALのまま。
-
-
-## readonly通常readの実装結果
-
-先行14領域testは恒久位置のcargo testでもfiveでexit101を確認。既存read_warningからW10→openingのechoを作り、報告helperで完了文へrepaintすると全14領域と関連Engine5/Ex6targetが成功した（readonly-root-red/green.log、readonly-ex-green.log）。元70対を保持した恒久PTY84対と、readonly read report/filterなどを含むNative8群は、標準gates6/2393Rust成功後に同じRoot runtimeで実行する。gates6実行中であり、この修正は未commit/UNVERIFIEDのまま。global/readonly履歴/失敗経路の全交差は引き続き残る。
-
-
-## globalの次の先行回帰
-
-/tmpのglobal-native-red.rsはNative14領域から作ったfixtureを使い、現行Rootの固定rlibでtyped command→Load完了を実行した。asciiの履歴表示が/home/fixture/inputAtailとなり、~/inputAtailを期待するassertでexit101。Root source/runtimeは変更していない。次はByteTextで報告を生成し、command→opening→完了報告のechoを既存MessageLineへ保存し、GlobalFrameとhistory/readonlyのconsumerへ元byteと表示を渡す。Stringだけを表示文字列へ置き換えて元byteを失う案は採らない。実装はUNVERIFIEDで、現在のreadonly Native8群と保存が終了してから進める。
+- Executed: special-io-baseline preserved 14 global and 2 readonly display differences across 28 pairs. With Native 5/6-byte names, global command → opening → report produces `"~/inputtail" a3L, 16B`, and readonly W10 → opening → report produces `"~/inputtail" C[readonly] 3L, 16B`. HOME shortening alone does not resolve global's cache difference.
+- Executed: context-echo-probe read Root's pinned rlib and wrote only output to /tmp. Drawing opening from each background with existing CommandLineEcho::message_echo and switching to the report with repaint_message matched both Native displays. Root source/runtime under comparison were untouched.
+- Executed: readonly-native-red used Native fixtures for 14 categories, lost the expected C for five using the current pinned rlib, and exited 101. The same test checks the original-byte report and text. Evidence is /tmp/rust-vim-native-file-report-ecc2e98/readonly-native-red.log.
+- Prediction: For successful reads with true PendingLoad.read_warning, carrying forward the W10 → original-byte opening → completion report echo will pass the same 14 categories. Use no new flag and preserve existing request ID ownership, stale response, cancellation, and warning precedence. Keep global/readonly history outside regular read as separate follow-up work.
+- UNVERIFIED: product fix above, PTY recomparison of the original 14 pairs, related readonly/range tests, and standard gates. Freeze Root source/runtime until all io-runtime5 groups are complete and preserved.
 
 
-## readonly通常readのRoot受入
+## Final acceptance of regular I/O and reversed ranges
 
-標準gates6は全10command0・2393Rust/failed0/ignored0。io-runtime6の恒久84、従来逆順81、global read15、readonly read report/filter、file readonly、起動53/42の8群は全exit0、source1217/runtime41/helper2監査差異0。全Source/実runtime/helper/結果とgates6をio-runtime6-preservedへ保存し、監督の終了も確認した。readonly通常readの警告cache修正を受入。global等の残るconsumerを閉じない。
+After the additional save error regression fix, standard gates5 passed all 10 commands with 2392 Rust tests, 0 failed and 0 ignored. io-runtime5 regular I/O/reversed70, existing reversed81, global-read15, startup53, and startup42 all exited 0, with 0 source1215/runtime41/helper2 audit differences. All Source, actual runtimes, helpers, results, and gates5 are in io-runtime5-preserved. The regular readonly read fix above remains unimplemented. Global/readonly history, remaining failure paths, and phase 3 overall are still PARTIAL.
 
 
-## global/readonly履歴の所有境界
+## Regular readonly read implementation results
 
-GlobalFrameの履歴とfile報告、HistoryReportのbefore/extraをMessageLineで所有する。readonly用のMessageLinesはtyped行と従来String slice APIの投影を同じconstructor/pushで更新し、既存APIの戻り型を保つ。Viewはdisplayを使い、ページ出力はmessage_linesの元byteを保持する。More設定変更でも所有情報を捨てない。file openingの背景はcommandまたはW10、その後のprintもframeの次のread用echoへ反映する。Printの最終行はreadが置き換え、一般history messageとは区別する。
+The preliminary test for 14 categories also exited 101 for five under cargo test at the permanent location. Creating the W10 → opening echo from existing read_warning and repainting to completion text in the report helper passed all 14 categories and related Engine5/Ex6 targets (readonly-root-red/green.log, readonly-ex-green.log). After standard gates6/2393 Rust tests pass, run the permanent PTY84 pairs preserving the original 70 and the 8 Native groups covering readonly read report/filter and related cases, all on the same Root runtimes. gates6 is running, and this fix remains uncommitted/UNVERIFIED. Global/readonly history/failure path interactions remain open.
+
+
+## Next preliminary regression for global
+
+global-native-red.rs in /tmp used fixtures from 14 Native categories and ran typed command → Load completion with the current pinned Root rlib. ASCII history displayed /home/fixture/inputAtail and exited 101 on an assertion expecting ~/inputAtail. Root source/runtime were untouched. Next generate the report in ByteText, save the command → opening → completion report echo in existing MessageLine, and pass original bytes and display to GlobalFrame and history/readonly consumers. Replacing only the String with display text would lose original bytes. Implementation is UNVERIFIED and follows completion and preservation of the current 8 readonly Native groups.
+
+
+## Root acceptance of regular readonly read
+
+Standard gates6 passed all 10 commands with 2393 Rust tests, 0 failed and 0 ignored. All 8 io-runtime6 groups (permanent84, existing reversed81, global read15, readonly read report/filter, file readonly, startup53/42) exited 0, with 0 source1217/runtime41/helper2 audit differences. All Source, actual runtimes, helpers, results, and gates6 are in io-runtime6-preserved, and supervisor exit was confirmed. The warning cache fix for regular readonly read is accepted. Remaining consumers such as global stay open.
+
+
+## Ownership boundaries for global/readonly history
+
+Own GlobalFrame history and file reports and HistoryReport before/extra in MessageLine. Readonly MessageLines update typed lines and legacy String slice API projections in the same constructor/push, preserving the existing API return type. View uses display and paged output retains original message_lines bytes. More setting changes retain ownership information. File opening uses command or W10 as the background, and later print also updates the frame echo used for the next read. Read replaces the final Print line, treating it separately from regular history messages.
 
 ```mermaid
 flowchart LR
-  P[Pathの元byte] --> R[HOME短縮したByteText報告]
-  R --> E[command/W10/printからの物理echo]
-  E --> M[MessageLine 元byteとdisplay]
+  P[Original Path bytes] --> R[HOME-shortened ByteText report]
+  R --> E[Physical echo from command/W10/print]
+  E --> M[MessageLine original bytes and display]
   M --> G[GlobalFrame]
   G --> H[HistoryReport before/extra]
-  G --> O[HistoryOutputとMore]
-  H --> D[readonly所有adapter]
+  G --> O[HistoryOutput and More]
+  H --> D[Readonly ownership adapter]
   D --> V[View display]
-  D --> S[従来String slice API]
+  D --> S[Legacy String slice API]
   O --> V
 ```
 
-失敗・取消・古いrequestの処理は既存のID境界を保つ。新しい外部I/Oやparser変更はない。旧String file幅helperは唯一のconsumer移行後に削除した。隔離1669/1670testとNative28→56→9の各runtimeを個別に受入し、Rootへ15fileを反映した。Root全体の受入はUNVERIFIEDで、gates7/2396Rustの後に恒久149・既存globalページャー/readonly/history/起動を同じruntimeで検証する。残る失敗経路/折返し/flags/全producer交差とM3親はPARTIALのまま。
+Failure, cancellation, and stale requests retain existing ID boundaries. No new external I/O or parser changes. The old String file width helper was removed after its only consumer migrated. Isolated 1669/1670 tests and Native28→56→9 runtimes were accepted individually, and 15 files were applied to Root. Full Root acceptance is UNVERIFIED. After gates7/2396 Rust tests, verify permanent149 and existing global pager/readonly/history/startup on the same runtimes. Remaining failure paths/wrapping/flags/all producer interactions and the M3 parent are still PARTIAL.
 
 
-## 次のDOS flagsと折返しreadonly
+## Next DOS flags and wrapped readonly
 
-DOSのglobal/readonly/診断4対は全データ等が一致する一方、read_reportだけ[dos]が欠落していた。先行testを確認し、通常報告の元ByteTextをcloneして共有する最小修正で隔離1671testとNative4対が成功した。Root未反映であり、Root比較中の恒久149/2396Rustへ成功を読み替えない。
+All data and related observations matched in 4 DOS global/readonly/diagnostic pairs, but only read_report lacked [dos]. After confirming a preliminary test, the minimal fix to clone and share the regular report's original ByteText passed 1671 isolated tests and 4 Native pairs. It has yet to reach Root and does not count toward the ongoing Root permanent149/2396 Rust comparison.
 
-折返しreadonlyは、W10とfile報告の後のACKがなくなる3差を再現した。候補は、finish_wrapped_command_lineが呼ばれる時点ではpending_readonlyであり、pending_loadだけを見るmark_wrapped_file_readがscrollを捨てること。次のT1修正は、既存scrollをReadonlyIntent::ReadFile待機中にも保持し、成功readの編集前backgroundとtyped captionを既存HistoryOutputへ渡し、command_line_scrollとreuse_read_screenでACK/本文を所有する形を検証する。新しい描画器/空診断のsentinel/重複フラグは作らない。通常wrapped readはACKなしを維持する。前提が誤りならNative6対の全画面で反証される。cancel/error/bar/範囲確認との交差はUNVERIFIEDのまま。
+For wrapped readonly, we reproduced 3 differences where ACK disappeared after W10 and the file report. The candidate cause is that finish_wrapped_command_line runs while pending_readonly is active, and mark_wrapped_file_read examines only pending_load and drops the scroll. The next T1 fix verifies retaining existing scroll during ReadonlyIntent::ReadFile, passing the pre-edit background and typed caption for successful read into existing HistoryOutput, and using command_line_scroll and reuse_read_screen to own ACK/text. Add no new renderer, empty diagnostic sentinel, or duplicate flag. Regular wrapped reads still have no ACK. Full screens in 6 Native pairs can falsify the assumption. Interactions with cancel/error/bar/range confirmation remain UNVERIFIED.
 
 ```mermaid
 stateDiagram-v2
   [*] --> WrappedCommand
-  WrappedCommand --> ReadonlyWait: ReadFileを保留しscrollを保持
-  ReadonlyWait --> Load: 所有IDの警告完了
-  Load --> Report: 成功時に編集前画面とcaptionを所有
-  Report --> Ack: 既存HistoryOutput
-  Ack --> Normal: Enterで新しい本文を再描画
-  ReadonlyWait --> Cancel: 既存取消/古いID規則
-  Load --> Error: 既存失敗規則
+  WrappedCommand --> ReadonlyWait: Hold ReadFile and retain scroll
+  ReadonlyWait --> Load: Warning completes for owned ID
+  Load --> Report: Own pre-edit screen and caption on success
+  Report --> Ack: Existing HistoryOutput
+  Ack --> Normal: Redraw new text on Enter
+  ReadonlyWait --> Cancel: Existing cancellation and stale ID rules
+  Load --> Error: Existing failure rules
 ```
 
 
-## global部分のRoot受入と次の隔離結果
+## Root acceptance of global and next isolated results
 
-Root gates7は全10command0・2396Rust/failed0/ignored0。恒久149と既存global pager/readonly/history/起動を含むNative15群がすべて0、source1223/runtime41/helper2監査差異0。全Source/runtime/helper/結果をio-runtime7-preservedへ保存した。global/readonly履歴・診断付きread・print交互の変更を受入する。
+Root gates7 passed all 10 commands with 2396 Rust tests, 0 failed and 0 ignored. All 15 Native groups, including permanent149 and existing global pager/readonly/history/startup, exited 0, with 0 source1223/runtime41/helper2 audit differences. All Source, runtimes, helpers, and results are in io-runtime7-preserved. Global/readonly history, reads with diagnostics, and alternating print changes are accepted.
 
-折返しreadonlyはscroll保持の先行assertでexit101、保持だけ直すとACK欠落でexit101、既存HistoryOutputへ編集前backgroundとtyped caption/command scrollを渡すと同じ6条件が成功した。隔離全5command/1672RustとNative6対も成功・全保存。DOS4の成功と併せ、次はRootへ反映して2398Rust/恒久159等を受け入れる。Rootへ未反映の成功を現在のRoot全体の受入へ含めない。取消/失敗/bar/範囲確認/その他flags・全raw表示交差とM3親は未達のまま。
-
-
-## 起動行数の対照とRoot反映
-
-起動時の追加行数は特殊なので、共有報告へ戻す前にNativeのEx/TTYで対照した。%の通常/診断付きreadはどちらも5L、本文は6行。旧Rootの同じtestは診断後だけ3Lとなってexit101、共有ByteTextを使う隔離実装では5Lで成功した。従って既存のstartup追加行数は維持し、重複した特殊報告のcounter欠落も共通化で解消する。エラーになったliteral payload:sという初回対照は別記録として残し、%の診断付き対照と混同しない。
-
-DOS/折返し/起動行数の差分9fileをRootへ反映した。Rootの2399Rustと恒久159等のNative8群・最終保存はUNVERIFIEDで、gates8→io-runtime8→preserve-io8の順に検証する。次の残作業は未検証の取消/失敗/bar/範囲との交差や他のproducer/表示条件。M3親と全goalは未完了のまま。
+Wrapped readonly exited 101 at the preliminary scroll preservation assertion. Fixing preservation alone exited 101 for missing ACK. Passing pre-edit background and typed caption/command scroll to existing HistoryOutput passed the same 6 conditions. All 5 isolated commands, 1672 Rust tests, and 6 Native pairs also passed and were preserved. Next integrate with the DOS4 success into Root and verify 2398 Rust tests/permanent159 and related cases for acceptance. Isolated successes pending integration do not count toward current full Root acceptance. Cancellation/failure/bar/range confirmation/other flags/all raw display interactions and the M3 parent remain open.
 
 
-## DOS/折返し/起動行数のRoot受入
+## Startup line count control and Root integration
 
-Root gates8全10command0・2399Rust/failed0/ignored0と、恒久159を含むNative8群全0/source1229/runtime41/helper2監査差異0を確認。全Source/実runtime/helper/結果をio-runtime8-preservedへ保存した。取消/失敗/他の継続・全raw表示交差とM3親は未完了。
+Startup's additional line count is special, so we ran Native Ex/TTY controls before switching back to the shared report. Regular and diagnostic reads of % both reported 5L and had 6 lines of text. The same test on old Root reported 3L only after a diagnostic and exited 101. The isolated implementation using shared ByteText passed with 5L. Keep existing startup additional line counts and resolve the missing counter from the duplicated special report by sharing it. Keep the initial errored literal payload:s control separate from the diagnostic control for %.
 
-次のbar継続は、set number自体は反映されるのにfile報告だけ消えるNative3差を再現した。現在のfile_message_echoが所有する非range I/O継続は既存retaining_output入口へ渡し、別のproducerが報告したらその既存所有規則で置き換える。rangeは専用collector/遅延再表示に任せて重ねて保持しない。新6条件/既存11等は隔離testで成功、checks7の5command/1674Rustも成功。実MainのNative6対と他継続の検証、Root反映はUNVERIFIED。
+Applied 9 files for DOS/wrapping/startup line counts to Root. Root's 2399 Rust tests, 8 Native groups including permanent159, and final preservation are UNVERIFIED. Verify in order gates8 → io-runtime8 → preserve-io8. Next investigate unverified cancellation/failure/bar/range interactions and other producers/display conditions. The M3 parent and overall goal remain open.
+
+
+## Root acceptance of DOS/wrapping/startup line counts
+
+Root gates8 passed all 10 commands with 2399 Rust tests, 0 failed and 0 ignored. All 8 Native groups including permanent159 exited 0, with 0 source1229/runtime41/helper2 audit differences. All Source, actual runtimes, helpers, and results are in io-runtime8-preserved. Cancellation/failure/other continuations, all raw display interactions, and the M3 parent remain open.
+
+The next bar continuation reproduced 3 Native differences where set number took effect but only the file report disappeared. Pass non-range I/O continuations owned by current file_message_echo to the existing retaining_output entry point. A report from another producer replaces it under existing ownership rules. Range uses its dedicated collector and deferred redisplay without duplicate retention. The 6 new and 11 existing conditions and related cases passed isolated tests, and checks7 passed 5 commands and 1674 Rust tests. Native6 pairs with actual Main, verification of other continuations, and Root integration are UNVERIFIED.

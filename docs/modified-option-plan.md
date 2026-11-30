@@ -1,9 +1,9 @@
-# modified設定の受入記録
+# modified option acceptance record
 
-状態: この子機能は受入済み。M3親と全体目標は未完了。基点032c5ebからの製品差分を標準10command/2489Rust・Native392/実PTY7と既存全15群で検証した。実装上の決定と理由は[decisions.md](decisions.md#modified設定と保存応答の順序)、契約は[design.md](design.md)へ反映した。
+This child feature is accepted. The M3 parent and overall goal remain open. Product changes from base 032c5eb passed 10 standard commands, 2489 Rust tests, Native392/7 real PTY cases, and all 15 existing groups. Implementation decisions and rationale are in [decisions.md](decisions.md#ordering-of-modified-settings-and-save-responses), and the contract is in [design.md](design.md).
 
-初期の計画とQ1/Q2は[事前点検v1](modified-option-plan.preflight.html)と[事前点検v2](modified-option-plan.preflight-v2.html)に当時のsnapshotとして保存する。HTMLの視覚確認済みとは主張しない。保存応答順序と回復状態の疑問は、Core/Engineの先行失敗と成功で解決した。
+The original plan and Q1/Q2 are preserved as snapshots in [preflight v1](modified-option-plan.preflight.html) and [preflight v2](modified-option-plan.preflight-v2.html). The HTML has no claimed visual verification. Questions about save response order and recovery state were resolved by preliminary Core/Engine failures and successes.
 
-証跡は/tmp/rust-vim-modified-032c5eb-auditのgates4/runtime4および各preserved、final-evidence1.json。Core先行・Native308状態/実端末34状態は/tmp/rust-vim-modified-70ca9e0-audit。途中の観測器のJSON公開競合、標準Vimの解決先、30差と追加bulk6差の失敗は削除せず保持する。
+Evidence is in gates4/runtime4, their preserved directories, and final-evidence1.json under /tmp/rust-vim-modified-032c5eb-audit. Preliminary Core work, 308 Native states, and 34 real terminal states are in /tmp/rust-vim-modified-70ca9e0-audit. Retain the observer JSON publication race, standard Vim resolution, and failed runs with 30 differences and 6 additional bulk differences.
 
-modifiable/maによる編集拒否は次の独立項目であり、未完了のまま全体目標へ残す。
+Rejection of edits with modifiable/ma is the next independent item and remains open under the overall goal.

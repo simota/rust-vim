@@ -1,134 +1,134 @@
-# 逆順rangeの実装引継ぎ
+# Reversed Range Implementation Handoff
 
-260bd96を基点とする基本子項目の実装・検証記録と残要件。通常の質問/拒否/承認、質問履歴/ACK、先行query/検索wrap、通常read/基本Unix writeの完了報告は、最新2087Rust/標準8gate・1573状態/225PTY・恒久63状態で確認した。任意幅/属性/形式、wq/bar/readonly混在、取消/古い通知や全入力由来等が残るため、逆順range全体とファイルMVP/M3は未完了。初期/中間の失敗を下記へ保持し、現在の成功へ読み替えない。証跡は `/tmp/rust-vim-reversed-range-260bd96`。
+Implementation and verification record for the basic sub-item based on 260bd96, with remaining requirements. Ordinary prompts, rejections and approvals, prompt history and ACK, earlier queries and search wrap, and completion reports for ordinary read and basic Unix write were verified with the latest 2087 Rust tests and 8 standard gates, 1573 states and 225 PTY cases, and 63 permanent states. Arbitrary widths, attributes, and formats, combined wq/bar/readonly cases, cancellation and stale notifications, and coverage of all input sources remain open. The overall reversed range feature, file MVP, and M3 are incomplete. The original and intermediate failures remain recorded below as failures. Evidence is in `/tmp/rust-vim-reversed-range-260bd96`.
 
-## 確認済みの契約
+## Verified Contracts
 
-- `red30.json` は6コマンド×5回答の通常入力。Native全30件の出力byte・43register/71mark/options/cursor/text・元fileを保持し、現Rustとの差は30件。回答は `y`, `n`, Esc, Ctrl-C, `Yn`。`n`は同じEx行のbar後続も中断し、回答だけを通常操作へ再生しない。Esc/Ctrl-Cは`n`、大文字Yは再質問。
-- 承認前には境界検証や++解析を行わない。`99,1read ++ff=bad missing`のyはE16、`3,1read ++ff=bad missing`のyはE474。nはどちらのエラーも出さない。semicolonによる現在行は拒否しても残る。
-- `source3.json` は設定実行時E493、global実行中E16、silent設定実行時の自動入替を実測。前二者は本文不変、silentは全行削除。通常入力の拒否と同じ規則へまとめない。
-- `native-ui7.json` は通常端末の質問、回答後、確認解除後、Ctrl-L後の画面・cursor・保存・TTYを保持。初回質問は80×24でcursor(40,23)。n後は本文cursorと回答済み質問が残る。複数質問や承認後E16ではEnter確認へ進む。単独Escの250ms後の画面はキー列判定待ちを含むため、即時の回答完了を証明しない。元観測を消さず、後続実装では入力到着位相も検証する。
+- `red30.json` covers ordinary input with 6 commands × 5 answers. It preserves output bytes, 43 registers, 71 marks, options, cursor, text, and original files for all 30 Native cases. All 30 differ from current Rust. Answers are `y`, `n`, Esc, Ctrl-C, and `Yn`. `n` also stops bar continuation on the same Ex line, and the answer key stays out of normal input replay. Esc/Ctrl-C act as `n` and uppercase Y prompts again.
+- Defer boundary validation and ++ parsing until approval. Answering y to `99,1read ++ff=bad missing` gives E16, and answering y to `3,1read ++ff=bad missing` gives E474. Answering n produces neither error. A current-line change from a semicolon persists after rejection.
+- `source3.json` captures E493 during configuration execution, E16 during global, and an automatic swap during silent configuration execution. The first two preserve text and silent deletes every line. Keep these rules separate from rejection under ordinary input.
+- `native-ui7.json` preserves ordinary terminal screens at the prompt, after an answer, after acknowledgment, and after Ctrl-L, plus cursor, saved contents, and TTY state. The initial prompt at 80×24 has cursor (40,23). After n, the text cursor and answered prompt remain. Multiple prompts or E16 after approval lead to Enter acknowledgment. The screen 250ms after a lone Esc includes the wait for key sequence detection, so it cannot establish immediate answer completion. Preserve the original observations and check input arrival phases in subsequent implementation.
 
-## 実装順と所有
+## Implementation Order and Ownership
 
-1. **評価と検証の分離（WIP実装済み）**。`rv-ex/range.rs`の`evaluate_range_addresses`は符号付きfirst/lastを返す。既存のstrict/jump/validation APIは同じ評価結果へ元の境界検証を適用し、契約を変えない。新3unitは成功。99の後のlookupも完了してから境界を検査できる。
-2. **Exの事前評価**。禁止range/bangの検査後、行領域の番地を一度評価する。検索slotとsemicolonはこの時点で確定する。回答後に元文字列を再解釈して検索を繰り返してはいけない。quit/windowやundo/OTHER等の領域はNativeの定義に従い、行領域と混ぜない。
-3. **Engineの回答待ち**。入力済みcommand履歴とは別に、解決済み符号付き範囲、残りのcommand/bar、先行MessageLine、入力由来、対象buffer/window/versionを所有する。回答待ちは`command_is_pending`/`command_needs_response`と入力取得へ接続する。回答は既存InputQueueを使い、mappingとNormalEnd/GlobalStepの先行実行を防ぐ。I/Oや回答用の端末readをEx/Engineへ足さない。
-4. **回答と再開**。yでfirst/lastを入替後、境界検証と引数解析へ進む。n/Esc/Ctrl-Cで現在のcommandと同一行の後続を破棄する。他のキーは回答表示を記録して再質問する。回答キーを通常操作へ漏らさず、Ctrl-Cを一般編集割込と混同しない。古いI/Oや版違いで待機を再開しない。
-5. **実行由来**。設定実行、通常入力、normal/macro、global、silentを区別する。KeySource::Scriptだけで設定実行と決めない。`execute_script_ex`と非同期/normal継続の所有を調べて実行由来を保持する。設定中E493、global中E16、silent時自動入替をそれぞれテストする。
-6. **出力所有と観測**。質問と回答のbyte記録を表示投影から分ける。元30には回答後の診断も含まれるが、現在のex-driverのobserve_outputはEnter直後しか採取しない。回答中・再開後の出力を採る省略可能な観測契約を追加し、既存1510等の入力・field・既定動作を保持する。出力差を無視して成功へ読み替えない。質問履歴に応じたACKと復帰後表示を実Mainでも検証する。
-7. **最終検証**。新対話2unitと全元30/Native UI契約を通し、検索が一度だけである回帰、bar/入力由来/拒否時無I/Oを追加する。標準8gateと既存range/bang/file/shell/画面コーパスを固定source/runtimeで検証してからcommitする。
+1. **Separate evaluation from validation (implemented in WIP)**. `evaluate_range_addresses` in `rv-ex/range.rs` returns signed first/last values. The existing strict, jump, and validation APIs apply the original boundary checks to the same evaluation result and retain their contracts. The 3 new unit tests passed. Boundary checks can wait until the lookup after 99 also finishes.
+2. **Pre-evaluate in Ex**. Evaluate line addresses once after checking disallowed ranges and bangs. The search slot and semicolon are resolved at this point. Reuse the result after an answer to avoid reinterpreting the original string and repeating the search. Keep domains such as quit/window and undo/OTHER separate from line addresses and follow Native's definitions.
+3. **Wait for an answer in Engine**. Own the resolved signed range, remaining command/bar, earlier MessageLine, input source, and target buffer/window/version separately from submitted command history. Connect waiting to `command_is_pending`/`command_needs_response` and input acquisition. Use the existing InputQueue for the answer and stop mapping and NormalEnd/GlobalStep from running first. Keep I/O and terminal reads for answers outside Ex/Engine.
+4. **Answer and resume**. On y, swap first/last and proceed to boundary validation and argument parsing. On n/Esc/Ctrl-C, discard the current command and the rest of the same line. For other keys, record the displayed answer and prompt again. Consume answer keys before normal input and handle Ctrl-C separately from general editing interrupts. Stale I/O and mismatched versions must leave the wait unresumed.
+5. **Track execution origin**. Distinguish configuration execution, ordinary input, normal/macro, global, and silent. KeySource::Script alone cannot identify configuration execution. Inspect ownership in `execute_script_ex` and asynchronous/normal continuations and preserve execution origin. Test E493 during configuration, E16 inside global, and automatic swapping under silent separately.
+6. **Own and observe output**. Keep the byte record of prompts and answers separate from display rendering. The original 30 cases include diagnostics after the answer, and current ex-driver observe_output captures only immediately after Enter. Add an optional observation contract for output during the answer and after resumption. Preserve the inputs, fields, and defaults for existing suites such as the 1510 cases. Output differences still count as failures. Verify prompt history-driven ACK and display after returning in real Main too.
+7. **Final verification**. Pass the 2 new interactive unit tests and all 30 original cases and Native UI contracts. Add regressions for searching only once, bar behavior, input origin, and no I/O on rejection. Verify the 8 standard gates and existing range, bang, file, shell, and screen corpora with fixed source and runtime before committing.
 
-即時エラーの維持や無条件swapは採用しない。元文字列を保存して回答後に再評価する案も、検索slot/semicolonと非同期再開を二重に更新するため採用しない。矩形選択等の範囲外事項は今回変更しない。file/shell MVP親・M3–M5・全goalは未完了。
+Always returning an immediate error or swapping unconditionally are excluded. Saving and reevaluating the original string after the answer is also excluded because it updates the search slot/semicolon and asynchronous resumption twice. Out-of-scope items such as block selection stay outside this work. The file/shell MVP parent, M3–M5, and the overall goal remain open.
 
-## Engine接続後の実測と次の変更
+## Observations After Engine Integration and Next Changes
 
-- `range_confirmation.rs`が待機command、先行MessageLine、入力、buffer/window/versionを所有する。`ExHandler::resume_range`とExecutorの数値range再構成でlookupを繰り返さない。`uses_line_addresses`はNative ADDR_LINESの16commandに限定。暗黙のbare range移動を除外する。初回全rv-exでbare移動2回帰を検出して修正し、全rv-exは成功した。
-- InputQueueの確認応答処理でmappingとactionの先行処理を抑止し、回答だけをconsumeする。Ctrl-Cはこの待機中には一般の編集割込として扱わない。`execute_script_ex`の実行由来を保持し、global/normal内部のexecute_exで質問出力所有を消さない。全行削除時の情報は共有行削除処理が生成し、silentでは抑止する。
-- `ex-driver`の新しい省略可能flag `observe_range_confirmation`だけが回答後までの記録を採る。既存observe_outputの採取位置/既定動作は保持する。`engine30.json`は30全状態一致・全行削除のbyteだけ3差。`engine2-30.json`では元全30が全byte/全状態一致。Native oracleと全input/fixtureは元red30から保持する。
-- `paired-ui7.json`ではyes/no/Escape/Ctrl-C/bar-noの5条件が全7field一致。uppercaseとboundsの2条件はfollowing画面だけが不一致。Nativeは質問履歴2行とEnter確認を出すが、現Engineは単一messageで終わる。原失敗を残して既存出力確認へ接続する。Yとnを分割して到着させる追加観測も必要で、元7だけで質問途中の表示を証明しない。
-- Native再質問/エラーACKへの接続では、質問記録のbyte所有を表示投影から分けたまま、履歴の行と背景/scroll/cursorを扱う。現在のbounds unitは内部messageでE16を確かめるだけなので、Native画面に基づく質問履歴・ACK・復帰の強い期待も追加する。元30の出力fieldを削除したり、2差を成功へ数えてはいけない。
-- 先行queryや検索wrapのあとに質問するケース、回答後に本物のread/write/filename展開を行う非同期ケースを追加する。現記録はresume_rangeが直ちに返す出力までで、後続I/O完了の診断所有は未接続。prefix重複/欠落と古い通知、設定からnormal/macroへ渡る入力由来も追加検証する。
-- 最新sourceでsilent抑止の新回帰を加え、rv-ex全618testとworkspace clippyが成功。標準8gate/2068Rust成功はこのsilent抑止前の候補であり、最終gateとして使わない。最新workspace全testはdirect_saveの既存5秒待ちtimeoutでexit101。保存test/fileio sourceはHEADから不変。同一実行物の3testを期限/並列数そのままstraceすると成功したが、原因未確定なので元workspace失敗を成功へ数えない。最終全8build/固定Native全corpus/監査/commitは未完了。
+- `range_confirmation.rs` owns the waiting command, earlier MessageLine, input, and buffer/window/version. `ExHandler::resume_range` and the Executor's reconstruction of the numeric range avoid repeating the lookup. `uses_line_addresses` is limited to the 16 Native ADDR_LINES commands and excludes implicit bare range movement. The first full rv-ex run found 2 bare movement regressions. Both were fixed and all rv-ex tests passed.
+- InputQueue confirmation handling prevents mappings and actions from running ahead and consumes only the answer. Ctrl-C during this wait has its own handling apart from general editing interrupts. Preserve `execute_script_ex` execution origin and keep prompt output ownership in execute_ex inside global/normal. Shared line deletion emits information when all lines are deleted and suppresses it under silent.
+- Only the new optional `observe_range_confirmation` flag in `ex-driver` records through the answer. The existing observe_output capture point and default remain in effect. All 30 states match in `engine30.json`, with 3 byte differences only for deletion of all lines. All original 30 cases in `engine2-30.json` match in all bytes and states. The Native oracle and all inputs and fixtures come from the original red30.
+- In `paired-ui7.json`, yes/no/Escape/Ctrl-C/bar-no match all 7 fields in 5 cases. The 2 uppercase and bounds cases differ only in the following screen. Native shows 2 prompt history lines and Enter acknowledgment, while current Engine ends with one message. Preserve the original failures and use the existing output acknowledgment. Also observe Y and n arriving separately. The original 7 cases leave display mid-prompt unverified.
+- When integrating Native reprompting and error ACK, keep the prompt byte record separate from display and handle history lines, background, scroll, and cursor. The current bounds unit test checks only E16 in an internal message, so add Native screen-based expectations for prompt history, ACK, and return. Preserve the output field in the original 30 cases and keep the 2 differences as failures.
+- Add prompts after an earlier query or search wrap, and asynchronous cases that perform real read/write/filename expansion after an answer. Current recording stops at output returned immediately by resume_range. Diagnostic ownership for subsequent I/O completion is still pending. Also verify duplicated or missing prefixes, stale notifications, and input origin from configuration through normal/macro.
+- With a new silent suppression regression, the latest source passed all 618 rv-ex tests and workspace clippy. The earlier candidate passed the 8 standard gates and 2068 Rust tests before silent suppression and does not count as the final gate. The latest full workspace test exited 101 on the existing 5-second wait in direct_save. Save test/fileio source is unchanged from HEAD. Running the 3 tests from the same executable under strace with the same deadline and concurrency passed, but the original workspace failure stands while the cause is unknown. The final 8 builds, full pinned Native corpus, audit, and commit remain open.
 
-## 質問UIの追加実装と実測
+## Prompt UI Implementation and Observations
 
-- 完了質問の履歴をEngineが保持し、Viewは質問ごとの物理行数とちょうど端末幅になる場合のpending-wrap cursorを扱う。再描画による重複scrollを防ぐ。複数行の回答または後続エラーは既存HistoryOutputのEnter確認へ進める。
-- 履歴背景は承認編集より前に取得する。空buffer情報は質問ACK中へ混ぜず、ACK後に保持して幅に応じて中間を省略する。新Ex12/View3、最新標準8gate/2075Rustが成功。前段のworkspace direct_save timeoutは原因未確定の失敗記録として残る。
-- question-ui26.jsonは狭幅ACK観測の前提も含め12差を保持。ACK検出を折返しへ対応したquestion-ui26-wrapped.jsonでは3差を保持。その3差を背景/保持情報で修正したquestion-ui26-kept.jsonと最終ui-regression/question26.jsonは26一致。幅20/39/40/41/80/120、高さ12/24、Y/n分割到着を含む。狭幅のraw診断byte一致までは証明していない。
-- 元状態/全診断byte30は最終ui-regression/owned30.jsonで一致。旧176PTYも一致。元1510も最終比較で全状態/全byte一致。source/8runtime/observer/Nativeは不変、全process terminal回収済み。記録監査10772/errors=[]。commitは未完了。
-- 次は先行query/検索wrap、実read/write/filename非同期完了の診断所有と背景/保持情報の寿命、normal/macro/設定由来、古い通知、特殊入力/長出力/resizeを検証する。親項目は完了にしない。
+- Engine retains completed prompt history. View handles physical row counts per prompt and the pending-wrap cursor when the text exactly fills the terminal width. It prevents duplicate scrolling on redraw. Multiple answer lines or a subsequent error go to the existing HistoryOutput Enter acknowledgment.
+- Capture the history background before an approved edit. Keep empty-buffer information out of the prompt ACK and retain it afterward, eliding the middle according to width. The new Ex12 and View3 and latest 8 standard gates and 2075 Rust tests passed. The previous workspace direct_save timeout remains a failure of unknown cause.
+- question-ui26.json preserves 12 differences, including the assumptions in the narrow-width ACK observer. question-ui26-wrapped.json preserves 3 differences after ACK detection learned to handle wrapping. question-ui26-kept.json and the final ui-regression/question26.json match all 26 after fixing those 3 differences in background and retained information. The cases include widths 20/39/40/41/80/120, heights 12/24, and Y and n arriving separately. Raw diagnostic bytes at narrow widths remain unverified.
+- The final ui-regression/owned30.json matches all original states and diagnostic bytes in 30 cases. The old 176 PTY cases also match, and the original 1510 match all states and bytes in the final comparison. Source, 8 runtime executables, observer, and Native stayed fixed, and all processes reached terminal status and were collected. Record audit 10772/errors=[]. Commit remains pending.
+- Next verify earlier queries and search wrap, diagnostic ownership for real asynchronous read/write/filename completion and the lifetimes of backgrounds and retained information, normal/macro/configuration origins, stale notifications, and special input, long output, and resize. The parent items stay open.
 
-## 非同期readの出力所有
+## Asynchronous Read Output Ownership
 
-- async-red18.jsonは18条件中5output差、stateと元fileは全一致。先行queryは既に記録されたprefixを再開後エラーへ再投入していた。質問表示履歴へ移し、resume_rangeには既出MessageLineを再投入しない。prefix-unit-red.logを保持。
-- read完了は質問byte記録をRequestIdへ結び付ける。承認直後の「読み込み中」は完了診断ではないので記録しない。read report生成時に元の名前と形式付きbyteを記録し、finish_ex_ioがbar継続へ移るとき記録を保持する。async-unit-red.logを保持。
-- meta=Noneの欠落readはE484と質問付きEnter確認。元の日本語期待はNativeとの差だったため既存missing-sourceテストもexact E484へ強化した。async-missing-red.logを保持。要求の質問/背景は完了まで保持する。
-- async-candidate2-18.json全18とasync-ui8.json全8が一致。最初のcandidate18の欠落file1差、UI8-initialの同1差を保持。一般のI/O継続すべてを証明しない。取消/古い通知、反復read、途中read/codec/空、filename expansion、write/shell、再質問後成功ACKは引き続き検証する。
+- async-red18.json has 5 output differences across 18 cases, with all states and original files matching. An earlier query caused its already recorded prefix to be passed into the error after resumption again. Move it to prompt display history and keep already emitted MessageLine out of resume_range. Preserve prefix-unit-red.log.
+- Tie the prompt byte record for read completion to RequestId. The initial loading message after approval precedes completion and stays out of the record. Record bytes with the original name and format when generating the read report and keep the record when finish_ex_io moves to bar continuation. Preserve async-unit-red.log.
+- A missing read with meta=None yields E484 and Enter acknowledgment with the prompt. The previous Japanese expectation differed from Native, so the existing missing-source test now checks exact E484 too. Preserve async-missing-red.log. Keep the request's prompt and background until completion.
+- All 18 cases in async-candidate2-18.json and all 8 in async-ui8.json match. Preserve the 1 missing-file difference from the first candidate18 and the same difference from UI8-initial. General I/O continuation remains open, including cancellation and stale notifications, repeated reads, insertion in the middle, codec and empty files, filename expansion, write/shell, and success ACK after reprompting.
 
-- 最新標準8gateは2079Rust/失敗0/ignore0で成功、追加監査3943/errors=[]。async-finalで最新8runtimeを固定し、75170（元1510）、99792（旧176PTY）、44863（新18/元30/UI8/元26）を最終比較中。終了を確認するまでsource/runtime/observer/helperを変更しない。最終監査/commitはまだ未完了。
+- The latest 8 standard gates passed with 2079 Rust tests, 0 failed and 0 ignored. Additional audit 3943/errors=[]. With the latest 8 runtime executables fixed in async-final, final comparisons are running in 75170 (original 1510), 99792 (old 176 PTY), and 44863 (new 18, original 30, UI8, and original 26). Keep source, runtime, observer, and helpers fixed until exit is confirmed. Final audit and commit remain pending.
 
-## 未commit WIPの点検（最終比較待ち中、部分レビュー）
+## Inspection of Uncommitted WIP (Partial Review During Final Comparison)
 
-- 状態/入力/Ex/描画の変更と追加testを読んだ。全review完了や欠陥なしの判定ではない。通常read以外の次の具体的条件は`UNVERIFIED`で、コードからの疑いを実行済みの欠陥と呼ばない。レビュー中はsource/observer変更を行っていない。
-- `crates/rv-engine/src/loading.rs:600`のordinary判定は末尾readに限り、`632`の診断記録はfile_reportがある場合だけ。3行bufferで`2,1read other`をy承認すると、途中へ挿入できてもreadのraw報告を失う疑い。元3,1readの成功に一般化しない。Nativeとstate/output全fieldを照合し、その後に生成位置を直す。
-- `crates/rv-engine/src/ex.rs:526`のfinish_filename_completionは受理した要求を取り、handlerが別IDのLoadFile等を生成するが、range_confirmation_ioを新要求へ移す経路がない。`3,1read <absolute-path>*`のyで質問はあるが完了報告/ACKを失う疑い。途中/拒否/警告/未一致も併せて観測する。
-- `crates/rv-engine/src/ex.rs:599`ではrange出力は失敗だけを共通採取し、成功はread hookだけ。`3,1write <new-path>`のyで書込は正しくても成功診断が欠落する疑い。Native/Rustを同じpathの不存在状態から実行し、元fileと出力先byteも独立検証する。
-- `crates/rv-engine/src/range_confirmation.rs:212`は非同期待ちなら同期の再質問ACK分岐より先にreturnし、finish_ex_io成功時は保存質問を破棄する。`Yy`でreadを承認した時の画面/ACKをNativeで確認する。
-- 取消/古い通知、幅変更、特殊キー、検索wrapの診断prefix、normal/macro/設定由来、狭幅raw byte、shell/filterも未達。観測中の固定を解除した後、上から再現し、失敗と予測を保存して一原因ずつ修正する。
+- Read the state, input, Ex, and rendering changes and the added tests. The review is still partial and gives no verdict on the absence of defects. Beyond ordinary read, the specific cases below are `UNVERIFIED`. Code inspection identified hypotheses that still need execution. Source and observer stayed fixed during review.
+- The ordinary check in `crates/rv-engine/src/loading.rs:600` covers only reads at the end and diagnostic recording at `632` requires file_report. In a 3-line buffer, y for `2,1read other` may insert in the middle but lose the raw read report. The original successful 3,1read only covers that case. Compare all state and output fields against Native before fixing where the report is generated.
+- finish_filename_completion at `crates/rv-engine/src/ex.rs:526` takes the accepted request, and the handler generates a LoadFile or similar request with a different ID. There is no path to transfer range_confirmation_io to the new request. Answering y to `3,1read <absolute-path>*` may show the prompt but lose the completion report/ACK. Also observe insertion in the middle, rejection, warnings, and no match.
+- At `crates/rv-engine/src/ex.rs:599`, common range output capture covers failures only and success is handled only by the read hook. Answering y to `3,1write <new-path>` may write correctly while omitting the success diagnostic. Run Native and Rust starting with the same nonexistent path and independently verify both original file and destination bytes.
+- `crates/rv-engine/src/range_confirmation.rs:212` returns for an asynchronous wait before reaching the synchronous reprompt ACK branch, and finish_ex_io drops the saved prompt on success. Check the Native screen and ACK when `Yy` approves a read.
+- Cancellation and stale notifications, width changes, special keys, the search wrap diagnostic prefix, normal/macro/configuration origins, narrow-width raw bytes, and shell/filter also remain open. Once the freeze for observation ends, reproduce these in order, save the failures and predictions, and fix one cause at a time.
 
-## 点検シナリオの実行結果と次の設計
+## Inspection Scenario Results and Next Design
 
-- async-finalは1558状態/210PTYが全成功、全process terminal回収、audit7001/errors=[]。これ以降の変更をその通過へ混ぜない。
-- ownership-red15は5command×y,n,Yyで9output差、全state/元file/書込先byte一致。新Ex3は先行red後に修正、最新Ex19/全628とworkspace clippyが成功。途中read報告の生成をfooter採否から分離し、filename要求の移管を接続し、検索wrapをraw質問前へ記録した。元15は全Native metadata/oracleを保持して13一致/未修正write2のみ差。
-- ownership-ui12は4一致/8画面差。midread-repeated/expanded-yes/repeated/prefixread-yes/repeatedのfollowing5とsearch全3。全独立保存/元file/終了/TTY一致。これは未完了の証拠で、通過へ数えない。
-- 成功readのNative画面は最後の承認質問をreportで置き換える。以前のquery/質問行が残る場合にEnter確認し、確認後はreportを残さない。通常の単一質問readはreport footerを保持する。現deferred contextの質問/背景をこの投影へ使う。
-- 検索wrapはraw記録だけを質問前へ加え、質問表示履歴には加えない。Nativeのsearch単独3では質問中はscrollせず、y/n後も質問が1行残り、Yyだけ質問2行のEnter確認。queryとwrap複合・狭幅等は別検証が必要。
-- filename展開後readはCtrl-Lで最終画面/保存が一致するが、その前の更新がない原因は未確定。元UI12の0.25秒位相/全失敗を保持し、別の完了readiness観測で遅延と描画更新を区別してから修正する。既存timeoutの緩和で通さない。
-- write2はNativeのyだけ成功報告2回、Yyは1回のbyteがあり、元rawを保持して原因と画面を調べる。単純な重複除去やy条件のhardcodeをしない。
-- 追加監査2942/errors=[]、全process terminal回収済み。最新candidateの8runtimeはdebug Main/driverだけ新build、他は前段全8buildの実行物。前の8gate/2079とexact4file差で、最新全8gateとは扱わない。最新4file後の全回帰/commitは未完了。
+- All 1558 states and 210 PTY cases in async-final passed, all processes were collected with terminal status, and audit7001/errors=[]. This pass covers only changes up to that point.
+- ownership-red15 covers 5 commands × y,n,Yy, with 9 output differences and all states, original files, and destination bytes matching. The new 3 Ex tests passed after the initially failing cases were fixed, and the latest Ex19, all 628 tests, and workspace clippy passed. Generation of the report for a read in the middle is separate from footer selection, filename request handoff is connected, and search wrap is recorded before the raw prompt. The original 15 retain all Native metadata and the oracle, with 13 matches and only the 2 unfixed write cases differing.
+- ownership-ui12 has 4 matches and 8 screen differences. These are the 5 following screens for midread-repeated/expanded-yes/repeated/prefixread-yes/repeated and all 3 search cases. All independent saved contents, original files, exits, and TTY states matched. The screen differences keep this verification open.
+- On successful read, Native replaces the last approval prompt with the report. If earlier query or prompt lines remain, it requests Enter acknowledgment and clears the report afterward. Ordinary single-prompt read retains the report footer. Use the current deferred context prompt and background to render this behavior.
+- Add search wrap only to the raw record before the prompt and keep it out of the prompt display history. In the 3 standalone Native search cases, there is no scroll during the prompt, y/n leave one prompt line, and only Yy shows a 2-line prompt with Enter acknowledgment. Combined query and wrap and narrow widths need separate verification.
+- Read after filename expansion matches the final screen and save after Ctrl-L. The cause of the missing earlier update is still unknown. Preserve the original UI12 0.25-second phase and all failures, and distinguish delay from a rendering update with a separate completion readiness observation before fixing. Keep the existing timeout.
+- In the 2 write cases, Native success bytes show the report twice for y and once for Yy. Preserve the original raw bytes and investigate the cause and screen. Avoid generic deduplication and hardcoding the y case.
+- Additional audit 2942/errors=[]. All processes were collected at terminal status. Of the 8 runtime executables in the latest candidate, only debug Main and the driver were rebuilt. The rest came from the previous full 8 builds. Exactly 4 files differ from the earlier 8 gates and 2079 tests. Full regression and commit after the 4 latest file changes remain pending.
 
-## write完了通知の決定（実装前）
+## Write Completion Notification Decision (Before Implementation)
 
-- Native write-redraw4で、末尾Escapeなしでも単一承認の成功報告は2回、YyのACK後はEscape/Enterどちらでも1回。Escapeによる再表示仮説はmiss。set_keep_msg後に通常画面へ戻る際の再表示とACKによる消去を区別する。
-- Coreにファイル存在検査を追加する案は採用しない。別の開始通知へ新規状態を載せる案は、実際の保存結果と別要求/取消の所有が増える。既存のSavedMetaへnew_fileを追加し、Rootが保存前のcheck結果から返す。atomic新規はtrue、既存へのdirectとrecoveryはfalse。Engineの架空の保存通知testは既存fileをfalseとして明示し、新規は別回帰で確認する。公開型の構築箇所は機械的に更新するが、既存test/期限/コーパスを削除しない。
-- PendingSaveは実際の選択行数を保持し、meta.lenとformat/endoflineから完了報告を作る。通常成功表示をNative形式へ移す。range質問の最後の承認行はreportへ置換し、以前の出力がある場合はACK・なければkept reportを再表示する。byte記録はRootの表示I/Oと分けたまま維持する。wq/bar/任意codec/狭幅/shortmess/readonly混在等は別途Native検証が必要で、今回の基本writeだけで親を閉じない。
+- Native write-redraw4 shows the success report twice for a single approval even without a trailing Escape, and once after Yy ACK with either Escape or Enter. This rules out Escape as the cause of redisplay. Distinguish redisplay on return to the normal screen after set_keep_msg from clearing after ACK.
+- Keep file existence checks out of Core. A separate start notification carrying new-file state would add ownership alongside the actual save result and other requests or cancellation. Add new_file to the existing SavedMeta and return it from Root's pre-save check. Atomic creation is true, and direct write to an existing file and recovery are false. Synthetic Engine save notifications explicitly use false for existing files and a separate regression checks new files. Update public type construction sites mechanically and preserve existing tests, deadlines, and corpora.
+- PendingSave retains the actual selected line count and creates the completion report from meta.len and format/endofline. Use Native format for the ordinary success display. Replace the last approval line of the range prompt with the report. Earlier output triggers ACK, otherwise redisplay the kept report. Keep the byte record separate from Root display I/O. wq/bar, arbitrary codecs, narrow width, shortmess, and readonly combinations need separate Native verification. The basic write cases cover only this sub-item.
 
-## 最新write/read候補と最終比較
+## Latest Write/Read Candidate and Final Comparison
 
-- read成功時は最後の承認質問をreportへ置換し、以前の質問/queryがある時にEnter確認。検索wrapはrawだけに保持。別reportが出ない同期完了は回答済み質問を1行残す。新Ex22成功。元0.25秒UI12の3差と、途中read reportが消えるNativeに対する誤ったreadiness観測timeoutを保持する。展開readだけ完了reportを待つ別completed12は全成功し、既存10秒deadlineは変更していない。
-- Native write-redraw4でEsc原因仮説を棄却。single承認はEscなしでもreport2回、再質問ACK後はEsc/Enterどちらも1回。基本writeの初期報告と通常画面復帰のkept再表示を区別して実装した。
-- SavedMeta.new_fileはRoot atomic保存の既存checkから返し、direct/recoveryはfalse。Coreは選択行数/meta.len/形式を使い、I/Oなしで完了報告を作る。既存構築箇所はfalseを明示。戻り型fn本体へ誤ってfieldを挿入したcompile失敗と、共有filename helperの可視性compile失敗は記録を残して修正した。
-- Ex23/Rootsave9、元ownership15・writeUI3・completed read/searchUI12が全成功。最新標準8gate/2087Rust・失敗0/ignore0。completion-finalへ最新source/全8runtime/observer/helper/Nativeを固定し、15244（元1510）、65073（旧176PTY）、91428（新63状態+49PTY）で1573状態/225PTYを比較中。全terminal回収までsource/runtime/observer/helper変更・rebuildをしない。最終監査/commitは未完了。
-- wq/同一行bar/形式変換/任意幅/shortmess/readonly混在/空行・範囲切出し/取消と古い通知・入力由来等は残件。基本比較だけで逆順range全体やfile MVP親を閉じない。
+- On successful read, replace the last approval prompt with the report and request Enter acknowledgment when earlier prompts or queries exist. Keep search wrap only in the raw record. Synchronous completion without a separate report leaves one answered prompt line. New Ex22 passed. Preserve the 3 differences from the original 0.25-second UI12 and the invalid readiness observation timeout for Native, which clears the mid-buffer read report. A separate completed12 that waits for the completion report only for expanded read passed all cases with the existing 10-second deadline.
+- Native write-redraw4 ruled out Esc as the cause. Single approval reports twice even without Esc, while reprompt ACK reports once with either Esc or Enter. The implementation distinguishes the initial basic write report from redisplaying the kept report on return to the normal screen.
+- Root returns SavedMeta.new_file from the existing atomic save check. Direct and recovery saves return false. Core uses selected line count, meta.len, and format to create the completion report without I/O. Existing constructors explicitly use false. Preserve the compilation failures from inserting a field into a function body with a return type and from shared filename helper visibility. Both were fixed.
+- Ex23/Rootsave9, original ownership15, writeUI3, and completed read/searchUI12 all passed. The latest 8 standard gates passed with 2087 Rust tests, 0 failed, and 0 ignored. The latest source, all 8 runtime executables, observer, helper, and Native are fixed in completion-final. Comparisons of 1573 states and 225 PTY cases are running in 15244 (original 1510), 65073 (old 176 PTY), and 91428 (63 new states and 49 PTY). Keep source/runtime/observer/helper fixed and avoid rebuilding until all processes are collected at terminal status. Final audit and commit remain pending.
+- wq, same-line bar, format conversion, arbitrary widths, shortmess, readonly combinations, empty lines and range slicing, cancellation and stale notifications, and input origin remain open. The basic comparison covers only this part of reversed ranges and the file MVP.
 
-## 基本子項目の検証完了
+## Basic Sub-Item Verification Complete
 
-- completion-finalの全processは同handle terminal0、1573状態/診断byte/元file・225PTY/独立保存/TTYが全一致。最終監査16644/errors=[]。初回監査16642中1誤判定は、formatterの元構文エラーを後続のE0624ログから探した記録先の誤り。初回audit-initialを残し、元tool出力と明示的な別再現を区別して保存した。
-- scripts/differential-reversed-range.pyへ元30/async18/ownership15の63条件を恒久化し、scripts/ci.shへ追加。別の短いfixtureでも全Native状態/metadata・診断byte・元file/独立書込先が一致。AST/bash構文確認と追加監査1952/errors=[]。Rust/実行物は2087gate時から不変で、以後のcode差は恒久Python1本とCIの1行だけ。CI全体の最新clone実行はまだ行っていない。
-- チェックリストはこの基本子項目だけ[x]とし、file MVP/M3/M4/M5と全goalはactive/PARTIALを保つ。残要件は上記のままで、次はwq/同一行barと取消・古い通知、任意形式/幅/属性と全入力由来をNativeで再現する。
-
-
-## write後bar継続の候補（基点0ae8a91）
-
-- 成功writeのkept report再表示はFileSaved到着時ではなくbar継続完了時に決める。後続query/print/errorは履歴を所有し、別readは型付きCompletionReportを置換する。quiet setだけ元write footerと通常復帰時の再表示を保持する。wqの未検証をこの結果で閉じない。
-- 非同期bar再開の先頭space/tab/colonはdispatch前に読み飛ばす。直接ExHandler APIは元入力を保持する。typed物理Tab補完およびCtrl-V Tab履歴は別の未解決差として保持する。
-- HistoryBackgroundへnumber値を保存し、ACK中は保存背景のgutterを使う。実buffer/motionの設定値は現在値を使う。read reportでACKすると既存ScreenCacheの部分画面再利用を有効にし、Ctrl-L後は全bodyを再描画する。
-- Native observerはcapture_messagesと正常mode待ちの併用時にresult生成後へoutput代入する。併用の元E121/10秒timeoutとmode r部分観測を保持し、既定observer script/stateはbyte一致を確認した。
-- 元63と継続18の恒久81、UI18/位置2/状態18/元63、対象Core31/View5は成功。標準8gateと全8build後の最終広域比較・記録監査・commitは別途必要。詳細の全失敗/段階/証跡はdocs/progress.mdと/tmp/rust-vim-write-tail-0ae8a91に記録。親機能・M3-M5・全goalは未完了。
+- All completion-final processes returned terminal 0 for the same handles. All 1573 states, diagnostic bytes, and original files, and all 225 PTY cases with independent saved contents and TTY checks matched. Final audit 16644/errors=[]. The initial audit had 1 false result among 16642 entries because it looked for the formatter's original syntax error in a later E0624 log. Preserve initial audit-initial and save the original tool output separately from the explicit reproduction.
+- Made the original 30, async18, and ownership15 permanent as 63 cases in scripts/differential-reversed-range.py and added it to scripts/ci.sh. Shorter, separate fixtures also match all Native states and metadata, diagnostic bytes, original files, and independent destinations. AST and Bash syntax checks passed and additional audit 1952/errors=[]. Rust and executables stayed fixed since the 2087 gate. The only code changes since then were 1 permanent Python script and 1 CI line. Full CI on the latest clone is still pending.
+- Only this basic sub-item is [x] in the checklist. The file MVP, M3/M4/M5, and the overall goal remain active/PARTIAL. The remaining requirements above still apply. Next reproduce wq/same-line bar, cancellation and stale notifications, arbitrary formats, widths and attributes, and all input origins in Native.
 
 
-## write継続の確定した契約と検証
+## Candidate Bar Continuation After Write (Baseline 0ae8a91)
 
-- 完了報告はRead/Writeのenumで所有し、writeの通常復帰時再表示をbar継続完了へ延期する。quiet setは保持、query/print/errorは後続出力へ所有を移し、readは完了reportを置換する。
-- 長い保存先は既存file省略処理を使う。質問開始時の表示済みcommand行数を保持し、再質問で1行へ戻す。単一承認の折返しcommandには複数行のmessage領域が残る。write報告が端末幅ちょうどで終わる場合、次readの先頭CRを追加しない。元長fixture81/14差→一律省略候補1差→最終0差でNative oracleを保持して検証した。任意幅/属性・shortmess全体を検証したとは扱わない。
-- ACK背景は元number値を保持し、readのACK解除は既存部分画面cacheを再利用、Ctrl-Lで全再描画する。Native observerのcapture_messagesと正常mode待ちの併用を修正し、既定生成script/stateはbyte同一を確認。
-- 最新標準8gate/2096Rust、最新全8実行物の恒久81状態/診断byte/独立fileとUI18/read位置2が全成功、監査20398/errors=[]。元1510/旧176PTYは幅修正前候補で全成功。保存障害注入の先行5秒timeoutは未確定残件として保持し、最新workspace成功や同実行物trace3成功で元失敗を消さない。
-- 物理Tab補完/literal Ctrl-V Tabは各15観測中6件で残存差を保持。wq・取消/古い通知・全入力由来・任意形式/幅/属性、file MVP親/M3-M5/全goalは未完了。
-
-
-## wqの基本終了と保存後の拒否
-
-- 対象は全文wq、変更済み部分wq!、変更済み別名wqと後続barの3command×y/n/Yy/Esc/Ctrl-C。元15実端末対では保存/終了/TTYは全一致し、別名保存後の未保存拒否だけ応答2差。Native ex_exit→do_write→check_changed_anyを照合し、成功保存と終了拒否を別段階として扱う。
-- savingは元bufferがmodifiedならE37/E162を返す。rangeのdeferred failureでは成功済みWrite(quit=true)報告を質問の後へ保持し、両診断を追加する。元q診断や保存状態/IO/quit判定/後続停止条件は変えない。新Core1は先行red後成功、関連36成功。
-- scripts/pty-reversed-wq.pyは元の質問/応答/ACK/後続画面を全保持し、独立した元file/範囲保存byte/終了/TTY期待値を比較する。初回raw ASCII readiness失敗は画面decoder条件へ直し、元10秒期限を保持。移植後は元fixture15と異なるtempfixture15を実走し、CIへ追加した。
-- 最新全8gate/2097Rust・最新全8実行物で30PTY/元range81が全一致、監査6946/errors=[]。先行direct_saveの既存5秒timeoutは保持し、同workspace/同実行物trace成功と最新標準検証成功で原因解決とは呼ばない。
-- 実I/O失敗・取消/古い通知・任意codec/幅/属性/全入力由来、Tab差、file MVP親/M3-M5/全goalは未完了。
+- Decide whether to redisplay the kept success report at bar continuation completion, after FileSaved arrives. Later query/print/error own history, and another read replaces the typed CompletionReport. Only a quiet set retains the original write footer and redisplays it on ordinary return. wq remains unverified.
+- Skip leading spaces, tabs, and colons before dispatching an asynchronous bar resumption. The direct ExHandler API retains the original input. Typed physical Tab completion and Ctrl-V Tab history remain separate unresolved differences.
+- Store number in HistoryBackground and use the saved background's gutter during ACK. Actual buffer and motion behavior use current settings. ACK on a read report enables partial screen reuse from the existing ScreenCache. Ctrl-L redraws the whole body.
+- When combining capture_messages and the wait for normal mode, the Native observer assigns output after creating the result. Preserve the original E121/10-second timeout and partial observation in mode r for this combination. The default observer script and state matched byte for byte.
+- The original 63 plus 18 continuation cases, 81 permanent cases in all, passed, as did UI18, 2 position cases, 18 states, the original 63, and the affected Core31/View5. Final broad comparison after the 8 standard gates and all 8 builds, record audit, and commit are still needed. All failures, stages, and evidence are detailed in docs/progress.md and /tmp/rust-vim-write-tail-0ae8a91. The parent feature, M3-M5, and overall goal remain open.
 
 
-## Core取消と遅延通知の分離
+## Confirmed Write Continuation Contract and Verification
 
-- cancel_ex_ioは発行済みsaveを保持してquit=falseにする。取消要求とrange_confirmation_ioが一致するときはio/deferredを解放し、後から正当なFileSavedが届いても取消済みrange transcriptへ追記しない。保存結果のmetadata/保存版反映や通常報告は保持する。製品差分はこの4行。
-- 新3testでwrite/wq×y/Yy×Typed Ctrl-C/Event::Interruptの8取消、旧readが新質問へ届く経路、完了済みsaveの重複が新read+Typed queueへ届く経路を検証。初回testの同時save/read前提は既存I/O排他に反し、3,1readの挿入位置期待値は旧Native81の末尾追加と異なったため訂正し、両元失敗と原testは証跡へ保持した。元の取消ledger追記失敗は修正前後で確認。関連Ex34/既存保存21成功。
-- 標準8gate/2100Rust成功。最初の最終PTYはNative終了待ちの2poll間競合で失敗したがexit0/TTY復元済み。実helper関数をAST抽出した決定的testでbefore失敗/after成功を確認し、元10秒期限のまま終了時predicateを再確認するよう修正。Rust/全8runtimeはgateから不変、Python helperは別途AST/race/再Nativeで検証した。
-- 最新実行物の元81状態/wq30PTYが全一致、最終監査5540/errors=[]。元Native oracle・先行部分3/競合例外raw/exit0/TTYを保持。Core通知順序の検証と、実OS I/O中にNativeを中断する検証は区別する。実I/O中取消・任意通知順/全入力由来・wq実I/O失敗・Tab・任意形式/幅/属性、file MVP親/M3-M5/全goalは未完了。
+- Own completion reports in a Read/Write enum and defer redisplay of the write report on normal return until bar continuation finishes. Quiet set preserves it, query/print/error transfer ownership to later output, and read replaces the completion report.
+- Use existing filename elision for long destinations. Retain the displayed command row count at prompt start and reset it to 1 on reprompt. A wrapped command with a single approval keeps a multiline message area. When a write report ends exactly at the terminal width, omit the leading CR for the next read. Verification retained the Native oracle through 14 differences in the original 81 long fixtures, 1 with uniform elision, and 0 in the final version. Arbitrary widths and attributes and shortmess overall remain unverified.
+- The ACK background retains the original number value. Clearing a read ACK reuses the existing partial screen cache, and Ctrl-L redraws everything. Fixed combined capture_messages and waiting for normal mode in the Native observer. The default generated script and state remained byte-identical.
+- The latest 8 standard gates and 2096 Rust tests passed, as did the 81 permanent states, diagnostic bytes, independent files, UI18, and 2 read positions on the latest 8 executables. Audit 20398/errors=[]. The original 1510 and old 176 PTY cases passed on the candidate before the width fix. The earlier 5-second save fault injection timeout remains unresolved. The latest workspace pass and the 3 trace passes on the same executable leave that original failure on record.
+- Physical Tab completion and literal Ctrl-V Tab still differ in 6 of 15 observations each. wq, cancellation and stale notifications, all input origins, arbitrary formats, widths and attributes, the file MVP parent, M3-M5, and the overall goal remain open.
 
 
-## 実保存失敗の段階とRoot APIの順序
+## Basic wq Exit and Rejection After Save
 
-- 元24（copy、dir、強制dir、親不存在/force、親0500/force、copy+bar×y/n/Yy）では全file/dir/mode/他stateが一致し16output差とcolon2差を再現。Native do_writeはE13/E17でbuf_write前に拒否し、開始後はfilename行とE502/E212を返す。private型付きWriteDiagnosticでRootのcanonical診断を返し、public IoErrorや安全保存/外部変更保護を保つ。
-- 最初の案は低レベル変換より前へcopy検査を移して既存unavailable_encoding testを壊した。既存testを維持し、Ex入口preflight_file_write（Main/ex-driver）を分離して、上位E13/E17優先と低レベルE213優先を両立する。不可codecと既存copy3を追加してNativeでも確認した。
-- 質問開始時のprevious_commandをdeferralへ渡し、失敗した非空barの':'を復元する。通常Exでは直前set nonuを保持し、global生成bodyでは既に保存されたouter globalの':'を保持することを全状態2件で確認。
-- 開始名はbyteだけではなくdeferred質問履歴へ一度追加し、成功時は外して完了報告へ置換する。最初のUI27は開始後失敗10でfilename行を欠落したが、同Native oracleを保ったまま全一致へ修正。
-- 最新標準8gate/2102Rust、最新全8実行物の元29/別29/旧81=139全観測状態、UI27/旧wq30=57PTY、保存marker7が全成功、監査9049/errors=[]。元失敗/compile失敗/編集helper ValueError（転記を明示）と旧APIの順序差を保持。
-- 新恒久helperのUID0分岐は検証子を65534へ落とすが、ローカルUID1000では未実走。既存Docker/CI確認に含め、現在の部分検証を全CI/最新clone成功へ一般化しない。他保存段階・実OS I/O中Native取消・任意形式/幅/属性/特殊file・全入力由来/Tab、file MVP親/M3-M5/全goalは未完了。
+- Scope is 3 commands × y/n/Yy/Esc/Ctrl-C for whole-file wq, partial wq! on a modified buffer, and wq to another filename on a modified buffer with a following bar. The original 15 real terminal pairs matched in saved contents, exit, and TTY. Only rejection for an unsaved buffer after saving under another name showed 2 response differences. Match Native ex_exit→do_write→check_changed_any and treat successful save and exit rejection as separate stages.
+- saving returns E37/E162 if the original buffer is modified. On deferred range failure, retain the successful Write(quit=true) report after the prompts and add both diagnostics. Preserve original q diagnostics, save state, I/O, quit checks, and the conditions for stopping continuation. The new Core1 passed after failing first, and 36 related tests passed.
+- scripts/pty-reversed-wq.py retains all original prompt, response, ACK, and following screens and compares independent expectations for original files, range-save bytes, exit, and TTY. The first raw ASCII readiness check failed and was replaced with a screen decoder condition with the original 10-second deadline. After porting, the original 15 fixtures and 15 distinct temporary fixtures were run and the script was added to CI.
+- The latest 8 gates and 2097 Rust tests passed, and the 30 PTY cases and original 81 range cases matched on all 8 latest executables. Audit 6946/errors=[]. Keep the earlier existing 5-second direct_save timeout unresolved after the workspace pass, same-executable trace pass, and latest standard verification pass.
+- Real I/O failures, cancellation and stale notifications, arbitrary codecs, widths, attributes and all input origins, Tab differences, the file MVP parent, M3-M5, and the overall goal remain open.
+
+
+## Separate Core Cancellation from Late Notifications
+
+- cancel_ex_io retains an issued save and sets quit=false. When the cancellation request matches range_confirmation_io, release io/deferred so a later valid FileSaved cannot append to the canceled range transcript. Preserve updates for save metadata and saved version, as well as ordinary reporting. The product diff consists of these 4 lines.
+- The 3 new tests cover 8 cancellations across write/wq × y/Yy × Typed Ctrl-C/Event::Interrupt, a stale read reaching a new prompt, and a duplicate completed save reaching a new read plus Typed queue. The first tests incorrectly assumed simultaneous save/read despite existing I/O exclusion, and the expected 3,1read insertion position differed from the append observed in the original Native81. Corrected both and kept the original failures and tests as evidence. Confirmed the original append to the canceled ledger before and after the fix. The related Ex34 and 21 existing save tests passed.
+- The 8 standard gates and 2100 Rust tests passed. The first final PTY run failed in a race between 2 polls while waiting for Native to exit, though exit was 0 and TTY was restored. A deterministic test extracted the actual helper function with AST and reproduced failure before and success after the fix. The helper now rechecks the predicate at exit with the original 10-second deadline. Rust and all 8 runtime executables stayed fixed since the gate. The Python helper was verified separately with AST, the race test, and another Native run.
+- The original 81 states and wq30 PTY all matched on the latest executables. Final audit 5540/errors=[]. Preserve the original Native oracle, the preliminary 3 partial cases, raw race exception, exit 0, and TTY. Checks for Core notification order are separate from interrupting Native during real OS I/O. Cancellation during real I/O, arbitrary notification orders and all input origins, wq real I/O failures, Tab, arbitrary formats, widths and attributes, the file MVP parent, M3-M5, and the overall goal remain open.
+
+
+## Real Save Failure Stages and Root API Order
+
+- The original 24 cases (copy, directory, forced directory, missing parent/force, parent mode 0500/force, and copy+bar × y/n/Yy) matched all files, directories, modes, and other state and reproduced 16 output differences and 2 colon differences. Native do_write rejects with E13/E17 before buf_write and returns a filename line and E502/E212 once writing starts. Return Root's canonical diagnostic with private typed WriteDiagnostic and preserve public IoError, safe saving, and external change protection.
+- The initial approach moved the copy check before low-level conversion and broke the existing unavailable_encoding test. Preserve that test and separate Ex entry-point preflight_file_write (Main/ex-driver) to keep E13/E17 precedence at the upper layer and E213 precedence at the lower one. Added 3 cases for an unavailable codec and existing copy and verified them against Native.
+- Pass previous_command at prompt start into deferral and restore ':' for a failed nonempty bar continuation. The 2 full-state cases confirmed that ordinary Ex retains the preceding set nonu and that a global-generated body retains the already saved outer global ':'.
+- Add the starting filename once to deferred prompt history as well as to the byte record, then remove it on success and replace it with the completion report. The first UI27 omitted the filename line in 10 failures after writing started. All now match with the same Native oracle.
+- The latest 8 standard gates and 2102 Rust tests passed. On all 8 latest executables, the original 29, another 29, and the old 81 (139 fully observed states), UI27 and old wq30 (57 PTY), and 7 save markers all passed. Audit 9049/errors=[]. Preserve the original failures, compilation failures, editing helper ValueError (explicitly marked as transcribed), and old API precedence difference.
+- The new permanent helper's UID0 branch drops the child to 65534 and remains unexercised locally with UID1000. Include it in existing Docker/CI verification. The current verification covers only this part. Other save stages, Native cancellation during real OS I/O, arbitrary formats, widths, attributes and special files, all input origins and Tab, the file MVP parent, M3-M5, and the overall goal remain open.

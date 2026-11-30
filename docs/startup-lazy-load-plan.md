@@ -1,99 +1,99 @@
-# 起動argumentの遅延読込
+# Lazy loading of startup arguments
 
-状態: PARTIAL。基点2d52440。起動置換の通常行経路をPendingLoadへ接続し、plain/split/空置換・bar/undo、警告と取消/失敗/重複応答、cursor/marks/複数prefixを新Ex14/Core追加1で検証した。Nativeの元10は保存/初期画面/ACK/終了/復元の全field一致でCI登録済み。既存40も全field一致、最終1865Rust/全8gate成功。822hash/実entry41を固定した既存27＋新10の28群は全回収済みで27成功/Native観測1失敗。警告の自動判定を明示期待へ直した影響read群は全成功し、統合監査はerrors=[]。最終原本保存とcommitを仕上げる。確認付き・改行を跨ぐregex/特殊join等の別置換経路、print/codec/回復の全組合せ、未読込global/nonbinary fixendofline・permission/W10・他の最初の行操作/暗黙write、file MVPと全goalは未完了。以下は各段階の経緯として残す。
+Status: PARTIAL. Base 2d52440. Connected the regular-line startup substitution path to PendingLoad and verified plain/split/empty replacements, bar/undo, warning and cancellation/failure/duplicate responses, cursor/marks, and multiple prefixes with 14 new Ex and 1 additional Core tests. All fields matched in the original 10 Native cases for save/initial screen/ACK/exit/restoration, and CI includes them. All fields matched in the existing 40 as well, and the final 1865 Rust tests and all 8 gates passed. All 28 groups (27 existing + the new 10-case group) pinned to 822 hashes/41 actual entries have been collected, with 27 successes and 1 Native observation failure. All affected read groups passed after changing automatic warning detection to explicit expectations, and the integration audit shows errors=[]. Finish final preservation of originals and commit. Other substitution paths with confirmation, multi-line regex, special join, and similar cases, all print/codec/recovery combinations, unloaded global, nonbinary fixendofline, permission/W10, other first line operations/implicit write, the file MVP, and the overall goal remain open. The following records each stage's history.
 
-## 確認した契約
+## Confirmed contract
 
-`Startup::poll`は設定を実行してからargumentを渡し、`Editor::open_startup_file`は既存の変更があると名前とmetaだけを関連付ける。このため`normal! iZ`と既存4行fileでRootはZだけを保存する。Nativeの通常端末はZ/next/last/endを保存する。`scripts/pty-config-created-file.py`が通常端末の11条件と独立の期待byteを保持する。初期/ACK/保存前の画面とrawも保存するが、現段階の判定は保存内容・元file・終了/復元であり、表示一致を証明するものではない。
+`Startup::poll` passes the argument after executing configuration, and `Editor::open_startup_file` attaches only name and meta if changes already exist. With `normal! iZ` and an existing 4-line file, Root therefore saves Z only. Native in a regular terminal saves Z/next/last/end. `scripts/pty-config-created-file.py` keeps 11 regular terminal conditions and independently expected bytes. Initial/ACK/pre-save screens and raw data are also saved, but this stage judges saved content, original file, exit, and restoration. Screen agreement is still unproven.
 
-NativeのGDBで、最初の文字挿入は`memline.c:ml_replace_len`が準備済みの行を受け取った後、行追加は`ml_append_flags`が呼ばれた時点で`open_buffer`へ入ることを確認した。`ins_str`は読込前の行から置換する文字列を作る。`fileio.c`は通常端末では読込後のcursorを先頭行、Exモードでは末尾行へ置く。従ってheadlessの複数コマンド/100文字境界/Unicode後続の値をPTYの期待値へ流用しない。
+Native GDB confirmed that first-character insertion enters `open_buffer` after `memline.c:ml_replace_len` receives a prepared line, while line insertion enters it when `ml_append_flags` is called. `ins_str` builds the replacement string from the pre-load line. `fileio.c` puts the post-load cursor on the first line in a regular terminal and the last line in Ex mode. Headless observations for multiple commands, the 100-character boundary, and Unicode continuation should stay separate from PTY expectations.
 
-## 採る形と捨てる案
+## Chosen design and discarded proposals
 
-設定終了後に末尾を足す案は採らない。二つ目の設定コマンド、同じnormal内の後続motion、undoが既に読み込まれた本文へ作用するためである。設定前の通常openも採らない。最初の行置換が読込前に作られる契約を失う。
+Appending the tail after configuration would be too late because the second configuration command, later motions within the same normal, and undo already operate on loaded text. A regular open before configuration would lose the contract that the first line replacement is prepared before loading.
 
-Engineに起動argumentの未実体化状態を持たせ、最初のNative行操作を「準備済み操作＋継続」として所有してから既存のLoad effectをRootへ渡す形を調べる。概念上は`PendingStartupMutation { request, buffer, prepared_line_operation, continuation }`とする。Coreへfilesystemや待機を入れず、Rootが読込とcodec判定を行う。返ったByteTextへ準備済みの行置換/追加を適用し、buffer/options/metaを関連付けて、同じ設定/normalの続きを再開する。古いrequest、buffer移動、明示editによる取消を識別する。
+Investigate holding an unrealized startup argument in Engine, owning the first Native line operation as a prepared operation plus continuation, then passing the existing Load effect to Root. Conceptually use `PendingStartupMutation { request, buffer, prepared_line_operation, continuation }`. Root performs reads and codec detection, leaving filesystem access and waiting outside Core. Apply the prepared line replacement/insertion to returned ByteText, associate buffer/options/meta, and resume the same configuration/normal sequence. Identify stale requests, buffer switches, and cancellation by explicit edit.
 
-undoの開始は読込前の空bufferである。読み込んだ本文と最初の変更を一つのundoで戻せることを保持し、既存Bufferを単に置き換えない。Missing argumentでは既存の「設定で作った本文を保持し余分なLoadを外へ出さない」Rootテストを残す。
+Undo starts at the empty pre-load buffer. Preserve the ability to undo both loaded text and the first change in one step while retaining the existing Buffer. For Missing argument, keep the existing Root test that preserves configuration-created text and emits no extra Load.
 
-## 実装前に詰める点
+## Points to resolve before implementation
 
-- UNVERIFIED: 既存の`PreparedNativeEdit`/TransactionとNativeの行置換/行追加の対応。byte挿入をLoaded本文へそのまま再生するとZabcになり誤り。
-- UNVERIFIED: 初回mutationと入力継続を止める共通境界。`with_context_marks`は同期closureであり、そのまま非同期へ保持できない。各編集後にまとめて合成する代替にはしない。
-- UNVERIFIED: 最初のASCII runの100byte境界、Unicode、undo、後続motion、readonly/codec/失敗時の再開。Nativeのバッチ化と読込によるcursor変化を保持する。
-- UNVERIFIED: 起動設定中のfile報告/Enter待ち、buffer名の早期参照、設定内read/write/明示editとの所有。保存だけ一致しても完了にしない。
+- UNVERIFIED: Correspondence between existing `PreparedNativeEdit`/Transaction and Native line replacement/insertion. Replaying byte insertion directly on Loaded text incorrectly yields Zabc.
+- UNVERIFIED: Shared suspension boundary for the first mutation and input continuation. `with_context_marks` is a synchronous closure and cannot be retained as-is across asynchronous work. Avoid composing all changes after the edits.
+- UNVERIFIED: The 100-byte boundary for the first ASCII run, Unicode, undo, later motions, readonly/codec, and resumption on failure. Preserve Native batching and load-induced cursor changes.
+- UNVERIFIED: File reports/Enter waits in startup configuration, early buffer name references, and ownership with configuration read/write/explicit edit. Saved bytes alone are insufficient for completion.
 
-最初の実装可能な単位は、行置換/行追加の準備データと停止/再開のEngineテストを先に作り、RootのLoad応答で既存fileとmissingの二経路を通すことである。次に11条件を通し、同じnormal内の後続motion・入力バッチ・表示を追加する。元のfake missing argument/undo/明示edit優先のassertを変えず、全8gateと既存PTY群を固定した本体で検証する。
+The first implementable unit is to add Engine tests for prepared line replacement/insertion data and suspension/resumption, then run both existing-file and missing paths through Root's Load response. Next pass the 11 conditions and add later motions within the same normal, input batches, and display. Keep original fake missing argument/undo/explicit edit precedence assertions and verify all 8 gates and existing PTY groups on a pinned executable.
 
-反証条件: 設定を一括実行した後の合成で後続コマンドを誤らせる、Nativeの最初の行操作と異なる結果になる、既存のmissing/undo/明示editを壊す、またはCoreへI/Oを持ち込む場合は、この形を実装済みとして扱わない。M4/M5や一般の設定言語拡張は本段階の作業範囲外だが、全goalから除外しない。
-
-
-## Engineの最初の実装単位（2d4d8ebから）
-
-`arm_startup_argument`は未変更の無名空bufferにだけargumentを予約する。Insertの`PreparedNativeEdit`ができてから、Coreへ適用する前に行置換または行追加と記録対象キーを`PendingLoad`へ移す。生成したLoad effectは同じ入力キーのeffectへ返す。既存の入力ループが`pending_load`で止まるため、後続のキーとNormalEndをキューに保持できる。
-
-照合済みのLoad応答では、読込前の空bufferへLoadedのByteTextをSaveで適用し、準備済みの先頭行置換または行追加をContinueで適用する。最初の試作では両者を一つのTransactionにまとめたが、openのLinewiseが指定する追加1行とLoadedの行数が違い、Coreの行数assertで失敗した。Coreを弱めず、二つの物理行操作を同じundoグループ内で順に適用する形へ訂正した。元の行置換用データを読込後に作り直さない。bufferを新しいBufferへ置き換えず、undoで読込前の空へ戻る。
-
-既存のfile options/meta/binary/readonlyの関連付けとfile報告の書式を使い、生成入力の続きを再開する。最初のキーはdefer時にはversionが変わらないので、応答後にInsert記録へ加える。openではinsert_start/cursorを追加行へ更新する。明示edit/enewは予約を解除し、通常の設定終了はdisarm、起動中断はcancelの後に既存Interruptを処理するAPI契約とする。一般の`interrupt_input`、Core、Rootの入力処理は変更していない。
-
-`startup_lazy_load`の12件は実行済み: 準備済み行置換＋同じnormalのG/x、oの行追加、両方のundo、stale応答、dot repeat、未解読byteを含む後続行、変更なしのi、disarm、cancel＋Interrupt後の遅着応答、読込失敗、codec options/metaの保持。最初の4件はarmの状態保存だけを入れた段階ですべてLoad要求欠落で失敗し、その後に全成功した。ByteText::findは存在せず最初の実装buildが失敗したので、既存split APIへ訂正した。このbuild失敗を挙動テストのredへ数えない。
-
-残るUNVERIFIED: Rootでarmを一度だけ設定してLoad応答へ接続すること、missing argumentの回復情報確認と旧Rootテストの外部effect契約、起動file報告/ACKの所有、設定中の名前参照/read/write/明示edit、先頭空白や100byte境界のNative cursor/mark差、読込失敗後のRoot継続。Engineの局所成功を通常PTY11のRoot成功や全体完成へ広げない。通常PTYの既存11と旧26群を固定した本体で再確認し、その結果をprogressへ記録する。
+Falsification conditions include composing after all configuration and making later commands incorrect, differing from Native's first line operation, breaking existing missing/undo/explicit edit, or adding I/O to Core. Any leaves this design unimplemented. M4/M5 and general configuration language extensions are outside this phase and stay in the overall goal as applicable.
 
 
-追加のNative通常PTY状態probeではundo後は空かつmodified=0、先頭空白のASCII/UnicodeはZY/界Yと後続行を保ち、Oは元の先頭行の上へZを追加した。Insert内Enterは、oの行追加と異なり、準備済みの空の先頭行で元の先頭行を置換し、その次行へZを入れた。最初のEngine試作は全Enterをappend扱いしていた。有効なEngine redで差を確認後、appendはLinewiseのo/Oだけに限定し、通常Enterは準備済み先頭行置換へ訂正した。Native状態4条件を追加したEngine13はmain/sandboxで全成功し、undoの未変更状態assertも通した。初回の補助probeはACK未処理のfixture voidでraw/stateを保存できなかった。v2の全6状態とraw/partial/端末復元を独立保持し、初回原本の復元とは扱わない。
+## First Engine implementation unit (from 2d4d8eb)
+
+`arm_startup_argument` reserves the argument only for an unchanged, unnamed, empty buffer. After creating Insert's `PreparedNativeEdit`, move the line replacement or insertion and the key to record into `PendingLoad` before applying to Core. Return the generated Load effect as an effect of the same input key. The existing input loop stops at `pending_load`, retaining subsequent keys and NormalEnd in the queue.
+
+For a matched Load response, apply Loaded ByteText to the empty pre-load buffer with Save, then apply the prepared first-line replacement or insertion with Continue. The first prototype combined both in one Transaction, but open's Linewise specified 1 added line and Loaded had a different count, failing Core's line count assertion. Keep Core's checks and apply the two physical line operations sequentially in the same undo group. Retain original line replacement data after loading. Keep the existing Buffer so undo returns to the pre-load empty state.
+
+Reuse existing file options/meta/binary/readonly associations and file report format, then resume generated input. The first key does not change version on defer, so add it to Insert recording after the response. For open, update insert_start/cursor to the added line. The API contract clears the reservation on explicit edit/enew, calls disarm after normal configuration completion, and handles existing Interrupt after cancel on startup interruption. General `interrupt_input`, Core, and Root input handling are unchanged.
+
+Ran 12 `startup_lazy_load` cases: prepared line replacement plus G/x in the same normal, o insertion, undo for both, stale response, dot repeat, later lines with undecoded bytes, i without changes, disarm, delayed response after cancel plus Interrupt, load failure, and codec options/meta preservation. The first 4 failed from missing Load requests with only arm state stored and all passed afterward. The first implementation build failed because ByteText::find does not exist, so it switched to the existing split API. The build failure is separate from behavioral red tests.
+
+Still UNVERIFIED: arming once in Root and connecting Load responses, recovery information checks for missing arguments and old Root external effect contracts, ownership of startup file report/ACK, name references/read/write/explicit edit during configuration, Native cursor/mark differences for leading whitespace and the 100-byte boundary, and Root continuation after load failure. Local Engine success is distinct from success for Root's 11 regular PTYs or overall completion. Recheck the existing 11 regular PTYs and old 26 groups on a pinned executable and record results in progress.
 
 
-この実装単位で停止を接続したのはInsertの準備済み行操作だけである。Ex置換やputなど、ほかの経路から最初のNative行操作へ入る場合の遅延読込はUNVERIFIEDのまま残す。Root接続後に設定コマンドの範囲を確認し、今回の13件だけで設定全般を実装済みとは扱わない。
+In an additional Native regular PTY state probe, undo left empty text and modified=0. Leading-whitespace ASCII/Unicode kept `ZY`/`界Y` and subsequent lines, and O inserted Z above the original first line. Unlike line insertion with o, Enter in Insert replaced the original first line with a prepared empty first line and put Z on the following line. The first Engine prototype treated every Enter as append. After a valid Engine red confirmed the difference, append was limited to Linewise o/O and regular Enter corrected to prepared first-line replacement. Engine13, including 4 Native states, passed in main/sandbox, as did the assertion that undo restores unmodified state. The first supplemental probe could not save raw/state because its fixture was invalid due to unhandled ACK. Preserve all 6 v2 states and raw/partial/terminal restoration separately. This does not recover original artifacts from the first run.
 
 
-## 次段Root試作の状態（main未反映）
-
-mainの最終検証待ちの間にlocal cloneで試作した。Rootで一度だけarmし、設定終了でdisarm、中断でcancelして既存Interruptへ渡す。最初の2新Root testsはLoad要求欠落でred、armだけの試作は新2が通る一方で旧missing/undo2を壊した。旧assertを保ったまま、回復候補の走査と空Loaded生成をRoot I/O内で共用する形へ進めた。
-
-recovery::visit_candidatesは従来findの走査順・対象判定を共用し、has_candidateは候補で止まってbackup本文を開かない。metadata NotFoundかつ候補なしの場合だけ空LoadedをRootStartup内で返し、明示edit等のLoadを要求IDの所有で区別する。誤った元データ型を持つbackupでも候補だけは検出でき、完全findはエラーになる対照1を実行した。最初のfixtureはmode700でなく候補対象外のvoidで、既存の保存実装と同じ権限を付けてassert不変で訂正した。
-
-Root16/load5/recovery7/候補検出1、all-features CLI build、Native/Main通常PTY11の独立保存byte・元file/終了/復元は試作で成功した。764hashをmainの809hashとは別に固定し、exactな5file差分をnext-root-missing-prototype.patchとして保存した。画面/ACKはrawを保存しただけで未比較。mainへはまだ移さず、一般の設定中名前参照/明示edit/置換/put、エラー継続、codec/marks/入力バッチ、file報告の所有を詰めてからRootの実装単位として検証する。この試作の成功をmainの6保存差修正やMVP完成へ数えない。
-
-## 次段: 早期名前参照とExの物理行追加（基点1bd3824、作業中）
-
-調査の問いは、未読込のargumentがExの名前参照から見えない理由と、read/substituteの準備済み行操作をどこで止めるか。範囲はstartupの名前所有と最初のEx行操作で、M4/M5や既存の未解決permission/W10を本段階の局所成功へ含めない。open_questionsはなし、通常PTYのNativeを正として実測から決める。
-
-名前は予約中および準備済み操作の読込待機中にも見える必要がある。通常bufferの実name/file stateと混ぜて先行loadを起こすのではなく、既存startup予約/要求が所有するpathをgetter・特殊registerのfallbackへ渡す。名前の取得だけでは本文/version/metadataを変更せず、明示editや設定終了/取消で既存予約の寿命を守る。Root旧22/Engine旧15を前置にした新Root1/Engine3が有効redからgreenになった。Nativeのedit %/#1/%:pとreadの既定名/%/#1を通常PTYで採取し、最初の観測は保存3差/明示edit3表示差。名前getterだけの変更後は明示edit3の全field一致と、read3の行追加差が残ることを予測して比較する。
-
-readはreadfileで別fileの本文を取得してから最初のml_append_flagsでargumentのopen_bufferへ入る。start_load(edit=true, after=Some)の無条件disarmと、finish_readの即時transactionが現在の停止境界に合わない。単純にreadの前へargumentのopenを移すと、読込前の範囲/undo/名前解決や失敗/空readを変えるので採らない。保持対象は、最初の読込済みread結果・解決済みafter・元PendingLoad/Ex継続とする。実際に追加行がある時だけargument Loadを新しい所有付き要求で待ち、完了後にLoadedを空bufferへ同じundo履歴で入れ、準備済みread appendを再開する。空/失敗readはargumentの早期loadを要求しない。request取消/遅着・codec/options/meta・行数報告は別に検証する。
-
-UNVERIFIED: substitute/put/他の最初の物理行操作の停止と継続、暗黙writeの早期名と関連付け、permission失敗時のreadonly/W10。これらを名前getterやreadの局所検証で閉じない。
-
-readの追加7条件をNative/Rootで実行した結果、read-other/0read/read-self/read後oは保存差、空readは保存一致/表示差、missing readは保存一致/エラー表示差だった。read-other後のundoはNativeがabc一行を残す一方Rootは空へ戻る。従って上記案の「Loadedを空bufferへ同じundo履歴で入れる」は、Insertと同じSaveで適用するとundoの契約に反するため未採用。readの既存u_save範囲（after,0）と、nested open_bufferの最初の行置換/後続appendの履歴を別に診断する。現在このread再開実装は行わず、名前参照のgreenをread成功へ広げない。次の実装前に、0read/undo/modified・空/失敗時のundo header・report/optionsをNative状態とEngineへ固定する。
-
-Native状態10とGDBの3条件を追加採取した。read undoはabc、0read undoはendで、ともにmodified=0/seq_cur=0。read redoは6行でmodified=1/seq_cur=1。置換undoは空の先頭行とnext/last/endを保持しmodified=0。空/失敗readは設定中getline=[]/fenc空のままundo header#1を持つ。GDBはreadのu_savecommon(top=1,bot=2,newbot=0)、0readの(0,1,0)、置換のu_savesubから(0,2,2)を、最初のml_append_flags/ml_replace_lenより前に記録した。Coreの単純なbyte inverseとNativeの保存済み行範囲を区別することが次の設計点である。Loaded全体を一律Saveへ入れる案は不採用で、純粋なCore履歴APIへ必要な保存範囲を渡す形を先に検証する（I/OはRoot）。
-
-Native undo.cのue_bot規則まで追った。readのbot=2は初期line_count=1より下なのでue_bot=0（末尾まで）を保存し、最終6行の2〜6行をundoで取り除いてabcを残す。0readはbot=1なので後置u_getbotがextra=6-1=5からue_bot=0+0+1+5=6を計算し、1〜5行だけを取り除いてendを残す。置換はnewbot=2固定なので、先頭1行だけを保存済み空行に戻し、後続3行を残す。次のCore検証では、準備済みundo entryへtop/bot/newbot・保存時line_count・保存行内容を渡し、I/Oと独立したphysical transaction適用後にこの範囲だけをundo inverseへ結ぶAPIを候補とする。単にundoの最終結果を文字列へ合成する実装や、NativeのundoをInsertと同じ空へ変更するテストは採らない。
-
-## 保存済み行範囲のCore実装（基点5a454f2、作業中）
-
-対象は最初の物理行操作前にNativeが保存したundo entryであり、CoreへI/Oやfile名/codecは入れない。既存の全byte編集を記録するapplyは保持する。prepare_line_undo(range,new_end,cursor)は0始まりの行内容と保存時line_count、Snapshot/版/headerを保持し、空headerを作る。new_end=Someは固定の終端、Noneは保存時の末尾ならEOF、それ以外は物理編集後の行数差で終端を確定する。予約を破棄しても、Nativeの空/失敗readと同様にheaderは残る。
-
-apply_with_line_undoは、読込と準備済み操作のTransaction群（undo_save=Continue）を共有Ropeの作業bufferへ適用する。全physical編集と終端が合法なときだけ、保存行範囲に対するinverse/redoと行数情報を既存headerへ結び、本文/marks/通知を公開する。物理ChangeNoticeはそのまま返し、履歴用Noticeとは分ける。履歴全体を複製せず、保存範囲外のLoaded後続行をundoへ加えない。古い版/Snapshot/header、すでにbyte編集されたentry、不正な後続Transaction/終端は公開前に拒否する。NativeのEMPTYは復元した本文も空のときだけ戻す。
-
-新6件は通常applyへそのまま渡すだけのstubで全有効red（read/0read/置換のundo、原byte、batchのatomic性、古い予約）を確認した。実装後は全6成功、複数保存行/marks・保存した原byteの復元・不正範囲/終端・破棄した空header・後続group/分岐の7件も加えて13成功。Root/EngineはまだこのAPIを呼ばないため、永久10の8保存差/2表示差は未修正のまま。実装順はこのCore契約の全検証後、read結果/元PendingLoad/Ex継続を所有したEngineの待機・再開へ接続し、最後にRootの報告/ACK/失敗を合わせる。Insertの既存undoを同じ保存範囲へ変更することや、成功条件を名前参照29だけへ縮めることはしない。
-
-Coreの予約は同じbufferへ返す契約であり、Root/Engineは要求ID・BufferId・WindowIdの所有を照合してから適用する。Coreの版/Snapshot/header検査をEditorの要求所有照合の代用にはしない。非同期I/O中の取消・buffer移動・明示editと古い応答は、次段Engineのpending状態で区別する。
+This implementation connects suspension only for prepared Insert line operations. Lazy loading remains UNVERIFIED for a first Native line operation reached through Ex substitution, put, or other paths. Check configuration command coverage after Root integration. The 13 cases cover only this slice of configuration behavior.
 
 
-## 起動readの二段Loadと元要求への復帰
+## Next Root prototype status (pending integration into main)
 
-read対象のLoadedが非空のときだけ、その最初のappend前にargumentを開く。元PendingLoad/Ex request/Loaded/empty属性/PreparedLineUndoを所有した継続を、別requestのPendingLoadへ入れる。argument応答をwindow/bufferへ照合し、Loaded全文の物理追加とreadの物理appendをCoreの保存済み行範囲APIへ渡してから元read要求を再開する。空/失敗readは予約と空headerを保持し、後置openに任せる。cancelは第一readと第二argumentのどちらも捨て、遅着を無視する。read ++edit以外はargumentのcodec/meta/readonlyを保持し、回復/往復警告を成功報告より優先する。
+Prototyped in a local clone while waiting for final main verification. Root arms once, disarms after configuration, and cancels then passes to existing Interrupt on interruption. The first 2 new Root tests went red from missing Load requests. The arm-only prototype passed the 2 new tests but broke 2 old missing/undo tests. Keeping the old assertions, it moved toward sharing recovery candidate traversal and empty Loaded generation within Root I/O.
 
-Rootはreadの成功報告をsource診断と分離し、空read後に通常openが報告するargument情報をACK後へ保つ。未作成readはmeta不在の型付き結果からsource path/line付きE484へ組み立て、一般Engineの診断文字列契約は維持する。元29を前置にread8＋ArgDOS/OtherDOS/OtherNoeolを加えた40は全画面/cursor/ACK/保存/元file/終了/復元を比較し、CIの既存呼出しで実行する。Nativeのread/0read後の変更markと操作終端は、ネストしたargumentの追加行数も含むため通常appendだけの範囲と分ける。
+recovery::visit_candidates shares existing find traversal order and eligibility. has_candidate stops upon a candidate without opening backup content. Return empty Loaded inside RootStartup only when metadata is NotFound and there are no candidates, and distinguish Loads for explicit edit and similar operations by request ID ownership. In 1 control, a backup with an invalid original data type was detected as a candidate but full find errored. The initial fixture was invalid and ineligible because it lacked mode 700. Corrected permissions to match the existing save implementation while keeping assertions.
 
-残件: 未読込globalはNativeがbodyを実行しないが旧Rootと現Rootは実行する。nonbinary noeolはNativeの既定fixendoflineと保存byteが異なり、config空の旧CLIでも差がある。置換はplainとsplitでundo範囲が異なる。Native8状態と隔離Ex6の4red/2controlは保存したがmainへ実装していない。これらを意図的差異や人待ちへ移さず、file全体は未完了とする。
+The prototype passed Root16/load5/recovery7/candidate detection1, the all-features CLI build, and independent save bytes/original file/exit/restoration for 11 Native/Main regular PTYs. Pin 764 hashes separately from main's 809 and preserve the exact 5-file diff as next-root-missing-prototype.patch. Screen/ACK raw data was saved without comparison. Keep it out of main until general configuration name references/explicit edit/substitution/put, error continuation, codec/marks/input batches, and file report ownership are resolved, then verify as a Root implementation unit. Prototype success does not resolve main's 6 save differences or complete the MVP.
 
-## 置換の継続を接続する境界（2d52440、実装前）
+## Next stage: Early name references and physical Ex line insertion (base 1bd3824, in progress)
 
-`Executor`のsubstitute分岐は戻り値がResult<()>なのでLoad effectをそのまま返せない。readonly effectを取り出す既存境界の直後に、準備済み置換のLoad effectを一度だけ取り出し、`defer_ex_after_load(request, remaining)`で元barを結ぶ境界が必要になる。count-onlyと抑制nonmatchはこの境界へ到達させず、検索/置換履歴は既存prepareの順序を保つ。
+The investigation asks why unloaded arguments are invisible to Ex name references and where to suspend prepared read/substitute line operations. Scope is startup name ownership and the first Ex line operation. M4/M5 and existing unresolved permission/W10 work remain separate. No open_questions. Decide from actual regular Native PTY observations.
 
-所有する値は、対象BufferId/WindowId、準備した行とByteText、元範囲/変更件数/変更行数、SubstituteOptions、保存済みundo予約である。regexを読込後のargumentへ再実行してはいけない。最初の物理操作は未読込の空行へ既に計画したものだからである。plainは0..1/new_end=1を保存し、splitは0..0/new_end=prefix行数を保存してLoaded＋prefixを適用し、読込後の先頭行を通常Saveでtailへ置換する。後者はCore新1/既存13の14件でundo/redoが検証済み。
+The name must be visible both while reserved and while a prepared operation waits for load. Pass the path owned by existing startup reservation/request to getter and special register fallbacks without mixing it into the regular buffer's actual name/file state and triggering an early load. Name retrieval alone leaves text/version/metadata intact, and explicit edit or configuration completion/cancellation follow the existing reservation lifetime. New Root1/Engine3 went from valid red to green with existing Root22/Engine15 controls. Capture Native edit %/#1/%:p and read default name/%/#1 in regular PTY. The initial observation showed 3 save differences and 3 explicit edit display differences. After changing only the getter, compare expecting all fields in 3 explicit edit cases to match and the 3 read line insertion differences to remain.
 
-通常finish_loadを先に呼んでから置換する案は採らない。通常経路はLoadedをUndoSave::Save/Resetで適用し、undo groupを閉じ、operation marksを初期化するため、準備済み予約と同じheaderを保持できない。startup_readと同様に通常本文適用より前で所有付き継続へ分岐し、metadata/codec/readonly/reportを確定した後に置換本文とmarks/reportを完了し、最後に元requestのfinish_ex_ioへ返す。失敗/取消/古い応答は元Exの残りを実行せず、argument再読込を防ぐ名前の所有を保持する。これらは実装前の契約であり、現在のEx4redをgreenとはしない。
+read obtains another file's text with readfile, then enters the argument's open_buffer on the first ml_append_flags. The unconditional disarm in start_load(edit=true, after=Some) and immediate transaction in finish_read do not fit the suspension boundary. Moving argument open ahead of read would change pre-load ranges, undo, name resolution, and failed/empty reads. Retain the first loaded read result, resolved after, original PendingLoad, and Ex continuation. Wait for argument Load under a new owned request only when lines will actually be added. On completion, put Loaded into the empty buffer under the same undo history and resume prepared read append. Empty/failed reads request no early argument load. Verify request cancellation/late arrival, codec/options/meta, and line counts separately.
+
+UNVERIFIED: Suspension and continuation for substitute/put/other first physical line operations, early naming and association for implicit write, and readonly/W10 on permission failures. Name getter or local read verification leaves these open.
+
+In 7 additional Native/Root read conditions, read-other/0read/read-self/o after read differed in saved bytes. Empty read matched save and differed visually, and missing read matched save and differed in error display. Undo after read-other leaves one line abc in Native and returns to empty in Root. The proposal above to put Loaded into the empty buffer under the same undo history was rejected because applying it with the same Save as Insert violates the undo contract. Diagnose read's existing u_save range (after,0) separately from history for nested open_buffer's first line replacement and subsequent append. Do not implement this read resumption yet or extend name reference success to read. Before the next implementation, pin 0read/undo/modified, empty/failure undo headers, and report/options in Native states and Engine.
+
+Captured 10 additional Native states and 3 GDB conditions. Undo after read gives abc and after 0read gives end, both modified=0/seq_cur=0. Redo after read yields 6 lines and modified=1/seq_cur=1. Substitution undo retains an empty first line and next/last/end with modified=0. Empty/failed reads have undo header#1 during configuration, with getline=[] and empty fenc. Before the first ml_append_flags/ml_replace_len, GDB recorded read u_savecommon(top=1,bot=2,newbot=0), 0read (0,1,0), and substitution (0,2,2) from u_savesub. The next design point is distinguishing Core's simple byte inverse from Native's saved line range. Reject uniformly putting all Loaded into Save. First verify passing the needed saved range to a pure Core history API (I/O stays in Root).
+
+Traced Native undo.c through ue_bot. read bot=2 is below initial line_count=1 and stores ue_bot=0 (through end of file), so undo removes lines 2–6 of the final 6, leaving abc. 0read bot=1 lets later u_getbot compute ue_bot=0+0+1+5=6 from extra=6-1=5, removing only lines 1–5 and leaving end. Substitution fixes newbot=2, so undo restores only the first line to the saved empty line and retains the next 3. For the next Core verification, consider an API passing top/bot/newbot, saved line_count, and saved line content to a prepared undo entry, binding only this range to the undo inverse after I/O-independent physical transaction application. Avoid composing a string with the final undo result or changing Native undo test expectations to the same empty state as Insert.
+
+## Core implementation of saved line ranges (base 5a454f2, in progress)
+
+Scope is the undo entry saved by Native before the first physical line operation. Core gains no I/O, filename, or codec. Keep existing apply, which records all byte edits. prepare_line_undo(range,new_end,cursor) retains zero-based line contents, saved line_count, Snapshot/revision/header and creates an empty header. new_end=Some fixes the end. None means EOF if the range ended there at save time. Otherwise, resolve the end from the post-edit line count delta. Discarding the reservation leaves the header in place, as in Native empty/failed reads.
+
+apply_with_line_undo applies load and prepared operation Transactions (undo_save=Continue) to a working buffer with a shared Rope. Only when all physical edits and the end are valid does it bind the saved range's inverse/redo and line counts to the existing header and publish text/marks/notifications. Return physical ChangeNotice as-is and keep it separate from the history Notice. Avoid copying the entire history or adding later Loaded lines outside the saved range to undo. Reject stale revision/Snapshot/header, entries with prior byte edits, and invalid later Transactions/ends before publishing. Restore Native EMPTY only when restored text is also empty.
+
+All 6 new tests were valid red with a stub forwarding directly to normal apply: read/0read/substitution undo, original bytes, batch atomicity, and stale reservations. All 6 passed after implementation, with 7 more for multiple saved lines/marks, restoration of saved original bytes, invalid ranges/ends, discarded empty headers, and later groups/branches, totaling 13 successes. Root/Engine do not yet call this API, so permanent10 still has 8 save differences and 2 display differences. After verifying the entire Core contract, connect to Engine suspension/resumption owning the read result/original PendingLoad/Ex continuation, then match Root reports/ACK/failure. Preserve existing Insert undo and keep success criteria broader than the 29 name references.
+
+Core reservations must return to the same buffer. Root/Engine validate request ID, BufferId, and WindowId ownership before applying. Core revision/Snapshot/header checks are separate from Editor request ownership validation. The next Engine pending state distinguishes cancellation, buffer switches, explicit edit, and stale responses during asynchronous I/O.
+
+
+## Two-stage startup read Load and resuming the original request
+
+Open the argument before the first append only for a nonempty read Loaded. Store a continuation owning original PendingLoad/Ex request/Loaded/empty attribute/PreparedLineUndo in a separate request's PendingLoad. Match the argument response to the window/buffer, pass physical insertion of all Loaded text and the physical read append to Core's saved line range API, then resume the original read request. Empty/failed reads retain the reservation and empty header for the later open. Cancellation discards both first read and second argument and ignores late responses. Except for read ++edit, preserve argument codec/meta/readonly and prioritize recovery/round-trip warnings over success reports.
+
+Root separates read success reports from source diagnostics and keeps argument information from the regular open after an empty read until after ACK. For a nonexistent read target, build E484 with source path/line from a typed result without meta, preserving the general Engine diagnostic string contract. The 40 cases, original 29 followed by read8 plus ArgDOS/OtherDOS/OtherNoeol, compare full screens/cursor/ACK/save/original file/exit/restoration and run through the existing CI invocation. Native change marks and operation end after read/0read include the nested argument's added lines, so distinguish them from the regular append-only range.
+
+Open items: Native skips the body of unloaded global, while both old and current Root execute it. Nonbinary noeol differs in saved bytes from Native's default fixendofline, even in the old CLI with empty config. Plain and split substitution have different undo ranges. Native8 states and isolated Ex6 (4 red/2 controls) were preserved without implementation in main. Keep these and the file as a whole open without moving them to intentional differences or human verification.
+
+## Substitution continuation boundary (2d52440, before implementation)
+
+The `Executor` substitute branch returns Result<()>, so it cannot return a Load effect directly. Immediately after the existing readonly effect extraction boundary, extract the prepared substitution Load effect once and attach the original bar with `defer_ex_after_load(request, remaining)`. Count-only and suppressed non-matches bypass this boundary, and search/substitution history retains existing prepare ordering.
+
+Own the target BufferId/WindowId, prepared lines and ByteText, original range/change count/changed line count, SubstituteOptions, and saved undo reservation. Avoid running regex again on the loaded argument because the first physical operation was already planned for the unloaded empty line. Plain saves 0..1/new_end=1. Split saves 0..0/new_end=prefix line count, applies Loaded plus prefix, then replaces the first loaded line with the tail using regular Save. Undo/redo for the latter passed 14 Core cases (1 new and 13 existing).
+
+Calling regular finish_load before substitution would apply Loaded with UndoSave::Save/Reset, close the undo group, and initialize operation marks, losing the prepared reservation's header. Like startup_read, branch to the owned continuation before applying normal text, resolve metadata/codec/readonly/report, complete substitution text and marks/report, and finally return to the original request's finish_ex_io. Failure, cancellation, and stale responses do not execute remaining Ex, and retain name ownership to prevent reloading the argument. These are pre-implementation contracts. The 4 current red Ex cases remain red.

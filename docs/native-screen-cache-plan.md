@@ -1,43 +1,43 @@
-# Nativeのmessage後セル再利用
+# Native cell reuse after messages
 
-目的はglobal readの厳密15条件のACK4差と、その後の移動・編集・再描画を一致させること。buffer本文、保存byte、undo/registerを表示欠落に合わせて変更しない。既知差異への追加、比較phaseの除外、assert削除は行わない。
+The goal is to match the 4 ACK differences in 15 strict global read conditions, plus subsequent movement, editing, and redraw. Preserve buffer text, saved bytes, and undo/register behavior independently of display omissions. Add no known difference, omit no comparison phase, and remove no assertion.
 
-Native drawscreen.cのupdate_screenはmessageでscrollした行を挿入し直し、画面が有効ならREDRAW_TOPを選ぶ。win_updateは上端と変更範囲を描き、変更開始が上端再描画内なら行の挿入scrollを省く。元の3行/1行挿入では、このためnextのセルが再利用されず物理画面から欠ける。Ctrl-Lで復元する。
+Native drawscreen.c update_screen reinserts lines scrolled by a message and selects REDRAW_TOP if the screen is valid. win_update draws the top and changed range, skipping insertion scrolling if the change starts within the top redraw. In the original 3-line/1-line insertion, the next line's cells are therefore not reused and are missing from the physical screen. Ctrl-L restores them.
 
-実行済みの追加8条件（3/6/30行、挿入1〜3行、挿入位置0/1/5）では、上端内の挿入で欠落が残り、上端以降では通常表示となる。移動では欠落が残り、上方の文字編集/undoでも下方の欠落は残る。欠けた位置の編集、またはCtrl-Lで回復する。buffer version変更だけを全再描画の理由にする設計はこの観測で棄却した。
+In 8 additional executed conditions (3/6/30 lines, 1–3 inserted lines, positions 0/1/5), insertions within the top region leave missing cells, while later insertions display normally. Movement retains omissions, as do edits/undo above them. Editing at the missing location or pressing Ctrl-L restores them. These observations rule out a full redraw based solely on buffer version changes.
 
-実装順は次のとおり。
+Implementation order follows.
 
-1. Coreに、編集による論理行の変更範囲と行数差を蓄積・取り出す通知を用意する。既存の行編集entryから作り、文字変更/no-op/複数編集/undoでも通知する。本文・既存changed_from契約は保つ。
-2. EngineはCtrl-L/resizeによる全再描画世代と、global file readのhistory画面の復元方針を中立なデータとして公開する。端末セルやFDを所有しない。
-3. Viewはhistory中の元画面と変更範囲を持ち、ACK時にNativeの上端再描画/変更行/未更新セルを合成する。以後は移動でセルを再利用し、変更行を修復し、全再描画で破棄する。
-4. 元15条件を保ち、上記8条件・後続キー・小刻みなscroll・幅/番号表示を加えてNativeと比較する。厳密scriptをCIへ追加できるまでチェックリストを閉じない。
+1. Add Core notifications that accumulate and expose edit-induced logical line ranges and line count deltas. Derive them from existing line editing entries and notify for character edits, no-ops, multiple edits, and undo. Preserve text and the existing changed_from contract.
+2. Engine exposes full redraw generations for Ctrl-L/resize and restoration policy for global file read history screens as neutral data. It owns no terminal cells or FDs.
+3. View retains the original history background and changed range, then composites Native top redraw, changed lines, and untouched cells at ACK. Reuse cells during movement, repair changed lines, and discard on full redraw.
+4. Keep the original 15 conditions and compare the 8 above, subsequent keys, incremental scroll, widths, and number display against Native. Keep the checklist open until the strict script can be added to CI.
 
-Coreの通知は表示内容そのものを変えず、固定サイズの領域情報を持つ。既存のSnapshot照合とundo履歴を変更しない。変更範囲を示さずcontent差分だけで推測する案は、no-op置換がセルを修復する場合を表現できないため採らない。複数行変更が通知されない、またはNativeが未変更行も常に再描画するという追加観測が出た場合はこの契約を見直す。
+Core notifications leave displayed content intact and hold fixed-size range information. Existing Snapshot validation and undo history stay intact. Inferring changes solely from content differences cannot represent cell repair by no-op replacement. Revisit this contract if multiple-line changes go unreported or additional observations show Native always redraws unchanged lines.
 
-## 追加の反証と現在の実装
+## Further counterexamples and current implementation
 
-CoreのLineChangesはfirst/end（現在の行座標、削除境界では同値可）と行編集entryの行数差を固定サイズで保持し、後続の挿入/削除で以前の下端を移す。take_line_changesで取り出す。本文/Snapshot/undoは変更せず、no-opの行編集も通知する。3テストで挿入後の別行編集、通知消費、no-op、削除による座標移動とundoを検証した。Engine経由でViewへ接続した。
+Core LineChanges holds fixed-size first/end (current line coordinates, possibly equal at a deletion boundary) and line count delta from line editing entries. Subsequent insertions/deletions move the previous lower bound. Retrieve it with take_line_changes. Text/Snapshot/undo are unchanged, and no-op line edits also notify. 3 tests checked edits to another line after insertion, consuming notifications, no-ops, coordinate shifts on deletion, and undo. Connected to View through Engine.
 
-30行の追加観測では、ACK後に21j/jを入力するとNativeのcursorがrow23へ進むがtoplineは移動せず、欠落が残った。Ctrl-Lで元の行が復元する。したがって、通常のensure_cursor_visibleで位置を確定してからセルだけを重ねる案も十分ではない。次の実装ではNativeのw_lines/近似botlineを含む表示位置の有効範囲と、セルの再利用を一緒に扱う。上端の文字編集/undoで下方の欠落を全て消す案は採らない。
-
-
-## Engine/View接続の検証
-
-Engineはglobal file read完了のhistory出力へセル再利用方針を付け、Ctrl-L/resizeの世代を公開する。Viewは変更通知を取り出し、history中の背景・行高・出力によるscroll量を保持する。ACK時に上端と変更範囲を描いたセルへ、元画面の未更新行を合成する。後続の部分編集では変更行だけ更新し、表示位置変更/全再描画で破棄する。Snapshotから作った測定用Bufferのversionは0になるため、実versionは別に保持する。
-
-元15条件の全phase/保存/復元はscreen-cache-candidate-strict15で一致。Native8条件と小刻みscrollもACK/本文セル/cursorが一致した。ただし元8条件の短い3/6行の3条件では、undo後Gの最下行にNativeだけ履歴報告が残る。常設scripts/pty-read-screen-cache.pyはG/Ctrl-Lを含む全入力/全phase比較を保持し、この3差で失敗する。ここを既知差異へ移さず別の未完了項目として扱う。message表示の寿命の修正前に、このscriptをCIへ登録しない。
+In the additional 30-line observation, 21j/j after ACK moved Native's cursor to row23 without shifting topline, and omissions remained. Ctrl-L restored the original lines. Overlaying cells only after normal ensure_cursor_visible resolves the position is insufficient. The next implementation handles valid viewport ranges, including Native w_lines/approximate botline, together with cell reuse. Editing or undoing text at the top will not clear all omissions below.
 
 
-次の反証2対では、undo後x/rZでもNativeは履歴messageを残した。footerをbuffer version変化だけで消す案は不十分。JではNativeが本文の欠落も修復する一方、現候補は下方のセルを再利用する差が残る。/tmp/rust-vim-screen-cache-footer-invalidation.py/.jsonとmetadataを保持し、ACK15の完了と後続操作全体の未完了を分ける。行数変更の再描画契機も次の項目で調べる。
+## Engine/View integration verification
+
+Engine adds a cell reuse policy to global file read completion history output and exposes Ctrl-L/resize generations. View consumes change notifications and retains the history background, line heights, and scroll amount from output. At ACK it composites untouched rows from the original screen with cells drawn for the top and changed ranges. Later partial edits update only changed lines, and viewport changes/full redraw discard cached cells. Buffers for measurement created from Snapshot have version 0, so retain the actual version separately.
+
+All phases/save/restoration matched for the original 15 conditions in screen-cache-candidate-strict15. The 8 Native conditions and incremental scroll also matched ACK/text cells/cursor. However, in 3 original conditions with short 3/6-line files, only Native retains history reporting on the bottom row on G after undo. Permanent scripts/pty-read-screen-cache.py keeps comparisons of all inputs/phases including G/Ctrl-L and fails on these 3 differences. Track them as separate unfinished work without adding a known difference. Add the script to CI after fixing message display lifetime.
 
 
-## 後続操作と通常履歴の実装
+In the next 2 counterexample pairs, Native retained the history message after x/rZ following undo. Buffer version alone is insufficient to clear the footer. J repairs missing text in Native, while the current candidate still reuses cells below. Keep /tmp/rust-vim-screen-cache-footer-invalidation.py/.json and metadata and distinguish ACK15 completion from unfinished subsequent operations. Investigate redraw triggers for line count changes next.
 
-表示行の対応をline/rows/validとして持ち、Coreの変更領域で行番号を補正・無効化する。変更下端を有効な行から探し、anchor不在ならtailを再描画する。anchorがあれば新旧の行高差でセルをscrollし、露出下端を論理行番号から描く。Jのanchor不在とddの下端row22を別々に扱い、常に全再描画する近道は採らない。上端再描画の境界は現在の論理行の末尾まで切り上げる。
 
-move.cのscroll_cursor_bot/scrollupとdrawscreen.cの再帰更新は、近似botlineと更新後のbotlineが変わったときだけ一度再スクロールする。wrapped-read/tailとunwrappedのgdb採取でこの値とw_linesを直接確認した。Ctrl-Lではセルを再構築しても確定位置を保持し、resizeはgeometry世代も進める。Root app.rsがprepareを2回呼ぶ契約を同じ単体testで再現し、prepare中に確定cursorを保存して冪等にした。full redraw後のbottomも再計算し、次の22jで古い近似値を使わない。
+## Subsequent operations and regular history implementation
 
-履歴footerは本文セルとは別に保持し、viewport/metrics/resize/Ctrl-L/別の表示で破棄する。screen.cのwin_del_lines/win_ins_linesがcmdline再描画を要求することから、実際の行scrollでだけ旧footerを消す。単なるtail再描画では消さない。ro/noroのフラグや入力文字列で例外処理をせず、通常undo後にも行対応を持つことでnoroのJ/ddのscrollを認識する。通常履歴の行対応はfooter判定専用で、本文/表示位置は従来の論理描画に任せる。
+Track displayed line correspondence as line/rows/valid, adjusting and invalidating line numbers with Core's change range. Find the lower changed boundary using valid lines and redraw the tail if no anchor exists. With an anchor, scroll cells by the old/new row height delta and draw the exposed bottom from logical line numbers. Handle J's missing anchor and dd's bottom row22 separately without always redrawing everything. Round the top redraw boundary up to the end of the current logical line.
 
-通常履歴で本文セルも再利用したprototypeは、80桁の挿入で表示行を誤ってずらした。本文再利用をreadの復元方針がある場合に分け、通常本文はstateless renderとの同一性もassertした。さらにNative観測で、行末ちょうどの挿入カーソルは次の画面行に置くが本文は押し下げないことを確認した。cursorを描くためのPainter.prepareを除き、Virtual cursorと本文行高を分ける。元20を保持しnoro移動/J/dd/80桁挿入を加えた25対、readなし通常undoの2対、新旧12View testを実行する。
+move.c scroll_cursor_bot/scrollup and drawscreen.c recursive updates scroll again once only when approximate and updated botline differ. GDB captures for wrapped-read/tail and unwrapped directly confirmed those values and w_lines. Ctrl-L rebuilds cells while retaining resolved position, and resize advances the geometry generation too. A unit test reproduces Root app.rs calling prepare twice. Saving the resolved cursor during prepare makes it idempotent. Recalculate bottom after full redraw so the next 22j does not use a stale approximation.
+
+Keep the history footer separate from text cells, discarding it on viewport/metrics/resize/Ctrl-L or another display. Since screen.c win_del_lines/win_ins_lines request command-line redraw, clear the old footer only on actual line scrolling. Tail redraw alone does not clear it. Tracking line correspondence after regular undo recognizes noro J/dd scrolling without special cases for ro/noro flags or input strings. Regular history line correspondence serves only footer decisions, with text and viewport left to existing logical rendering.
+
+A prototype reusing text cells for regular history misplaced display rows after inserting 80 columns. Limit text reuse to reads with a restoration policy and also assert regular text matches stateless rendering. Further Native observations showed that the insertion cursor at exactly the line end sits on the next screen row without pushing down the text. Remove Painter.prepare for drawing the cursor and separate Virtual cursor from text line height. Run 25 pairs retaining the original 20 and adding noro movement/J/dd/80-column insertion, 2 regular undo pairs without read, and 12 old/new View tests.

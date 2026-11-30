@@ -1,2520 +1,2520 @@
-# 決定記録
+# Decision Record
 
-## 2026-11-05 初期仕様
+## 2026-11-05 Initial Specification
 
-ユーザーの決定を設計とチェックリストに反映した。Linuxのみ検証、Lua 5.4 vendored、Vim 8.2固定、toplineはM1、Visualはv/Vとd/c/y/Escおよびモーション。Ctrl-Vは対象外だがBlockwise貼り付けは対象。見直しはユーザーの仕様変更時。
+The design and checklist reflect the user's decisions. Verification is Linux-only, Lua 5.4 is vendored, Vim 8.2 is pinned, and topline is in M1. Visual mode covers v/V, d/c/y/Esc, and motions. Ctrl-V is out of scope, while Blockwise put is in scope. Revisit when the user changes the specification.
 
-依存は設計の指定版を導入する段階で解決する。現在は標準ライブラリのみの骨格であり、各crateの雛形は機能実装済みを意味しない。
+Resolve dependencies when introducing the versions specified in the design. The current skeleton uses only the standard library, and crate scaffolding does not imply that features are implemented.
 
-## M0の端末ループ
+## M0 Terminal Loop
 
-M0では標準ライブラリのmpscと入力スレッドで単一チャネルを構成する。Timerも同じチャネルへ返す。I/Oワーカーを導入する際もこの境界を保ち、tokioが必要になれば実行ファイル内だけで導入する。暫定の単独 `q` 終了は `:q` に置換した（Normalのマクロ記録と衝突するため）。Exの正式な解釈はM3。
+M0 uses the standard library's mpsc and an input thread to set up a single channel. Timer also feeds into that channel. Preserve this boundary when adding I/O workers, and introduce tokio only within the executable if needed. The temporary standalone `q` exit was replaced with `:q` because it conflicted with macro recording in Normal mode. Full Ex parsing is scheduled for M3.
 
-## M0の差分基準と初期状態
+## M0 Differential Baseline and Initial State
 
-DockerではVimタグv8.2.3995のソースアーカイブをSHA-256 `0ee1c1dd0269939e67a9904174b4f6cc8c1767c415ceb7a836c17a2db5185adb` で固定する。ホストはUbuntu版8.2.3995（追加パッチあり）。M0は初期テキストとEscapeの3件を比較し、編集の網羅はM1/M2で追加する。レジスタ比較対象は無名・番号・小削除・名前付きの内容と種類。クリップボードと読み取り専用レジスタはM2で拡張する。
+Docker pins the source archive for Vim tag v8.2.3995 to SHA-256 `0ee1c1dd0269939e67a9904174b4f6cc8c1767c415ceb7a836c17a2db5185adb`. The host uses Ubuntu's 8.2.3995 with additional patches. M0 compares 3 cases covering initial text and Escape, with editing coverage added in M1/M2. Register comparisons check the contents and types of unnamed, numbered, small-delete, and named registers. M2 extends coverage to clipboard and read-only registers.
 
-Bufferの所有境界だけをM0の状態観測のために置いた。現在は初期化と読み取りのみであり、変更APIを持たない。M1でropeyとBuffer::applyを導入する。serde_jsonは差分ドライバのdev依存に限定する。
+M0 establishes only the Buffer ownership boundary needed to observe state. It currently supports initialization and reads, with no mutation API. M1 introduces ropey and Buffer::apply. serde_json remains a dev dependency of the differential driver only.
 
-## M1トランザクションの座標と検証
+## M1 Transaction Coordinates and Validation
 
-Transaction内のEditは記載順に適用し、各rangeは直前のEditまで適用したバッファに対するUTF-8バイト範囲とする。逆操作は生成したEditを逆順に並べる。複数編集の座標解釈が設計書では未指定のため、この規則を明示した。構文木へ渡す際も同じ順で扱う。
+Apply the Edits in a Transaction in their listed order. Each range is a UTF-8 byte range in the buffer as it exists after applying the preceding Edits. The inverse operation lists the generated Edits in reverse order. The design did not specify how to interpret coordinates across multiple edits, so this rule was made explicit. Use the same order when passing edits to the syntax tree.
 
-不正な範囲・UTF-8境界は内部呼び出し側のバグとしてpanicするが、安価なrope cloneへ先に適用することで元バッファの内容とversionは保つ。成功したapplyは空トランザクションも含めversionを1進める。マーク追従とundoツリーは後続項目で追加する。Snapshotはropeの共有cloneとversionを持ち、可変アクセスを公開しない。
+Invalid ranges or UTF-8 boundaries indicate an internal caller bug and cause a panic. Applying edits to a cheap rope clone first preserves the original buffer contents and version. A successful apply increments the version by 1, even for an empty transaction. Mark tracking and the undo tree come in later items. Snapshot holds a shared rope clone and version and exposes no mutable access.
 
-## M1位置変換
+## M1 Position Conversion
 
-行内の位置にはLF自体の直前の挿入位置を含めるが、LFを越えて次の行と重複する座標は拒否する。CRは通常文字として扱い、行内書記素分割の前にLFだけを外す。byte/char/Pos変換は不正な位置をNoneで返し、書記素への変換は境界上だけを受け付ける。floor_posは任意の入力を行内の直前の書記素境界へ補正する。
+Positions within a line include the insertion point immediately before the LF itself. Reject coordinates past the LF that overlap the following line. Treat CR as an ordinary character and remove only the LF before segmenting the line into graphemes. byte/char/Pos conversions return None for invalid positions. Conversion to a grapheme position accepts only boundaries. floor_pos adjusts arbitrary input down to the preceding grapheme boundary within the line.
 
-Pos自体はInsertの行末挿入位置も表す。Normalのカーソルを行末の最後の書記素へ制限する処理は、モーション実装時に加える。エンジンのカーソルフィールドは非公開のPosとし、設定をfloor_posに通す。
+Pos also represents the end-of-line insertion point in Insert mode. Limiting the Normal mode cursor to the last grapheme at the end of a line comes with motion implementation. The engine's cursor field is a private Pos, and settings go through floor_pos.
 
-## M1 Insert既定値の実測
+## M1 Observed Insert Mode Defaults
 
-`vim -u NONE -N -n -i NONE` の既定backspaceに合わせ、Insert開始位置と行頭を越える削除は行わない。pty実測で `tail` に `A<BS>X<Esc>` は `tailX`、空に `ia<CR><BS>b<Esc>` は `a\nb` だった。前回の「改行を結合する」単体期待値は未検証の仮定だったため、実測をオラクルとして期待値を修正した。削除操作自体の検証は既存の行内・書記素テストを維持し、差分ケースを追加した。backspaceオプションの変更を実装する際は設定に従うよう拡張する。（2026-11-30 改訂: `backspace`/`bs` を実装し、既定値をVim 9.1と同じ `indent,eol,start` にした。行頭のBackspaceと行末の`<Del>`で行を結合し、Insert開始位置や矢印移動の後でも削除できる。`:set bs=`（`&vi`）で上記の固定Vim 8.2の挙動に戻る。数値0〜3と`nostop`はVim 9.1の受理範囲とcan_bs()の判定に合わせた。autoindentが未実装のため`indent`は現状効果がない）
+Follow the default backspace behavior of `vim -u NONE -N -n -i NONE` by allowing deletion only up to the Insert mode starting position and the start of the line. In pty observations on `tail`, `A<BS>X<Esc>` produced `tailX`. Starting with an empty buffer, `ia<CR><BS>b<Esc>` produced `a\nb`. The previous unit-test expectation that the newline would be joined was an unverified assumption, so the expectation was corrected using observed behavior as the oracle. The existing in-line and grapheme tests still verify deletion itself, and differential cases were added. When changes to the backspace option are implemented, extend the behavior to honor its setting. (2026-11-30 revision: Implemented `backspace`/`bs` with the same default as Vim 9.1, `indent,eol,start`. Backspace at the start of a line and `<Del>` at the end of a line join lines, and deletion works across the Insert mode starting position or after arrow-key movement. `:set bs=` (`&vi`) restores the pinned Vim 8.2 behavior described above. Numeric values 0–3 and `nostop` follow Vim 9.1's accepted values and can_bs() checks. `indent` currently has no effect because autoindent is unimplemented.)
 
-空白だけの行でIは空白の後ろに挿入する（pty差分で確認）。Tabは既定expandtab無効としてリテラルで挿入する。描画のtabstop展開はビューポート実装の残件。
+On a line containing only whitespace, I inserts after the whitespace, as confirmed by a pty differential comparison. Tab is inserted literally with expandtab disabled by default. Rendering with tabstop expansion is a remaining viewport task.
 
-## M1基本モーションの希望桁
+## M1 Desired Column for Basic Motions
 
-希望桁をWindowに保持し、上下移動は現在行の長さに制限された後も元の表示桁を保つ。$は行末を追う特別な希望桁を設定する。横移動と明示的なカーソル設定は希望桁を更新・解除する。Tabの既定幅8とunicode-width 0.2.3を用い、全角文字の途中に当たる移動先はその書記素の先頭を選ぶ。Vim差分113件で確認。モーションの移動先計算はBufferを読む純粋関数とし、Editorは返った位置を反映する。
+Window stores the desired column. Vertical movement retains the original display column even after clamping to the current line's length. $ sets a special desired column that follows the end of the line. Horizontal movement updates the desired column, and explicitly setting the cursor clears it. Use the default Tab width of 8 and unicode-width 0.2.3. A destination inside a full-width character selects the start of its grapheme. Confirmed with 113 Vim differential cases. Motion destinations are calculated by pure functions that read Buffer, and Editor applies the returned positions.
 
-M1のgg用の保留状態は暫定の1プレフィックスで、M2の文法パーサへ統合する。カウントとw/b/eはこの時点では未実装。
+M1 uses temporary state for 1 pending prefix for gg, to be incorporated into M2's grammar parser. Counts and w/b/e were unimplemented at this point.
 
-## M1単語モーション
+## M1 Word Motions
 
-既定の文字クラスは固定Vim v8.2.3995のutf_class_bufとemoji_allの区間表を使用する。出典とライセンスをdocs/third-party.mdに記録した。Latin1は既定iskeywordの英字・数字・underscore・192〜255を単語として扱う。iskeyword設定による変更はM3のオプション実装と合わせて拡張する。
+The default character classes use the interval tables in utf_class_buf and emoji_all from pinned Vim v8.2.3995. The source and license are recorded in docs/third-party.md. For Latin1, the default iskeyword treats letters, digits, underscore, and 192–255 as word characters. Support for changes through iskeyword comes with M3 option implementation.
 
-w/bは空の論理行を停止点として扱い、eは空行を飛び越える。Walkerが行ごとの書記素とクラスを保持し、必要になったときだけ隣の行を読む。全文を結合して走査しない。
+w/b stop on empty logical lines, and e skips them. Walker holds graphemes and classes for each line and reads an adjacent line only when needed. It scans without assembling the entire text.
 
-## M1マーク更新の操作区分
+## M1 Operation Types for Mark Updates
 
-Vim 8.2のpty実測で、`lmaiX<Esc>` と `lma0x` はマークaの列2を保持し、`jmaOnew<Esc>` はマークを行3へ移動した。`llma0i<CR><Esc>` は同じ行・列3を保持した。したがってバイト範囲の置換だけから、同じ位置への改行挿入が文字入力なのか行挿入なのかを判別できない。
+In Vim 8.2 pty observations, `lmaiX<Esc>` and `lma0x` kept mark a at column 2, and `jmaOnew<Esc>` moved the mark to line 3. `llma0i<CR><Esc>` kept the mark on the same line at column 3. A byte-range replacement alone therefore cannot tell whether inserting a newline at the same position was character input or a line insertion.
 
-TransactionにMarkPolicyを追加し、Textは同じ行の列を保持、Linewiseは行単位の挿入・削除を追従する。o/OはLinewiseを渡す。マークはBuffer内にPosで保持し、実際にジャンプする段階で有効なカーソル境界へ補正する（Vimのマーク列は編集後に行長を超えることがある）。
+Transaction gains MarkPolicy. Text preserves the column on the same line, and Linewise tracks linewise insertions and deletions. o/O pass Linewise. Buffer stores marks as Pos and adjusts them to valid cursor boundaries when jumping to them, since Vim mark columns can exceed the line length after an edit.
 
-行結合の列と最終行全体の削除は、この時点ではM1の残件とした。後続の「M1マーク追従の境界」で実装・検証済み。undo時のマーク復元はM2のundoツリーと合わせて実装・差分検証する。
+Column handling when joining lines and deletion of the entire last line were left as M1 tasks at this point. Both were implemented and verified in the later “M1 Mark Tracking Boundaries” section. Mark restoration during undo will be implemented and differentially tested with the M2 undo tree.
 
-## M1折り返しと狭い端末
+## M1 Wrapping and Narrow Terminals
 
-描画はWindow::toplineから始め、画面高に達した時点で書記素の走査を止める。Tabは論理行の表示桁に対する8桁刻みで空白に展開し、折り返し後も桁数を引き継ぐ。ASCII制御文字は^表記とし、エスケープなどの制御文字自体はFrameへ置かない。行頭の幅0書記素には空白を添えて可視化する。
+Rendering starts at Window::topline and stops scanning graphemes once it reaches the screen height. Tabs expand to spaces at 8-column intervals based on the logical line's display column, which carries over after wrapping. ASCII control characters use ^ notation. Frame contains no literal control characters such as Escape. A width-0 grapheme at the start of a line is rendered with a space to make it visible.
 
-幅1の端末には2セルの文字を置けないため、各全角文字を1セルの > で表示して進む。折り返しだけを繰り返す無限ループを避けるための表示上の扱いで、バッファ内容は保持する。Insertの挿入位置が右端ちょうどなら次の画面行を使用する。toplineの自動更新と長い論理行内のスクロールは別の残件。
+A terminal of width 1 cannot fit a 2-cell character, so rendering displays each full-width character as a 1-cell > and advances. This display behavior avoids an infinite wrapping loop and preserves the buffer contents. An Insert mode insertion point exactly at the right edge uses the next screen row. Automatic topline updates and scrolling within a long logical line are separate remaining tasks.
 
-## M1スクロール位置の保持
+## M1 Scroll Position Tracking
 
-Windowにtoplineに加えてtop_screen_row（先頭論理行内の省略画面行数）を持たせる。toplineだけでは画面高を超える単一行の末尾にあるカーソルを表示できないため。表示前のensure_cursor_visibleで位置を更新し、renderは読み取り専用を維持する。実行ループは入力バッチの処理後、renderの直前に呼ぶ。
+Window holds top_screen_row (the number of skipped screen rows in the first logical line) alongside topline. topline alone cannot make a cursor at the end of a single line taller than the screen visible. ensure_cursor_visible updates the position before display, keeping render read-only. The main loop calls it after processing the input batch, immediately before render.
 
-折り返しの計測と描画は同じdraw_line処理を利用し、Tab・全角のマーカーによるずれを防ぐ。画面行の累積はusizeで保持し、u16は実端末の座標へ変換する段階だけに使う。遠い論理行へのジャンプではその行を先頭にし、画面外のすべての行を走査しない。表示位置のVim完全一致は目標ではなく、論理カーソルを常に可視領域へ収めることを検証する。
+Wrap measurement and rendering use the same draw_line code to avoid discrepancies from Tabs and full-width markers. The running screen row total is held in usize. u16 is used only when converting to actual terminal coordinates. A jump to a distant logical line makes that line the first visible one, avoiding a scan of all off-screen lines. Verification checks that the logical cursor always stays within the visible area. Exact agreement with Vim's display position is outside the goal.
 
-## M1ファイル文字コードと改行の変換
+## M1 File Encoding and Line Ending Conversion
 
-実行ファイルcrateのfileioモジュールへ、ファイルシステムに触れないdecode/encodeを置く。encoding_rsは指定の0.8.44を使用。UTF-8→CP932→EUC-JPの順で置換なしの復号を試し、全て失敗したら各バイトを同じ符号位置のLatin1文字へ写す。Latin1をencoding_rsのWindows-1252扱いにはしない。CP932とEUC-JPの両方で復号できるデータは指定順どおりCP932とする。
+Put decode/encode in the executable crate's fileio module, with no filesystem access. Use the specified encoding_rs 0.8.44. Try decoding without replacement in the order UTF-8→CP932→EUC-JP. If all attempts fail, map each byte to the Latin1 character at the same code point. Latin1 uses this direct mapping rather than encoding_rs's Windows-1252 behavior. Data valid as both CP932 and EUC-JP uses CP932, following the specified order.
 
-UTF-8 BOM、最終改行の有無をメタデータに分離し、内部テキストから最終LFを1つだけ除く。全てのLFがCR付きならDos、それ以外はUnixにする。CRだけのファイルと混在改行をUnixとして保持する挙動はVim 8.2のptyで確認した。Mac形式への出力も型として用意するが、自動検出はLinux Vim既定のunix,dosに合わせる。
+Store the UTF-8 BOM and presence of a final newline separately as metadata, and remove exactly 1 final LF from the internal text. Use Dos if every LF is preceded by CR and Unix otherwise. A Vim 8.2 pty confirmed that files with only CR and files with mixed line endings are preserved as Unix. The type also supports Mac output, while autodetection follows the Linux Vim default of unix,dos.
 
-空ファイルのendoflineは物理的な最終LFの有無としてfalseにする（Vimの空バッファのオプション値はtrueだが、空ファイル自体にLFはない）。将来のset eolと空バッファ保存の扱いはエンジンへの統合時に検証する。再エンコード不能な文字はエラーにし、復号時点で元バイトへ戻らない場合はroundtrip_warningを立てる。警告表示とw!による上書き制御はまだ未統合。
+For an empty file, endofline is false because it records whether a final LF physically exists. Vim's empty-buffer option value is true, even though the empty file itself contains no LF. The handling of future set eol and empty-buffer saves will be verified during engine integration. Characters that cannot be re-encoded cause an error. If decoding fails to round-trip to the original bytes, set roundtrip_warning at decode time. Warning display and overwrite control through w! are still pending integration.
 
-## M1読み込み要求と入力の保留
+## M1 Load Requests and Queued Input
 
-FileOptions/Encoding/FileFormat/FileMeta/Loaded/IoErrorをrv-coreの中立な型へ移し、encoding_rsとファイルI/Oは実行ファイルに閉じる。RequestIdに対応する読み込み要求をエンジンで保持し、古いFileLoadedは無視する。読み込み中のキーは保留し、成功後の読み込みバッファ（失敗時は既存バッファ）へ順に適用する。
+Move FileOptions/Encoding/FileFormat/FileMeta/Loaded/IoError into neutral types in rv-core and keep encoding_rs and file I/O within the executable. The engine tracks load requests by RequestId and ignores stale FileLoaded events. Keys entered during loading are queued and applied in order to the loaded buffer on success or the existing buffer on failure.
 
-起動引数の最初のパスをLoadFileのワーカーに渡す。既存ファイルは開いたハンドルのmetadataを読み込み前後で照合し、不一致ならエラーにする。NotFoundは新規ファイルとして空テキスト・既定形式・metaなしを返し、それ以外のエラーは画面へ表示する。Bufferに対応するパス・形式・mtimeとサイズ・往復警告はEditor内のBufferIdで関連付けた状態に保持する。保存時の照合とw!の制御は後続で実装する。
+Pass the first path from the startup arguments to the LoadFile worker. For an existing file, compare metadata from the open handle before and after reading and return an error if it differs. Treat NotFound as a new file and return empty text, the default format, and no meta. Display other errors on screen. Editor stores each Buffer's path, format, mtime and size, and round-trip warning in state keyed by BufferId. Save-time checks and w! control come later.
 
-## M1原子的保存の段階
+## M1 Atomic Save Stages
 
-保存先のシンボリックリンクを解決し、同じディレクトリのNamedTempFileへ符号化済みデータを書き、データfsync→既存権限の継承→再fsync→rename→親ディレクトリfsyncを行う。新規ファイルの初期権限はtempfileの0600とする。存在しなかったパスが保存前に作られた場合も外部変更として扱う。外部変更の照合は保存準備前とrename直前に行い、forceでのみ省略する。
+Resolve symlinks at the save destination, write encoded data to a NamedTempFile in the same directory, then fsync the data, inherit existing permissions, fsync again, rename, and fsync the parent directory. New files start with tempfile's 0600 permissions. If a previously absent path is created before the save, treat that as an external change. Check for external changes before preparing the save and immediately before rename. Only force skips the checks.
 
-保存段階のフックを6箇所に置いた。エラー注入時は一時ファイルをDropで片付け、SIGKILLでは取り残された一時ファイルを許容するが、保存先には完全な旧内容か完全な新内容だけが残ることを検証する。rename後の同期エラーでは新内容が既に見えるため、戻り値がエラーでも旧内容へ戻すとは約束しない。
+Hooks cover 6 points in the save sequence. Drop cleans up the temporary file on error injection. With SIGKILL, a leftover temporary file is acceptable, but verification requires the destination to contain either the complete old contents or the complete new contents. A sync error after rename can occur when the new contents are already visible, so an error return does not guarantee restoration of the old contents.
 
-ハードリンクの原子的置換はリンク関係を切るため、当初は拒否していた。後続の「M1バックアップ付き直接書き込み」でinodeを保った保存と、ディレクトリへ一時ファイルを作れない場合のフォールバックを実装した。直接書き込み中のSIGKILLでは保存先パスを完全な旧/新内容のまま保つことと両立しないため、この時点では未完了とした。後続の「M1中断保存の復元とデータ保全」で、設計どおり同期した完全な元データの保持と同じinodeへの復元を実装・検証した。
+Atomic replacement initially rejected hard-linked files because it breaks the link relationship. The later “M1 Direct Writes with Backups” section implements saving while preserving the inode and a fallback for when a temporary file cannot be created in the directory. This was incomplete at that point because SIGKILL during a direct write cannot guarantee the destination path contains complete old or new contents. The later “M1 Interrupted Save Recovery and Data Preservation” section implements and verifies the design's retention of a complete, synced copy of the original data and recovery to the same inode.
 
-## M1保存要求と未保存変更
+## M1 Save Requests and Unsaved Changes
 
-SaveFileは要求時のSnapshotとWriteOptionsを持ち、ワーカーがFileSavedを返す。エンジンは要求IDと保存したversionを照合し、保存時点のversionだけをcleanとして記録する。保存中も編集は可能だが、重複する保存要求は完了待ちとする。wqは保存成功かつその後に追加編集がない場合のみ終了する。qは変更があれば拒否、q!は破棄を明示する入口とする。
+SaveFile holds a Snapshot and WriteOptions from request time, and the worker returns FileSaved. The engine checks the request ID and saved version and records only the saved version as clean. Editing can continue during a save, but another save request waits for completion. wq quits only if the save succeeds and no edits were made afterward. q refuses when changes exist, and q! explicitly discards them.
 
-w/w!/qに加え、最終pty検証に必要なwq/wq!とファイル名引数をM1の仮の入口に用意した。M3で正式なExパーサへ置き換える。既存の名前付きバッファを別名へwしたときは、Vim実測どおり元のファイル名とmodified状態を維持する。無名からの初回wは成功後に名前を関連付ける。パスの別表記が同じ実体を指す場合の照合は正式Ex統合で追加検証する。
+In addition to w/w!/q, the temporary M1 entry point supports wq/wq! and filename arguments needed for final pty verification. M3 replaces it with the full Ex parser. Using w to write an existing named buffer under another name preserves the original filename and modified state, as observed in Vim. The first w from an unnamed buffer associates a name after success. Checks for different spellings of paths that resolve to the same file will get additional verification during full Ex integration.
 
-Vim実測で未編集の空バッファは0バイト、iX<Esc>x後の空バッファはLF1つ、もともとLF1つのファイルはLF1つとして保存された。新規・未編集・空の場合だけ保存要求のendoflineをfalseにし、バッファ側の既定オプションは維持する。読み込んだ最終改行なしの既存テキストは設計どおりその有無を保持する。
+In observations of Vim, an unedited empty buffer saved as 0 bytes, an empty buffer after iX<Esc>x saved as 1 LF, and a file originally containing 1 LF saved as 1 LF. Set endofline to false on the save request only when the buffer is new, unedited, and empty, while keeping the buffer's default option value. Existing text loaded without a final newline retains that state as specified in the design.
 
-## M1端末Escapeの期限とAlt
+## M1 Terminal Escape Timeout and Alt
 
-端末からの未確定な入力はEvent::TerminalKey、スクリプトやテスト等の確定済み入力は従来のEvent::Keyに分ける。TerminalKey(Escape)は即座にモードを変えず、SetTimerを返す。期限前の文字・Enter・Tab・BackspaceはAltとして分類し、期限後はEscapeを確定する。crosstermが既にAlt修飾を付けた入力も同じKey::Altへ正規化する。Altの既定操作は従来と同じく何もしないが、通常キーへ誤変換しない。AltへのマッピングはM3で扱う。
+Unresolved terminal input uses Event::TerminalKey. Resolved input from scripts, tests, and similar sources uses the existing Event::Key. TerminalKey(Escape) returns SetTimer and delays the mode change. A character, Enter, Tab, or Backspace before the deadline is classified as Alt, and after the deadline Escape is resolved. Input that crossterm has already marked with Alt is normalized to the same Key::Alt. Alt still has no default action and is kept distinct from ordinary keys. Alt mappings are covered in M3.
 
-Vim 8.2実測の[ttimeoutlen, timeoutlen, ttimeout]=[-1,1000,0]に基づき、ttimeoutlen未指定はtimeoutlen（既定1000ms）へ従う。正のttimeoutlenを設定するAPIと、timeoutlenへ戻すAPIを用意した。:setとの接続はM3の残件。待機は実行ファイルのタイマーワーカーへ委譲し、Editor::handleはI/Oもsleepも行わない。タイマーは毎回別IDにし、確定後や置き換え後の古いTimer通知を無視する。
+Based on the Vim 8.2 observation [ttimeoutlen, timeoutlen, ttimeout]=[-1,1000,0], an unset ttimeoutlen follows timeoutlen (default 1000ms). APIs set a positive ttimeoutlen and revert to timeoutlen. Hooking this up to :set remains an M3 task. Waiting is delegated to the executable's timer worker. Editor::handle performs neither I/O nor sleep. Each timer has a distinct ID, and stale Timer notifications are ignored after resolution or replacement.
 
-## M1バックアップ付き直接書き込み
+## M1 Direct Writes with Backups
 
-ハードリンクがある既存ファイルは元のinodeへ直接書く。同じディレクトリへの一時ファイル作成がPermissionDenied/ReadOnlyFilesystemになる場合も、既存ファイルへの直接書き込みへ切り替える。他のエラーと新規作成の失敗はそのまま報告し、無関係な失敗を隠さない。
+Write existing files with hard links directly to the original inode. Also fall back to a direct write to the existing file when creating a temporary file in the same directory returns PermissionDenied/ReadOnlyFilesystem. Report other errors and failures to create new files as they are so unrelated errors remain visible.
 
-バックアップは `.rust-vim-backup-*` という0700のディレクトリに、独立したコピー `original` と、復元先の絶対パスをLinuxの生バイトで記録した `target` を置く。置き場所は保存先の親、そこに作れなければシステムの一時ディレクトリ（TMPDIR設定を含む）。ファイル2つ、バックアップディレクトリとその親のfsync後に再度mtime/サイズとinodeを照合してからtruncateする。書き込みは64 KiBごとに障害注入でき、fsync後にバックアップを削除して親も同期する。正常終了後にバックアップは残さない。
+The backup is stored in a 0700 directory called `.rust-vim-backup-*`, which contains an independent copy named `original` and a `target` file recording the absolute restore path as raw Linux bytes. Create the backup under the save destination's parent, or in the system temporary directory (honoring TMPDIR) if that fails. After calling fsync on the 2 files, the backup directory, and its parent, recheck mtime/size and inode before truncate. Fault injection is available every 64 KiB during the write. After fsync, remove the backup and sync the parent. A successful save leaves no backup.
 
-通常のエラーはバックアップから同じinodeへ戻してfsyncする。復元にも失敗した場合はバックアップを保持し、その場所をエラーへ含める。SIGKILLではDropが実行されないため、同期済みの旧内容と復元先はディスク上に残る。この時点では検出・復元をDEFERREDとしたが、安全な保存に必要な部分をM1へ前倒しして実装した（後述）。M4の未保存編集ジャーナルは別項目のまま。
+On an ordinary error, restore from backup to the same inode and fsync. If restoration also fails, retain the backup and include its location in the error. SIGKILL prevents Drop from running, so the synced old contents and restore target remain on disk. Detection and restoration were DEFERRED at this point, but the parts needed for safe saving were moved forward to M1 and implemented (see below). The M4 journal for unsaved edits remains a separate item.
 
-コンテナのrootはディレクトリの書き込み権限を迂回できるため、権限付きの障害注入テスト全体をUID/GID 65534の子プロセスで実行する。権限チェックをskipすることや期待値を変えることはしない。
+Container root can bypass directory write permissions, so run the entire permissions-related fault injection test in a child process with UID/GID 65534. Keep the permission checks and expected results intact.
 
-## M1マーク追従の境界
+## M1 Mark Tracking Boundaries
 
-Vim 8.2のpty実測では、複数行の文字単位削除は中間行のマークを無効化し、削除範囲の末尾行のマークには開始列を足して先頭行へ移す。行結合は異なり、削除インデントと追加スペースを列に反映する。削除インデントの中にあったマークは結合地点までに丸める。このためTextに加えてJoin方針を設け、1回のJoin Editは隣接する2行に限定する。複数行を結合する際は順次適用し、それぞれのマークが元の位置を保つ。
+In Vim 8.2 pty observations, a multiline characterwise deletion invalidates marks on intermediate lines and moves marks on the final line of the range to the first line by adding the starting column to their columns. A line join adjusts columns for removed indentation and added spaces. Marks within the removed indentation are clamped to the join point. A Join policy was therefore added alongside Text, with 1 Join Edit limited to 2 adjacent lines. Apply joins in sequence when joining multiple lines so each mark retains its original position within the text.
 
-行操作はLinewiseへ `{ at, deleted, inserted }` を明示する。バイト範囲だけでは空行の前/後の挿入、末尾の空行/直前行の削除を区別できないため。o/Oではそれぞれ現在行+1/現在行を指定する。行操作のマーク更新はTransaction全体で1回とし、複数Editによる同一範囲の削除でも二重に移動しない。指定した行範囲・行数が編集後と合わなければpanicし、内容・マーク・versionは変更しない。
+For line operations, explicitly pass `{ at, deleted, inserted }` to Linewise. Byte ranges alone cannot distinguish insertion before or after an empty line, or deletion of the final empty line from deletion of the preceding line. o/O specify current line+1/current line, respectively. A line operation updates marks 1 time per Transaction, so deleting the same range through multiple Edits does not move marks twice. If the specified line range or count is inconsistent with the edited result, panic and preserve the contents, marks, and version.
 
-差分ハーネスの初期値はBuffer内部のテキストである。一方、Vimへファイルとして渡すと最終LFを形式情報へ分離するため、末尾の空論理行を1つ失っていた。内部テキスト用とVimファイル用を分け、後者は非空の初期値へ終端LFを1つ足す。空バッファは0バイトのままとする（LF1つのファイルとはVimのempty状態とdd時のマーク無効化が異なる）。将来のM2の空行削除では、この実ファイル由来の状態も検証する。マークの初期化は1つの-cへまとめ、Vimの-c上限10件を越えず26マークを準備できるようにした。
+The differential harness uses Buffer's internal text as the initial value. When passed as a file to Vim, the final LF is separated into format metadata, which had caused the loss of 1 trailing empty logical line. Use separate representations for internal text and Vim input files, appending 1 terminating LF to nonempty initial values for Vim. Keep an empty buffer at 0 bytes. A file containing 1 LF differs in Vim's empty state and in how dd invalidates marks. Future M2 empty-line deletion verification will also cover this state produced by a real file. Mark initialization was consolidated in 1 -c argument so 26 marks can be set without exceeding Vim's limit of 10 -c arguments.
 
-coreの更新方針だけを測るmark-driverと63件のpty比較を追加し、J/gJ/3J、文字単位の複数行削除、通常/末尾/空/全行の削除、各位置への行挿入で内容と全名前付きマークを照合する。ユーザー向けJ/dd/Visualの文法やレジスタ、undoはこのアダプタでは実装した扱いにせずM2で検証する。
+Added mark-driver to measure only the core update policy, along with 63 pty comparisons. They check contents and all named marks for J/gJ/3J, multiline characterwise deletion, deletion of ordinary/last/empty/all lines, and insertion at various positions. User-facing J/dd/Visual grammar, registers, and undo remain M2 verification tasks outside this adapter.
 
-## M1性能計測の境界
+## M1 Performance Measurement Scope
 
-Criterion 0.5.1を開発依存に固定した（設計書に版指定なし）。グラフと並列統計の依存を避けるためdefault-featuresを外し、cargo_bench_supportだけ有効にする。通常の実行ファイルには追加しない。
+Criterion 0.5.1 was pinned as a development dependency. The design specified no version. Disable default-features and enable only cargo_bench_support to avoid graphing and parallel statistics dependencies. The normal executable does not include it.
 
-実際のrelease実行ファイルをPython標準ライブラリのptyで測る。描画完了はrv-tuiのdraw末尾のカーソル表示とflushをptyで観測する。Criterionの平均値だけではp99を検証できないため、別途、生の各測定値100件以上によるゲートを置く。ASCII/Unicode複数行と100 MB単一行、入力の先頭/末尾を固定条件とし、失敗する条件を除外しない。詳細と初回の生データはperformance.md/performance-baseline.jsonに置く。
+Measure the actual release executable using the Python standard library's pty. Detect rendering completion in the pty by observing the cursor display and flush at the end of rv-tui's draw. Criterion averages alone cannot verify p99, so use a separate gate with at least 100 raw measurements for each case. The fixed conditions are multiline ASCII/Unicode and a single 100 MB line, with input at the beginning/end. Keep failing conditions in the measurements. Details and the initial raw data are stored in performance.md/performance-baseline.json.
 
-初回診断では計測器の終了処理が未確定Escapeの最初のフレームだけを待ち、Insert中に:q!を送ってタイムアウトした。既定のタイマー確定後のフレームも待つよう修正し、全条件と正常終了・termios復元を検証した。単一行の末尾入力は約11秒と目標を超える。Criterionの配線確認と少数の診断だけで性能ゲートを通過扱いにしない。次にコピーと走査を切り分けて改善する。
+In the initial diagnosis, the measurement tool's exit handler waited only for the first frame with Escape still pending, sent :q! while in Insert mode, and timed out. It was fixed to wait for the frame after the default timer resolves Escape. All conditions, normal exit, and termios restoration were verified. Input at the end of a single line takes about 11 seconds, exceeding the target. Verifying the Criterion setup and running a few diagnostic measurements do not satisfy the performance gate. Next, isolate and optimize copying and scanning.
 
-## M1長い行のアクセス設計
+## M1 Long-Line Access Design
 
-行全体のキャッシュは編集ごとに100 MBの再構築が必要になり、開始位置の入力でも目標に届かない。既存String APIは明示的に所有したい用途へ残し、借用Lineを追加する。ropeyのRopeSliceはprivate fieldへ隠し、長さ・文字・チャンク・書記素のアクセスだけ公開する。書記素はunicode-segmentationのGraphemeCursorへ必要な前後チャンクを渡して求める。チャンク内の書記素はCow::Borrowed、境界をまたぐ1書記素だけCow::Ownedとする。
+A whole-line cache would need to rebuild 100 MB on every edit and would miss the target even for input at the beginning. Keep the existing String API for callers that explicitly need ownership, and add a borrowed Line. Hide ropey's RopeSlice in a private field and expose only length, character, chunk, and grapheme access. Supply neighboring chunks as needed to unicode-segmentation's GraphemeCursor to determine graphemes. Use Cow::Borrowed for graphemes within a chunk and Cow::Owned only for the 1 grapheme that crosses a boundary.
 
-位置変換と書記素の前後移動は行全体をString化せず、該当位置近辺へアクセスする。Unicode規則で先行文脈が必要な国旗やZWJ等では必要な範囲まで戻り、固定バイト数で境界を近似しない。各変更の影響を分けるため、core/engineを先に検証し、その後viewの幅と折り返しの位置索引を実装する。後者を終えるまでは全体の性能ゲートは未完了。
+Position conversion and forward/backward grapheme traversal access the area near the relevant position without converting the entire line to a String. For flags, ZWJ, and other cases where Unicode rules require preceding context, scan back as far as needed. A fixed byte count would only approximate the boundary. To isolate the effects of each change, verify core/engine first, then implement the index for display width and wrap positions in view. The overall performance gate remains open until the latter is finished.
 
-## M1行内表示位置の索引
+## M1 Index for Display Positions Within a Line
 
-索引はrv-viewのRendererが保持し、FrameやEditorへ描画専用型を持ち込まない。従来の走査関数も残し、同じglyph描画処理を使いつつキャッシュ版と画面を比較する。実行ループではRendererを再利用する。
+rv-view's Renderer owns the index, keeping rendering-only types out of Frame and Editor. Retain the existing scan function and compare its rendered output with the cached version, using the same glyph rendering code. Reuse Renderer in the main loop.
 
-coreはSnapshotのテキスト共有をO(1)で判定するAPIと、直前の編集前Snapshotに対応する変更開始位置を提供する。既知の直前版なら変更位置の直前書記素より前を再利用し、後続行は無効化する。幅の変更、文書の差し替え、描画を挟まない複数Transactionで版がつながらない場合は全無効化する。索引は一定バイト間隔のcheckpoint（バイト位置・表示行・表示列・Tab用の論理桁）を持ち、短い行はキャッシュしない。最初の遠隔位置の問い合わせは索引の構築が必要であり、繰り返す入力の描画で再利用する。
+core provides an API to determine in O(1) whether Snapshots share text and provides the start position of the change associated with the Snapshot immediately before the last edit. For a known previous version, reuse everything before the grapheme immediately preceding the change and invalidate subsequent lines. Invalidate the entire index when the width changes, the document is replaced, or multiple Transactions without an intervening render break version continuity. The index stores checkpoints at fixed byte intervals, with the byte position, screen row, display column, and logical column for Tabs. Short lines are not cached. The first query for a distant position requires building the index, which is reused to render subsequent input.
 
-## M1中断保存の復元とデータ保全
+## M1 Interrupted Save Recovery and Data Preservation
 
-設計はリンクを維持するバックアップ付き直接書き込みを明記しており、「元ファイルが完全に残る」という保全条件を、直接経路でも保存先パスが常に原子的に見えることへ広げると両立しない。従来の進捗でこの追加の解釈を未解決としたが、元データを失わないという設計の目的に合わせ、直接経路は完全な元バイト列を同期済みバックアップに保持し、強制終了後に同じinodeへ復元できることで検証する。元の指示・数値目標・テストの下限は変更しない。通常の旧/新完全性テストも、直接経路が部分状態になるテストも維持し、保存・復元の全段階で完全データの保持と復元を追加検証する。保証の違いを隠して原子的保存とは呼ばない。
+The design explicitly specifies direct writes with backups to preserve links. Extending the requirement that “the original file remains intact” to require the destination path to always appear atomic conflicts with direct writes. Earlier progress records left this added interpretation unresolved. To fulfill the design goal of preserving the original data, verify that the direct path keeps the complete original bytes in a synced backup and can restore them to the same inode after forced termination. The original instructions, numeric targets, and minimum test counts remain in effect. Keep both the normal tests for complete old/new contents and the tests that show the direct path can leave partial contents. Also verify complete data retention and restoration at every stage of saving and recovery. Document these distinct guarantees and reserve the term atomic save for the atomic path.
 
-ready記録をデータとディレクトリの同期後に原子的に作り、保存先のfsync完了後に先に外してから後片付けする。所有者・0700・ファイル種別・inodeを照合し、長さとFNV-1aで元データの整合を検証する。排他ロックは使用中の判別に使う。標準ライブラリを使い、依存追加はしない。旧形式は自動適用せず、元データの場所を示して上書きを止める。仕様と検証範囲はrecovery.mdに残す。
+Create the ready record atomically after syncing data and directories, then remove it after the destination fsync completes and before cleanup. Check owner, 0700 permissions, file type, and inode, and verify the original data's integrity by length and FNV-1a. Use an exclusive lock to detect active use. Use the standard library with no new dependencies. For the old format, report the location of the original data and prevent overwriting without applying recovery automatically. Record the specification and verification scope in recovery.md.
 
-LoadedはRecoveryInfoを持てる。起動時の読み込みは完全な保存前データを返し、対象を未保存として扱う。仮の:recoverはRecoverFileを発行し、FileSavedで完了する。I/Oは実行ファイルのワーカーだけに置く。復元はバッファの初期version 0の生データであり、復元前後の追加編集をclean扱いにしない。往復警告も消さない。復元後のキーでメッセージを閉じ、本文へカーソルを戻す不具合も、先行回帰テストと実ptyで修正した。
+Loaded can carry RecoveryInfo. Startup loading returns the complete pre-save data and treats the target as unsaved. The temporary :recover issues RecoverFile and completes on FileSaved. Only the executable's worker performs I/O. Recovery writes the raw data from the buffer's initial version 0. Additional edits before or after recovery are never marked clean, and the round-trip warning remains. An issue with dismissing the message and returning the cursor to the text on the next key after recovery was also fixed using a regression test written first and a real pty.
 
-## 2026-11-06 M2の単一入力キューと解析
+## 2026-11-06 M2 Single Input Queue and Parsing
 
-読み込み待ち専用のキー列とNormalのpending_gを廃止し、全入力をQueuedKeyのVecDequeとParserへ統合する。Event::Key/端末のタイムアウト解決結果はTyped、Event::Inputは渡されたsource/remapを維持する。先頭追加は処理を再帰呼び出しせず、次のdrainで現在のモードから解釈する。マッピング・マクロ・Scriptの展開とundo区切りへのsource利用は後続のM2/M5で実装する。
+Replace the separate queue for keys awaiting a file load and Normal mode's pending_g with a shared QueuedKey VecDeque and Parser for all input. Event::Key and resolved terminal timeouts use Typed. Event::Input keeps the supplied source/remap. Prepending input does not recursively invoke processing. The next drain interprets it using the current mode. Mapping, macro, and Script expansion and use of source for undo boundaries come later in M2/M5.
 
-固定Vim v8.2.3995のsrc/normal.c（643〜649、718〜721）で、カウントの桁追加とオペレータ前後の積が999,999,999へ飽和することを確認。型は設計のOption<u32>を維持し、桁追加を飽和演算、積をu64で計算してから上限へ制限する。省略Noneと明示Some(1)を区別する。公開パーサはCommandのデータを返し、編集を実行しない。
+Pinned Vim v8.2.3995 src/normal.c (643–649, 718–721) confirms that appending count digits and multiplying counts before and after an operator saturate at 999,999,999. Keep the design's Option<u32> type. Use saturating arithmetic for digit appends and compute products as u64 before capping them. Distinguish omitted None from explicit Some(1). The public parser returns Command data without executing edits.
 
-追加したVim差分で最終行の2$はカーソルが動かないことを検出。src/normal.c::nv_dollarとsrc/edit.c::cursor_downにより、最終行で正の行移動が失敗するが希望桁MAXCOLは残るためと確定した。失敗した2$とjの後でもkは行末へ移る回帰テストと差分fixtureで固定する。
+A new Vim differential test showed that 2$ on the last line leaves the cursor in place. src/normal.c::nv_dollar and src/edit.c::cursor_down confirmed the cause: positive line movement fails on the last line, but the desired column remains MAXCOL. A regression test and differential fixture capture that k still moves to the end of the line after failed 2$ and j.
 
-オペレータ・テキストオブジェクト・名前付きレジスタ・put/repeat・カウント付きInsertは解析と実行を分割して進める。実行の残件はinput.rsのDEFERREDへ記録し、メッセージで未実装を示す。チェックリストは入力キューと解析の3項目だけを閉じ、カウント掛け算の編集例やM2通過条件を閉じない。正式なEx文法とカウント由来の範囲はM3。再検討条件はこれらの実行層を接続するとき、または新しいVim差分の反証が出たとき。
+Implement parsing and execution separately for operators, text objects, named registers, put/repeat, and counted Insert. Record pending execution work under DEFERRED in input.rs and show an unimplemented message. Close only the 3 input queue and parsing checklist items. The editing example for count multiplication and the M2 exit criteria remain open. The full Ex grammar and count-derived ranges are scheduled for M3. Revisit when connecting these execution layers or when new Vim differential evidence contradicts the current behavior.
 
-## 2026-11-06 M2行単位編集と型付きレジスタ
+## 2026-11-06 M2 Linewise Editing and Typed Registers
 
-レジスタの内容・種類の文字列ペアを内部保存する方式から、Register{text,kind}の単一マップへ移行した。従来のregisters()は差分・観測用途に文字列形式をその都度導出し、実行は借用のregister()を使う。未設定と空Charwiseを区別する。Linewiseのtextは末尾LFを必須とし、set_registerで正規化する。Blockwiseは幅付きの型を導入したが、貼り付けと追記は後続（DEFERRED）。
+Internal storage moved from pairs of strings for register contents and type to a single map of Register{text,kind}. The existing registers() derives the string format on demand for differential comparisons and observation. Execution uses the borrowing register(). Unset and empty Charwise are distinct. Linewise text must end in LF and is normalized by set_register. The Blockwise type now includes width, with put and append still DEFERRED.
 
-Vimのsrc/register.c::get_yank_register/shift_delete_registers/op_yank/finish_write_regとsrc/ops.c::op_delete、pty実測を根拠に、無名は格納先レジスタの別名として保持する。既定ヤンクは0、既定小削除は-、行削除は1へ格納し1〜9を移動。名前付き小削除は-を変えず、名前付き行削除も番号履歴を更新する。大文字追記の削除では無名が名前付きの追記先を指し続ける。明示した無名レジスタへの小削除は0へ入り、-は変えない。名前付きset_registerは無名の参照先を変えず、参照先の内容更新は無名へ反映される。
+Vim's src/register.c::get_yank_register/shift_delete_registers/op_yank/finish_write_reg, src/ops.c::op_delete, and pty observations support storing the unnamed register as an alias of the destination register. Default yanks go to 0, default small deletes to -, and line deletes to 1, shifting 1–9. A named small delete leaves - alone, and a named line delete updates numbered history as well. A delete that appends through an uppercase register name leaves the unnamed register pointing to the named append destination. An explicit small delete to the unnamed register goes to 0 and leaves - unchanged. Setting a named register through set_register preserves the unnamed register's alias target, and updates to its target's contents are visible through the alias.
 
-dd/cc/yyのカウントはVimのsrc/normal.c::nv_lineopのcursor_down(count-1)に合わせる。最終行でカウントが2以上なら失敗し、ccでもInsertに入らない。一方、最終行以外からの過大カウントは末尾までに制限する。空バッファのddは何も変更せず、yyは空行をLinewiseで格納する。
+Counts for dd/cc/yy follow cursor_down(count-1) in Vim's src/normal.c::nv_lineop. A count of 2 or more fails on the last line, and even cc stays out of Insert mode. From any earlier line, an excessive count is clamped to the end. On an empty buffer, dd makes no changes and yy stores an empty line as Linewise.
 
-ccは最初の行を残して文字を切り詰め、後続の選択行を削除するため、MarkPolicy::Linewiseをat=first+1/deleted=count-1で適用して先頭行のマークを残す。ddは選択行のマークを無効にする。行単位putは挿入行数を同じMarkPolicyへ渡す。文字単位putはTextを使い、改行を含めば先頭の挿入文字、1行だけなら最後の挿入文字へ置き、Normalの行末制限も適用する。各変更は1つのTransactionへまとめ、ヤンクはversionもcursorも変更しない。
+cc keeps the first line, truncates its text, and deletes subsequent selected lines. Apply MarkPolicy::Linewise with at=first+1/deleted=count-1 to preserve marks on the first line. dd invalidates marks on the selected lines. A linewise put passes the number of inserted lines to the same MarkPolicy. A characterwise put uses Text and places the cursor on the first inserted character if the text contains a newline, or the last inserted character if it spans only 1 line, subject to Normal mode's end-of-line limit. Each change uses 1 Transaction, and yanking leaves both version and cursor intact.
 
-差分ハーネスへsetregによる事前値を追加した。Vimへはエスケープした文字列と種類を-cで渡し、エンジンにはJSONとset_registerで渡す。キーは引き続きptyで個別打鍵する。これを後続のBlockwise貼り付け検証にも使用する。見直し条件は新しいVim差分の反証、またはBlockwise/クリップボード・モーション範囲を実装するとき。
+The differential harness now sets initial register values through setreg. Vim gets escaped strings and types through -c, and the engine gets them through JSON and set_register. Keys are still sent individually through the pty. The same setup will be used to verify Blockwise put later. Revisit when new Vim differential evidence contradicts the current behavior or when implementing Blockwise/clipboard or motion ranges.
 
-## 2026-11-06 M2モーション範囲とオペレータ
+## 2026-11-06 M2 Motion Ranges and Operators
 
-MotionResultのrangeは位置順に正規化する。Exclusiveの終端は半開区間、Inclusiveは終端書記素まで、Linewiseは終端行まで含む。Exclusiveには行末のbyte=lenを認める。公開のresolve_operator_motionはバッファを変更しない純粋関数とし、Vimの例外もこのオペレータとの組み合わせ層で決める。実行層は行単位なら既存のoperate_line_rangeへ、文字単位なら選択部分だけを借用行のチャンクから集めてTransactionを作る。範囲取得のために全文をString化しない。
+Normalize the MotionResult range in position order. Exclusive uses a half-open range, Inclusive includes the end grapheme, and Linewise includes the end line. Exclusive allows byte=len at the end of a line. The public resolve_operator_motion is a pure function that leaves the buffer untouched, and this layer decides Vim's exceptions for combinations with an operator. The execution layer delegates linewise operations to the existing operate_line_range. For characterwise operations it builds a Transaction by collecting only the selection from borrowed line chunks, avoiding whole-text String conversion to extract the range.
 
-固定Vimのsrc/normal.c::nv_wordcmdとsrc/textobject.c::fwd_word/end_wordに合わせ、cwは非空白から始まる初回だけ現在の単語の末尾で止まる。普通のceと違い、既に単語の末尾にいても次の単語へ進めない。通常wの移動先を単純に削除範囲へ流用せず、最後のカウントでは現在行の末尾を越えない。途中のカウントは改行を越えてよい。設計のwdw例の出力に誤記があったため、pty実測とテストに合わせてfooの末尾に空白1つを残す形へ訂正した。
+Following pinned Vim's src/normal.c::nv_wordcmd and src/textobject.c::fwd_word/end_word, cw stops at the end of the current word only on the first iteration when it starts on non-whitespace. Unlike a normal ce, it cannot advance to the next word even when already at the end of a word. The ordinary w destination is not used directly for the deletion range. The final count stops at the end of the current line, while earlier counts may cross a newline. The design's wdw example had an incorrect output and was corrected to leave 1 space after foo, matching the pty observation and test.
 
-src/ops.c::do_pending_operator/op_deleteの行頭終端規則を適用する。複数行のExclusiveが行頭で終わるなら前の行末までに短縮し、開始位置が最初の非空白以前ならLinewiseへ変える。削除の複数行範囲で前後に残る部分が空白だけになる場合もLinewiseへ変える。変更ではこの後者の規則を適用しない。逆向きのヤンクは範囲の開始側へカーソルを戻し、上下移動では既存の希望表示桁/行末を使う。
+Apply the start-of-line endpoint rules in src/ops.c::do_pending_operator/op_delete. When a multiline Exclusive range ends at the start of a line, shorten it to the end of the previous line. Make it Linewise if the start position is at or before the first non-whitespace. Also convert a multiline delete to Linewise when the portions left before and after it contain only whitespace. The latter rule does not apply to change operations. A backward yank returns the cursor to the start of the range. Vertical motion uses the existing desired display column or end-of-line target.
 
-src/textobject.c::bck_wordは、最初の後退ができないとFAILだが、単語や空白を走査中に先頭へ到達すれば、余ったカウントがあってもOKで終わる。最初の空行に止まって次のカウントを始める場合はFAILになり、それまでのカーソル移動だけは残る。初期の解釈を修正し、l9ybでaが格納されることと、最初の行が空であるj2cbの失敗を別々のpty実測と回帰テストで固定した。empty inclusiveな変更は、バッファ自体が空でなければ空文字列をCharwiseで記録する。Exclusiveの空変更や空バッファではレジスタを変えない。
+src/textobject.c::bck_word returns FAIL if the first backward step is impossible. If scanning a word or whitespace reaches the start, it returns OK even when the count is not exhausted. If it stops on the first empty line and begins the next count there, it returns FAIL but preserves the cursor movement made so far. Separate pty observations and regression tests corrected the initial interpretation and established that l9yb stores a and j2cb fails when the first line is empty. An empty inclusive change records an empty Charwise string if the buffer itself is nonempty. Empty Exclusive changes and empty buffers leave registers untouched.
 
-差分のlcjXは、cjが失敗した後のXがNormalの左削除になるため、未実装Xを検出した。比較ケースを変えず、XをDelete+Leftへ解析する機能を追加した。Blockwise/テキストオブジェクト/undo等の残件は従来の段階に置く。見直し条件は新しいVim差分の反証、またはVisualやオプションによる範囲規則の接続時。
+The lcjX differential case exposed missing support for X, because X becomes a Normal mode deletion to the left after cj fails. The comparison case was retained and parsing X as Delete+Left was added. Remaining Blockwise, text object, undo, and related work stays in its existing stages. Revisit when new Vim differential evidence contradicts the behavior or when connecting range rules for Visual mode or options.
 
-## 2026-11-06 M2テキストオブジェクト
+## 2026-11-06 M2 Text Objects
 
-6種類のNormalオペレータ用オブジェクトをresolve_text_objectへ実装し、MotionResultを共通のoperate_rangeへ渡す。通常モーションは移動先を従来どおり書記素境界へ補正してから共通の範囲正規化を使う。引用符内側の始点は例外として引用符の次のUTF-8文字境界を許し、引用符に続く結合文字も内容として選ぶ。Buffer::applyはUTF-8境界を検証し、Editorのカーソルは常にfloor_posを通すので、ヤンク後も書記素内へ表示カーソルを置かない。
+Implemented 6 text objects for Normal mode operators in resolve_text_object and pass MotionResult to the shared operate_range. Ordinary motions still adjust their destination to a grapheme boundary before using the shared range normalization. As an exception, the start inside a quoted string may be at the UTF-8 character boundary immediately after the quote, including any combining character following the quote as content. Buffer::apply validates UTF-8 boundaries, and the Editor cursor always goes through floor_pos, so even after a yank the displayed cursor never lands inside a grapheme.
 
-単語オブジェクトはVimのcurrent_wordに合わせ、行末NUL相当の位置を持つ借用Cursorで選ぶ。iwのカウントは単語と空白のまとまりをそれぞれ数え、awは単語に空白を添える。単語から始める場合、後続空白がなければ前側も選べるが、行頭インデントは追加しない。空白から始める場合は、その空白も対象にする。足りないカウントで失敗したときも走査位置を返し、Normal位置へ丸めてオペレータだけを取り消す。
+Word objects follow Vim's current_word and use a borrowed Cursor with a position corresponding to the end-of-line NUL. iw counts words and runs of whitespace separately, and aw includes whitespace with the word. Starting on a word may include the preceding whitespace if there is none after it, excluding indentation at the start of the line. Starting in whitespace includes that whitespace. Even when there are too few matches for the count, return the scan position, clamp it to a Normal mode position, and cancel only the operator.
 
-引用符はcurrent_quoteの探索を再現する。引用符上なら行頭から対応する対を数え、その他の位置なら前方・後方の引用符から範囲を決める。空白の優先方向は後方で、なければ前方へ取り込む。2i"以上では引用符も含める。前側の空白はVimのバイト単位の判定に合わせ、空白+結合文字を誤って消さない。開始引用符に結合文字が続くケースもd/c/yの内容・カーソル・レジスタを実測した。
+Quoted text follows the current_quote search. When on a quote, count matching pairs from the beginning of the line. From other positions, determine the range using the quotes before and after the cursor. Prefer trailing whitespace and include leading whitespace when there is none after the quote. Counts of 2i" and higher include the quotes as well. Leading whitespace detection uses Vim's byte-based checks to avoid mistakenly deleting a space with a combining character. Cases with a combining character after the opening quote were checked for d/c/y contents, cursor position, and register.
 
-括弧はcurrent_blockの開始探索と終端探索を分ける。開始括弧は引用符を無視して探すが、対応する閉じ括弧はfindmatchlimitの既定規則に従い、対応のある二重引用符・ASCII文字リテラル内を飛ばす。奇数個の引用符しかない行では引用符を無視し、行継続のバックスラッシュも参照する。内側の閉じ括弧前のインデントは除く一方、NULを空白と見なさず空の本文行は残す。空の()や空の引用符でも選択始点へカーソルを移す。
+For brackets, separate current_block's start search from its end search. The opening bracket search ignores quotes. The matching closing bracket search follows the default findmatchlimit rules and skips matched double-quoted strings and ASCII character literals. A line with an odd number of quotes ignores the quotes and also checks for a line-continuation backslash. Exclude indentation before the closing bracket from inner selections, but preserve empty body lines by treating NUL as non-whitespace. Move the cursor to the start of the selection even with empty () or empty quotes.
 
-引用符と括弧では、バックスラッシュに結合文字が付くときのエスケープの判定が異なる。初期の「結合文字なら括弧をエスケープしない」というテスト期待は未確認の仮定だったため、実測の括弧はエスケープ・引用符は非エスケープへ訂正し、格納する文字列もassertした。実装をテストへ無理に合わせたり既知差異に追加したりしていない。元の参照先とライセンスはthird-party.mdへ追記した。Visualの拡張、quoteescape等のオプション変更を接続する時、または新しいVim差分で反証された時に見直す。
+Quotes and brackets differ in escape handling when a combining character follows a backslash. The initial expectation that a combining character prevents a bracket from being escaped was unverified. Observations showed that brackets are escaped and quotes are not, so the expectation was corrected and the stored string was also asserted. The implementation was not forced to match the test, and no known difference was added. The original references and license were added to third-party.md. Revisit when extending Visual mode or connecting option changes such as quoteescape, or when new Vim differential evidence contradicts the behavior.
 
-## 2026-11-06 M2 Blockwise貼り付けと混合追記
+## 2026-11-06 M2 Blockwise Put and Appending Across Register Types
 
-Blockwiseのtextはgetreg相当のLF区切りとし、最後のLFも空の矩形行として保持する。Vimの文字列版setregは最後の空行を落とすため、Blockwiseだけは配列版で事前準備する。Charwise/Linewiseの既存準備と全状態比較は変えない。幅の計算は固定Vimのregister.c::do_putとcharset.c::win_nolbr_chartabsize/getvcolを参照する。Tabは現在の表示桁から8桁刻み、制御文字は2セル、全角文字は折り返し端の継続マーカーを含む。Tabの途中だけは元のバイトを空白に置換し、全角/制御文字の途中では空白と貼り付けの後ろへ元の文字を残す。
+Blockwise text is LF-delimited like getreg output, retaining the last LF as an empty block row. Vim's string form of setreg drops the final empty line, so use the array form to set up Blockwise only. The existing Charwise/Linewise setup and full state comparisons still apply. Width calculation references pinned Vim's register.c::do_put and charset.c::win_nolbr_chartabsize/getvcol. Tabs advance to the next 8-column stop from the current display column, control characters use 2 cells, and full-width characters include the continuation marker at the wrap edge. Inserting inside a Tab replaces the original byte with spaces. Inserting inside a full-width or control character leaves the original character after the padding and inserted text.
 
-矩形行の補完幅には、do_putがバイト単位で文字幅を足す既存の挙動を再現する。UTF-8の継続バイトは各4セル、結合文字の先頭はutf_char2cellsに合わせ1セルとして数える。Tabはここでは桁0で8セルになる。これを表示幅へ置き換えると日本語/結合文字/Tabのカウント付き貼り付けで差分が出るため、通常の表示桁計算とは別のpadding関数に保持する。末尾の補完は既存の文字が後ろにある場合だけ付け、コピー同士の間には常に付ける。
+For block row padding, reproduce do_put's existing behavior of accumulating character widths byte by byte. Each UTF-8 continuation byte counts as 4 cells, and a combining character's first byte counts as 1 cell following utf_char2cells. Here, Tab is 8 cells at column 0. Using display width instead produces differences for counted puts of Japanese text, combining characters, or Tabs, so keep this calculation in a separate padding function from normal display-column calculation. Add trailing padding only when existing characters follow it. Always pad between copies.
 
-既存行のEditは変更前の座標で作り、末尾への行追加を先に、その後を行の逆順に並べる。MarkPolicy::Textの1 Transactionで同じ行のマーク列と後続行を保つ。全文や行全体の置換は行わない。do_putの符号付きintの上限に合わせ、繰り返しのサイズをchecked演算し、i32::MAXを超える行はメモリ確保前に中止する。最初の行で中止してもVimはpでカーソルを進め、modifiedを立てるため、空のTransactionも適用する。中止前に追加済みの行や行末改行は保つ。
+Build Edits for existing lines in their pre-change coordinates. Put additions at the end of the buffer first, followed by the other Edits in reverse line order. Use 1 Transaction with MarkPolicy::Text to preserve marks' columns on the same line and preserve subsequent lines. Edits replace only the affected portions. Use checked arithmetic for the repeated size and abort before allocating any line that exceeds i32::MAX, matching do_put's signed int limit. Vim advances the cursor on p and sets modified even when it aborts on the first line, so apply even an empty Transaction. Preserve lines and end-of-line newlines already added before the abort.
 
-追記はregister.c::op_yankとstr_to_regで規則が異なるため、私有WriteStyleでOperator/Prepareを区別する。Operatorは旧種類を保ち、Linewiseの入力だけは種類を上書きする。Prepareは新しい種類・幅にする。Linewiseの正規化した最後のLFとBlockwiseの最後の空行を混同しない。既存の無名レジスタの別名規則は維持する。Ctrl-V選択は既定どおり対象外。見直し条件は基準Vimの変更、タブ幅/表示オプションの実装、または新しい差分の反証。
+Append rules differ between register.c::op_yank and str_to_reg, so a private WriteStyle distinguishes Operator from Prepare. Operator preserves the old type except for Linewise input, which overrides it. Prepare uses the new type and width. Keep a normalized final LF for Linewise distinct from a final empty Blockwise row. Preserve the existing unnamed register alias rules. Ctrl-V selection remains out of scope as specified. Revisit if the Vim baseline changes, tab width/display options are implemented, or new differential evidence contradicts this behavior.
 
-## 2026-11-06 M2 非同期クリップボードのエンジン境界
+## 2026-11-06 M2 Engine Boundary for Asynchronous Clipboard I/O
 
-外部I/Oは既存のrequest ID/Event/Effect/ワーカー通知へ合わせる。クリップボードごとに別の入力キューは作らず、読み取り待ちをdrain_inputの停止条件へ追加する。保留はp/Pのbefore/count/対象/要求IDだけを保持する。読み取りは明示した+/*だけで要求し、無名がその別名ならキャッシュを使う。所有権喪失は最後の書き込みIDと選択を照合して値を消し、古い喪失通知で新しい値を消さない。Resize・タイマー・ファイル通知は通常どおり処理し、open_fileは保留した読み取りを取消す。成功後に型付きRegisterをキャッシュし、既存put経路へ渡す。失敗はそのキャッシュと所有者IDを消し、古い値を貼らずにキューを再開する。
+External I/O follows the existing request ID/Event/Effect/worker notification flow. Add a pending clipboard read to the drain_input stop conditions, using the shared input queue for both clipboards. Keep only the before/count/target/request ID for pending p/P. Request a read only for explicit +/*, and use the cached value when the unnamed register aliases one of them. On ownership loss, match the last write ID and selection before clearing the value, so stale loss notifications cannot clear a newer value. Handle Resize, timers, and file notifications normally. open_file cancels a pending read. On success, cache the typed Register and pass it to the existing put path. On failure, clear that cache and owner ID, then resume the queue without putting stale data.
 
-Registers::recordで成功した格納値だけを順序付きのoutboxへ置き、1キーの実行後に書き込みEffectへ変換する。変更に失敗した場合やブラックホールには外部Effectを作らない。書き込み完了は要求IDの集合で一度だけ受け付け、失敗しても既に確定した編集を巻き戻さない。外部の完了順序とキーのsource/remapを混同しない。set_registerは差分ハーネス等の事前設定でI/OをしないAPIという既存の責務を維持する。
+Put only successfully stored values from Registers::record into an ordered outbox and convert them to write Effects after executing 1 key. A failed change or a write to the black-hole register emits no external Effect. Accept write completion only once by tracking a set of request IDs. Failure leaves committed edits in place. Keep external completion order separate from key source/remap. set_register remains an API for configuring initial values in places such as the differential harness without performing I/O.
 
-この単位はエンジンの境界だけで、LinuxバックエンドはDEFERRED。mainの未実装応答にTODOを残し、チェックリストのクリップボード2項目は閉じない。各I/Oを独立ワーカーへ投げるだけでは所有権の順序が逆転し得るので、バックエンドは永続する所有者と直列の要求配送を持たせる。
+This work covers the engine boundary. The Linux backend is DEFERRED. Leave a TODO in main's unimplemented response and keep the 2 clipboard checklist items open. Sending each I/O operation to an independent worker can reorder ownership, so the backend needs a persistent owner and serialized request dispatch.
 
-隔離したXvfbを-displayfd/-nolisten tcpで起動し、xclipでPRIMARY/CLIPBOARDが別々にUTF-8を往復することを実測した。TARGETSではUTF8_STRINGはあるが_VIMENC_TEXTはなく、xclipの単純なテキスト所有だけでは外部アプリとの矩形の種類を保てない。arboardの公開text APIとローカルにキャッシュ済みのx11rb 0.13.2ソースも読んだ。次の実装はX11の型付きターゲットと通常UTF-8を両方提供できるx11rbを候補とし、INCR転送・所有権喪失・失敗/タイムアウトを検証してから接続する。現在のVim/Docker固定ビルドは-clipboard/-X11なので、そのままではネイティブのクリップボード照合はできない。実デスクトップの値の読み書きは行っていない。見直し条件はLinuxバックエンドを実装するとき、またはVimのクリップボード有効ビルドで反証が得られたとき。
+Started an isolated Xvfb with -displayfd/-nolisten tcp and observed xclip round-trip UTF-8 separately through PRIMARY/CLIPBOARD. TARGETS included UTF8_STRING and lacked _VIMENC_TEXT. Plain text ownership in xclip alone cannot preserve the blockwise type across applications. Also reviewed arboard's public text API and the locally cached x11rb 0.13.2 source. x11rb is a candidate for the next implementation because it can provide both typed X11 targets and ordinary UTF-8. Verify INCR transfers, ownership loss, and failures/timeouts before integration. The current pinned Vim/Docker build is -clipboard/-X11, so it cannot directly serve as a native clipboard reference. No real desktop clipboard values were read or written. Revisit when implementing the Linux backend or when a clipboard-enabled Vim build supplies contrary evidence.
 
-同じ固定アーカイブを/tmp/rust-vim-clipboard-referenceへ展開し、補助の+clipboard/+X11 Vimをビルドできた。libxt-dev/libsm-dev/libice-devのヘッダーは/tmpのみに展開し、CPPFLAGS/LDFLAGSで参照した。apt-get downloadとdpkg-deb -xを使い、sudoやシステムへのインストールは行わない。configureは--with-features=normal --disable-gui --with-x --disable-xsmp --disable-gpm --disable-nls、make -j2が成功。これで次のネイティブ差分は実行可能になり、既定の基準Vimを置き換える必要はない。
+The same pinned archive was extracted into /tmp/rust-vim-clipboard-reference, and an auxiliary +clipboard/+X11 Vim built successfully. The libxt-dev/libsm-dev/libice-dev headers were extracted only into /tmp and referenced through CPPFLAGS/LDFLAGS. This used apt-get download and dpkg-deb -x without sudo or system installation. configure used --with-features=normal --disable-gui --with-x --disable-xsmp --disable-gpm --disable-nls, and make -j2 succeeded. This makes the next native differential comparisons possible while keeping the default reference Vim.
 
-補助ビルドのネイティブ観測で、_VIMENC_TEXTはmotion byte(0/1/2) + encoding + NUL + textであることを確認。Blockwiseを外へ渡すtextには最後のLFを付け、受け取った側はそれを行の終端として除く。幅そのものは送らず、str_to_regのバイト単位の幅から推定される。X/LF/Y/LFは幅1、日本語/LF/結合文字/LFは幅10、Tab/LF/Y/LFは幅1となる。型付きCharwiseなら最後がLFでもCharwiseのままで、通常のUTF8_STRINGなら最後のLFからLinewiseを推定する。clip_convert_selection/clip_yank_selection/str_to_regと11件のネイティブ観測が根拠。次のバックエンドでは自己所有時の値と外部からの推定値を取り違えず、型付きターゲットと通常のUTF-8を両方試験する。
+Native observations of the auxiliary build confirmed that _VIMENC_TEXT is motion byte(0/1/2) + encoding + NUL + text. Blockwise text sent to other applications includes a final LF, which the receiver removes as a line terminator. The width itself is not sent and is inferred from str_to_reg's byte-based width. X/LF/Y/LF gives width 1, Japanese text/LF/combining character/LF gives width 10, and Tab/LF/Y/LF gives width 1. Typed Charwise remains Charwise even with a final LF. Ordinary UTF8_STRING infers Linewise from a final LF. The evidence comes from clip_convert_selection/clip_yank_selection/str_to_reg and 11 native observations. The next backend must distinguish values it owns from values inferred from an external owner and test both typed targets and ordinary UTF-8.
 
-追加のネイティブ観測で、当初の「無名が+の別名ならpで外部を再読込する」という仮定を反証した。+yyの後のpはローカルのLinewise値を使う。外部xclipに所有権を奪わせた後のpは変更せず、無名は未設定になる。明示した+pはNEWを読み、その値へ無名の別名も追従する。+ddでは無名は1を指すので、+の所有権が失われてもpで削除行を戻せる。do_putのmay_get_selectionは明示した名前だけを読み、clip_lose_selection/clip_free_selectionが所有権喪失時に+/*を空にすることが根拠。未確認の期待だった統合テストを実測へ訂正し、ClipboardLostの要求ID付き通知を追加した。外部所有権の変更がある4件も観測済みで、補助のネイティブ観測は計15件。
+Additional native observations disproved the initial assumption that p rereads external data when the unnamed register aliases +. After +yy, p uses the local Linewise value. When an external xclip takes ownership, p makes no change and the unnamed register is unset. Explicit +p reads NEW and the unnamed alias follows that value. With +dd, the unnamed register points to 1, so p can restore the deleted line even after + loses ownership. This matches do_put's may_get_selection reading only explicit register names and clip_lose_selection/clip_free_selection clearing +/* on ownership loss. The integration test's unverified expectation was corrected to match observations, and a ClipboardLost notification with a request ID was added. The 4 cases involving external ownership changes were observed, bringing auxiliary native observations to 15.
 
-同じ隔離環境で、外部UTF-8 1 MiBと型付きCP932の2件もassertして成功し、観測は計17件となった。通常のテキストだけでなく、大きいデータの転送とencodingラベルに応じた変換をバックエンドの検証に含める。既存のencoding_rsをI/O境界で使えるため、文字コード変換のための新しい依存は不要。
+Assertions also passed for the 2 additional cases of external UTF-8 1 MiB and typed CP932 in the same isolated environment, for a total of 17 observations. Backend verification includes ordinary text, large transfers, and conversion based on the encoding label. The I/O boundary can reuse encoding_rs, so encoding conversion needs no new dependency.
 
-所有権を一度失ってから外部値NEWを読み込み、その外部所有者をNoneへ変えてもう一度+pを実行するネイティブ観測を追加した。読み取り失敗時は本文を変えないだけでなく、+とその別名の無名が未設定になる（観測計18件）。clip_get_selectionが外部読み取り前にclip_free_selectionすることとも一致する。当初は失敗時にキャッシュを残していたため、後の無名pで古い値を貼れる不一致があった。先行回帰テストを失敗させ、失敗時にキャッシュ/所有者IDを消す修正を行った。これは単に失敗するpだけを見ていたテストの不足で、後続の無名貼り付けもassertへ追加した。
+Added a native observation that loses ownership, reads the external value NEW, switches the external owner to None, and executes +p again. On read failure, the text remains intact and both + and its unnamed alias become unset (18 observations in total). This agrees with clip_get_selection calling clip_free_selection before reading externally. The original behavior kept the cache on failure, allowing a later unnamed p to put a stale value. A regression test first reproduced the failure, and the fix clears the cache and owner ID on failure. The previous test had checked only the failing p, so assertions were added for the subsequent unnamed put as well.
 
-## 2026-11-06 M2 Linux X11クリップボード
+## 2026-11-06 M2 Linux X11 Clipboard
 
-実行ファイルだけにx11rb 0.13.2をdefault-features=falseで追加する。ローカルに保存済みの同版のソースで接続・プロパティ・イベントAPIを確認した。一般的なテキスト用ラッパーだけではVimの型付きターゲットを同時に公開できないため、X11の小さな所有者を実装する。文字幅は既存のunicode-width 0.2.3、変換は既存のencoding_rsを実行ファイルの境界で使う。engineの依存とEvent/Effectの責務は変えない。PRIMARYとCLIPBOARDは独立に所有する。
+Add x11rb 0.13.2 with default-features=false to the executable only. The locally cached source for that version confirmed the connection, property, and event APIs. A general-purpose text wrapper alone cannot expose Vim's typed targets alongside text, so implement a small X11 selection owner. Use the existing unicode-width 0.2.3 for character width and encoding_rs for conversion at the executable boundary. Keep engine dependencies and Event/Effect responsibilities intact. Own PRIMARY and CLIPBOARD independently.
 
-ClipboardServiceのワーカーは最初の要求までmpscで待ち、接続後はX11イベントと要求を直列に処理する。選択を所有するウィンドウは永続し、各読み取りには別のウィンドウを作る。終了/タイムアウト時にその窓を破棄するので、古いSelectionNotify/INCRチャンクが新しい要求へ混ざらない。原子ごとに新しい名前を作る方式はXサーバーに原子を残すため採用しない。所有時刻はPropertyNotifyから得て設定し、選択喪失は現在の所有者を照合して書き込みID付きで通知する。自己所有ならRegisterをそのまま返し、外部の矩形幅の推定とは区別する。
+The ClipboardService worker waits on mpsc until the first request, then processes X11 events and requests serially after connecting. The selection owner window persists, and each read gets a separate window. Destroy that window on completion or timeout so stale SelectionNotify events or INCR chunks cannot mix with a new request. Creating a new atom name each time would leave atoms in the X server, so that approach was rejected. Set the ownership timestamp from PropertyNotify, and on selection loss check the current owner before notifying with the write ID. When self-owned, return the Register as stored, distinct from an externally inferred block width.
 
-_VIMENC_TEXTはmotion byte/encoding/NUL/text、_VIM_TEXTはmotion byte/text。Blockwiseの出力は最後の行にもLFを付け、入力ではその1つを除く。幅はVimのstr_to_regと同じくUTF-8の継続バイトも加算する。UTF-8のBOMは文字として保ち、CP932はencoding_rs::SHIFT_JISへ対応する。encoding_rsのdecodeはBOMを落としcp932ラベルを受けないため、そのままではネイティブ観測と合わず、ラベルを対応させdecode_without_bom_handlingを使う。明示したLatin1のC1領域はWindows-1252へ置換しない。通常のSTRINGはVimの既定UTF-8と同じバイト列として扱い、TEXTの応答はUTF8_STRINGにする。
+_VIMENC_TEXT uses motion byte/encoding/NUL/text, and _VIM_TEXT uses motion byte/text. Blockwise output adds an LF even to the last line. On input remove that 1 LF. Width includes UTF-8 continuation bytes, as in Vim's str_to_reg. Preserve the UTF-8 BOM as a character and map CP932 to encoding_rs::SHIFT_JIS. encoding_rs's decode drops the BOM and rejects the cp932 label, conflicting with native observations, so map the label and call decode_without_bom_handling. Preserve the C1 range of explicit Latin1 without Windows-1252 substitution. Ordinary STRING uses the same bytes as Vim's default UTF-8, and TEXT receives a UTF8_STRING response.
 
-64 KiB以下のチャンクでINCRを送り、受信では値全体を確保するサイズヒントを信用せず届いたチャンクだけを集める。両方向とも進行のない転送を3秒で終了する。読み手が途中で窓を破棄するとBadWindowになるため、これはその転送の取消として扱い、選択所有全体の喪失へ拡大しない。その他のエラーは要求失敗/所有権喪失として通知し、次の要求では再接続できる。
+Send INCR in chunks of at most 64 KiB. On receipt, collect only the chunks that arrive instead of trusting the size hint for a full allocation. End transfers that make no progress for 3 seconds in either direction. A reader that destroys its window mid-transfer causes BadWindow, which cancels only that transfer and leaves selection ownership intact. Report other errors as request failures or ownership loss. The next request can reconnect.
 
-検証は隔離Xvfbだけに接続し、実デスクトップを参照しない。Rustの隔離サーバー接続では認証ファイルを読まず、外部プロセスの試験には存在しないXAUTHORITYを渡す。Dockerの固定Vimを--with-xへ変更し、CIでXvfb/xclipを用意する。ホストの補助ビルドはRV_CLIPBOARD_VIMで指定し、通常の編集差分の基準バイナリを変えない。ネイティブとの172件では全Editor状態と公開形式を比較し、ptyでは読み取り中に届いた:wqが貼付後の値を保存することを確認する。見直し条件は基準Vim/プラットフォームの変更、追加形式が必要なアプリとの相互運用、新しいネイティブ差分の反証。
+Verification connects only to isolated Xvfb and never references the real desktop. The Rust connection to the isolated server reads no authentication file, and external process tests get a nonexistent XAUTHORITY. Configure Docker's pinned Vim with --with-x and provide Xvfb/xclip in CI. Point RV_CLIPBOARD_VIM at the auxiliary host build, preserving the reference binary for ordinary editing comparisons. The 172 native comparisons check all Editor state and the public format. A pty test checks that :wq received during a read saves the value after the put. Revisit if the reference Vim or platform changes, interoperability requires additional formats, or new native differential evidence contradicts the behavior.
 
-## 2026-11-06 M2 特殊レジスタの状態導出
+## 2026-11-06 M2 Deriving Special Register State
 
-通常のRegistersへ `. : % # /` の複製を置かず、挿入キー列・最後のEx入力・検索値・BufferIdの名前・Windowの代替IDから導出する。通常の型付き値は従来どおり借用し、導出値だけを所有するCowを返す。元の38レジスタ観測は維持し、特殊5値のスナップショットを追加する。特殊値は未設定でもgetregtypeがv。既存テストのas_derefはCowへの型適応で期待値を変えない。
+Derive `. : % # /` from the Insert key sequence, last Ex input, search value, BufferId name, and Window alternate ID, without duplicating them in ordinary Registers. Borrow ordinary typed values as before and return a Cow that owns only derived values. Keep the original observation of 38 registers and add a snapshot of the 5 special values. getregtype returns v for special values even when unset. Existing as_deref checks adapt to Cow with the same expected values.
 
-固定Vimのregister.c::get_spec_reg/do_put/valid_yank_reg/write_reg_contents_exとedit.c::stuff_inserted/get_last_insert_saveを読み、ptyでも実測した。`.` は解決済みの本文でなく生キー列で、BSはU+0080/k/b、EnterはLF。空のInsertも履歴を置き換え、o/Oが作る改行は含まない。p/Pはi/aへの再投入でカウント分を記録し直す。これは通常のドットリピートとは別の処理。`: / % #` のLFは単一行のfake yank内のNULとして貼る。`:` は確定した非空の原入力を保持し、エラーと空白だけの入力も履歴に残す。空EnterとEscapeでは更新しない。
+Reviewed pinned Vim's register.c::get_spec_reg/do_put/valid_yank_reg/write_reg_contents_ex and edit.c::stuff_inserted/get_last_insert_save and verified the behavior in a pty. `.` stores raw keys rather than resolved text, using U+0080/k/b for BS and LF for Enter. Even an empty Insert replaces its history, which excludes newlines created by o/O. p/P feed the keys back through i/a and re-record them according to the count. This is separate from ordinary dot repeat. LF in `: / % #` is put as NUL within a single-line fake yank. `:` keeps confirmed nonempty raw input, including errors and whitespace-only input. An empty Enter or Escape leaves it alone.
 
-`#` は読み取りでは代替名だが、オペレータの書込みでは0の別名になる。旧テストは#を拒否すると仮定していたため、ネイティブのdd/yy/x/dwと固定ソースで反証し、ケースを残して期待値を訂正した。set_registerの/は検索状態を更新し、#は登録済みの番号・完全な名前を選ぶ準備APIとする。Vim関数の名前パターン解決まで実装したとは扱わず、M3の正規表現/バッファ管理とM5の関数公開で接続する。
+`#` reads as the alternate name but aliases 0 for operator writes. The old test assumed # was rejected. Native dd/yy/x/dw and the pinned source disproved this, so the case was retained with a corrected expectation. In set_register, / updates search state, and # is a setup API that selects a registered number or exact name. Name-pattern resolution in Vim functions remains for integration with M3 regular expressions/buffer management and M5 function exposure.
 
-名前を保存成功のメタデータへ混ぜると、失敗した初回:wの名前や代替バッファを表せない。BufferIdごとの論理名と番号を別管理し、読み込んだ既存IDを再利用する。最初の空の無名バッファだけは再利用する。同じIDへの再読込は代替名を変えず、/tmp/./a経由でも最初の/tmp/a表記を保つ。別のバッファへ切り替わった後の古いwq完了は終了を要求しない。これらは先行テストとネイティブ差分で検証する。
+Putting names in successful-save metadata cannot represent the name from a failed initial :w or the alternate buffer. Track logical names and numbers separately by BufferId and reuse previously loaded IDs. Among unnamed buffers, reuse only the initial empty one. Reloading the same ID leaves the alternate name intact and preserves the initial /tmp/a spelling even if reopened as /tmp/./a. A stale wq completion after switching buffers does not request exit. Verify these behaviors with tests written first and native differential comparisons.
 
-新規差分の最初の468件では70件が不一致（LFパターン58件と同一名の再読込12件）。従来のjoin(getline)では行区切りと行内NULの観測が衝突していたため、getlineとgetregの行配列を採取し、行内NLだけをNULへ復号してから比較する。通常レジスタではLinewiseの末尾LFも復元する。特殊getterのLFはそのまま保持する。比較対象やケースは削除せず、カーソルも含めた全状態で一致を確認する。追加した別表記の回帰テストは修正前に失敗し、entryで最初の名前を保つ修正後に成功した。見直し条件は基準Vimの変更、後続の検索/Ex/バッファ管理実装、または新しいネイティブ反証。
+Of the initial 468 new differential cases, 70 differed (58 LF patterns and 12 reloads of the same name). The existing join(getline) conflated line separators with in-line NUL. Capture arrays of lines from getline and getreg, decoding only in-line NL as NUL before comparison. Restore the trailing LF for ordinary Linewise registers as well. Preserve LF from special getters as is. Keep all comparison targets and cases and check the complete state, including the cursor. The added regression for alternate path spellings failed before the fix and passed when entry preserved the first name. Revisit if the reference Vim changes, when implementing search/Ex/buffer management, or when new native evidence contradicts the behavior.
 
-## 2026-11-06 M2 coreのundoツリー
+## 2026-11-06 M2 Core Undo Tree
 
-既存のBuffer::applyとChangeNotice::inverseを土台にし、履歴の追加と再生で編集検証を共用する。通常applyは成功後だけノードへ記録し、undo/redoの再適用では新しい履歴ノードを作らない。新規ノードはclose_undo_group後の最初の編集で作る。親の選択された子を追跡し、undo後の編集も旧分岐を捨てない。変更番号は作成順で、共通祖先から任意の既存番号へ移動できる。木の構造上、親番号は必ず子番号より小さいので、この関係で共通祖先を探す。不存在の番号は開いたグループも変更しない。
+Build on Buffer::apply and ChangeNotice::inverse and share edit validation between appending and replaying history. Normal apply records an edit in a node only on success. Applying undo/redo creates no history node. Create a new node on the first edit after close_undo_group. Track the selected child of each parent and retain old branches when editing after undo. Change numbers are assigned in creation order. A common ancestor allows navigation to any existing change number. Parent numbers are always lower than their children's numbers, so use that relationship to find the common ancestor. A nonexistent change number even leaves the open group untouched.
 
-各ノードは順方向Editと逆方向Edit、マーク調整のための変更行範囲、カーソル、交換する名前付きマークだけを持つ。全文やRopeの履歴コピーは設計に反するため採用しない。逆差分の先頭追記はVecでは1打鍵ごとの全コピーで二乗時間になるのでVecDequeを使い、履歴再生時だけ一度Vecへまとめる。通知用versionは単調増加させ、現在の履歴内容が作られたversionをstate_versionへ分ける。保存時点へのundoを未変更として判定するにはエンジン側の接続が必要で、キー文法・Typed境界・カーソル・保存状態の統合を次単位に残す。
+Each node holds only forward and inverse Edits, changed line ranges for mark adjustment, the cursor, and named marks to exchange. The design rules out historical copies of the whole text or Rope. Prepending inverse edits to a Vec would copy the entire vector for every 1 keystroke and take quadratic time. Use VecDeque and collect it into a Vec only 1 time, on replay. Keep the notification version monotonically increasing and store the version at which the current history state was created separately as state_version. Recognizing undo to a saved state as unmodified requires engine integration. Key grammar, Typed boundaries, cursor, and save state integration remain for the next work item.
 
-固定Vimのundo.c::u_savecommon/u_undoredo/u_undo/u_redoを参照した。マークは毎回丸ごと保存値へ戻すと、変更後に新しく作ったマークを失う。u_undoredoと同じく現在値を保存してから行範囲を調整し、保存済みの非ゼロ値だけを復元して交換する。当初は変更行のマークを常に無効化する仮説だったが、追加差分の単一行dd→u→Ctrl-Rが反証した。ソースのoldsize != newsize条件を確認し、同じ物理行数なら調整しない規則へ訂正した。全行削除の空バッファは1行のままで、最初のddで無効化されたマークもundoで復元した後のredoでは保持される。先行回帰2件を失敗させてから修正し、変更後に設定したマークも独立したVim差分へ追加する。既存63ケースを削らず、各々のundo/redo/再undoを追加する。見直し条件はエンジン統合、後続Ex undoの時刻/保存番号対応、基準Vimの変更、または追加差分の反証。
+Referenced pinned Vim's undo.c::u_savecommon/u_undoredo/u_undo/u_redo. Restoring every mark wholesale would discard marks created after the change. As in u_undoredo, save current values, adjust line ranges, and restore and exchange only saved nonzero values. The first hypothesis always invalidated marks on changed lines, but the added single-line dd→u→Ctrl-R differential case disproved it. The source's oldsize != newsize condition confirmed that adjustment is skipped when the physical line count stays the same. Deleting all lines leaves an empty buffer with 1 line. Marks invalidated by the original dd are restored by undo and preserved on redo. Reproduced 2 regressions before fixing them and added marks set after changes as a separate Vim differential case. Keep the existing 63 cases and add undo/redo/undo again to each. Revisit at engine integration, when adding time/save-number support to Ex undo, if the reference Vim changes, or when additional differential evidence contradicts the behavior.
 
-## 2026-11-06 M2 undoの入力・カーソル・保存状態の接続
+## 2026-11-06 M2 Connecting Undo to Input, Cursor, and Save State
 
-coreを42a1a1fで検証・コミットした後、別ディレクトリの予備コードを主作業ツリーへ適用した。入力の区切りはenqueue時ではなくdrain_inputでTypedを消費する直前、かつInsertの外だけでclose_undo_groupする。Macro/Mapped/Scriptでは閉じない。クリップボード読取待ち中に届いたuも、貼付が完了してから区切る。再生中の開いたグループ内のuはVimのu_undoと同様、カウントを1へ制限する。:normal! xx2uのnative観測とTyped/3種類の再生入力の統合テストで検証する。マクロ記録/キー展開の実装完了とは区別する。
+After verifying and committing core at 42a1a1f, applied the preliminary code from a separate directory to the main worktree. Input boundaries call close_undo_group in drain_input just before consuming Typed input and only outside Insert mode. Enqueueing and Macro/Mapped/Script input leave the group open. Even a u received while awaiting a clipboard read is handled only after the put completes. A u within an open group during playback limits its count to 1, as in Vim's u_undo. Verify with native observation of :normal! xx2u and integration tests of Typed input and the 3 playback sources. Macro recording/key expansion remains separate work.
 
-主作業ツリーの先行テストは未実装キーで失敗し、基本接続後は14件成功・複数行を往復するScriptのカーソル1件が失敗した。通常540件の初回では38件のカーソルが不一致。normal.c::nv_lineopとops.cの操作開始点の選択を確認し、単一行dd/ccの開始位置、範囲の先頭、o/Oの開始位置をTransactionへ渡すと全一致した。拡張772件ではカーソル27件とレジスタ6件が不一致。u_undoredo、op_delete、del_linesとモーションを読み、複数行の変更では次の行へ動いた時点が最初のundo保存位置であること、上方向モーションはWindowの希望桁を継承すること、存在しなくなった保存行からは最初の非空白へ補正することを確認した。原因ごとの先行テスト4件を失敗させ、一つずつ修正・成功を確認し、772件が全一致した。
+The regression tests written first in the main worktree failed on unimplemented keys. Basic integration passed 14 cases, with 1 cursor failure in a Script moving across multiple lines. The first run of 540 ordinary cases had 38 cursor mismatches. Checking start-position selection in normal.c::nv_lineop and ops.c and passing the starting positions for single-line dd/cc, the beginning of the range, and the start of o/O into the Transaction made them all match. The expanded 772 cases showed 27 cursor and 6 register mismatches. Reviewing u_undoredo, op_delete, del_lines, and the motions confirmed that multiline changes first save the undo position when moving to the next line, upward motion inherits Window's desired column, and a saved line that no longer exists is adjusted to the first non-whitespace. Reproduced the failures in 4 tests covering the causes, fixed and checked each one, and matched all 772 cases.
 
-レジスタ6件は、最終行の失敗した2ccに続くXYがNormal入力となり、Yの行ヤンクが未対応だった既存の不足。undoなしのG$2ccXYでも同じ不一致を再現した。コーパスを削らず、Yを既存の行ヤンクへ解析する最小の接続を追加した。nativeのlY/2Y/G2Yも観測し、カウント失敗時の取消とカーソル維持を確認した。
+The 6 register mismatches came from an existing gap: XY after a failed 2cc on the last line becomes Normal input, and Y line yanking was unsupported. G$2ccXY reproduced the mismatch without undo. Kept the corpus and minimally connected Y parsing to the existing line yank. Native lY/2Y/G2Y observations also confirmed cancellation when the count fails and preservation of the cursor.
 
-変更番号の大小だけで最終再生方向を推測すると、x$iXY<Esc>u0xg-でカーソルが7列目になり、nativeの5列目と異なる。古い枝を復元する最後の操作はredoなので、各移動をHistoryChangeで返す。さらにGxxggxxuをScriptで実行すると保存カーソルの3行目ではなく最初の変更行へ復元する。coreの既存の変更行範囲と保存位置から候補行を選び、エンジンで行の存在・保存列・最初の非空白・Normal行末を適用する。ChangeNoticeの順方向/逆方向の差分とTransactionのカーソル情報は保持し、HistoryChangeへVimの復元メタデータを分ける。先行の別枝と複数行Scriptの失敗から修正し、18件の統合テストが成功した。
+Inferring the final replay direction only from change number order leaves x$iXY<Esc>u0xg- at column 7, whereas native Vim ends at column 5. Restoring the old branch ends in redo, so return each transition via HistoryChange. Further, running Gxxggxxu as Script restores the first changed line instead of the saved cursor's line 3. core selects a candidate from the existing changed line range and saved position, and the engine applies line existence, saved column, first non-whitespace, and Normal mode end-of-line rules. Retain the forward/inverse changes in ChangeNotice and the Transaction cursor information, with Vim restoration metadata in HistoryChange. Fixed the failures reproduced first for branch switching and multiline Script, and all 18 integration tests passed.
 
-描画用versionを未変更判定にも使うと、undoで保存済み内容へ戻っても変更ありになる。PendingSaveにstate_versionを持ち、ワーカーのversion照合は維持し、保存成功後の内容判定だけをstate_versionへ接続する。非同期保存中にundoし、完了後にredoすると未変更に戻る統合テストで確認した。初期の空状態へのundoでも通知versionは増えるので、空書込の末尾改行抑制と無名バッファの再利用の2か所もstate_versionを使う。nativeでは新規無名にiX<Esc>u→:w pathが0 byte、続く:e pathはバッファ番号1を再利用する。先行2件は失敗し、接続後成功した。:eでは代替番号も自己IDの1になる観測があり、M3の:e実装時は起動時のopen_fileと区別して接続する。まだ存在しないExの:eを今回実装したとは扱わない。
+Reusing the rendering version for clean-state checks marks the buffer modified even after undo returns to saved contents. Store state_version in PendingSave while preserving worker version checks, and use state_version only to judge contents after a successful save. An integration test confirmed that undo during an asynchronous save and redo after completion returns to clean. The notification version also increases when undoing to the initial empty state, so state_version is also used in 2 places: newline suppression on empty writes and unnamed buffer reuse. Native Vim saves 0 byte for iX<Esc>u→:w path in a new unnamed buffer, then reuses buffer number 1 for :e path. The 2 tests written first failed and passed after integration. In observations of :e, the alternate number also became the buffer's own ID 1. M3's :e must distinguish that behavior from startup open_file. The eventual Ex :e command remains future work.
 
-差分ハーネスにはScriptのキー列をVimの-cでnormal!として準備する経路を追加した。制御文字はnr2charの式にして、Exコマンド入力中のCtrl-RやEscapeと混同しない。既定のTyped経路・全状態・旧コーパスは維持する。Typed773件とScript36件の809件が全一致した。実行ファイルではCtrl-Rの未配送をptyで失敗させ、最小の変換を追加。最初のpty待機はCSIを挟んだ文字を連結文字列と誤認しており、位置付きの最終文字で待機するよう訂正した。Escapeは既定の1秒が終わってから次を送る。7件の保存内容・未変更:q・端末復元が成功した。見直し条件はMacro/Mapping/Visual/Exとの接続、M2の生成10,000件からの反証、基準Vimの変更。
+The differential harness gained a path to prepare Script key sequences as normal! in Vim's -c. Encode control characters with nr2char expressions to keep them distinct from Ctrl-R and Escape during Ex command entry. Preserve the default Typed path, complete state, and existing corpus. All 809 cases matched, covering 773 Typed and 36 Script cases. A pty test reproduced the executable's missing Ctrl-R delivery and a minimal conversion was added. The original pty wait mistook characters separated by CSI for a contiguous string. It now waits for the final character at its position. Send the next key after Escape's default 1-second timeout. All 7 cases passed checks for saved contents, clean :q, and terminal restoration. Revisit when connecting Macro/Mapping/Visual/Ex, if the 10,000 generated M2 cases supply contrary evidence, or if the reference Vim changes.
 
-保存の追加反証で、state_version==0と現在のファイルメタデータだけでは不十分と判明した。二重の空保存と、保存した挿入をundoした後の空保存では、最初の保存後にmetaがSomeになるためLFを足してしまう。一方、元からLF1つのファイルは同じString空・state0でもLFを保持しなければならず、全行削除は0 byte、文字削除は空行になる。VimのML_EMPTYに対応する空バッファ状態をBuffer/Snapshotへ分け、通常の空文字列との混同を解消した。with_empty_bufferは初期化時に区別し、Linewiseの全削除と文字編集をapply内で区別し、ノードへ前後の状態を保存して再生で復元する。encodeの末尾改行設定や元のFileOptions自体を書き換える方法は、その後の入力で必要なLFを失うため採用しない。
+Additional save evidence showed that state_version==0 and current file metadata alone are insufficient. Saving an empty buffer twice, or saving it after undoing a saved insertion, adds an LF because meta becomes Some after the first save. A file that originally contained 1 LF must retain the LF despite an empty String and state0. Deleting all lines saves 0 byte, while deleting characters leaves an empty line. Buffer/Snapshot now track an empty-buffer state corresponding to Vim's ML_EMPTY, distinct from an ordinary empty string. with_empty_buffer distinguishes them at initialization. apply distinguishes full Linewise deletion from character edits, and each node saves the before and after states for replay. Rewriting encode's final-newline setting or the original FileOptions was rejected because it would lose an LF needed after subsequent input.
 
-新規core3件は未定義APIでexit101、二重保存の統合は旧処理で失敗し、実装後に成功した。実行ファイルの保存差分14fixtureは、旧バイナリでempty-twiceのb空対bLFが失敗し、修正後に全一致。文字/行の削除、保存後の挿入とundo、古い枝、空行、BOM、CP932を含む。初期の探索プローブでは、固定時間のEscape待機がAlt判定と競合し、出力を排出せず終了を待つとPTYが詰まった。正式ハーネスは描画位置でInsert/Normalの遷移を待ち、終了まで出力を排出する。undoの既存pty7件も同じ観測方法へ直し、タイムアウト上限は変えない。この反証前のCIは239 Rust/ptyまで成功したが、通常差分中にSIGTERMで終了し、全CI成功には数えない。空状態を含めてコードを固定して全CIを再実行する。
+The 3 new core tests exited 101 on the undefined API, and the two-save integration test failed with the old behavior. All passed after implementation. Of the 14 executable save differential fixtures, empty-twice failed with empty bytes versus LF bytes on the old binary. All matched after the fix. They cover character/line deletion, insertion and undo after saving, older branches, empty lines, BOM, and CP932. The initial exploratory probe's fixed Escape wait raced Alt detection, and waiting for exit without draining output backed up the PTY. The actual harness waits for Insert/Normal transitions using rendered positions and drains output until exit. The 7 existing undo pty cases now use the same observation method and the same timeout limit. CI before this counterexample passed through 239 Rust/pty checks but ended with SIGTERM during ordinary differential testing and does not count as full CI success. Pin the code with the empty-state fix and rerun full CI.
 
 
-## M2 カウント付きInsertと通常ドットの記録
+## M2 Counted Insert and Ordinary Dot Recording
 
-変更はCommandとInsertの生キー列で保存し、既存パーサへ正規化キーとして再投入する。解析時の掛け合わせたカウントとNoneを保持し、ドットの明示カウントだけで置換する。固定Vim8.2.3995のgetchar.c::start_redo/start_redo_insとedit.c::ins_escに合わせ、番号1〜8を進め、Insertカウントは最初のEscapeで固定した1回分を残り回数だけ再投入する。最後にだけNormalへ移る。全文差分の繰返しは対象とBackspaceの再解決を失うため採らない。o/Oは内部再投入の先頭へEnterを追加し、自動改行を挿入履歴へ混ぜない。
+Store a change as a Command and raw Insert key sequence and feed it back into the existing parser as normalized keys. Preserve the multiplied count from parsing and None, overriding them only with an explicit dot count. Follow pinned Vim 8.2.3995's getchar.c::start_redo/start_redo_ins and edit.c::ins_esc. Advance register numbers 1–8. For counted Insert, freeze 1 iteration at the first Escape and feed it back for the remaining repetitions, returning to Normal mode only at the end. Repeating whole-text diffs would lose target and Backspace resolution. o/O prepend Enter to the internal replay and exclude the automatic newline from Insert history.
 
-特殊レジスタのstuff_insertedによる挿入と通常ドットは区別する。".2pは拡張済みの生キー列を次のInsertとして記録するが、3iの内部繰返しでは記録を拡張しない。空Insertは変更を更新し、yankと対象解決失敗は前の記録を保つ。空行xと読取専用xは変更を更新し、古い挿入を再生しない。クリップボードPutはI/O待ち前に記録し、次のドットで値を読み直す。
+Insertion through the special register's stuff_inserted is distinct from ordinary dot repeat. ".2p records the expanded raw keys as the next Insert, while internal repetitions for 3i leave the recording unexpanded. An empty Insert updates the change, while a yank or failed target resolution preserves the previous recording. x on an empty line and x with a read-only register update the change and do not replay an older insertion. Clipboard Put is recorded before awaiting I/O so the next dot rereads the value.
 
-初回の全状態差分で34不一致が出た。33件は失敗したChangeの挿入キーが残り、NormalのX/Yとして削除/ヤンクされたもの。固定Vimのnormal.c::clearopbeep → misc1.c::beep_flush → getchar.c::flush_buffers(FLUSH_MINIMAL)に合わせ、生成入力の先頭を破棄してTypedを残す。残る読取専用ddのカーソルも、nv_lineopとops.c::do_pending_operator/op_delete/op_changeを確認し、範囲解決後にレジスタを拒否するよう合わせる。op_deleteがOKを返すため、Changeは拒否されてもInsertへ入る。nv_lineopはYankの列を動かさず、空のExclusive範囲ではop_deleteがレジスタ検証より前に戻るため、これらを通常の拒否と区別する。基準変更や新しい全状態差分による反証があれば見直す。マクロの記録/展開とVisualは次の別単位。
+The first full-state differential comparison found 34 mismatches. In 33, Insert keys left over from a failed Change became Normal X/Y deletions or yanks. Following pinned Vim's normal.c::clearopbeep → misc1.c::beep_flush → getchar.c::flush_buffers(FLUSH_MINIMAL), discard leading generated input and preserve Typed input. For the remaining read-only dd cursor mismatch, nv_lineop and ops.c::do_pending_operator/op_delete/op_change showed that the register must be rejected after resolving the range. op_delete returns OK, so even a rejected Change enters Insert mode. nv_lineop keeps the column for Yank, and op_delete returns before register validation for an empty Exclusive range. Keep those behaviors distinct from ordinary rejection. Revisit if the baseline changes or new full-state differential evidence contradicts the behavior. Macro recording/expansion and Visual mode are separate subsequent items.
 
 
-## M2 マクロの原打鍵と特殊キー
+## M2 Raw Macro Keystrokes and Special Keys
 
-マクロ記録をEvent到着時に行うと、1回のEvent::Input内のqa…qや、I/O待ちの間に溜まったqa…qの開始を反映できない。第二の入力キューや記録済みフラグを追加するより、Vim getchar.c::gotcharsと同じく原入力の取得時点で記録する。単一キューのTypedを消費し、マッピング解決/生成入力の実行前に保存する。「キューに入る前」という表現をこの実際の境界へ訂正した。将来のM3マッピングも、この後で解決する。入力元やundoの区切りは既存のまま。
+Recording macros at Event arrival misses the start of qa…q within 1 Event::Input or after input accumulates during an I/O wait. Follow Vim getchar.c::gotchars and record when acquiring raw input, avoiding a second queue or recorded flag. Consume Typed input from the shared queue and record before mapping resolution or generated input execution. Corrected “before entering the queue” to describe this actual boundary. Future M3 mappings are also resolved afterward. Input sources and undo boundaries continue to work as before.
 
-qの記録とs/cl・CR/LFの動作、番号/無名の参照、@の失敗と再帰を固定Vimで実測した。初回849件未満の診断で、LinewiseのLFをCRと同じ移動にしたこと、未知キーのflush欠落、sの不足、リテラルUnicodeと特殊BSを混同したことを反証した。原因ごとの先行テストを失敗させてから修正し、追加のEx履歴・改行・失敗を含めて872件が全状態一致した。保存用Stringでは特殊BSがU+0080/k/bに見えるので、記録由来の特殊キー位置とKey値を別に保持し、UTF-8本文を重複保存しない。UnicodeはASCII制御文字と区別し、`.`の表現はedit.c::add_char2bufのバイトエスケープに合わせる。上書き/追記/番号移動で集合も追従する。
+Observed q recording, s/cl and CR/LF behavior, numbered and unnamed register lookup, and @ failure and recursion in pinned Vim. The first diagnostic run of fewer than 849 cases disproved treating Linewise LF as the same movement as CR and revealed missing unknown-key flush, missing s, and confusion between literal Unicode and special BS. Tests written first reproduced each cause, and after fixes all 872 cases, including more Ex history, newline, and failure cases, matched in full state. In the stored String, special BS appears as U+0080/k/b, so keep the locations and Key values of recorded special keys separately without duplicating the UTF-8 text. Keep Unicode distinct from ASCII controls and match the representation of `.` to edit.c::add_char2buf byte escaping. The set of positions follows overwrite, append, and numbered-register shifts.
 
-@の通常レジスタはMacro/remap=trueとして再投入する。@@はレジスタ名を保持し、毎回読み直す。/はget_yank_registerが0へ落ちる実機の規則に合わせる。クリップボードはPendingClipboardの用途をPutとExecuteに分け、完了後の処理だけを選ぶ。キューとI/O待機を別経路にしない。再帰は失敗で停止させるが、空xのように成功する操作を独自の失敗へ変えない。Vimでもx@aは空で無限反復し、Ctrl-Cを要する。差分ドライバの実行はVimの採取上限と同じ10秒で失敗させ、ハングを成功扱いにしない。見直し条件はM3マッピング/Exの接続か、追加差分の反証。
+@ feeds ordinary register contents back as Macro/remap=true. @@ keeps the register name and rereads it each time. / follows native behavior when get_yank_register falls back to 0. Clipboard use distinguishes Put and Execute in PendingClipboard and selects the post-completion action, reusing the same queue and I/O wait. Stop recursion on failure, but do not introduce a failure for successful operations such as x on an empty line. Vim itself repeats x@a indefinitely on empty text and requires Ctrl-C. The differential driver fails at 10 seconds, matching Vim's capture limit, so a hang cannot pass. Revisit when connecting M3 mappings/Ex or when additional differential evidence contradicts the behavior.
 
-マクロのExはex_getln.c::getcmdlineのsome_key_typedに合わせ、コマンド入力中のTypedの有無を保持する。生成入力だけのコマンドは':'を更新せず、混在入力ならTypedを取得した時点で履歴対象にする。LFも確定キーとして扱い、Exエラーは生成入力を破棄する。空のExは成功する空操作とする。M3の正式Exパーサへ移行する際にも、この出所とエラーの契約を維持する。
+Macro Ex follows ex_getln.c::getcmdline's some_key_typed and tracks whether any command-line input was Typed. Commands made entirely of generated input do not update ':'. Mixed input becomes eligible for history when Typed input is acquired. LF also confirms the command, and Ex errors discard generated input. Empty Ex succeeds as a no-op. Preserve these source and error contracts when moving to the full M3 Ex parser.
 
-全CIの見直しでAltをEscape+文字へflattenすると再生が別操作になる先行回帰を確認したため、BSだけの位置集合を特殊Keyの位置→Key値へ拡張した。Char制御文字と専用Keyも区別する。Ctrl-Jはstuff_yankの行内NLに相当するNUL、NULキーはK_ZEROとして保存する。マクロ本文の文字列表現と、再投入するKeyの型を両方維持するための内部情報で、公開Registerの種類やUTF-8本文は変えない。
+Revisiting full CI exposed a regression where flattening Alt into Escape plus a character made playback perform a different action. Expanded the BS-only position set to a mapping from special Key positions to Key values. Keep Char control characters distinct from dedicated Keys as well. Store Ctrl-J as NUL, corresponding to in-line NL in stuff_yank, and store the NUL key as K_ZERO. This internal metadata preserves both the macro's string representation and the types of replayed Keys without changing the public Register type or UTF-8 text.
 
-失敗しない再帰をCtrl-Cで中断する比較では、Vimは中断して状態を出すが、現キューは後続TypedのCtrl-Cへ到達できず10秒で失敗した。これは意図的差異にせず、M2の通過条件へ協調実行とCtrl-C中断を追加する。今回の有限再生/失敗停止を検証してから、次の独立したM2項目として実装する。Visualより先に解決し、この未達がある間はM2全体を完了にしない。
+For interruption of successful recursion with Ctrl-C, Vim interrupted and returned its state, while the current queue could not reach the subsequent Typed Ctrl-C and failed after 10 seconds. Treat this as an unmet M2 exit criterion and add cooperative execution and Ctrl-C interruption. Verify finite playback and stopping on failure in this work, then implement interruption separately in M2. Resolve it before Visual mode and keep M2 open until it is met.
 
-追加反証で、BSを含む記録レジスタをpで本文へ移しyyで取り直すと、Vimの生0x80とStringのU+0080の差がカーソルと再生へ現れた。Key位置だけではレジスタと本文の往復を満たせない。これは未実装の互換性であり、既知の意図的差異へ追加しない。M2の通過前に、UTF-8固定のcoreと生バイト由来をどう両立するか、保存・undo・位置変換を含めて解決する。再現はprogressの2キー列と一時JSONへ記録した。
+Additional counterevidence showed that putting a recorded register containing BS into the text with p and yanking it back with yy exposes the difference between Vim's raw 0x80 and String's U+0080 in cursor position and playback. Keeping Key positions alone does not preserve a round trip between registers and buffer text. This compatibility work remains open and is not an intentionally known difference. Before M2 passes, reconcile the UTF-8-only core with raw-byte provenance, including saves, undo, and position conversion. The 2 key sequences and a temporary JSON reproduction are recorded in progress.
 
-## M2 再生の協調実行と中断
+## M2 Cooperative Playback and Interruption
 
-無限に成功する再帰を任意の回数で失敗させず、入力キューの処理を256stepで返す。ContinueInputのEvent/Effectを既存mpscへ配送する。Mainは継続後または64イベントで描画へ戻る。同期エンジンに時計やスレッドを追加しない。単一dequeのsegmentに原テープとカウントを持ち、消費/失敗flush/Typed検出を遅延反復へ対応させる。nv_atの「反復準備が編集より先」という順序も残し、準備の仮想範囲は1,024コピーずつ予約して無駄な個別割当を避ける。巨大カウント、原レジスタの上書き、yield後のundo、失敗末尾、物理/保存Ctrl-C、非同期読込取消を回帰で確認する。
+Return from input queue processing after 256step without imposing an arbitrary failure limit on successfully recurring input. Dispatch ContinueInput Event/Effect through the existing mpsc. Main returns to rendering after a continuation or 64 events. Keep the engine synchronous without adding a clock or threads. Store the original key sequence and count in a segment of the shared deque, supporting lazy repetition when consuming input, flushing failures, or detecting Typed input. Preserve nv_at's ordering in which repetition preparation precedes editing. Reserve virtual preparation ranges in batches of 1,024 copies to avoid unnecessary individual allocations. Regression coverage includes huge counts, original register overwrite, undo after yielding, failure at the tail, physical/recorded Ctrl-C, and asynchronous read cancellation.
 
-固定Vimのgetchar.cのgot_int消去、main.cの再度のvgetc、edit.cのcount抑制へ合わせ、物理Ctrl-Cを優先中断とし、保存キーと分ける。記録された物理Ctrl-CがNormal/Insertで2つになるのは原入力の追加ではなくnativeの中断消去による再記録であり、CommandLineの1つと区別する。同期clipboard driverも打鍵間隔10msでI/Oと継続を駆動し、再帰で次の物理入力を待たせない。中断で採取用ExまでFLUSH_INPUTされる場合は、同じ観測コマンドを既存10秒上限内で再送し、比較する状態/公開wireは変えない。見直し条件は追加native差分、M3マッピング、または長い1コマンドの中断へ拡張するとき。
+Follow pinned Vim's got_int clearing in getchar.c, second vgetc in main.c, and count suppression in edit.c. Interrupt with physical Ctrl-C as a priority, distinct from a recorded key. Native interrupt clearing re-records a physical Ctrl-C as 2 keys in Normal/Insert without adding raw input. CommandLine records 1 key. The synchronous clipboard driver also drives I/O and continuations between keys at 10ms intervals, so recursion cannot block later physical input. If interruption causes FLUSH_INPUT to discard the Ex capture command, resend the same observation command within the existing 10-second limit and preserve the compared state and public wire format. Revisit with additional native differential cases, M3 mappings, or adding interruption for 1 long-running command.
 
-## M2 原バイトとUnicodeの区別
+## M2 Distinguishing Raw Bytes from Unicode
 
-記録BSの原80/k/bとリテラルU+0080/k/bを、Register・Edit・Buffer・Snapshotで共通のByteTextと位置集合により区別する。公開編集座標はUTF-8のままとし、外部観測の列だけを元バイトへ変換する。strへ暗黙変換しない型にして、既存比較はas_strで観測表現を明示し、新しいbyte列の回帰を別にassertする。逆Editにも由来を持たせ、undoツリーの構造や差分方式は変えない。表示と上下移動は同じ原バイトの4セル表示に合わせる。
+Distinguish the original 80/k/b of a recorded BS from literal U+0080/k/b using shared ByteText and a position set in Register, Edit, Buffer, and Snapshot. Keep public editing coordinates in UTF-8 and convert only observable columns to original bytes. The type does not implicitly convert to str. Existing comparisons explicitly observe as_str, and a new regression separately asserts the byte sequence. Inverse Edits also carry provenance, preserving the undo tree structure and differential approach. Display and vertical movement agree on the 4-cell rendering of the same raw byte.
 
-マークは編集後にUTF-8の途中やEOLの先へ残るというnativeの規則があるため、カーソル用のpos_to_byteで観測を拒否しない。MarkPolicyの計算は元バイト列の列で行い、現在/保存マークが属する本文に合わせて戻す。UTF-8境界への編集制約は維持する。見直し条件はVisualマーク、追加のnative差分、または検索/LSPへByteTextを渡すとき。
+Native Vim allows marks to remain inside UTF-8 sequences or past EOL after edits, so observation must not reject them through the cursor-oriented pos_to_byte. Calculate MarkPolicy using original byte columns and convert back against the text associated with the current or saved mark. Edits still require UTF-8 boundaries. Revisit for Visual marks, more native differential cases, or when passing ByteText to search/LSP.
 
-型付きUTF-8 clipboardのFF拒否という旧テストの仮定はnativeで反証した。ケースは消さず、同一wireへの往復/原FF/Charwiseをassertする受理テストへ移し、空/不正motion/未知encodingの拒否を維持する。UTF-8の生バイトの保存、EUC-JP C1全32値、変換失敗時のSAFE保持はnative観測をオラクルにする。WHATWG Shift_JIS/EUC_JPの変換とLinuxのVimの差は保存境界で補正し、codecの警告を抑制したり元ファイルを先に変更したりしない。
+Native evidence disproved the old test's assumption that typed UTF-8 clipboard values reject FF. Keep the case as an acceptance test asserting round trip to the same wire format, raw FF, and Charwise. Preserve rejection of empty data, invalid motion, and unknown encoding. Use native observations as the oracle for raw UTF-8 byte saves, all 32 EUC-JP C1 values, and preserving SAFE on conversion failure. Correct the differences between WHATWG Shift_JIS/EUC_JP conversions and Vim on Linux at the save boundary. Preserve codec warnings and avoid changing the original file in advance.
 
 
-## M2 Visualの選択・反復・観測
+## M2 Visual Selection, Repeat, and Observation
 
-Visualのanchor/kindをModeへ持たせ、cursorはWindowの位置だけを使う。端点にEOLを許し、末尾の仮想改行は描画/操作位置とレジスタ本文を分ける。既存選択のword/quote/paren拡張は固定Vimの方向・部分失敗を観測し、失敗でも途中のanchorを保持する。quoteのbyte単位の隣接判定はRawとUnicodeを区別して行い、戻す位置は内部UTF-8へ変換する。
+Store Visual anchor/kind in Mode, using only Window's position for the cursor. Allow endpoints at EOL and distinguish display and operation positions in the virtual final newline from register text. Observe pinned Vim's direction and partial failures when extending an existing selection with word/quote/paren objects. Keep intermediate anchors even on failure. Quote adjacency checks operate on bytes and distinguish Raw from Unicode. Convert returned positions to internal UTF-8.
 
-dotは表示セル/行数の形状から選択を準備して共通キューへd/cとInsert入力を戻す。Visualのdot countは範囲を乗算せず、カウント付きv/Vは最後に操作した選択を乗算し、その種類も引き継ぐ。Escapeだけではこの記憶を置き換えない。MAXCOLの符号付き列とTab右端セルはnativeの反例から合わせた。Vim固有の挙動を独自の簡略化へ置き換えない。
+Dot prepares a selection from its display cells and line count and feeds d/c and Insert input back into the shared queue. A Visual dot count does not multiply the range. Counted v/V multiplies the last operated selection and inherits its type. Escape alone leaves that memory intact. Native counterexamples determined MAXCOL's signed column handling and the rightmost Tab cell. Preserve Vim-specific behavior without substituting simpler rules.
 
-行選択の<>の列は保存座標へMAXCOLを埋めずに種類から導出する。undoはVisualの種類も交換するが、[]は以前の値を復元せず変更行範囲から計算する。末尾行を消した操作の[]は新EOFへ丸めない。カーソルとTransactionの検証は維持する。
+Derive columns for line selection's <> marks from the selection kind without storing MAXCOL in the positions. Undo exchanges the Visual kind too, but computes [] from changed line ranges without restoring their previous values. For operations deleting the final line, [] can remain beyond the new EOF. Keep cursor and Transaction validation.
 
-選択強調は反転属性にし、NO_COLORで選択が見えなくなる配色方式を避ける。部分書記素の選択は交差するセルへ適用する。Native比較は追加の<>[]と全レジスタを保持し、並行するcargo testがexamplesを再生成しても混ざらないようRV_DIFF_DRIVERでコピー済みELFを固定する。見直し条件は追加native反例、M3マッピング/Ex、M4のスタイル合成・複数ウィンドウ、性能の実測未達。
+Highlight selections with reverse video so they stay visible under NO_COLOR. Apply a partial-grapheme selection to the intersecting cells. Native comparisons retain the added <>[] and all registers, and RV_DIFF_DRIVER pins a copied ELF to avoid mixing binaries if a concurrent cargo test rebuilds examples. Revisit with additional native counterexamples, M3 mappings/Ex, M4 style composition and multiple windows, or measured performance shortfalls.
 
-## 特殊マークと前位置の所有
+## Ownership of Special Marks and Previous Context
 
-大文字・数字のマークはEditorで名前からBufferIdを解決し、座標はBufferの既存追従を使う。前位置はWindowの2位置（現在/検査前）に置き、core.with_context_marksが操作中だけ追従へ接続する。BufferへWindow状態を恒久的に保存せず、既存のRaw/UTF-8列変換と削除規則を再実装しない。マークへの移動で初めてカーソルを境界へ補正し、観測する保存座標は勝手に丸めない。
+For uppercase and numbered marks, Editor resolves the name to a BufferId and uses existing Buffer tracking for coordinates. Store the previous context in 2 Window positions (current and before checking). core.with_context_marks hooks them into tracking only during the operation. This avoids storing Window state permanently in Buffer or reimplementing the existing Raw/UTF-8 column conversion and deletion rules. Clamp the cursor to a boundary only when jumping to a mark. Preserve the stored coordinates as observed.
 
-undoの名前付き保存値は小文字とVisualに限る。大文字/数字/特殊位置の追従を小文字の復元と混ぜない。空のundo予約は履歴の位置計算のために保持するが、本文/version/modifiedを変えない。集約した[]の最小位置と、最後に処理したentryの.を同じ値へ簡略化しない。基準はmark.c/undo.c/register.cの処理と実際の全状態観測である。
+Undo saves named values only for lowercase and Visual marks. Keep tracking for uppercase, numbered, and special positions separate from lowercase restoration. Empty undo reservations are retained for history position calculations and leave text/version/modified intact. Preserve both the aggregate minimum position of [] and the . mark of the last processed entry without collapsing them into one value. The reference is the behavior of mark.c/undo.c/register.c and actual full-state observations.
 
-見直し条件は生成10000入力での追加反例、M3のExによるmark/undo、M4の未読込みファイルへの移動とジャンプリスト。保存済みとliveの生成10,000状態、全既存コーパス、424 Rust/ignore0と性能が成功し、マーク項目を完了とした。基準Vim指定漏れで全CI本体はexit1、同一sourceの未実行5コマンドは補助Vim指定後にexit0で完了した。最新cloneでの全CI成功は最終リリース条件として別に保持する。既知の差異へ逃がさず、反例を回帰へ固定して解消する。
+Revisit on additional counterexamples among 10000 generated inputs, M3 Ex mark/undo, and M4 jumps to unloaded files and the jump list. Both recorded and live runs passed the 10,000 generated states, all existing corpora, 424 Rust/ignore0, and performance checks, completing the mark item. Full CI itself exited 1 because the reference Vim was unspecified. The 5 commands left unrun against the same source completed with exit 0 after specifying the auxiliary Vim. Full CI success on a fresh clone remains a separate final release criterion. Capture counterexamples as regressions and resolve them without classifying them as known differences.
 
 
-## 生成反例に基づくundo保存範囲
+## Undo Save Ranges from Generated Counterexamples
 
-TransactionへUndoSave::{Save, Continue}を追加し、Insert継続の保存範囲をEditの個数から分離する。MarkPolicyへ混ぜる案、次回applyを切り替えるBuffer flag案、全ての重複保存を無条件にまとめる案は採用しない。新しい要求と同一Insert内の継続をengineが指定し、coreは直前範囲内に限って行数差を反映する。Edit列・逆Edit・version・変更通知は残し、本文の唯一の変更入口はBuffer.applyに保つ。
+Add UndoSave::{Save, Continue} to Transaction so the save range for continued Insert input is independent of the number of Edits. Rejected alternatives included putting it in MarkPolicy, using a Buffer flag to switch the next apply, and unconditionally merging all overlapping saves. The engine distinguishes a new request from a continuation within the same Insert, and core applies line-count differences only within the immediately preceding range. Preserve the Edit sequence, inverse Edits, version, and change notifications, with Buffer.apply remaining the sole entry point for text mutations.
 
-空bufferのLinewise挿入を全てputと推定する処理は除き、元の空行を含める予約をput側へ限定する。o/O、矩形putの余分な次行、複数行cの先頭行の保存を別々に明示する。履歴移動では各ノードの前にPC markを記録し、移動不能では元に戻す。EOF外に残ったマークを末尾の行追加では動かさず、Visualの保存値は方向を保ち、getterで並べる。原バイトを含む行を削除した操作マークは、削除前のnative列を新本文の内部列へ戻す。
+Remove the inference that every Linewise insertion into an empty buffer is a put. Only put reserves the original empty line. Explicitly handle o/O, the extra following line for blockwise put, and saving the first line of a multiline c separately. During history navigation, record the PC mark before each node and restore it if the move fails. Appending lines does not move marks that remain beyond EOF. Preserve the direction of saved Visual values and order them in the getter. For operation marks from a deletion of a line containing raw bytes, convert the pre-deletion native column to the new text's internal column.
 
-生成10,000入力のcanonical SHAはf15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3で固定。新たな反例を回帰へ残し、既存corpus/目標/比較fieldは減らさない。並列化するのは独立ptyによる観測だけで、失敗は入力順に報告する。古い固定ELFで失敗・atom最小化・終了値1となる報告経路も確認する。見直し条件は新しいnative反例、Ex/マッピング導入時の保存単位、性能の実測未達。
+Pin the canonical SHA of the 10,000 generated inputs to f15834fe6c5ea0996e7d2706cd9cede6d1e0efb35ef9945e2c18725b436a06b3. Capture new counterexamples as regressions and retain the existing corpus, targets, and comparison fields. Parallelize only observations in independent ptys and report failures in input order. Verify the reporting path with an older pinned ELF, including failure, atom minimization, and exit status 1. Revisit with new native counterexamples, save boundaries when introducing Ex/mappings, or measured performance below target.
 
 
-## Ex構文解析の境界
+## Ex Parsing Boundary
 
-最初のM3単位はrv-exの純粋なパーサとし、実行時のBuffer/カーソルを構文へ混ぜない。RangeSpec/Addressは現在行・最終行・数値・マーク・検索とoffset/comma/semicolonを未解決で保持する。parse_nextを実行側の入口とし、全行を先に検証して後続エラーの前の成功まで捨てる方式は採らない。parse_lineは単体検証や構文検査に使う。
+The first M3 item is a pure parser in rv-ex, with no runtime Buffer or cursor state in the syntax. RangeSpec/Address hold current line, last line, numbers, marks, searches, and offset/comma/semicolon unresolved. Execution uses parse_next. Validating the entire line up front would discard successful commands preceding a later error. Use parse_line for unit verification and syntax checks.
 
-コマンド名/最小省略形/BarPolicy/末尾commentを表へ置く。53定義の全255 prefixはVim8.2のfullcommand()と照合した。:laはlast、:tabnはtabnextなのでlater/tabnewの省略形として受け入れない。範囲の数値はchecked演算で拒否し、実行時の行数制限は実行側に残す。:s!の!はdelimiter、:r!の!はシェル形式であり、後続barをExへ分割しない。normalの末尾空白と、filenameのescape済み末尾空白を落とさない。
+Store command names, shortest abbreviations, BarPolicy, and trailing comments in a table. All 255 prefixes for 53 definitions were checked against Vim8.2's fullcommand(). :la means last and :tabn means tabnext, so they are rejected as abbreviations for later/tabnew. Use checked arithmetic for numeric ranges, leaving runtime line limits to execution. The ! in :s! is a delimiter, while the ! in :r! indicates shell form, whose following bar does not split Ex commands. Retain trailing whitespace in normal and escaped trailing whitespace in filenames.
 
-範囲/forceのコマンド別制約、ExHandler注入、I/O完了後の継続、コマンド実行、mapping/regex/optionsはこの単位に含めず次へ進める。これらを実装済みとは数えず、M3の各チェック/差分コーパス/ファジング条件も別に検証する。見直し条件はNativeの新反例と、非同期コマンドまたはnormal/global実行でこの境界では順序/undoを保てないと判明した場合。
+Per-command range/force restrictions, ExHandler injection, continuation after I/O, command execution, and mappings/regex/options are subsequent work. Keep their implementation status, M3 checklist items, differential corpus, and fuzzing criteria open for separate verification. Revisit if native Vim supplies a new counterexample or if asynchronous commands or normal/global execution cannot preserve order or undo within this boundary.
 
 
-## ExHandlerの再入と未接続のI/O継続
+## ExHandler Reentrancy and Pending I/O Integration
 
-engineのExHandlerは&selfと&mut Editorを受け、Result<Vec<Effect>, String>を返す。EditorはRcを呼び出し前にcloneして、同じhandlerへ同期再入できる。Option::takeで一時的に外すと内側のExがM1入口へ落ちるため採らない。メインスレッド内のEditorへArc/Mutexを持ち込む理由もない。構文実装は引き続きrv-exに置き、engineからの逆依存は足さない。
+The engine's ExHandler takes &self and &mut Editor and returns Result<Vec<Effect>, String>. Editor clones the Rc before the call, allowing synchronous reentry into the same handler. Temporarily removing it with Option::take would send nested Ex back to the M1 entry point. The main-thread Editor also has no need for Arc/Mutex. Syntax stays in rv-ex, with no reverse dependency from engine.
 
-生成入力を止める判定は注入handlerのErrで行う。古いメッセージが残っていてもOkの空結果は成功としてマクロを続ける。未注入のEditorは既存M1のfile_commandを使い、現在の実行ファイルもまだ未注入である。これは注入APIだけの検証で、M3の「実行ファイルからの注入」「M1入口置換」は未完了のまま保持する。
+An Err from the injected handler stops generated input. An empty Ok is success and lets the macro continue even when an old message remains. An Editor without injection uses the existing M1 file_command, and the executable still does so. This verifies the injection API only. M3's executable injection and M1 entry-point replacement remain open.
 
-次の接続では構造化したファイル操作へ既存pending_save/recoverを委ねることと、:w | qの継続をrequest/成功したversionに結び付けて保存完了まで待つ必要がある。全コマンドを先に実行して未保存のqを誤って拒否する方式は採らない。古い応答・失敗・版不一致・保存待ち中の入力/中断・:wqのQuitと後続の扱いを先行テストへ固定してから、実行ファイルへ注入する。見直し条件はこの非同期継続が現在のResult境界では保持できないと証明された場合で、未検証のまま接続済みとは数えない。
+The next integration must delegate structured file operations to existing pending_save/recover and associate the continuation in :w | q with the request and successfully saved version so it waits for the save. Running all commands immediately would wrongly reject q while the buffer is still unsaved. Before injecting into the executable, capture stale replies, failures, version mismatches, input and interruption during a save, and :wq Quit and subsequent behavior in tests written first. Revisit if the current Result boundary cannot retain the asynchronous continuation. Integration remains pending until verified.
 
 
-## ファイル操作を構文から分離するAPI
+## API for File Operations Separate from Syntax
 
-FileCommand::{Write, Quit, Recover}をengineに公開し、execute_file_commandがResult<Vec<Effect>, String>を返す。rv-exから古い文字列file_commandを再利用して二重に解析する案は採らない。パスは呼び出し側で解析し終えたPathBufとして正確に渡し、末尾空白をtrimしない。M1の文字列入口は従来どおりtrimしてからこのAPIへ委ねるため、既存の呼び出しと表示を保持する。
+Expose FileCommand::{Write, Quit, Recover} in engine, with execute_file_command returning Result<Vec<Effect>, String>. Reusing the old string-based file_command from rv-ex would parse twice and was rejected. Callers pass the exact parsed PathBuf, retaining trailing whitespace. The M1 string entry point still trims before delegating to this API, preserving existing callers and output.
 
-pending_save/recover、force、original format/expected metadata、roundtrip warning、保存版とdirty判定を複製せず既存処理へ集約する。:e/:rやrange付き:w、Exパーサからの実行とrequestに結び付く継続はまだこのAPIへ追加していない。M3のファイルMVPチェックを先に完了とはしない。見直し条件はEx継続/範囲書き込みでこの操作の結果またはsnapshot単位が不足すると判明した場合。
+Centralize pending_save/recover, force, original format/expected metadata, roundtrip warning, saved version, and dirty checks in the existing implementation. :e/:r, ranged :w, execution from the Ex parser, and continuations linked to a request have yet to enter this API. The M3 file MVP check remains open. Revisit if Ex continuations or ranged writes require a different result or snapshot scope.
 
 
-## 保存を待つEx継続
+## Ex Continuations That Wait for a Save
 
-継続文字列と元の入力由来をPendingExへ保存し、request IDで既存PendingSaveへ結び付ける。deferは実在する保存要求だけを受け付け、二重登録や保存待ち中の別の直接Ex呼び出しで上書きさせない。入力ループはPendingExがある間はキーを消費せず、ContinueInputを再発行してbusy loopしない。保存の成否はmessageではなくfinish_saveで照合したrequest/保存versionを使う。
+PendingEx stores the continuation string and original input source and links to the existing PendingSave by request ID. defer accepts only an existing save request and prevents overwrites by duplicate registration or another direct Ex call while the save is pending. The input loop stops consuming keys while PendingEx exists and avoids a busy loop by not reissuing ContinueInput. Use the request and saved version verified by finish_save to determine success, independently of message.
 
-成功時は後続Exを先に実行し、必要なら次の保存待ちを登録してから元キューを再開する。失敗/版不一致は生成入力だけを破棄してTypedを残す。Quitが返った場合は後続Ex/キーを捨てる。Ctrl-CではEx待ちを外して同じ保存のquit flagも落とすが、既に発行したI/Oを取り消したことにはしない。その後の完了通知は従来のsnapshot/dirty判定へ反映する。
+On success, execute the next Ex command first, register another save wait if needed, and then resume the original queue. Failure or version mismatch discards only generated input, preserving Typed input. Quit discards remaining Ex commands and keys. Ctrl-C drops the Ex wait and clears the quit flag for the same save. Already issued I/O continues, and its eventual completion goes through the existing snapshot and dirty checks.
 
-これはengine側の保存/復元継続で、rv-exの実行実装とmain注入はまだ未接続。ロードやshell、normal/globalの待機へ無条件に流用せず、各操作の完了順序/undoを先行テストで確認する。見直し条件は多段のEx実行で単一のPendingExでは親の継続を保持できないと判明した場合。
+This implements engine-side save/recovery continuations. rv-ex execution and main injection are still pending. Verify each operation's completion order and undo in tests written first before reusing the mechanism for load, shell, or normal/global waits. Revisit if a single PendingEx cannot retain a parent continuation during multistage Ex execution.
 
 
-## 実行ファイルのEx入口をExecutorへ接続
+## Connecting the Executable's Ex Entry Point to Executor
 
-rv-exのExecutorがExHandlerを実装し、mainがEditor生成時にRcで注入する。純粋なparse_nextで一つのコマンドを読み、構造化FileCommandへ渡す。保存/復元Effectを発行したら残りをdefer_ex_after_saveへ結び付け、完了後に次を解析する。全行を先に検証して保存まで取り消す方式や、未保存のまま後続qを先に実行する方式は採らない。
+rv-ex's Executor implements ExHandler, and main injects it as an Rc when creating Editor. The pure parse_next reads one command for dispatch to structured FileCommand. When it issues a save/recovery Effect, link the remaining input through defer_ex_after_save and parse the next command after completion. This preserves a save before a later syntax error and prevents q from running before the pending save.
 
-初期接続はM1のwrite/quit/wq/recoverとその省略形を扱う。filenameのescape/Ctrl-Vと%/#を解釈し、エスケープした末尾spaceやliteral %を再trimしない。部分範囲/追記/shell書込/++指定/filename修飾子/番号/環境・glob・home展開は未実装で、普通のfilenameへ近似して書かずエラーにする。これらと:e/:rはM3のファイルMVPの残件とし、既知差異へ加えず、全体のファイルMVPチェックを先に完了とはしない。
+The initial integration handles M1 write/quit/wq/recover and their abbreviations. Interpret filename escapes/Ctrl-V and %/#, preserving escaped trailing spaces and literal %. Partial ranges, append, shell writes, ++ arguments, filename modifiers, numbers, and environment/glob/home expansion are unimplemented and produce errors instead of writing to an approximated ordinary filename. These and :e/:r remain M3 file MVP work, outside known differences, and the overall file MVP check remains open.
 
-未注入のEditorはengine単体検証/埋め込み用のM1入口を保持する。実行ファイルでは必ずExecutorを注入し、ptyでfull name/略記/保存継続/filename/失敗をNativeと照合する。見直し条件は次の同期編集コマンドやload/shellの完了で、現在の一つずつのdispatchでは先行成功/入力順序/undoを保てないと判明した場合。
+An Editor without injection retains the M1 entry point for engine-only verification and embedding. The executable always injects Executor. Use a pty to compare full names, abbreviations, save continuations, filenames, and failures with native Vim. Revisit if dispatching one command at a time fails to preserve earlier successes, input order, or undo for future synchronous editing commands or load/shell completion.
 
 
-## 同じバッファの再読込とundo
+## Reloading the Same Buffer and Undo
 
-Nativeの:e!はバッファの履歴を捨てない。実ptyの6+5観測と固定ソースex_cmds.c/do_ecmd、fileio.c/READ_KEEP_UNDO、undo.c/u_find_first_changedを確認した。読み直した内容が同じでもundo項目が独立し、named/Visual/change markは保持される。現在カーソルは元の行の先頭非空白へ戻る一方、undoカーソルは先頭の変更行になる場合があり、同じ位置として扱わない。:eのdirty拒否、再読込後の[]が全行範囲であること、EOF外に残った.と"の保持も観測した。
+Native :e! retains the buffer's history. Checked 6+5 real pty observations and the pinned source in ex_cmds.c/do_ecmd, fileio.c/READ_KEEP_UNDO, and undo.c/u_find_first_changed. Reloading identical contents still creates a separate undo entry and preserves named/Visual/change marks. The current cursor returns to the first non-whitespace of the original line, while the undo cursor may go to the first changed line. Keep those positions distinct. Also observed :e rejecting dirty buffers, [] spanning all lines after reload, and retention of . and " beyond EOF.
 
-既存open_fileのようにBufferを新規構築して履歴とmarksを落とす方式を同じファイルの:e!へ流用しない。全置換TransactionのMarkPolicy::Reload { empty }を先にcoreへ追加し、テキストは必ずBuffer::applyへ通す。マークはnative座標を保ち、旧rawと新しいUnicode/原バイト表現の列は通常のcore変換を使う。emptyはファイル読込の論理状態として明示する。UndoSaveの指定やclose_undo_groupは呼び出し側が別に行う。
+Reload the same file with :e! without using existing open_file's approach of constructing a Buffer and losing history and marks. First add MarkPolicy::Reload { empty } to core for whole-text replacement Transactions. All text changes go through Buffer::apply. Marks preserve native coordinates, using existing core conversions for old raw columns and new Unicode/raw-byte columns. Specify empty explicitly as a logical load state. The caller handles UndoSave and close_undo_group separately.
 
-この単位はcoreの全置換だけで、:e実行/force/非同期load継続/カーソル復元と[]設定はまだ未接続。これらを次の統合テストへ固定する。見直し条件はNativeの新しいreload/undo/mark反例、および読込失敗や新規ファイルの初期化で同じpolicyを使えないと判明した場合。
+This item covers only whole-text replacement in core. :e execution/force, asynchronous load continuations, cursor restoration, and [] updates are still pending and will be covered by the next integration tests. Revisit for new native reload/undo/mark counterexamples or if load failure or new-file initialization cannot use the same policy.
 
 
-## :eの読込継続とアンロード後のundo番号
+## :e Load Continuation and Undo Numbers After Unloading
 
-`:e` はFileCommand::Editを通して既存の読込ワーカーを使い、PendingLoadに起動読込とEx読込を区別する目的を保持する。Exの残りと入力の出所をdefer_ex_after_loadで要求へ結び付け、成功後にバッファ・metadata・保存版を更新してから継続する。失敗はExと生成入力を破棄してTypedを残す。Ctrl-Cでは読込待ちを外し、実行済みの読込I/Oは遅い応答として無視する。保存I/Oの中断は従来どおりQuitだけ取り消して完了を受け取る。
+`:e` uses the existing load worker through FileCommand::Edit. PendingLoad records a purpose distinguishing startup loads from Ex loads. defer_ex_after_load links the remainder of the Ex input and its source to the request. On success, update the buffer, metadata, and saved version before continuing. Failure discards Ex and generated input and preserves Typed input. Ctrl-C clears the load wait and ignores the late response from already issued I/O. Interrupting a save still cancels only Quit and accepts completion.
 
-同じファイルの:e!はReload/Saveで独立した履歴を作る。別ファイルから既存バッファへ戻ると、Vimの既定hidden無効のアンロードによってundo項目はなくなるが変更番号は残る。Nativeのundotree追加観測で、直前にundoした場合はseq_curとseq_lastが異なること、次の編集でseq_last+1となり、そのundo先は0となることを確認した。単一のオフセットだけで表す仮説は棄却し、履歴起点の現在番号と最後の割当番号を別に持つ。Resetも本文はBuffer::applyを通し、版・通知・マーク座標を更新する。
+:e! on the same file creates an independent history entry through Reload/Save. Returning to an existing buffer from another file drops undo entries because Vim unloads buffers with hidden off by default, but preserves change numbers. Further native undotree observations confirmed that seq_cur differs from seq_last after undo, the next edit gets seq_last+1, and undoing it goes to 0. A single offset cannot represent this. Store the current number at the history root separately from the last assigned number. Reset also uses Buffer::apply for text and updates version, notifications, and mark coordinates.
 
-実ファイルを使うex-driverとNativeの実打鍵で本文/cursor/41register/71markと保存バイトを照合する。起動読込の既存挙動は保持する。:r、部分範囲書込、追加filename指定等はこの単位の対象外であり、ファイルMVPとM3通過条件は未完了のままとする。見直し条件は、新しい:e/undoの反例、またはM4のhidden/複数Window導入でロード状態の明示が必要となった場合。
+Compare text/cursor/41register/71mark and saved bytes with ex-driver using real files and native keystrokes. Preserve the existing startup load behavior. :r, partial-range writes, and additional filename specifications are outside this item, so the file MVP and M3 exit criteria remain open. Revisit if a new :e/undo counterexample appears or M4 hidden/multiple Window support requires explicit load states.
 
-次の:rに向けたNativeの9観測は/tmp/rust-vim-m3-read-native.jsonに保存した。範囲は末尾アドレスへの挿入（0は先頭）となり、現在カーソルは最初の挿入行の非空白先頭へ移る。空ファイルや不存在ファイルの読込でもundo保存が予約される一方、本文を変えなければmodifiedは立たない。:eの「不存在なら新規バッファ」という扱いをそのまま:rへ流用せず、先行テストで読込結果・予約・マークと失敗を分けて実装する。これらはNativeだけの調査であり、Rustの:r実装済みまたは差分成功としては数えない。
+The 9 native observations for the upcoming :r are stored in /tmp/rust-vim-m3-read-native.json. A range inserts at its end address (0 means the beginning), and the cursor moves to the first non-whitespace of the first inserted line. Reading an empty or nonexistent file still reserves an undo entry, while modified stays clear if the text stays unchanged. The :e rule that a nonexistent file becomes a new buffer does not carry over to :r. Use tests written first to distinguish load results, reservations, marks, and failure. These native-only observations count as research and provide no Rust :r implementation or differential passes.
 
-## Ex範囲の解決境界
+## Ex Range Resolution Boundary
 
-ResolvedRangeはExの1始まりの行番号を保持し、0の許可と既定範囲は各コマンドが判断する。解決器は数値/current/last/offsetを扱い、markと検索は現在行を渡すcallbackへ委譲する。semicolonが更新した現在行も結果へ返し、解決だけでEditorを変更しない。検索エンジンの実装を近似して置き換えない。逆順範囲は現段階でエラーとし、対話時の交換確認などは実行層の接続時にNativeと照合する。見直し条件は実行時のアドレス評価順やエラー時のカーソル状態に新しい反例が出た場合。
+ResolvedRange holds 1-based Ex line numbers. Each command determines whether 0 is allowed and what default range to use. The resolver handles numeric/current/last/offset addresses and delegates marks and searches to callbacks that receive the current line. Return the current line as updated by semicolon. Resolution itself leaves Editor untouched. Keep actual search engine behavior for integration. Reversed ranges are errors at this stage. Check interactive swapping confirmation and related behavior against native Vim when connecting execution. Revisit if a new counterexample changes runtime address evaluation order or cursor state on errors.
 
 
-## :rの読込とundo予約
+## :r Loading and Undo Reservation
 
-FileCommand::Readは解決済みの挿入先行数を受け、PendingLoadへ記録する。名前と形式を置き換える:eとは完了処理を分け、元バッファへBuffer::applyで挿入する。開始時にsave_undo_linesで空の保存範囲を予約し、成功時はUndoSave::ContinueとLinewiseで行数を追加する。これにより空/失敗の読込で本文が変わらない場合もVimの履歴予約を保持できる。読込元は開始時に代替名へ登録する。
+FileCommand::Read takes a resolved insertion line number and records it in PendingLoad. Completion differs from :e, which replaces name and format. Insert into the original buffer with Buffer::apply. At the start, save_undo_lines reserves an empty save range. On success, UndoSave::Continue and Linewise add the line count. This retains Vim's history reservation when an empty or failed read leaves the text intact. Register the source as the alternate name at the start.
 
-Native87件の観測により通常/先頭/末尾/空/Unicode、undo/redo、comma/semicolon、連続Ex、マクロの挙動を確認した。semicolonの範囲結果を無条件に現在カーソルへ反映する仮説は、実際のundo位置が異なったため採らない。検索アドレス、shell読込、追加filename指定は後続のM3実装へ接続する未完了項目である。見直し条件は読込失敗/範囲/undoに新しいNative反例が出た場合。
+The 87 native observations verified ordinary, start, end, empty, and Unicode cases, undo/redo, comma/semicolon, chained Ex, and macros. Actual undo positions disproved the hypothesis that a semicolon range result should always be applied to the current cursor. Search addresses, shell reads, and additional filename arguments remain open for later M3 integration. Revisit for new native counterexamples involving read failure, ranges, or undo.
 
-## 部分範囲保存のsnapshot
+## Snapshot for Partial-Range Writes
 
-Snapshot::select_linesは0始まりの半開行範囲を受け、保存用の不変snapshotを返す。選択範囲の末尾区切りLFを除き、ファイル末尾のLFは既存FileOptionsへ委ねる。原バイトの位置を範囲先頭からの座標へ移し、通知照合用versionは元snapshotと同じにする。元Bufferへの編集や一時Bufferでの再構成は行わない。全文ならcloneして既存の共有と空ファイル状態を保つ。部分範囲なら空文字でも空行であって空ファイルではない。後続の保存側では全文保存と部分保存を別途保持して、成功しただけで元Bufferを未変更にしない。見直し条件は改行/文字コード/原バイトの保存にNative反例が出た場合。
+Snapshot::select_lines takes a 0-based half-open line range and returns an immutable save snapshot. Remove the final separator LF of the selection and delegate the file's final LF to existing FileOptions. Rebase raw-byte positions to the start of the range and keep the original snapshot's version for matching notifications. Neither editing the source Buffer nor rebuilding through a temporary Buffer is needed. For the entire text, clone the snapshot to preserve existing sharing and empty-file state. A partial range with an empty string still represents an empty line. The later write path must track full and partial writes separately so a successful partial write does not mark the original Buffer clean. Revisit if native evidence contradicts line-ending, encoding, or raw-byte save behavior.
 
 
-## 部分範囲保存の版と終了
+## Version and Exit Handling for Partial-Range Writes
 
-FileCommand::WriteRangeはSnapshot::select_linesで選んだ内容を既存保存ワーカーへ渡す。PendingSave.wholeで元Bufferの保存版更新と保存I/Oの成功を区別する。部分上書き後はmetadataだけを新しくし、dirtyと元FileOptionsは維持する。保存出力のendoflineだけを範囲末尾に応じて変える。`:wq` は保存成功後、dirtyが残る場合にforceがなければ終了を拒否し、後続の `q` はdirty判定に従う。操作マークは保存範囲の行頭へ更新する。見直し条件はNative差分での追加反例。追記/shell/++指定/検索アドレス等のM3残件はこの接続では完了しない。
+FileCommand::WriteRange sends the contents selected by Snapshot::select_lines to the existing save worker. PendingSave.whole distinguishes updating the original Buffer's saved version from successful save I/O. After overwriting with a partial range, update only metadata and preserve dirty and original FileOptions. Change only the save output's endofline based on the end of the range. After saving, `:wq` refuses to quit if dirty remains and force is absent. A subsequent `q` uses the dirty check. Update operation marks to the start columns of the saved lines. Revisit if further native differential comparisons supply a counterexample. Append/shell/++ arguments/search addresses and other M3 items remain open after this integration.
 
 
-## ファイル名修飾子の文字列処理
+## Lexical Processing of Filename Modifiers
 
-:h/:t/:r/:eの処理をrv-exのfilenameモジュールへ分離し、消費した修飾子の長さと変換後文字列を返す。順序を任意の繰り返しloopへ広げず、基準Vimのfilepath.c modify_fnameと実観測に従いh反復・t一回・r/e反復の順とする。:e:eのため元文字列の開始/終了位置を保持する。:t:hのhは未消費のliteralとして残る。ただし修飾子の結果が空なら後続literalへ結合する前に拒否する。:p/:./:~/置換等の残件をこの単位で対応済みにはしない。見直し条件は実Exの保存先や未消費部分にNative反例が見つかった場合。
+Move :h/:t/:r/:e processing into rv-ex's filename module and return the length of modifiers consumed and the transformed string. Follow reference Vim's filepath.c modify_fname and observed behavior: repeated h, one t, then repeated r/e, without generalizing the sequence into an arbitrary loop. Preserve the start and end positions in the original string for :e:e. The h in :t:h remains an unconsumed literal. If a modifier produces an empty result, reject it before joining subsequent literals. :p/:./:~/substitution and other modifiers remain open. Revisit if native Ex supplies counterexamples involving save destinations or unconsumed suffixes.
 
 
-## ファイル名絶対化をI/O境界に置く
+## Absolute Filename Resolution at the I/O Boundary
 
-:pは単純なComponentsの正規化ではない。基準Vimの実観測では、相対パスの存在する親を物理パスへ直し、親が存在しなければmissing/../fileをそのまま残す。絶対パスは通常リンクを保持するが、dot構成要素を含むと親の解決を行う。ディレクトリには末尾slashを付ける。これを実行ファイル側fileio::absolute_filenameへ置き、ホーム展開済みPathと要求時点の絶対cwdを受け取る。OsStrの原バイトを保ち、Vim実装の一時chdirは採らずcanonicalizeと明示cwdで処理する。Editor::handleから直接filesystemへ触れず、後続のEffect/Event接続から呼ぶ。今回の段階ではExの:p対応を完了したとは扱わない。見直し条件は実Vimのパス結果やI/O分離に反例が出る場合。
+:p is more than Components normalization. Reference Vim observations showed that it resolves an existing relative parent to a physical path, but preserves missing/../file if the parent does not exist. Absolute paths normally preserve links, but dot components trigger parent resolution. Directories get a trailing slash. Implement this in the executable's fileio::absolute_filename, taking a home-expanded Path and the absolute cwd at request time. Preserve raw OsStr bytes and use canonicalize and explicit cwd to avoid Vim's temporary chdir. Keep filesystem access out of Editor::handle and call this through a later Effect/Event integration. Ex support for :p remains pending at this stage. Revisit if actual Vim path results or the I/O boundary supply a counterexample.
 
 
-## ファイル名解決のEx継続
+## Ex Continuation for Filename Resolution
 
-既存PendingExへファイル名解決の種別を持たせ、保存/読込と同じ入力待機・中断経路を使う。resolve_ex_filenameは一意な要求ID、解決対象PathBuf、元の継続文字列、入力出所を保持する。応答はIDと種別を照合して一度だけ取り出し、ExHandler::resume_filenameへパスを型付きで渡す。解決したパスへbarやquoteがあってもExコマンドへ埋め戻さない。resumeの既定実装は明示エラーにして既存handlerを保つ。cwdはI/O側のsubmitで取得し、実処理をworkerへ渡す。Ex構文への接続前の段階では、実ユーザーの:pを対応済みにしない。見直し条件は連続する展開・保存・読込で要求や入力出所が混同される場合。
+Add a filename resolution kind to the existing PendingEx and use the same input wait and interruption path as save/load. resolve_ex_filename stores a unique request ID, the PathBuf to resolve, original continuation string, and input source. Match the response by ID and kind, consume it once, and pass the typed path through ExHandler::resume_filename. A bar or quote inside the resolved path remains path data without reinserting it into the Ex command. The default resume implementation returns an explicit error, preserving compatibility with existing handlers. Capture cwd at I/O submission and send the actual work to the worker. User-facing :p remains open until connected to Ex syntax. Revisit if chained expansion, save, or load mixes up requests or input sources.
 
 
-## :pの複数展開と名前の同一性
+## Multiple :p Expansions and Filename Identity
 
-Executorは解決済みPathBufの配列をPendingExに保持し、同じ元コマンドのfilename解析で順に消費する。未解決の:pで次の要求を発行し、すべて解決してからファイル操作へ渡す。解決済みパスをescapeしてコマンドへ埋め戻す方式は採らない。解決元が登録済みバッファ名なら絶対名もそのBufferIdへ関連付け、元の表示名は変えない。保存のassociate/expected metadata/部分上書き保護と再読込の対象解決にこの同一性を使う。
+Executor stores an array of resolved PathBuf values in PendingEx and consumes them in order while parsing filenames from the same original command. An unresolved :p issues the next request, and file operations begin once all expansions are resolved. The resolved paths stay typed without escaping and reinserting them into the command. If the source is a registered buffer name, link the absolute name to its BufferId as well, retaining the original display name. Use this identity for save association, expected metadata, protection against partial overwrites, and reload target resolution.
 
-Native比較で:rによる現在ファイルの読込も#を現在名へ設定すること、0バイトの既存ファイルはendofline=trueを保つことが判明した。readでは同じBufferIdでもalternateを設定する。空ファイルのendoflineは通常/復元読込で設定し、codecのdecode/encode自体の往復契約は変更しない。空snapshot保存では既存のis_empty_bufferにより改行を出さず、後の入力で元のendoflineを使う。見直し条件はリンク/別名/空ファイル/複数展開でのNative反例。
+Native comparisons showed that :r of the current file sets # to the current name and that existing 0-byte files retain endofline=true. read sets alternate even for the same BufferId. Set endofline for empty files during normal and recovery loads, preserving the codec decode/encode round-trip contract itself. Saves of empty snapshots already suppress the newline through is_empty_buffer, and later input uses the original endofline value. Revisit for native counterexamples involving links, aliases, empty files, or multiple expansions.
 
 
-## 相対化修飾子のI/O側処理
+## I/O Processing for Relative Filename Modifiers
 
-path_modifiersはホーム展開に使うhomeと要求時点の絶対cwdを引数で受け、先頭の:p一回と、その後の:./:~/Linuxの:8反復を処理し、消費長を返す。既存のabsolute_filenameと共有するfull_filenameでは、:pのdot強制正規化とdirectory末尾slashを相対化から分離する。:.はcwd境界のslashがある場合だけ接頭辞を除き、cwdそのものや外側の名前は元表記を保つ。:~はhome境界で短縮し、ホーム相対表記のフラグを次の:.へ渡す。ホームが不明なら短縮しない。OsStrの原バイトとプロセスcwdを保持する。
+path_modifiers accepts home for home expansion and the absolute cwd at request time. It processes one leading :p followed by repeated :./:~/Linux :8 modifiers and returns the consumed length. The full_filename helper shared with absolute_filename keeps :p's forced normalization of dot components and trailing directory slash separate from relativization. :. removes the prefix only when there is a slash at the cwd boundary, retaining the original spelling for cwd itself and paths outside it. :~ abbreviates at the home directory boundary and passes a home-relative flag to the following :.. If home is unknown, skip abbreviation. Keep raw OsStr bytes and preserve the process cwd.
 
-この関数はI/O側の部品であり、Exの:./:~の要求・応答への接続は別途行う。解決結果とバッファ同一性用の絶対名を分ける必要があるため、相対文字列を既存の絶対名関連付けへそのまま渡してはならない。見直し条件はリンク、cwd/home境界、連結順序、原バイトでNative反例が出る場合。
+This is an I/O component, with Ex request/response integration for :./:~ to follow. Keep the resolved value and absolute name used for buffer identity separate. Relative strings are unsuitable for the existing absolute-name association. Revisit if native evidence contradicts link handling, cwd/home boundaries, modifier order, or raw-byte handling.
 
 
-## ファイル名応答の値と同一性
+## Filename Response Value and Identity
 
-FilenameResolvedの成功値をResolvedFilename { value, absolute }へ変更する。valueだけをExハンドラーの再開と解決履歴へ渡し、absoluteだけをBufferIdの絶対名関連付けへ使う。相対化した名前やホーム相対表記が絶対名の記録を上書きしないようにする。既存の:pは両フィールドが同じで、PathBufからの変換で生成する。要求ID・失敗・取消・継続の規則は維持する。:./:~の要求発行はこの型を使う次の接続単位で実装する。
+Change FilenameResolved's successful payload to ResolvedFilename { value, absolute }. Pass only value to Ex handler resumption and resolution history. Use only absolute for the BufferId's absolute-name association. This prevents relative or home-relative names from overwriting absolute name records. The existing :p yields identical fields and is constructed by conversion from PathBuf. Preserve request ID, failure, cancellation, and continuation rules. The next integration will use this type when issuing :./:~ requests.
 
 
-## 修飾子付きのファイル名要求
+## Filename Requests with Modifiers
 
-ModifyFilenameにpathとmodifiersを保持し、既存PendingExの要求ID/履歴/取消経路へ接続する。mainは要求受理時のcwdとhomeを取得し、ワーカーのresolve_filename_modifiersへ渡す。返却値は修飾子適用後のvalueと、元の名前のabsoluteを分離する。I/O側が消費しなかった修飾子はエラーにし、字句修飾子を黙って無視しない。Ex側でI/O修飾子と後続の字句修飾子を分割して要求する接続は次の単位で実装する。
+Store path and modifiers in ModifyFilename and connect it to the existing PendingEx request ID, history, and cancellation path. main captures cwd and home when accepting the request and passes them to the worker's resolve_filename_modifiers. The response separates the value after applying modifiers from the absolute name of the original path. Return an error for modifiers the I/O side did not consume, including lexical modifiers. The next integration will split I/O modifiers from subsequent lexical modifiers in Ex when issuing a request.
 
 
-## 相対修飾子のEx再開と起動名
+## Ex Resumption for Relative Modifiers and Startup Names
 
-rv-exは先頭:pと続く:./:~/8をまとめてI/O要求へ送り、返却値へ後続の字句修飾子を適用する。最終結果に~/が残る場合は:p要求でホーム展開してからファイル操作へ進む。エスケープした先頭tildeは展開しない。I/Oで同一性を確認した相対値もBufferIdの別名へ登録し、現在ファイルの上書き保護・metadata照合を維持する。
+rv-ex sends a leading :p and subsequent :./:~/8 together in one I/O request, then applies the remaining lexical modifiers to the returned value. If the final value still contains ~/, issue a :p request to expand home before starting the file operation. Escaped leading tildes stay literal. Register relative values whose identity was verified by I/O as BufferId aliases, preserving overwrite protection and metadata checks for the current file.
 
-cwd内で起動したNativeとの全状態比較により、Vimは起動ファイル名もcwd相対へ短縮することを確認した。main/ex-driverはI/O境界のstartup_filenameを通して初期表示名を合わせる。外側の名前は元表記を保持する。見直し条件はcwd変更、リンク、ホーム相対表記や名前追従の追加Native反例。
+Full-state comparison with native Vim started inside cwd confirmed that Vim also abbreviates the startup filename relative to cwd. main/ex-driver use the I/O boundary's startup_filename to match the initial display name. Paths outside cwd retain their original spelling. Revisit with additional native counterexamples involving cwd changes, links, home-relative names, or name tracking.
 
 
-## 番号付きファイル名展開
+## Numbered Filename Expansion
 
-#の直後のASCII数字列をcheckedなu32として消費し、0は代替名、正の番号はEditorの既存buffer_numbersから名前を参照する。先頭ゼロを許可し、未登録/無名/桁あふれでは保存要求や後続Exを実行しない。数字列以降は既存修飾子処理へ渡す。番号の名前検索はI/Oを行わない読み取りAPIとしてengineへ置く。見直し条件はNativeで番号解釈や名前の割当順に反例が出た場合。
+Consume the ASCII digits immediately after # as a checked u32. 0 uses the alternate name, and positive numbers look up names in Editor's existing buffer_numbers. Allow leading zeros. Unregistered numbers, unnamed buffers, or digit overflow prevent the save request and subsequent Ex commands from running. Pass the text after the digits to existing modifier processing. The number-to-name lookup is a read-only engine API without I/O. Revisit if native observations contradict number interpretation or name assignment order.
 
 
-## 環境変数展開の前処理
+## Environment Variable Expansion Preprocessing
 
-expand_environmentはPathと変数参照callbackを受け、$NAME/${NAME}の定義済み・非空の値を一度だけ展開する。値と元パスの原バイトを保持し、値末尾と後続先頭のslashが重複する場合は後続を一つ消費する。escape、未定義、空値、不完全なbraceは後段へ保持する。Vimのmisc1.c expand_env_escと実Exの保存先で確認した規則を使う。
+expand_environment takes a Path and variable lookup callback and expands defined, nonempty $NAME/${NAME} values once. Preserve the raw bytes of the value and original path. If the value ends and the following text begins with a slash, consume one slash from the latter. Preserve escapes, undefined variables, empty values, and incomplete braces for later processing. Follow the rules confirmed in Vim's misc1.c expand_env_esc and actual Ex save destinations.
 
-Vimの未解決変数には後段のwildcard/shell展開が関わり、$MISSINGと${MISSING}で最終結果が異なる。前処理だけをExの環境展開完了とは扱わない。環境全体を収集せず、要求された名前をcallbackで取得する。今回のNative検証は合成したRV_PATH_TESTだけを子プロセスへ渡し、既存HOME等を変更しない。見直し条件は実Exの展開順・escape・原バイトに反例が見つかった場合。
+Vim's later wildcard/shell expansion handles unresolved variables, and $MISSING and ${MISSING} produce different final results. Preprocessing alone leaves Ex environment expansion incomplete. Look up only the requested names through a callback, without collecting the whole environment. This native verification passed only the synthetic RV_PATH_TEST to the child process and kept existing HOME and other variables intact. Revisit if actual Ex supplies a counterexample for expansion order, escapes, or raw bytes.
 
 
-## 環境前処理後の展開経路
+## Expansion Paths After Environment Preprocessing
 
-prepare_environmentは前処理済みパターンをEnvironmentExpansion::InternalまたはShellで返す。基準Vim filepath.c has_env_varと後段委譲に合わせ、escapeされていない$または先頭~が残る場合だけ環境未解決のShell経路にする。変数値に含まれる$も対象とし、lookupを再帰実行しない。Internalは環境変数が残らないという分類であり、globや他の特殊文字の処理完了を意味しない。どちらも元バイトとescapeを保持し、ファイル操作へ直接渡す成功値として使わない。後段のシェル処理とEx接続は未実装として残す。
+prepare_environment returns the preprocessed pattern as EnvironmentExpansion::Internal or Shell. Following reference Vim filepath.c has_env_var and its later dispatch, use the unresolved-environment Shell path only if an unescaped $ or leading ~ remains. This includes $ appearing in a variable value, with no recursive lookup. Internal means no environment variables remain, while glob and other special-character processing may still be pending. Both paths preserve raw bytes and escapes and cannot be used directly as successful file-operation values. Later shell processing and Ex integration remain open.
 
 
-## globのパス要素照合
+## Matching Glob Path Components
 
-glob_component_matchesは単一要素の*・?・文字クラス・escapeを扱う。ByteTextの原バイトをUnicodeとは異なるsymbolへ変換し、?はUTF-8文字または原バイト一つを消費する。Vimに合わせ[!a]は集合、[^a]は否定とし、先頭dotはliteralなdotで始まるpatternだけに許可する。エスケープしたクラス内のハイフンを範囲にしない。照合は動的計画法で、バックトラックの再帰を使わない。
+glob_component_matches handles *, ?, character classes, and escapes in a single component. Convert ByteText raw bytes to symbols distinct from Unicode. ? consumes one UTF-8 character or raw byte. Match Vim by treating [!a] as a set and [^a] as negation, and allow a leading dot only for a pattern starting with a literal dot. An escaped hyphen inside a class does not form a range. Matching uses dynamic programming without recursive backtracking.
 
-再帰globとbraceはこの関数で近似せずエラーとする。ファイルシステム走査、名前付き文字クラス等の追加構文、再帰/brace、シェル経路、Ex接続は後続作業として残す。要素照合の一致をglob全体の完了とは扱わない。見直し条件はNativeの通常glob・Unicode・原バイト・隠し名に反例が出た場合。
+Reject recursive glob and braces in this function to avoid approximate handling. Filesystem traversal, additional syntax such as named character classes, recursive glob/braces, the shell path, and Ex integration remain subsequent work. Component matches verify only that part of globbing. Revisit if native evidence contradicts ordinary globs, Unicode, raw bytes, or hidden names.
 
 
-## 通常globの実パス列挙
+## Enumerating Real Paths for Ordinary Globs
 
-glob_pathsは明示cwdから各要素を照合し、ファイル/ディレクトリ/リンクをたどって候補を列挙する。該当なしは空配列で、呼出側の未一致時ポリシーを混ぜない。末尾slashはディレクトリだけに許可し、壊れたリンクはVimの通常globと同じく除外する。存在しない親・非ディレクトリ・アクセス不可の親は候補なしとし、その他のI/O失敗は返す。結果は原バイト順に並べ、./、..、重複slashなどの表示表記を保持する。再帰/braceや追加構文、シェル経路、Exの単一候補選択は後続作業。見直し条件はNative列挙結果・エラー・表示順に反例が出た場合。
+glob_paths matches each component from an explicit cwd and traverses files, directories, and links to enumerate candidates. No matches yield an empty array, leaving no-match policy to callers. A trailing slash requires a directory, and broken links are excluded as in ordinary Vim globs. Missing, non-directory, or inaccessible parents yield no candidates. Return other I/O failures. Sort results by raw bytes and preserve display spellings such as ./, .., and repeated slashes. Recursive glob/braces, additional syntax, the shell path, and Ex single-candidate selection remain subsequent work. Revisit if native enumeration, errors, or display order supply a counterexample.
 
 
-## globの名前付き文字クラス
+## Named Character Classes in Globs
 
-globの集合構文内で[:alnum:]/alpha/blank/cntrl/digit/graph/lower/print/punct/space/upper/xdigitを認識し、通常の文字/範囲との和集合と先頭^による否定を処理する。Nativeと基準ソースに従いalpha等はASCII、lower/upperはUnicode（lowerではª/ºを除く）、printはVimの非表示範囲を除く。名前付き項目をまたいでハイフン範囲を作らない。未知のクラスは近似せず明示エラー。既存のliteral dotによる隠し名規則は保持する。見直し条件はUnicode版・追加クラス・原バイトでNative反例が出た場合。
+Recognize [:alnum:]/alpha/blank/cntrl/digit/graph/lower/print/punct/space/upper/xdigit inside glob sets. Support unions with ordinary characters and ranges and negation via leading ^. Following native behavior and the reference source, alpha and similar classes are ASCII, lower/upper are Unicode (lower excludes ª/º), and print excludes Vim's non-display ranges. A hyphen range cannot cross a named item. Unknown classes produce an explicit error. Keep the literal-dot rule for hidden names. Revisit if native behavior contradicts the Unicode version, additional classes, or raw-byte handling.
 
 
-## Unix特殊globの先行分岐
+## Early Dispatch for Special Unix Globs
 
-Nativeの{a,a}は重複を保持し、{a}はaへ展開されない。基準VimのUnix SPECIAL_WILDCHARはbacktick/単引用符/{で、環境前処理より先に機種依存のシェル経路へ委譲する。braceを通常globへ独自展開して全体sort/dedupする案は採らない。prepare_filename_patternでescape・改行停止・閉じ括弧の存在を基準ソースへ合わせて判定し、特殊パターンは環境置換前の原バイトで渡す。`=expr`はVim式でありシェルへ流さず未対応エラーにする。
+Native {a,a} retains duplicates, and {a} does not expand to a. Reference Vim's Unix SPECIAL_WILDCHAR covers backticks, single quotes, and {, and delegates to a platform-specific shell path before environment preprocessing. Expanding braces independently in ordinary globbing and then sorting/deduplicating everything was rejected. prepare_filename_pattern checks escapes, newline termination, and the presence of closing delimiters according to the reference source. Pass special patterns as raw bytes before environment substitution. `=expr` is a Vim expression, so report it as unsupported without sending it to the shell.
 
-基準Vimの現在のshellは/usr/bin/zshであることを観測した。後続の実行サービスはshellを明示的に受け取り、その設定に従う必要がある。今回の分岐だけをbrace展開やシェル展開の実装完了とは扱わない。
+The current shell observed in reference Vim is /usr/bin/zsh. The later execution service must take an explicit shell and honor that setting. This branch alone leaves brace and shell expansion pending.
 
 
-## 設定shellによるファイル名の実展開
+## Actual Filename Expansion with the Configured Shell
 
-shell_expand_pathsは明示したshell/cwdとKEEPDOLLAR相当フラグを受ける。通常の内部パターンはglob_pathsへ渡し、特殊パターンだけをshellへ渡す。VimのSHELL_SPECIALとbacktick内外の規則に従ってコマンドを作り、zshでは-Gとprint -N、POSIX sh系ではvimglob関数で出力する。全体backtickは直接実行して改行区切りで読む。存在しない候補を除き、ディレクトリにはslashを付ける。順序と重複を保ち、全体sort/dedupしない。
+shell_expand_paths takes an explicit shell/cwd and a flag equivalent to KEEPDOLLAR. Ordinary internal patterns go to glob_paths, and only special patterns go to the shell. Build commands according to Vim's SHELL_SPECIAL and rules inside and outside backticks, using -G and print -N with zsh and a vimglob function with POSIX sh shells. Run an entirely backtick-quoted command directly and read newline-delimited output. Exclude nonexistent candidates and append a slash to directories. Preserve order and duplicates without global sorting or deduplication.
 
-csh等の未対応出力形式は明示エラーとし、失敗したプロセスもエラーにする。式展開は実行しない。これは通常glob相当の存在確認モードであり、Exの新規保存先を許すNOTFOUNDポリシーや取消/timeout、設定オプションとExへの接続は後続作業とする。見直し条件はshell設定・区切り・特殊文字でNative反例が出る場合。
+Return explicit errors for unsupported output formats such as csh and for failed processes. Do not execute expression expansions. This mode checks existence like ordinary globbing. The NOTFOUND policy that allows new Ex save destinations, cancellation/timeouts, settings, and Ex integration remain subsequent work. Revisit if native evidence contradicts shell settings, separators, or special characters.
 
 
-## 新規保存先と単一候補選択
+## New Save Destinations and Selecting One Candidate
 
-expand_filename_candidatesへallow_missingを明示し、既存専用のshell_expand_pathsはfalseで委譲する。内部globが該当なしなら元パターンを一段unescapeして新規候補へ戻す。shellの結果では不存在候補と空候補も候補数として保持し、出力ゼロなら元パターンを保持する。末尾NUL/改行は終端だけを除き、空引数を落とさない。single_filenameは候補がちょうど一つかつ非空の場合だけ受理し、重複でも複数なら拒否する。どちらのポリシーもglob結果を独自sort/dedupしない。
+Give expand_filename_candidates an explicit allow_missing flag. The existing-files-only shell_expand_paths delegates with false. If internal globbing finds no match, unescape the original pattern once and return it as a new-file candidate. In shell results, preserve nonexistent and empty candidates when counting, and keep the original pattern if there is no output. Strip only the terminating NUL/newline and retain empty arguments. single_filename accepts exactly one nonempty candidate and rejects multiple candidates even if identical. Neither policy independently sorts or deduplicates glob results.
 
-基準Vimのwrite!でmissing*は新規名を保持し、{new,new}/{,new}も複数エラーになることを確認した。未対応shellのエラー、timeout/取消、shell設定、要求/応答とExへの接続は後続作業であり、この候補選択だけでファイルMVPを完了とはしない。
+Reference Vim's write! confirmed that missing* retains the new name and {new,new}/{,new} produce multiple-candidate errors. Unsupported-shell errors, timeout/cancellation, shell configuration, request/response handling, and Ex integration remain subsequent work. The file MVP remains open after candidate selection.
 
 
-## ファイル名展開のI/Oパイプライン
+## I/O Pipeline for Filename Expansion
 
-resolve_filename_patternはEx用の初期環境前処理、内部globまたはshell展開、新規パス保持、単一候補選択を接続し、選択値と絶対名を返す。Exのexpand_env_escはgen_expand_wildcardsより前にも走るため、定義済み${NAME}をbraceとして先にshellへ渡さない。未解決変数をshellへ渡す場合はKEEPDOLLARを有効にする。変数参照はcallbackへ指定名だけを渡す。
+resolve_filename_pattern connects initial Ex environment preprocessing, internal glob or shell expansion, new-path retention, and single-candidate selection, returning the selected value and absolute name. Ex runs expand_env_esc before gen_expand_wildcards too, so do not pass a defined ${NAME} to the shell as a brace expression first. Enable KEEPDOLLAR when passing unresolved variables to the shell. Pass only the requested name to the variable lookup callback.
 
-変数値から特殊構文が現れるケースはNativeの追加互換性検証が必要で、現時点では明示未対応エラーとする。literalな保存名として成功させない。新規候補を保持する場合も、シェル出力の終端separator一つを除去し、実引数の空文字とは区別する。cancel/timeout・shell設定・Ex要求への接続と、上記特殊構文は後続作業として残す。
+Special syntax introduced by a variable value requires further native compatibility verification and currently returns an explicit unsupported error. It cannot succeed as a literal save name. When retaining new candidates, also strip just one terminating separator from shell output and distinguish it from an actual empty argument. Cancellation/timeout, shell settings, Ex request integration, and the special syntax above remain open.
 
 
-## Exからの環境・glob展開要求
+## Environment and Glob Expansion Requests from Ex
 
-ExpandFilenameはパターンと要求IDを持ち、既存PendingExの履歴/再開/取消経路を使う。rv-exは引用済み文字の位置を保持し、ワイルドカードを含む全体パターンでescapeを復元する。%/#から挿入したファイル名中の特殊文字もliteralとして保持する。応答のパスはExへ埋め戻さず、そのままFileCommandへ渡す。
+ExpandFilename holds the pattern and request ID and uses existing PendingEx history, resumption, and cancellation paths. rv-ex tracks the positions of quoted characters and restores escapes in the complete wildcard pattern. Special characters in names inserted by %/# stay literal as well. Pass the response path directly to FileCommand without reinserting it into Ex.
 
-main/ex-driverはcwdとSHELL（未設定なら/bin/sh）を取得し、I/O側のパイプラインを呼ぶ。環境参照は指定名だけを取得する。shellオプションの:set対応、プロセスのcancel/timeout、変数値由来の特殊構文と再帰globは未完了として残す。
+main/ex-driver obtain cwd and SHELL, defaulting to /bin/sh if unset, and call the I/O pipeline. Environment lookup gets only the requested variable. :set support for the shell option, process cancellation/timeout, special syntax introduced by variable values, and recursive glob remain open.
 
 
-## 展開プロセスの期限と取消
+## Expansion Process Deadline and Cancellation
 
-run_expansion_processは専用process groupで子を起動し、stdout/stderrを別々のreaderで並行読込する。親の終了だけで完了とせず、両pipeが閉じるまで監視する。期限またはAtomicBoolによる取消時には所有するgroupへKILLし、親をwaitして回収する。I/O層のシェル展開はこの実行器を使い、現段階では10秒の既定期限を設ける。UIの取消token接続は後続作業である。
+run_expansion_process starts the child in its own process group and reads stdout/stderr concurrently in separate readers. Completion requires both pipes to close even if the parent already exited. On timeout or AtomicBool cancellation, send KILL to the owned group and wait to reap the parent. The I/O layer uses this runner for shell expansion, with a default deadline of 10 seconds at this stage. UI cancellation token integration remains future work.
 
-グループ停止には、既にlockされたrustix 1.1.6をprocess feature付き直接依存へ追加した。新しいcrate版を取得せず、安全なkill_process_group APIを使って独自unsafeコードを避ける。Linux限定の既定値へ従う。見直し条件はchild/pipeの生存、取消競合、設定期限や性能の反例。
+For group termination, add the already locked rustix 1.1.6 as a direct dependency with the process feature. Use the safe kill_process_group API without fetching a new crate version or writing custom unsafe code. Follow the Linux-only default. Revisit if child/pipe survival, cancellation races, configured deadlines, or performance supply counterexamples.
 
 
-## 展開パイプラインへの制御の引渡し
+## Passing Control Through the Expansion Pipeline
 
-ExpansionControlはshell実行のtimeoutと取消AtomicBool参照を持ち、resolve_filename_pattern_controlledからexpand_filename_candidates_controlled、run_expansion_processへ同じ制御を渡す。既存APIは10秒/取消なしの既定制御で委譲する。起動前とパイプライン境界で取消を確認し、既に取消された要求は変数参照やプロセス起動を行わない。通常globの走査中の細かな取消や、UI要求IDからtokenを取り出すregistryは後続の接続単位とする。この型追加だけを物理Ctrl-Cによる実プロセス取消完了とは扱わない。
+ExpansionControl holds the shell execution timeout and a reference to a cancellation AtomicBool. Pass the same control from resolve_filename_pattern_controlled through expand_filename_candidates_controlled to run_expansion_process. Existing APIs delegate with the default control of 10 seconds and no cancellation. Check cancellation before startup and at pipeline boundaries, skipping variable lookups and process launches for requests already cancelled. Fine-grained cancellation during ordinary glob traversal and a registry to find tokens by UI request ID remain separate integration tasks. Physical Ctrl-C cancellation of a real process still needs that wiring.
 
 
-## 展開ワーカーの要求IDと世代
+## Expansion Worker Request IDs and Generations
 
-ExpansionRegistryは実行ループ側が単独所有し、ワーカーはExpansionLeaseだけを所有する。登録中のID重複はエラーとし、取消は登録を外してtokenへ通知する。古いleaseの完了時はArcの同一性で世代を照合してから除去し、取消後に同じIDが再利用されても新要求を守る。registry破棄時は残る全tokenを取消し、lease破棄では他要求を取消さない。Mutex内では登録操作とAtomicBoolの書込みだけを行い、プロセス待機やI/Oを行わない。UI通知の接続は次の単位であり、物理Ctrl-C完了とは扱わない。見直し条件は競合や要求ID管理の反例。
+The main loop owns ExpansionRegistry exclusively, and workers hold only ExpansionLease. Reject duplicate registered IDs. Cancellation removes the registration and signals the token. When an old lease completes, check its generation by Arc identity before removal, protecting the new request if an ID is reused after cancellation. Dropping the registry cancels all remaining tokens. Dropping a lease does not cancel other requests. Keep the Mutex limited to registration operations and AtomicBool writes, with no process waits or I/O. UI notification integration comes next, with physical Ctrl-C still pending. Revisit for race or request ID counterexamples.
 
 
-## 物理Ctrl-Cと展開要求の接続
+## Connecting Physical Ctrl-C to Expansion Requests
 
-engineは保留中のファイル名要求を取り消す際にCancelFilenameを一度だけ返す。実行ファイルのsubmitはこのIDをregistryへ渡し、ExpandFilenameワーカーは登録leaseから10秒/取消tokenを取得してcontrolled APIへ渡す。ResolveFilename/ModifyFilenameの取消通知も同じ型で返すが、登録がなければ何もしない。保存・読込の中断時にはこのEffectを発行せず、既存の処理を保つ。実行ループのregistry破棄も未完了shellへ取消を伝える。
+engine returns CancelFilename exactly once when cancelling a pending filename request. The executable's submit passes the ID to the registry. The ExpandFilename worker obtains the 10-second timeout and cancellation token from the registered lease and passes them to the controlled API. Cancel ResolveFilename/ModifyFilename with the same notification type. If no registration exists, do nothing. Save and load interruptions retain their existing handling and issue no such Effect. Dropping the registry in the main loop also cancels unfinished shell work.
 
-pty回帰はshellのstarted marker後に物理Ctrl-Cを送信し、2秒以内に後続の保存・終了ができ、端末設定が戻り、3秒後のfinished markerが生成されないことを独立に検査する。通常glob走査中の細かな取消とshell/期限の設定オプションは後続とする。見直し条件は取消と完了の競合、子孫プロセス残留、後続Typed入力の欠落。
+The pty regression sends physical Ctrl-C after the shell's started marker. It independently checks that a subsequent save and exit complete within 2 seconds, terminal settings are restored, and no finished marker appears after 3 seconds. Fine-grained cancellation during ordinary glob traversal and options for the shell/deadline remain future work. Revisit for cancellation/completion races, surviving descendants, or dropped subsequent Typed input.
 
 
-## 通常globの協調的な取消と残り時間
+## Cooperative Cancellation and Remaining Time for Ordinary Globs
 
-ExpansionDeadlineはcontrolled APIの入口で開始し、取消tokenと経過時間を確認する。内部globとshellには残り時間だけを渡す。環境参照の呼出しや出力行の解釈で使った時間も要求の期限に含め、最終の絶対名解決後にも確認する。通常globは各パス要素・親・ディレクトリエントリ・名前照合のtokenと1024文字ごとに制御を確認し、候補の整列前後にも確認する。中断時は結果全体をErrにし、部分候補や不存在名へのfallbackを返さない。
+ExpansionDeadline starts at the controlled API boundary and checks the cancellation token and elapsed time. Pass only the remaining time to internal globbing and shell execution. Time spent calling environment lookup and parsing output lines counts against the deadline. Check again after resolving the final absolute name. Ordinary globbing checks control at each path component, parent, directory entry, and name-matching token, every 1024 characters, and before and after sorting candidates. On interruption, return Err for the entire operation. Partial candidates and fallback to nonexistent names are discarded.
 
-OSのread_dir/metadataやユーザー指定lookupの呼出しそのものを強制中断する設計ではなく、復帰した時点で確認する。シェルプロセスは従来どおりprocess group停止で扱う。単体テストの注入checkpointで列挙/照合の途中の失敗を確定的に起こし、公開パイプラインは期限ゼロと遅いlookupで確認する。見直し条件は大量候補の整列・低速ファイルシステム・巨大patternで取消遅延が問題になる反例。
+An OS read_dir/metadata call or user-supplied lookup itself runs to return, then control is checked. Shell processes still use process group termination. Unit tests inject checkpoints to deterministically fail mid-enumeration or mid-match. The public pipeline is verified with a zero deadline and a slow lookup. Revisit if large sorts, slow filesystems, or huge patterns expose problematic cancellation delays.
 
 
-## 環境値から現れる特殊展開
+## Special Expansion Introduced by Environment Values
 
-Vim 8.2.3995のex_docmd.c:expand_filenameは環境前処理後にwildcardを再判定し、misc1.c:expand_env_escはesc指定時に代入する環境値の空白/タブをescapeする。ローカルNativeのwrite実測でも環境値{new}、引用符付き名、出力のない`true`は保存先になり、複数braceは拒否される。一律の未対応エラーはこの挙動と異なるため除去した。
+Vim 8.2.3995's ex_docmd.c:expand_filename rechecks wildcards after environment preprocessing, and misc1.c:expand_env_esc escapes spaces and tabs in substituted environment values when esc is set. Local native write observations confirmed that an environment value of {new}, a quoted name, or a `true` with no output can become a save destination, while braces producing multiple candidates are rejected. Removed the blanket unsupported error because it differed from this behavior.
 
-公開のexpand_environmentは従来の前処理値を保ち、Exのresolve_filename_patternだけで代入値の空白/タブをescapeする。後段のglobやshellでescapeを消費するため、環境値内のbackslashを空白とともに保持できる。既存の`touch injected`を含む環境値は、Vim同様に空白が先にescapeされ、コマンド名が解決できず副作用を起こさないことを維持する。これは環境由来のコマンド実行を禁止する規則ではなく、Vimの展開順序に合わせるもの。複雑な入れ子の変数/バッククォート、shell設定や未対応構文は引き続き検証が必要。見直し条件はNative差分の反例。
+The public expand_environment retains its existing preprocessed result. Only Ex's resolve_filename_pattern escapes spaces and tabs in substituted values. Later glob or shell processing consumes the escapes, preserving backslashes in environment values alongside spaces. The existing environment value containing `touch injected` still has its space escaped first, as in Vim, so the command name cannot resolve and produces no side effect. This matches Vim's expansion order and does not prohibit environment-derived command execution in general. Complex nested variables/backticks, shell settings, and unsupported syntax still need verification. Revisit for native differential counterexamples.
 
 
-## 再帰globの経路・重複・深さ
+## Recursive Glob Paths, Duplicates, and Depth
 
-Vim 8.2.3995のfilepath.c:unix_expandpathとローカルNative実測に合わせ、再帰globは`**`だけでなく要素内の連続した星からも開始する。最初の要素を照合した後の子孫では`**`として照合し、元の接頭/接尾部分は要求しない。独立した`**/`は0階層を試すが、末尾のディレクトリ区切りだけを省略して親自身を候補へ加えない。各遷移を明示したstackで処理してRustの呼出しstackを増やさず、各状態と列挙/照合で既存の取消・期限を確認する。
+Following Vim 8.2.3995's filepath.c:unix_expandpath and local native observations, recursive globbing starts both on a standalone `**` and on consecutive stars inside a component. After matching the initial component, match descendants as `**` without requiring the original prefix or suffix. A standalone `**/` tries 0 levels, but does not drop only the final directory separator to add the parent itself. Process explicit transitions on a stack without growing Rust's call stack. Check existing cancellation and deadline controls at each state and during enumeration and matching.
 
-Nativeは`**/**/leaf`などで同一パスを複数返すので、結果のdedupを外して経路ごとの候補を保つ。inode単位の訪問済み管理も導入せず、別名のsymlinkもたどる。再帰呼出しはNativeと同じ100回を上限とし、それぞれの呼出しで直下を照合するため、`**/leaf`は101階層目のleafまでを含む。OSがリンク循環や長すぎる名前でopendirを拒否する場合は、その枝を候補なしとして扱う。取消/期限のErrは枝だけに隠さず全体へ返す。見直し条件は深さ・区切り・重複・リンク・複合要素のNative反例。
+Native Vim returns the same path multiple times for patterns such as `**/**/leaf`, so remove result deduplication and retain each path's candidate. Follow symlink aliases without tracking visited inodes. Limit recursive calls to 100, matching native Vim. Each call also matches its immediate children, so `**/leaf` includes leaf through depth 101. If the OS refuses opendir because of a link cycle or overlong name, treat that branch as yielding no candidates. Propagate cancellation/timeout Err to the whole request. Revisit for native counterexamples involving depth, separators, duplicates, links, or compound components.
 
 
-## shellオプションの定義表と要求時の値
+## Shell Option Definition Table and Value at Request Time
 
-設計書のOptionDef/OptionValue/OptionScopeをengineへ追加し、最初にglobal文字列shell/shを登録する。Linuxのshellパスを損なわないようStrはOsStringとする。engineは環境を読まず、実行ファイルと差分driverが起動時のSHELLを値と既定値に注入する。未定義時は/bin/shへ戻るが、明示した空の値は保持する。型の違う更新を拒否し、未知名はエラーにする。runtime既定値は定義表の通常既定値とは別に保持してsh&で復帰できるようにする。
+Add the design's OptionDef/OptionValue/OptionScope to engine, starting with the global string shell/sh. Use OsString for Str to preserve Linux shell paths. The executable and differential driver inject startup SHELL as the value and default, keeping environment reads out of engine. Fall back to /bin/sh when undefined and preserve an explicitly empty value. Reject updates of the wrong type and unknown names. Store the runtime default separately from the table's ordinary default so sh& can restore it.
 
-Exのset実行は定義表で正式名/省略形を解決し、文字列の代入・append/prepend・最初の一致部分の除去・照会・リセットを行う。複数指定は順に反映し、後段の不正指定で前段の成功を巻き戻さない。同期setの後続はExecutorのループへ戻し、長い連続コマンドでRustのstackを増やさない。ExpandFilenameには現在のshell PathBufを複製し、workerが後から環境やEditorを再参照しない。Bool/Int演算・他の定義・local scope・環境値を含むset代入の展開・shellcmdflag等は未完了であり、set全体のチェックを完了にしない。見直し条件はNativeの文字列構文・照会・既定値・連続実行の反例。
+Ex set execution resolves full names and abbreviations from the definition table and supports string assignment, append/prepend, removing the first matching substring, querying, and resetting. Apply multiple arguments in order and preserve earlier successes when a later argument is invalid. After synchronous set, return to the Executor loop so long command chains do not grow Rust's stack. ExpandFilename copies the current shell PathBuf and the worker does not reread the environment or Editor afterward. Bool/Int operations, other definitions, local scope, expansion of environment values in set assignments, shellcmdflag, and related work are still pending. Keep the overall set check open. Revisit for native counterexamples involving string syntax, queries, defaults, or chained execution.
 
 
-## shell失敗時のfallbackと無言のEx継続
+## Fallback on Shell Failure and Silent Ex Continuation
 
-設定shellを/bin/falseにした実Ex差分で、通常展開の失敗時にNativeは元の引用符付き名へ保存することを確認した。os_unix.c:mch_expand_wildcardsは非ゼロ終了時、STYLE_BTならFAIL、その他はnotfoundへ進む。新規名を許す通常展開は起動失敗/非ゼロ終了でliteral_patternへ戻す。basenameにshを含まないプログラムも通常のecho形式で呼び出す。cshの出力形式は引き続き未実装。
+Real Ex comparisons with the shell set to /bin/false confirmed that native Vim saves to the original quoted name when ordinary expansion fails. On a nonzero exit, os_unix.c:mch_expand_wildcards returns FAIL for STYLE_BT and takes the notfound path otherwise. Ordinary expansion allowing new names falls back to literal_pattern on launch failure or nonzero exit. Programs without sh in their basename also use the ordinary echo form. csh output format remains unimplemented.
 
-さらに実ptyでは、失敗したバッククォートのファイル操作が保存せず、エラーを出さないまま後続のq!を実行した。この状態を通常のErrへ潰すと後続を止めてしまうため、Ex専用I/O APIはResult<Option<ResolvedFilename>, IoError>とし、Ok(None)をFilenameExpansionSkippedへ写像する。engineは保留IDを検証して一度消費し、ExHandler::skip_filenameが純粋に元のコマンドを解析して残りを実行する。取消後/古い通知は無視し、成功したパスのalias登録や保存を行わない。既存のI/O単独APIは同じ失敗をErrで返す契約を保つ。
+A real pty also showed that a failed backtick file operation performed no save, emitted no error, and continued to q!. An ordinary Err would stop continuation, so the Ex-specific I/O API uses Result<Option<ResolvedFilename>, IoError> and maps Ok(None) to FilenameExpansionSkipped. engine verifies and consumes the pending ID once, and ExHandler::skip_filename purely parses the original command and executes the remainder. Ignore cancelled or stale notifications. A skipped operation neither registers a successful path alias nor saves. The existing standalone I/O API continues to return Err for the same failure.
 
-プロセス内部のエラーはSpawnとOtherに分け、メッセージ文字列から失敗種別を推測しない。取消・期限切れ・pipe読込エラーはOtherなので、元名へのfallbackや無言の省略へ変換しない。見直し条件はNativeのshell失敗・後続Ex・生成入力の反例。
+Distinguish Spawn from Other internal process errors without inferring failure types from message strings. Cancellation, timeout, and pipe read errors are Other, so they produce neither fallback to the original name nor silent skipping. Revisit for native counterexamples involving shell failure, subsequent Ex, or generated input.
 
 
-## shellcmdflagの引数境界と要求時の値
+## shellcmdflag Argument Boundaries and Value at Request Time
 
-Vim 8.2.3995のos_unix.c:unix_build_argvに合わせ、shellcmdflag/shcfの既定値を-cとして定義表へ登録し、ExpandFilenameがOsStringを複製する。I/OのExpansionShellはprogramとcommand_flagの参照を持ち、設定付きEx解決APIからshell起動まで渡す。既存のPathだけを取るAPIは-cを与えて従来の契約を保つ。
+Following Vim 8.2.3995's os_unix.c:unix_build_argv, register shellcmdflag/shcf with a default of -c in the definition table and have ExpandFilename copy the OsString. I/O's ExpansionShell borrows program and command_flag and carries them from the configured Ex resolution API through shell launch. Existing APIs taking only a Path supply -c and preserve their contract.
 
-flagは空白とタブで分割するがshellの引用符解析を行わず、引用符もargvに含める。空のflagは引数を追加せず、先頭空白がある場合は最初に空の引数を追加する。この境界はNativeソースと実Exのargv記録で確認した。Nativeの末尾script引数には一時出力ファイルへのredirectが加わり、Rustはpipeで収集するため、差分はflagのargvと総引数数を比較し、scriptの意味は全状態と保存内容で照合する。
+Split the flag on spaces and tabs without shell quote parsing, so quotes are included in argv. An empty flag adds no argument. Leading whitespace adds an initial empty argument. This boundary was confirmed in the native source and actual Ex argv captures. Native Vim appends a redirect to a temporary output file to the final script argument, while Rust collects output through a pipe. Differential comparisons therefore check the flag's argv and total argument count, and compare script semantics through full state and saved contents.
 
-Typedのset値に引用したタブが消える反例も実Exで得たため、コマンドライン入力でbackslash直後のタブを保持する。未引用タブの補完やCtrl-Vによる一般の制御文字入力は別の未完了項目である。shellquote/shellxquote、shell値そのものの追加argv解析、set値の環境展開は引き続き未完了。見直し条件は引数境界、raw bytes、設定変更と要求発行の競合、Nativeの終了状態の反例。
+Real Ex supplied a counterexample in which a quoted tab in a Typed set value disappeared. Preserve a tab immediately after a backslash in command-line input. Completion on unquoted tabs and arbitrary Ctrl-V control-character input remain separate open items. shellquote/shellxquote, additional argv parsing for the shell value itself, and environment expansion in set values are also pending. Revisit for counterexamples involving argument boundaries, raw bytes, races between settings changes and request issuance, or native exit status.
 
 
-## OptionDefの所有crate
+## Crate Ownership of OptionDef
 
-チェックリストではOptionDefの表をrv-exとしていたが、Editorは設定の型検査・既定値・Effectへ渡す現在値を必要とする。rv-exへ依存させず同じ定義を参照するため、データモデルのOptionDefと表はrv-engineが所有し、rv-exはこの公開表でset構文を解決する。構文解析/実行と状態の依存方向を保つための所有先だけの変更で、対象scopeや要求構文を削減しない。チェックリストの所有名を修正し、未検証の全体チェックは未完了のままとした。見直し条件は拡張が動的にオプションを登録する段階で注入方式が必要になった場合。
+The checklist put the OptionDef table in rv-ex, but Editor needs type checks, defaults, and current values for Effects. rv-engine owns the OptionDef data model and table so both crates can use the same definition without depending on rv-ex from engine. rv-ex resolves set syntax using the public table. The ownership change preserves the dependency direction between parsing/execution and state without reducing scope or required syntax. Corrected the checklist's ownership entry and kept the unverified overall check open. Revisit if dynamically registered options require injection when extensions are added.
 
 
-## shellの引用設定とファイル名展開
+## Shell Quoting Settings and Filename Expansion
 
-Native Vim 8.2.3995のmisc2.c:call_shellはshellxquoteをスクリプト全体へ加える。shellquoteの参照先はex_cmds.c等の外部コマンドであり、ファイル名展開では使わない。shq/sxq/sxeを空のglobal文字列として定義表へ加え、ExpandFilenameはsxq/sxeだけを要求発行時に複製する。shqの値/照会は扱うが、外部!:等の実行側は引き続き未完了。
+Native Vim 8.2.3995's misc2.c:call_shell applies shellxquote to the entire script. References to shellquote in ex_cmds.c and similar files concern external commands, and filename expansion does not use it. Add shq/sxq/sxe as empty global strings to the definition table. ExpandFilename copies only sxq/sxe at request time. shq values and queries work, while execution of external commands such as !: remains pending.
 
-sxqは先頭(で閉じ側)、先頭"(で閉じ側)"、その他は同じ文字列を使う。sxeのcaret escapeはsxqの先頭が(の場合だけで、strings.c:vim_strsave_escaped_ext同様に有効なUTF-8の複数バイト文字を丸ごと保ち、単バイト/不正バイトへ適用する。OsStringとByteTextを用いてraw bytesを壊さない。
+For sxq starting with (, use ) as the closer. For sxq starting with "(, use )". For other values, use the same string at both ends. sxe caret escaping applies only if sxq starts with (. As in strings.c:vim_strsave_escaped_ext, preserve valid multibyte UTF-8 characters intact and apply escaping to single or invalid bytes. Use OsString and ByteText to preserve raw bytes.
 
-Nativeの引用は出力リダイレクトも囲むため、引用したコマンドをpipe出力だけで扱うとsxeで>等を指定した場合の意味が変わる。sxqが非空の場合だけtempfile::Builderで所有する一時ディレクトリと未作成の出力名0を用意し、Nativeと同じ位置へリダイレクトを挿入してから囲む。子は既存のgroup/取消/期限付き実行器で監視し、成功時に出力を読み、全return経路でRAIIにより削除する。引用なしは従来のpipe出力を保つ。成功でも出力ファイルが存在しない場合、新規名を許す展開ではNativeのnotfound同様に元名へ戻す。見直し条件は引用とリダイレクトのNative反例、一時資源の残留、取消/期限やraw bytesの反例。
+Native quoting encloses the output redirect as well. Using only pipe output for a quoted command changes behavior when sxe includes characters such as >. Only when sxq is nonempty, create an owned temporary directory with tempfile::Builder and an unused output name 0. Insert the redirect in the same position as native Vim before wrapping. Monitor the child with the existing group/cancellation/deadline runner, read output on success, and clean up through RAII on every return path. Without quoting, preserve the existing pipe output. If a successful command creates no output file, expansion allowing new names falls back to the original name, like native notfound. Revisit for native quoting/redirect counterexamples, leftover temporary resources, or cancellation/deadline or raw-byte counterexamples.
 
 
-## shell値のUnix argv解析
+## Unix argv Parsing for the shell Value
 
-Vim 8.2.3995のmisc2.c:mch_parse_cmdとcharset.c:rem_backslash（Unix側）に合わせる。shell値は空白/タブで分割し、二重引用符を取り除き、backslashの次のバイトを文字として複写する。単一引用符を特別扱いせず、未閉じの二重引用符をエラーにしない。空の引用引数、末尾backslash、改行を含む引数、非UTF-8バイトを保持する。I/O境界のPath型は従来どおりだが、Unixのshell設定文字列として解釈することを明記した。
+Follow Vim 8.2.3995's misc2.c:mch_parse_cmd and Unix charset.c:rem_backslash. Split the shell value on spaces/tabs, remove double quotes, and copy the byte after a backslash literally. Single quotes receive no special treatment, and an unclosed double quote is accepted. Preserve empty quoted arguments, trailing backslashes, newlines within arguments, and non-UTF-8 bytes. The I/O boundary still takes a Path, now explicitly documented as a Unix shell setting string.
 
-解析したshellのargvへshellcmdflagとscriptを連結した後で実行ファイルを決める。Nativeのcall_shellは空shellをargv解析より前にエラーにするため、この条件を先に検査する。非空の空白だけのshellは解析結果が0引数となり、shellcmdflag側に/bin/sh -cを置ける境界を保つ。std::process::Commandへ引数ごとに渡し、余分なシェルによる評価を挟まない。既存のshell styleの判定、要求時の値の保持、引用、取消/期限を保つ。見直し条件は引用/escape/argv0/raw bytesのNative反例。
+Determine the executable after attaching shellcmdflag and the script to the parsed shell argv. Native call_shell rejects an empty shell before parsing argv, so check that first. A nonempty whitespace-only shell parses to 0 arguments, allowing /bin/sh -c in shellcmdflag. Pass each argument separately to std::process::Command without another shell evaluation layer. Preserve shell style detection, request-time values, quoting, cancellation, and deadlines. Revisit for native quoting, escape, argv0, or raw-byte counterexamples.
 
-## set中の引用タブとオプション属性
+## Quoted Tabs in set and Option Attributes
 
-新Nativeケースの先頭タブでargvと保存内容が同じでも:レジスタだけが異なる反例を得た。NativeのshellはP_EXPAND属性を持ち、ファイル名補完対象でのTabは入力文字として残らない。一方shellcmdflagはこの属性がなく、引用したTabを値に保持する。OptionDefへexpands_environment属性を追加し、ExHandlerの純粋な入力分類を通じ、rv-exがsetの最後のオプションを同じ定義表で判定する。setの字句分割を共有し、engineからrv-exへ依存しない。比較fieldを減らさず同じNativeケースを再実行する。
+A new native case with a leading tab matched argv and saved contents but differed in the : register. Native shell has the P_EXPAND attribute, so Tab in a filename completion target does not remain as an input character. shellcmdflag lacks the attribute and preserves a quoted Tab in its value. Add expands_environment to OptionDef and use ExHandler's pure input classification so rv-ex can check the last set option against the same definition table. Share set tokenization and keep engine independent of rv-ex. Rerun the same native case with all comparison fields.
 
-環境値の実展開とファイル名補完は後続の未完了項目であり、属性を加えたことだけで完了にしない。現段階のファイル名補完対象ではTabをリテラル挿入しない。見直し条件は補完の実装とCtrl-V等による制御文字入力を追加する時点。
+Actual environment expansion and filename completion remain open. The attribute alone does not implement either. At this stage, Tab is not inserted literally in filename completion targets. Revisit when implementing completion and control-character input such as Ctrl-V.
 
 
-## P_EXPAND代入の先頭空白と空shellの呼出し前検査
+## Leading Whitespace in P_EXPAND Assignments and Empty-Shell Validation
 
-新しい境界の実Exで、mch_parse_cmdだけから推測した「空shellでもflagsから起動できる」が反例となった。呼出し元misc2.c:call_shellはp_shが空なら先にemsgして-1を返す。バッククォートの空shellは通常のErrとし、後続Exも中断する。既存の無言のバッククォート失敗へ変換しない。通常展開は警告後の元名への保存という別の境界があり、現在のErrだけの経路では未対応のため次の修正項目とする。
+A new real Ex case disproved the inference from mch_parse_cmd alone that flags can launch a command even with an empty shell. The caller misc2.c:call_shell first calls emsg and returns -1 when p_sh is empty. An empty shell in backtick expansion returns an ordinary Err and stops subsequent Ex commands. It does not become a silent backtick failure. Ordinary expansion instead warns and saves to the original name, a separate case still pending because the current path can return only Err.
 
-さらにoption.c:option_expandとmisc1.c:expand_env_escはP_EXPANDの通常代入でskipwhiteを行う。設定値だけのNative比較でもsh=\ （空白）への代入は空文字になり、sh^=\ の前置は空白を保持した。rv-exの通常代入にこの純粋な前処理を追加し、追加/前置/除去には適用しない。非空の空白shellからflagsを実行ファイルにできる境界は前置等で値が保持された場合に限る。環境値の実展開とMAXPATHL等の前処理全体は別の未完了項目とする。見直し条件はNativeの型・代入演算・前処理順序の反例。
+option.c:option_expand and misc1.c:expand_env_esc also apply skipwhite to ordinary P_EXPAND assignments. In native option-only comparisons, sh=\ (space) assigned an empty string, while sh^=\ preserved the prepended space. Add pure preprocessing to ordinary rv-ex assignments only. Append, prepend, and removal skip it. A nonempty whitespace-only shell can use flags as the executable only when prepending or a similar operation preserves the value. Actual environment expansion and complete preprocessing, including MAXPATHL, remain open. Revisit for native counterexamples involving types, assignment operations, or preprocessing order.
 
 
-## MacroとTypedのTabの区別
+## Distinguishing Macro and Typed Tabs
 
-ファイル名補完のためのTab分類はTypedに限定する。Nativeのnormal! @aで引用Tabを含むsetを再生すると、shell値は/bin/sh<TAB>-eを保つことを実測した。Macro/MappedではTabを文字としてcommand lineへ渡し、その後のsetの字句解析で引用の有無を処理する。TypedのP_EXPAND対象で文字を挿入しない規則をMacroへ流用しない。新規の単体で起こした回帰を同じ入力で修正し、既存Typedの期待を維持する。見直し条件は入力の出所、Ctrl-Vと補完を拡張する時点。
+Filename-completion Tab classification applies only to Typed input. Native normal! @a replay of set with a quoted Tab preserved the shell value /bin/sh<TAB>-e. For Macro/Mapped input, send Tab to the command line as a character and let set tokenization handle quoting. Suppression of inserted characters for Typed P_EXPAND targets does not apply to Macro. Reproduced the regression in a new unit test, fixed the same input, and preserved existing Typed expectations. Revisit when extending input-source handling, Ctrl-V, and completion.
 
 
-## 空shellの通常展開に残る警告付き継続
+## Warning Continuation Still Needed for Ordinary Expansion with an Empty Shell
 
-追加Native probe（/tmp/rust-vim-empty-shell-boundary-probe.json）では、shellを空にして通常の引用符付き名をwriteするとE91を出しながら元の名前へ保存し、バッククォートでは保存しなかった。現在の空shellガードはバッククォートを再現するが、通常展開の警告付き成功を表現していない。これは意図的な差異にはせず、I/O結果とEx継続へ警告を保つ仕組みを最優先の内部未完了項目として残す。M3ファイルMVPとリリース条件は未完了のままとする。
+An additional native probe (/tmp/rust-vim-empty-shell-boundary-probe.json) showed that with an empty shell, write of an ordinary quoted name reports E91 while saving to the original name, and a backtick write does not save. The current empty-shell guard matches backticks but cannot represent ordinary expansion succeeding with a warning. Keep this out of intentional differences and prioritize preserving the warning in I/O results and Ex continuations. The M3 file MVP and release criteria remain open.
 
 
-## 空shellの通常展開を警告付き操作として完了する
+## Completing Ordinary Expansion with an Empty Shell as a Warned Operation
 
-保留していたNative境界を実装する。Ex用I/OにはFilenameExpansionのResolved/Skipped/Warnedを導入し、空shellの通常展開は元名とIoErrorを同時に返す。legacyのOption/Resultだけを返すAPIはwarningをErrへ写像して情報を黙って落とさず、実行ファイルとex-driverは新しい診断付きAPIを使う。shell文字列やエラーメッセージから継続方針を推測しない。
+Implement the pending native behavior. Ex I/O gains FilenameExpansion with Resolved/Skipped/Warned. Ordinary expansion with an empty shell returns the original name together with IoError. Legacy APIs returning only Option/Result map warnings to Err to avoid silently losing diagnostics. The executable and ex-driver use the new diagnostic API. Continuation policy comes from typed results rather than shell strings or error messages.
 
-追加Native probe（/tmp/rust-vim-warning-boundary-probe.py/json、warning-macro-probe.json）ではwrite/readは現在の操作を完了するが後続Exを止め、editは読み込み後のExを続け、wq!は保存した（後続のpty調査で対話時の確認待ちを追加検証した）。マクロの末尾xはedit/readでも実行されなかった。したがってExHandlerは現在の操作を実行してContinue/Stopの方針を返し、engineは後続Exと生成入力を別々に扱う。pending I/Oに警告を残し、成功完了時に表示を保ち、保存等の後段エラーは警告より優先する。終了を現在の操作に含むwqは維持し、対話時の確認待ちも実装する。警告は依然として要求IDで一度だけ消費する。
+Additional native probes (/tmp/rust-vim-warning-boundary-probe.py/json, warning-macro-probe.json) showed that write/read complete the current operation but stop subsequent Ex commands, edit continues Ex after loading, and wq! saves (later pty investigation additionally checked the interactive confirmation wait). The trailing x in a macro did not run even after edit/read. ExHandler therefore executes the current operation and returns a Continue/Stop policy. engine handles subsequent Ex and generated input independently. Preserve the warning in pending I/O and on successful completion, and give later errors such as save failures priority. Keep wq's exit as part of the current operation and implement the interactive confirmation wait. The warning is still consumed only once by request ID.
 
-## 警告で末尾を破棄した際のコロン履歴
+## Colon History When a Warning Discards Trailing Commands
 
-Native全状態比較で保存バイトが一致しても:レジスタだけが異なる反例を得た。ex_docmd.c:do_cmdlineはdo_one_cmdのnext_cmdlineがNULLの時にnew_last_cmdlineをlast_cmdlineへ移す。警告で後続Exを破棄すると最後の区切りコマンドへ到達しないため、以前の履歴を保つ。PendingExへ要求前のlast_commandを保持して後続のfilename/save/load要求へ引き継ぎ、Stop方針で残りを破棄した場合に復元する。末尾がない場合は現在の履歴を保つ。これにより先行するI/Oが同じ行にあっても正しい以前の値を復元できる。見直し条件は区切り・履歴再生・警告・I/O順序のNative反例。
+Native full-state comparison showed a mismatch confined to the : register despite matching saved bytes. When do_one_cmd's next_cmdline is NULL, ex_docmd.c:do_cmdline moves new_last_cmdline to last_cmdline. Discarding trailing Ex on a warning prevents reaching the final command, so retain the previous history. PendingEx holds last_command from before the request and passes it through subsequent filename/save/load requests. Restore it when Stop discards the remainder. If there is no remainder, retain current history. This restores the correct prior value even after earlier I/O on the same line. Revisit for native counterexamples involving separators, history playback, warnings, or I/O ordering.
 
 
-## 警告後の確認入力と終了待ち
+## Confirmation Input and Exit Wait After Warnings
 
--esのバッチ実行だけではwait_returnを検証できなかった。Nativeとのpty比較でwq!は保存した後も終了せずEnterを待つ反例を得た。main.c:getoutとmessage.c:wait_returnを確認し、警告を保つwrite/wqは保存完了後に終了確認を待つ。editはdid_emsgを解消するため、その後のquitは以前の警告だけでは待たない。生成された古い入力は先に破棄する。
+Batch -es execution alone could not verify wait_return. Native pty comparison showed wq! waiting for Enter after the save instead of exiting. main.c:getout and message.c:wait_return confirmed that write/wq which retain a warning wait for confirmation after saving. edit clears did_emsg, so a later quit does not wait solely because of that previous warning. Discard stale generated input first.
 
-さらにNativeの複数行probe（/tmp/rust-vim-warning-enter-probe.py/json）でwrite/read/editとedit→writeのEnterがカーソルを動かさないことを確認した。最初のprobeはvim_stateがcwdを切り替えると誤認しており、明示的なchdirを加えて再実行し、最初の結果は採用しない。engineはContinue/Quitの確認状態を持ち、Enter/改行/空白/Ctrl-Cを消費する。b/k/u/gは履歴スクロール用の待機キーとして扱い、それ以外はContinue時に通常入力として一度だけ実行する。Typedのキュー順と記録を保つ。診断文字列に案内を混ぜず、viewが状態から案内を表示する。後続I/Oとfilename解決へ警告を引き継ぐが、より新しい警告や失敗は上書きしない。見直し条件はNativeの確認入力・履歴・生成入力・後続終了の反例。
+Additional native multiline probes (/tmp/rust-vim-warning-enter-probe.py/json) confirmed that Enter for write/read/edit and edit→write does not move the cursor. The initial probe wrongly assumed vim_state switches cwd, so it was rerun with explicit chdir and the initial result discarded. engine has Continue/Quit confirmation states and consumes Enter/newline/space/Ctrl-C. Treat b/k/u/g as waiting keys for history scrolling. In Continue state, execute any other key once as normal input. Preserve Typed queue order and recording. The view renders the prompt from state, separately from the diagnostic string. Carry warnings through subsequent I/O and filename resolution without overwriting newer warnings or failures. Revisit for native confirmation-input, history, generated-input, or subsequent-exit counterexamples.
 
 
-## setの環境・ホーム展開をワーカーへ委譲する
+## Delegating set Environment and Home Expansion to the Worker
 
-固定Nativeのoption.c:option_expand、misc1.c:expand_env_esc/init_homedirと19件のprobe（/tmp/rust-vim-probe-option-env.py、option-env-probe.json）で通常代入だけの一回展開、未定義/空値の保持、空白、slash、4096バイト境界を確認した。ファイル名展開と同じ要求ID/継続/取消を使い、ExpandOption/OptionExpandedを追加する。起動時の環境全体をengineへ複製する案は、後の環境代入やユーザー情報取得を別の仕組みにするため採らない。OSを読む同期コールバックをrv-exへ埋める案も、同期待ちとライブラリのI/O境界を増やすため採らない。変更は既存のPendingExとregistryに接続し、オプションの型/スコープやファイル形式を変更しない。
+Pinned native option.c:option_expand, misc1.c:expand_env_esc/init_homedir, and 19 probes (/tmp/rust-vim-probe-option-env.py, option-env-probe.json) confirmed one-pass expansion for ordinary assignments only, preservation of undefined/empty values, whitespace, slashes, and the 4096-byte boundary. Reuse filename expansion's request ID, continuation, and cancellation mechanisms and add ExpandOption/OptionExpanded. Copying the whole startup environment into engine would require separate mechanisms for later environment assignments and user lookup. A synchronous OS callback in rv-ex would introduce synchronous waiting and another library I/O boundary. Use existing PendingEx and the registry with the same option types, scopes, and file formats.
 
-setの字句分割では元入力の各単語の終端位置も保持し、引用を二度解釈せず残りを再開する。同じset内で展開前に発生した照会メッセージも保留し、後の照会と順に結合する。現在の値を読み直してから後続の演算を行い、展開後のshell/shcfで次のfilename要求を発行する。失敗時はその代入の旧値を保持し、それ以前に成功した単語の効果は戻さない。
+set tokenization records the end of each word in the original input so resumption does not interpret quoting twice. Retain query messages produced before expansion in the same set command and combine them in order with later queries. Reread the current value before applying subsequent operations and issue the next filename request with the expanded shell/shcf. On failure, preserve that assignment's old value and the effects of earlier successful words.
 
-Linuxのホーム取得はgetent passwd -- nameを既存の制限付きプロセス実行器から呼び、NSSを通した結果を使う。オプション値をシェル式として実行しない。現在のHOMEのリンクはcanonicalizeで解決し、$HOMEの環境代入では元の値を保持する。ホーム検索へも要求全体の残り時間を渡し、取消時に子孫まで停止する。getentは実行環境に必要であり、利用不能は型付きI/Oエラーとして扱う。未知ユーザーの非ゼロ終了は元表記を保つ。未登録のオプション型、Buffer/Windowスコープ、filename補完、式の評価自体はこの変更の対象に含めず、M3全体の残件として保つ。見直し条件はNativeの境界/引用/ユーザー解決/継続順序の反例。
+For Linux home lookup, call getent passwd -- name through the existing bounded process runner and use the NSS result. Option values are not executed as shell expressions. Resolve symlinks in the current HOME with canonicalize, while preserving the original value when substituting $HOME. Home lookup gets the request's remaining time, and cancellation also stops descendants. getent is a runtime requirement. Unavailability returns a typed I/O error. A nonzero exit for an unknown user preserves the original spelling. Unregistered option types, Buffer/Window scopes, filename completion, and expression evaluation remain open M3 work. Revisit for native counterexamples involving boundaries, quoting, user resolution, or continuation order.
 
 
-## グローバルBool/Intのset共通処理
+## Shared set Processing for Global Bool/Int Options
 
-M3の宣言的定義表を使い、ignorecase/smartcase/timeout/ttimeoutとtimeoutlen/ttimeoutlenを追加する。Bool/Int/Strの処理を型で分け、オプション名ごとの構文分岐を増やさない。名前解決は完全名/省略名を先に探し、その後no/inv接頭辞を扱う。?の照会は接頭辞があっても現在値を表示し、通常の数値/文字列の接頭辞付き代入は拒否する。&/&vi/&vimは今回の各定義で同じ既定値へ戻る。viとVimで異なる既定値を持つ定義を追加する際には、既定値の表現も拡張する。
+Use M3's declarative table and add ignorecase/smartcase/timeout/ttimeout and timeoutlen/ttimeoutlen. Dispatch Bool/Int/Str processing by type without adding per-option syntax branches. Name resolution tries full names/abbreviations first, then no/inv prefixes. A ? query displays the current value even with a prefix, while ordinary numeric/string assignments reject prefixes. &/&vi/&vim restore the same default for the current definitions. Extend the default representation when adding an option whose vi and Vim defaults differ.
 
-Nativeのoption.cのBool/数値分岐とset_num_option、51件のprobe（/tmp/rust-vim-probe-typed-options.py、typed-options-probe.json）を確認した。Intの^=は前置ではなく乗算、08は10進8、010は8進8となる。入力の飽和と演算の64bit折り返しを明示的に実装し、Rustのdebug/release差を避ける。timeoutlenの負値は旧値を維持するのではなく0へ補正してE487相当のエラーを返すため、minimumを定義表へ追加しset_option APIでも同じ方針を適用する。これは設定の全体を原子的にする設計ではなく、成功済みの単語と補正値を保つ方針である。
+Checked native option.c Bool/numeric branches, set_num_option, and 51 probes (/tmp/rust-vim-probe-typed-options.py, typed-options-probe.json). For Int, ^= multiplies. 08 is base-10 8 and 010 is base-8 8. Explicitly implement input saturation and 64bit arithmetic wrapping to avoid Rust debug/release differences. A negative timeoutlen is corrected to 0 with an E487-equivalent error, so add minimum to the definition table and apply the same policy through set_option. Successful earlier words and corrected values are retained even when a set command reports an error.
 
-この変更はグローバル値の設定/照会と型付き検証を対象にする。nu/sw等のローカル定義・Buffer/Window値、検索/マッピングによる利用、設定ファイル読込は既存のM3/M4残件として保持し、set全体や検索/タイマーを完了としない。見直し条件はNativeの数値境界・接頭辞・部分失敗・既定値の反例。
+This change covers global value assignment/query and typed validation. Local definitions such as nu/sw, Buffer/Window values, use by search/mappings, and configuration file loading remain M3/M4 work. Overall set, search, and timer work remain open. Revisit for native numeric boundary, prefix, partial failure, or default counterexamples.
 
 
-## Ex delete/yankを既存の行オペレータへ接続する
+## Connecting Ex delete/yank to the Existing Line Operator
 
-Nativeのex_docmd.c:ex_operatorsとregister/count解析を確認し、rv-exで引数/アドレスを解決してengineのexecute_line_operatorへ渡す。独立した削除実装やキー列の疑似入力にはしない。既存のoperate_line_rangeで本文・raw bytes・レジスタとマーク追従・undoを保ち、deleteのundo開始カーソルと操作マークだけEx用に設定する。yankはカーソルを保ち、黒穴の操作マークも既存の意味を使う。先頭行0は1として扱い、件数は末尾アドレスから数える。数字の引数は番号レジスタではなく件数として解釈する。
+Checked native ex_docmd.c:ex_operators and register/count parsing. Resolve arguments and addresses in rv-ex and pass them to engine's execute_line_operator. Use the existing operate_line_range to preserve text, raw bytes, registers, mark tracking, and undo, customizing only delete's initial undo cursor and operation marks for Ex. yank keeps the cursor, and black-hole operations use the same existing mark semantics. Treat leading line 0 as 1 and count from the last address. A numeric argument is interpreted as a count rather than a numbered register.
 
-resolve_rangeの既存APIは維持し、現在行をin/outで渡すresolve_range_with_currentを追加した。semicolonの途中経過をエラー時にも渡すためであり、構文解析層からEditorを触る仕組みは追加しない。Exの呼出元が現在行と文字位置を確定してから後続エラーを返す。複数文字の行のNative比較で、通常モードのカーソルをEOL一文字先へ置かない補正も必要と確認した。
+Keep the existing resolve_range API and add resolve_range_with_current, which takes the current line as an in/out value. This makes semicolon progress available even on errors without exposing Editor to the parser. The Ex caller commits the current line and character position before returning the later error. Native comparisons on multicharacter lines also confirmed that Normal mode cursor clamping must prevent placement one character past EOL.
 
-大きな件数の追加probe（/tmp/rust-vim-ex-line-count-boundary.json）では、Nativeは1行目からLONG_MAX件ならEOFへ切り詰めるが、2/3行目からの加算オーバーフローではexit1で後続の観測に到達しない場合があり、yankでは巨大な割当要求のE342を観測した。未採取の状態を一致と数えない。Rustはchecked加算でエラーにし、成功する削除や巨大な確保へ変換しない。最大の非オーバーフロー件数の一致は別途コーパスで検査する。
+A probe for large counts (/tmp/rust-vim-ex-line-count-boundary.json) showed that native Vim clamps LONG_MAX from line 1 to EOF. When addition overflows from line 2/3, it can exit 1 before subsequent observation. yank produced E342 for an enormous allocation request. States that were never captured do not count as matches. Rust uses checked addition and errors without performing a successful deletion or enormous allocation. The corpus separately checks the largest non-overflowing count.
 
-Exの途中で記録したclipboard書込は、後続のExが失敗しても消さない。同期実行とfilename/option/I/O完了の継続で通知を回収し、後続のQuitやファイルEffectより先に返す。SetClipboardのスナップショットを操作順に維持し、メッセージ文字列による成否判定は導入しない。見直し条件はNativeの行範囲・cursor・レジスタ・undo・Ex連続実行の反例。
+Preserve clipboard writes recorded during Ex even when later Ex fails. Collect the notifications in synchronous execution and in filename/option/I/O completion continuations, and return them before subsequent Quit or file Effects. Keep SetClipboard snapshots in operation order and use structured success rather than message strings. Revisit for native counterexamples involving line ranges, cursor, registers, undo, or chained Ex.
 
 
-## Exの行移動・複写とマークの並べ替え
+## Ex Line Movement, Copying, and Mark Reordering
 
-Nativeのex_docmd.c:ex_copymove、ex_cmds.c:do_move/ex_copy、get_flagsを確認した。13件の全状態probe（/tmp/rust-vim-probe-transfer.py、transfer-probe.json、transfer-probe-corrected.log）では、実際の移動で行に付いたマークも動き、直前/直後への移動は本文を変更せずcursorだけを動かす。最初のundo用キー列には余分な最後のEnterがあったため、その結果を意図したundoのみの根拠にはせず、キーの本体と末尾操作を分けて再実行した。
+Checked native ex_docmd.c:ex_copymove, ex_cmds.c:do_move/ex_copy, and get_flags. The 13 full-state probes (/tmp/rust-vim-probe-transfer.py, transfer-probe.json, transfer-probe-corrected.log) showed that real moves carry marks attached to the lines, and moves to the immediately preceding/following position keep text intact and move only the cursor. The original undo key sequence had an extra final Enter, so it was unsuitable as evidence for undo alone. Reran with the main sequence and trailing action separate.
 
-削除によるマーク除去とは異なるため、coreにMarkPolicy::Moveを追加する。実行時は移動元/間の行のマークを行配置で置き換え、undo時はNativeの挿入・削除に相当する2つのLineChangeを既存UndoTreeへ渡す。小文字/大文字マーク、前位置、操作マークを全状態比較に含める。engineは対象行のByteTextだけを取得し、挿入と削除を一つのTransactionへまとめる。最初の実装で用いた間の全本文の置換は、離れた移動先までの不要なコピーを生むため使わず、Nativeと同じ対象行の挿入/削除へ整理した。本文、raw bytesと版の更新をcore内へ保ち、レジスタは書き換えない。
+Add MarkPolicy::Move to core because a move differs from removing marks on deletion. On execution, remap marks on source and intervening lines to their new line positions. On undo, pass 2 LineChanges corresponding to native insertion and deletion into the existing UndoTree. Include lowercase/uppercase marks, previous context, and operation marks in full-state comparisons. engine obtains ByteText only for the target lines and combines insertion and deletion in one Transaction. The initial replacement of all intervening text caused unnecessary copying for distant destinations. Use insertion and deletion of the affected lines, as native Vim does. Keep text, raw bytes, and version updates within core, and preserve registers.
 
-移動先の解析には既存Cursorのアドレス文法を使うparse_addressを追加し、数値/現在行/末尾/markとoffsetを共通化する。検索アドレスは引き続きM3正規表現の接続待ちであり、対応済みとしない。Nativeは移動先の後ろのextra等も読み捨てて実行する反例を得たため、新規テストの「余分な引数はエラー」という仮説を修正した。同じケースを成功時の本文/状態を検査するテストとして保持し、p/l/#の表示フラグも受け付ける。単一行の表示は既定のTab幅8、control/raw byte表示、listの末尾$、行番号を扱う。見直し条件はNativeの移動先・overlap・マーク・undo/redo・表示の反例。
+Add parse_address for destinations using existing Cursor address grammar, sharing numeric/current/last/mark addresses and offsets. Search addresses remain pending M3 regex integration. Native Vim ignored extra text such as extra after the destination and still executed, so correct the new test's assumption that extra arguments are errors. Keep the same case as a test of successful text and state, and accept p/l/# display flags. Single-line display handles default Tab width 8, control/raw-byte display, trailing $ for list, and line numbers. Revisit for native destination, overlap, mark, undo/redo, or display counterexamples.
 
 
-## Vim正規表現のASTとスナップショット走査
+## Vim Regex AST and Snapshot Scanning
 
-設計指定のregex-cursor 0.1.5/fancy-regex 0.20.0を固定し、ユーザーのパターンをVimのASTへ解析してから各エンジンへ出力する。regex-cursorのropey featureは無効にし、coreが返す借用UTF-8チャンクをCursorへ適合させる。全ロープの結合はせず、後方参照・前後のアサーションだけは行単位の所有文字列とバックトラック上限を使う。複数行消費との組合せは黙って切り詰めずコンパイルエラーとする。既定の単語境界まで実装し、変更されたiskeywordは後続の接続対象として未完了のままにする。
+Pin the specified regex-cursor 0.1.5/fancy-regex 0.20.0, parse the user pattern into a Vim AST, and emit it for each engine. Disable regex-cursor's ropey feature and adapt borrowed UTF-8 chunks from core to Cursor. Avoid joining the whole rope. Only backreferences and lookaround use an owned string per line with a backtracking limit. A combination that consumes multiple lines is a compile error instead of silently truncating. Implement default word boundaries, with changes to iskeyword still pending.
 
-Native 8.2.3995のregexp.c/read_limitsと実測で、逆順の繰返し上下限は交換し、\cは同じパターン内の\Cより常に優先することを確認した。組込みクラスとPOSIX名はignorecaseで折り畳まれず、集合内のリテラル/範囲だけを折り畳む。報告境界のマーカーは名前付きキャプチャとし、Vimの\1～\9の番号をずらさない。エラー位置は変換後のトークン番号でなく元パターンのバイト位置を返す。
+Native 8.2.3995 regexp.c/read_limits and observations confirmed that reversed repetition bounds are swapped and \c always takes precedence over \C within a pattern. Built-in classes and POSIX names are unaffected by ignorecase. Only literals and ranges inside sets are case-folded. Use named captures for report-boundary markers so Vim's \1–\9 numbering stays intact. Error positions are byte offsets in the source pattern, independent of transformed token numbers.
 
-VisualのNative buffer検索7例では、先頭の\%Vは開始位置だけを、末尾の\%Vはその位置だけを検査する。開始/終了の両方を常に選択内へ制限するとNativeに合わないため、選択位置を表す後読みを生成しfancy-regexへ渡す設計へ明確化した。一致後に不適合結果を捨てる案は、同じ開始位置にある有効な代替枝を落とすため採らない。選択両端と検索開始にはUTF-8境界を要求する。公開APIは行・文字数への暗黙変換をせず、消費範囲と報告範囲を別に返す。
+In 7 native buffer search examples for Visual mode, leading \%V checked only the start, and trailing \%V checked only that position. Always requiring both start and end inside the selection differs from native behavior, so generate lookbehind representing selection positions and pass it to fancy-regex. Reject post-filtering matches because it loses valid alternatives at the same start position. Require UTF-8 boundaries for selection endpoints and search start. The public API returns consumed and reported ranges separately without implicit line or character-count conversion.
 
-差分oracleは通常matchstrpos/matchlistを使い、smartcaseとVisualはbufferのsearchposを使う。matchstrposがsmartcaseとVisualを反映しないことを反例で確認したためであり、Rust側の判定をoracleへ複製しない。見直し条件はNativeのマジック・文字クラス・報告境界・選択位置・エンジン間の一致に関する反例。未対応の構文とiskeyword変更、検索/Exへの接続は意図的な差異や人の確認待ちへ移さない。
+The differential oracle normally uses matchstrpos/matchlist, and uses buffer searchpos for smartcase and Visual. A counterexample confirmed that matchstrpos ignores smartcase and Visual, so the oracle does not duplicate Rust's checks. Revisit for native counterexamples involving magic, character classes, reporting boundaries, selection positions, or engine agreement. Unsupported syntax, iskeyword changes, and search/Ex integration remain implementation work outside intentional differences or items awaiting human verification.
 
 
-## Exの検索状態とファイル名継続での範囲確定
+## Ex Search State and Resolving Ranges in Filename Continuations
 
-正規表現ライブラリをengineのsearch_addressへ接続する。Editorは既存の検索レジスタ値を唯一のパターンとして使い、検索方向を保持する。未一致/コンパイルエラーでも新しい値を残すNativeの動作を18例のprobeで確認した（/tmp/rust-vim-search-address-probe.json）。Exは純粋なRangeSpecを返し、共通のlookup/resolveがマークと検索をengineへ委譲する。検索のための一時的なcursor移動はせず、semicolonと各操作のカーソル規則を適用する。通常の一致を飛ばした同じ行の後続一致が\zsで次行へ届く場合も探索する。検索UIと非同期ハイライトは別の未完了項目のままにする。
+Connect the regex library to engine's search_address. Editor uses the existing search register value as the sole pattern and stores search direction. A probe with 18 examples (/tmp/rust-vim-search-address-probe.json) confirmed native behavior retaining a new value on no match or compile error. Ex returns a pure RangeSpec, and shared lookup/resolve delegates marks and search to engine. Search itself does not temporarily move the cursor. Apply semicolon and per-operation cursor rules. Also search for a subsequent match on the same line when an ordinary match was skipped and \zs reaches the next line. The search UI and asynchronous highlighting remain separate work.
 
-固定Nativeのsearch.c:do_searchとex_docmd.c:get_addressを確認した。最初の検索オフセットはdo_searchが範囲内へ切り詰め、その後のoffsetをget_addressが加えるため、合計値だけで一度に判定すると一致しない。Addressへ最初の隣接検索offsetを保持し、総offsetから分離して解決する。空白を挟んだ最初のoffsetはget_address側の通常の検査となる。
+Checked pinned native search.c:do_search and ex_docmd.c:get_address. do_search clamps the first search offset to the valid range, then get_address applies subsequent offsets. Checking their sum in one step does not match. Address stores the first adjacent search offset and resolves it separately from the total offset. A first offset separated by whitespace uses ordinary get_address validation.
 
-検索式の区切りはskip_regexp_ex、コマンド名の事前走査はskip_rangeの規則を使う。Native7例のprobe（/tmp/rust-vim-search-delimiter-probe.json）で、集合外の\?だけが取り除かれること、集合内の未引用の区切りが検索成功後のE492を生むことを確認した。最初は集合を認識する一つの走査だけで全て決める案だったが、この実測とskip_rangeのコードに合わないため、2つの走査を別に持つ。純粋なパーサがコマンドを拒否した場合も、解決できるアドレスの状態変化を実行側で先に適用する。
+Use skip_regexp_ex rules for search delimiters and skip_range rules to prescan command names. A probe of 7 native cases (/tmp/rust-vim-search-delimiter-probe.json) confirmed that only \? outside a set is removed and that an unquoted delimiter within a set causes E492 after a successful search. The original single set-aware scan conflicted with observations and skip_range, so retain 2 separate scans. Even when the pure parser rejects a command, execution first applies state changes from resolvable addresses.
 
-ファイル名の展開後に元の検索を再評価する方式は、?pattern?;/pattern/のようにsemicolonで検索基準が変わると別の範囲になる。read/write/wqではファイル名へ進む前に範囲を確定し、保留するコマンドのrangeだけを数値へ置き換える。ファイル名のPathBufと入力の出所/元の:レジスタは既存の別フィールドで維持する。engineにrv-ex型の範囲を持ち込む案は依存方向を変え、汎用の継続メタデータを増やす案はこの用途に不要なので採らない。見直し条件はNativeの検索順序、検索履歴、offset、semicolon、非同期継続やundoの反例。
+Re-evaluating the original search after filename expansion can produce a different range when semicolon changes the search origin, as in ?pattern?;/pattern/. Resolve the range for read/write/wq before filename processing and replace only the range of the pending command with numbers. Preserve PathBuf, input source, and original : register in the existing separate fields. Putting rv-ex range types in engine would change the dependency direction, and generic continuation metadata is unnecessary here. Revisit for native counterexamples involving search order, search history, offsets, semicolon, asynchronous continuations, or undo.
 
 
-## 通常検索の入力と反復、同期走査のメモリ
+## Normal Search Input, Repeat, and Synchronous Scan Memory
 
-通常/Visualの検索にも既存command_lineを使い、SearchInputに方向・operator・register・countを持つ。Modeや文字列の中へモードを埋めず、入力欄の種別からviewへプロンプトを返す。CommandはCopyのまま保ち、変更履歴のChangeにだけ検索文字列を所有させる。入力待ちでは変更記録を確定せず、成功した編集と挿入本文を一つのドット反復へ記録する。単に最後の検索パターンを使う再生では、後から別の検索をした場合に元の変更を再現できないため採らない。
+Reuse command_line for Normal/Visual search and store direction, operator, register, and count in SearchInput. The input field kind supplies the prompt to the view, avoiding embedded mode state in Mode or the string. Keep Command Copy and let only the history Change own the search string. Leave the change record pending during input, then record the successful edit and inserted text as one dot repeat. Replaying the last search pattern alone would fail to reproduce the original change after a different search.
 
-固定Nativeのnormal_search/nv_next/do_search/searchit、incl/declと8例/7例のprobe（/tmp/rust-vim-normal-search-probe.json、normal-search-offset-probe.json）で、開始/終了のオフセット、再検索、番号付きレジスタ、Visual、失敗時にcursorを確定しない動作を確認した。文字offsetは空でない行のNULを飛ばし、空行は位置として保つ。n/Nで非折返しの検索が同じcursorへ戻る場合の再検索も保持する。集合と区切りの純粋な走査はExからengineへ移し、両方の実際の呼出元が同じ規則を使う。Exの範囲解決は既存公開APIを保つwrapperとAddressを受ける内部callbackへ分け、最初の検索offsetを共有状態へ渡す。
+Pinned native normal_search/nv_next/do_search/searchit and incl/decl, along with probes of 8 and 7 cases (/tmp/rust-vim-normal-search-probe.json, normal-search-offset-probe.json), verified start/end offsets, repeat search, numbered registers, Visual mode, and leaving the cursor uncommitted on failure. Character offsets skip NUL on nonempty lines and keep empty lines as positions. Preserve the retry when non-wrapping n/N returns to the same cursor. Move pure set and delimiter scanning from Ex to engine so both real callers use the same rules. For Ex range resolution, retain the public API as a wrapper and use an internal callback receiving Address to pass the first search offset into shared state.
 
-初期の全一致配列は、1,000,000文字の/.がdebugで30秒の期限を超えたため使わない。候補だけを保持する走査へ変え、先頭付近の検索は約0.05秒/最大RSS約12.5 MiBでNativeの全状態へ一致した。末尾からの検索はこの後も10秒を超えたため、単に再試行せず計測で切り分けた。10k回のfindは27.3ms、30k回のbyte_to_posは305.4ms、10k回のline_contentは129.6msで、位置変換と行取得が支配的だった。行のバイト境界を再利用する実装へ直し、同じ1,000,000文字の末尾検索も2.53秒/12,548 KiBでNativeへ全状態一致した。これらはdebugの診断値であり、M5のrelease性能基準の代替ではない。
+The initial all-matches array was rejected after /. on 1,000,000 characters exceeded a 30-second deadline in debug. A scan retaining only candidates matched full native state near the beginning in about 0.05 seconds with peak RSS about 12.5 MiB. A search from the end still exceeded 10 seconds, so measurements isolated the cause. 10k find calls took 27.3ms, 30k byte_to_pos calls took 305.4ms, and 10k line_content calls took 129.6ms. Position conversion and line retrieval dominated. Reusing line byte boundaries brought the same 1,000,000-character end search to 2.53 seconds/12,548 KiB with full native state agreement. These are debug diagnostics. The M5 release performance criteria still apply.
 
-regex-cursorのInput::move_toが先頭からチャンクを順に進めることも固定版ソースで確認し、Cursorを要求位置のチャンクから開始する。既存のbacktrackを保ち、後方文脈が必要なアンカーと単語境界、チャンクをまたぐcapture、EOF位置を検証する。live Visualと保存済みlinewise領域の違いもNative4例で確認した。見直し条件はNativeの検索/オフセット/変更反復/位置/レジスタ/マークの新しい反例、およびメモリと走査時間の再現性ある悪化。
+The pinned source also confirmed that regex-cursor Input::move_to advances through chunks from the beginning. Start Cursor at the chunk of the requested position. Retain existing backtrack and verify anchors and word boundaries requiring prior context, captures crossing chunks, and EOF positions. 4 native examples also confirmed the distinction between live Visual and saved linewise regions. Revisit for new native counterexamples involving search, offsets, change repeat, positions, registers, or marks, and for reproducible regressions in memory or scan time.
 
-## 正規表現ASTの根でも深さ上限を検査する
+## Checking the Regex AST Depth Limit at the Root
 
-cargo-fuzzのseed実行で、各アトムの構築時だけの深さ検査では、最後にpackするSequence/Alternativeが1段増えて128を超えることを確認した。初期seed15は上限のアトムへ文字を足して根のSequenceを作る。fuzz targetの深さ不変条件がexit77、同じ入力を使う通常の回帰テストも失敗した。公開parseが根を返す直前にも同じ上限を検査する。個々のアトムの途中検査は残し、深すぎる途中構造を作らせない。境界128の非capture groupは受け入れ、根のAlternativeで129になる例は拒否する。seedや上限値を変えて成功させない。見直し条件は深い構造の生成・破棄・エラー位置での新しい反例。
+A cargo-fuzz seed run showed that depth checks only during atom construction miss a final packed Sequence/Alternative that adds 1 level and exceeds 128. Initial seed 15 adds a character to an atom at the limit, producing a root Sequence. The fuzz target's depth invariant exited 77, and the ordinary regression test using the same input also failed. Check the same limit immediately before public parse returns the root. Keep per-atom checks to prevent excessively deep intermediate structures. Accept a noncapturing group at depth 128 and reject an example reaching 129 through a root Alternative. Preserve the seed and limit. Revisit for new counterexamples involving deep construction, destruction, or error positions.
 
 
-## パーサファジングのツールと実行記録
+## Parser Fuzzing Tools and Run Records
 
-cargo-fuzzを通常workspaceの依存へ入れず、fuzz/Cargo.tomlと独立lockで管理する。実測したcargo-fuzz0.13.2、libfuzzer-sys0.4.13、nightly-2026-11-06を固定する。rootのCargo.lockと製品の依存は変更しない。正規表現はparseと公開ASTの上限、Exはparse_line/parse_addressと範囲の構造を対象にする。検索実行やI/Oのファジングとは称しない。UTF-8を受け付けるAPIに不正なstrを作って渡さず、入力はfrom_utf8で検査する。
+Manage cargo-fuzz through fuzz/Cargo.toml and a separate lockfile, outside ordinary workspace dependencies. Pin the observed cargo-fuzz0.13.2, libfuzzer-sys0.4.13, and nightly-2026-11-06. Keep the root Cargo.lock and product dependencies intact. Regex coverage targets parse and public AST limits. Ex coverage targets parse_line/parse_address and range structure. Search execution and I/O are outside these fuzz targets. Validate input with from_utf8 before passing it to an API that takes UTF-8 str.
 
-実行器は30分未満の設定をエラーにし、libFuzzerのDone行の秒数が1800以上でなければ成功にしない。cargo-fuzzには--lockedがないため、実行前のcargo metadata --lockedと実行後の独立lockのhash比較を併用する。時間/seed/最大入力/RSS/各入力期限とsource hashを保存し、初期seedをruntime corpusへ追加する。実行器は既存corpusの上書き削除を行わず、失敗の再現入力も保持する。全体の期限超過/中断時は所有する子プロセスgroupを停止し、孤立した子を残さない。
+The runner rejects settings under 30 minutes and requires at least 1800 seconds in libFuzzer's Done line for success. cargo-fuzz lacks --locked, so use cargo metadata --locked before execution and compare the separate lockfile hash afterward. Record duration, seed, maximum input, RSS, per-input deadline, and source hash, and add the initial seeds to the runtime corpus. Preserve existing corpus entries and inputs that reproduce failures. On overall timeout or interruption, stop the owned child process group so no child is left orphaned.
 
-CIを外部で実行する権限はないためjobを作るだけとし、ローカルの同じ実行器の結果を残す。夜間workflowの外部確認を人の確認待ちへ追加できるのは、対応するローカル検証が完了してからとする。30分の実行中や未完了のパーサ修正を人の確認へ移さない。見直し条件は再現しないfailure、計時/終了状態の誤判定、corpus/lockの意図しない変更、対象パーサの仕様変更。
+Without authorization to run CI externally, create the job and record local results from the same runner. External verification of the nightly workflow can be marked awaiting human verification after the corresponding local verification passes. Keep in-progress 30-minute runs and unfinished parser fixes under implementation. Revisit for unreproducible failures, incorrect timing or exit detection, unintended corpus/lock changes, or changes to parser specifications.
 
 
-## 全文検索ハイライトの走査結果と仮想行末
+## Full-Text Search Highlight Results and Virtual End of Line
 
-全文走査をワーカーへ接続する前に、I/Oのないrv-regexへ走査と描画領域の型を置く。一致RangeのVecでは `/.` の密な一致で本文の何倍ものメモリを使うため、本文のバイト位置とEOFに対するビット集合を採用する。本文100 MBにつき約12.5 MBという上限を持ち、Unicodeの複数バイト、タブ、制御文字などの表示はview側でgraphemeと一致ビットの交差から判断する。EOFのビットと行末LFのビットは仮想スペースに使う。疎な一致でも本文の約1/8を確保するトレードオフを受け入れる。見直し条件は大きな疎バッファでの実測メモリ負荷。
+Before connecting full-text scanning to a worker, put scanning and rendering-area types in I/O-free rv-regex. A Vec of match Ranges uses several times the text's memory for dense matches such as `/.`, so use a bitset over text byte positions and EOF. The bound is about 12.5 MB per 100 MB of text. The view renders multibyte Unicode, Tabs, and control characters by intersecting graphemes with match bits. The EOF and end-of-line LF bits are used for virtual spaces. Accept allocating about 1/8 of the text size even for sparse matches. Revisit based on measured memory use in large sparse buffers.
 
-Vim 8.2のmatch.c:next_search_hlを読み、既定cpoptionsのcでは非空一致の報告末尾から続け、空一致は報告位置の次の文字へ進めることを確認した。空一致はUnicodeの1文字か行末1セルを塗る。実画面比較で\nが最終行の末尾も塗る反例を得たため、描画用走査に限りSnapshotCursorへ仮想LFを足す。実体のロープは複製・連結せず、通常のfindでは仮想LFを無効にする。仮想LFの後に現れた実在しない次行の一致は捨てる。NativeのscreenattrでEOF・multiline・Visual・大小文字を含む79件の強調バイト位置を照合する。
+Vim 8.2 match.c:next_search_hl confirmed that c in default cpoptions resumes from the reported end of a nonempty match and advances past the character at the reported position for an empty match. An empty match highlights 1 Unicode character or 1 end-of-line cell. Actual screen comparison showed that \n also highlights the last line's end, so add a virtual LF to SnapshotCursor only for rendering scans. Avoid copying or joining the underlying rope, and disable the virtual LF for ordinary find. Discard matches on the nonexistent next line after the virtual LF. Compare highlighted byte positions using native screenattr for 79 cases including EOF, multiline, Visual, and case handling.
 
-取消は呼出し元のpredicateで各findの前後に検査し、途中結果を返さない。単一find中の中断までは保証しない。将来接続するワーカーでも、現在要求とスナップショットの版を照合して古い結果を描画へ適用しない必要がある。この段階ではワーカー/オプション/入力プレビュー/描画は未実装で、該当チェックは開いたまま残す。見直し条件はVimの画面比較の反例と、取消待ち時間・要求集約の実測結果。
+Check cancellation through a caller-supplied predicate before and after each find. Cancellation returns no partial result. Interrupting a single find is outside the guarantee. Future workers must match the current request and snapshot version before applying results to rendering. Worker integration, options, input preview, and rendering remain open at this stage. Revisit for Vim screen counterexamples and measured cancellation latency or request coalescing behavior.
 
 
-## hlsearchのワーカー所有と古い応答の除外
+## hlsearch Worker Ownership and Stale Response Rejection
 
-engineは既存のEffect/Event境界を使って要求と応答を扱う。Editor::handleの外側で再評価し、キーの処理、Exの再開、読込/保存の応答など複数の経路から本文や設定が変わっても取りこぼさない。公開の直接操作の後にもgetterで現在の本文/設定との一致を検査し、次のイベントを待たず古いmapを隠す。要求が同じ間は完了/エラーの後も状態を保持し、応答のたびに再走査するループを避ける。IDだけでなくbuffer/window、snapshotの版とshares_text、パターン、大小文字設定、必要なVisual範囲を照合する。版は異なるBufferや再読込で同じ値になり得るため、版だけの比較は使わない。
+engine handles requests and responses through the existing Effect/Event boundary. Reevaluate outside Editor::handle so changes to text or options are picked up from key processing, Ex resumption, load/save responses, and other paths. After direct public operations, the getter also checks current text and settings and hides stale maps without waiting for another event. Keep request state on completion or error while the request stays the same, avoiding a rescan loop after each response. Match ID, buffer/window, snapshot version and shares_text, pattern, case settings, and any required Visual range. Version alone can coincide across buffers or after a reload.
 
-実行ファイルはSearchServiceを1つ所有する。Mutex/Condvarで待機要求を最新の1件へ置き換え、AtomicU64の世代で実行中の走査を取り消す。channelへ要求を無制限に積まず、キーごとのスレッド生成も避ける。実行中の1件と待機中の1件だけを保持する。走査中の取消、待機の置換、cancelで待機が消えること、Dropによる取消とjoinは制御した走査とchannelで検証する。通知後の競合はengine側の照合で除外する。終了時は単一findが戻るまで待ち得る制約を保ち、走査の途中中断が必要ならregex層から見直す。
+The executable owns 1 SearchService. A Mutex/Condvar replaces the waiting request with the latest 1, and an AtomicU64 generation cancels an active scan. This avoids unbounded channel requests and per-key threads. Keep only 1 running and 1 waiting request. Verify cancellation during scanning, replacement of the waiting request, cancel clearing it, and Drop cancellation and join with controlled scans and channels. engine matching rejects post-notification races. Shutdown can wait for a single find to return. Revisit the regex layer if scans need finer interruption.
 
-hlsearchの失敗は非同期の描画要求の失敗として扱い、同期検索やExの診断を上書きしない。mapはArcで渡して大きなビット集合を複製しない。viewはSearchをVisualより低い優先度で塗り、端末境界で黒文字/黄色背景とする。NO_COLORを尊重する既存crosstermの挙動を維持し、色付き端末を検査するvt100/ptyテストではその条件を明示する。incsearchのプレビューは保存パターンを入力中に更新しない必要があるため、このhlsearch状態の実装だけで完了とは扱わない。見直し条件は古い応答の適用、要求/メモリの蓄積、Nativeの描画反例、終了時の待ち時間の実測。
+An hlsearch failure belongs to the asynchronous rendering request and leaves synchronous search or Ex diagnostics intact. Pass maps through Arc to avoid duplicating large bitsets. Give Search lower rendering priority than Visual and use black foreground on yellow background at the terminal boundary. Preserve crossterm's existing respect for NO_COLOR and explicitly set the color terminal conditions in vt100/pty tests. incsearch previews must avoid updating the saved pattern while typing, so they remain open beyond this hlsearch state implementation. Revisit for stale responses, request or memory buildup, native rendering counterexamples, or measured shutdown latency.
 
 
-## incsearchの入力状態とワーカー内の検索再利用
+## incsearch Input State and Search Reuse in the Worker
 
-入力開始位置をSearchInputへ保存し、プレビュー結果のcursorと検索の起点を分ける。入力を変えるたびに起点へ戻して再評価し、Enterも起点から同期検索してoperator/offset/前位置を確定する。検索値・方向・前位置マークをプレビューで変更しない。現在の入力、以前の保存パターン、count/方向/wrapscan、元のVisual選択も要求の同一性へ含める。本文と設定が一致しても、古い入力や取消後の応答を適用しない。
+Store the input start in SearchInput, keeping the preview cursor separate from the search origin. Return to the origin and reevaluate on each input change. Enter also searches synchronously from the origin to commit operator/offset/previous context. Preview leaves the search value, direction, and previous-context mark intact. Request identity includes current input, previously saved pattern, count/direction/wrapscan, and original Visual selection. Matching text and settings alone cannot make an older input's result or a cancelled response current.
 
-検索の順位付けを別実装にせず、同期検索に使うfind_search_matchから選択した範囲も返す。実行ファイルのワーカー内で独立した一時Editorを構築するが、本文はBuffer::from_snapshotで同じロープとraw byteのArcを共有し、文字列には展開しない。新しいバッファの版とundoは0から始め、要求の照合には元のsnapshotの版と本文共有を使う。共有、raw byte、独立編集、undo、元の不変性をcoreのテストで検証する。見つからない場合とcompile/実行エラーはSearchFailureで区別する。
+Reuse find_search_match ranking from synchronous search and have it also return the selected range. The executable worker constructs an independent temporary Editor, but Buffer::from_snapshot shares the same rope and raw-byte Arc without expanding them into a string. The new buffer starts version and undo at 0, and request matching uses the original snapshot version and shared text. core tests cover sharing, raw bytes, independent edits, undo, and preservation of the original. SearchFailure distinguishes no match from compilation or execution errors.
 
-Vim固定ソースex_getln.c/search.c/drawline.cを確認し、SEARCH_NOOFによるプレビューでは最後のoffsetを足さず、eによる比較と文字offsetの事前補正を残す。連結検索の途中は通常のoffsetを適用する。選択した一致の末尾へcursorを置くが、通常モードの行末は最後の文字へ正規化し、VisualではNUL位置を許す。Visualの描画範囲は報告開始位置まで、全文の\%V強調はその描画時点のVisual範囲へ合わせる。空一致は行頭/行末で描画領域が異なるため、通常のhlsearchの空一致の塗り方をそのまま使わない。
+Pinned Vim ex_getln.c/search.c/drawline.c showed that SEARCH_NOOF preview omits the final offset while retaining comparison with e and the character-offset adjustment in advance. Apply normal offsets for intermediate chained searches. Put the cursor at the end of the selected match, normalizing the end of a Normal mode line to its last character and allowing the NUL position in Visual mode. Render the Visual region through the reported start position. Full-text \%V highlighting uses the Visual range at render time. Empty matches have different rendering areas at the start and end of a line, so ordinary hlsearch empty-match coloring is unsuitable.
 
-最初の空プロンプトと、文字を消して空に戻った入力をpreview_startedで区別する。空選択肢の強調抑制は数学的に「空に一致するAST」の検査ではなく、Nativeのempty_patternの末尾規則を使う。区切り走査と同じv/Vのmagic状態を再利用し、m/Mでその状態を変えないNativeの挙動も維持する。カウント途中の不一致でも有効な新パターンの全文強調を返す。見直し条件は入力途中/確定/取消のNative比較、遅い応答の適用、プレビューの体感待ち時間。
+preview_started distinguishes the initial empty prompt from input emptied by deletion. Highlight suppression for an empty alternative follows native empty_pattern suffix rules rather than checking mathematically whether an AST matches the empty string. Reuse the v/V magic state from delimiter scanning and preserve native m/M behavior, which leaves that state intact. Return full-text highlights for a valid new pattern even when a count fails partway. Revisit for native comparisons of partial input, confirmation, and cancellation, stale result application, or perceptible preview latency.
 
-## Visualの論理範囲とハードウェアカーソルの描画
+## Rendering the Logical Visual Range and Hardware Cursor
 
-Native drawline.cのnoinvcurに合わせ、論理FrameのVisualセルは維持しながら、端末へ出すdisplay_styleを別に求める。カーソルの下のセルはNormalまたはSearch等の反転前のスタイルを使う。command lineへカーソルがあるときはバッファのVisual選択をそのまま描く。cellの文字と論理styleが同じでも、cursorの移動で実際の出力styleが変われば差分を送る。既存の論理選択テストを削らず、vt100で旧cursor/新cursor双方の色と反転を検査する。
+Following native drawline.c noinvcur, keep Visual cells in the logical Frame and derive a separate terminal display_style. The cell under the cursor uses its pre-inversion style such as Normal or Search. When the cursor is in the command line, render the buffer's Visual selection as is. Even when the text and logical style are identical, send a diff if moving the cursor changes the actual output style. Keep existing logical selection tests and use vt100 to check color and inversion at both the old and new cursor.
 
-新しい入力比較器はNativeのscreenattrから全文のスタイルを採り、RustのFrame.display_styleと照合する。Vim側のEscapeはttimeoutlen=10で確定させ、デコード済みKeyを渡すRust側と比較する。状態をtimer callbackで保存した後に同じcallbackからqa!で終了し、ptyをdrainして正常終了を確認する。検索中/Visual中の後片付けのキー列に依存して観測自体が停止しないようにする。観測値の間引きやケース削除で差を隠さない。
+The new input comparator captures the full styles through native screenattr and compares them with Rust's Frame.display_style. Vim resolves Escape with ttimeoutlen=10 to compare with Rust receiving decoded Keys. Save state in a timer callback, exit with qa! from that callback, and drain the pty to verify normal exit. This keeps observation from blocking on cleanup keys during search or Visual mode. Retain all observed values and cases.
 
 
-## iskeywordの文字表と共有する文字種の基礎
+## The iskeyword Character Table and Shared Character Classes
 
-正規表現からengineへ依存を逆向きに追加しないよう、既存word_classの分類表をcoreのcharacter.rsへ移し、engineの公開word_classは再公開で維持する。移動前後の1,112,064 Unicode scalarの結果が完全一致することをバイナリで検証してから、既存のLatin1の不具合を別に修正した。Nativeの@は大小文字のある文字であり、Rustのis_alphabeticが含むª/ºは含まない。µは含む。既定の192-255の明示範囲は維持する。修正前後の全scalarの差は170/186のclass2→1だけである。Nativeの移動/編集/text object/Visual48ケースも全register/markで照合する。
+Move the existing word_class table to core's character.rs to keep regex from acquiring a reverse dependency on engine, and re-export the public engine word_class. A binary comparison verified identical results on all 1,112,064 Unicode scalars before and after the move. Then fix the existing Latin1 defect separately. Native @ includes cased letters and excludes ª/º, which Rust is_alphabetic includes. It includes µ. Retain the explicit default range 192-255. Across all scalars, the fix changes only 170/186 from class 2 to 1. Compare all registers and marks for 48 native motion/edit/text object/Visual cases as well.
 
-KeywordSetはLatin1の256bit表とし、数値/文字/範囲/除外を順に適用する。カンマを単純splitせず、値自体の文字として読んでから区切りを処理する。@-@は@そのもの、@だけはLatin1の大小文字のある文字へ展開する。NULと256以上、逆向き範囲、末尾の区切り、未消費文字、桁あふれは受け付けない。エラー位置は項目の先頭UTF-8バイト位置を返す。256以上はiskeywordに列挙できず、Vimの固定Unicode分類に従う。containsとclassを別APIにし、空白は文字表へ加えてもclass0のままとする。
+KeywordSet uses a Latin1 256bit table and applies numeric, character, range, and exclusion entries in order. Read commas as value characters where applicable before processing separators, without an unconditional split. @-@ is literal @, while @ alone expands to cased Latin1 characters. Reject NUL, values at least 256, reversed ranges, trailing separators, unconsumed characters, and overflow. Return the UTF-8 byte offset of the failed item's start. Values at least 256 cannot be listed in iskeyword and follow Vim's fixed Unicode classification. Expose contains and class separately. Whitespace remains class 0 even if included in the table.
 
-Nativeのlet &iskeywordは不正値を例外もv:errmsgも出さずに拒否して元の値を保つ。try/catchだけで検証の成否を判断しない。比較器は代入後のoption文字列も確認する。0/256/末尾カンマ/日本語でのletとsetlocalの違いは別probeに保存し、後者はE474で失敗することを確認した。762リストの受理と、受理した各リストでの269コードポイントの所属/文字種を照合する。設定UIの診断やローカル所有を実装したとは称しない。
+Native let &iskeyword rejects invalid values without an exception or v:errmsg and keeps the previous value. try/catch alone cannot verify success. The comparator also checks the option string after assignment. The let versus setlocal differences for 0/256/trailing comma/Japanese text are in a separate probe, confirming setlocal fails with E474. Compare acceptance of 762 lists, then membership/class for 269 code points for each accepted list. Settings UI diagnostics and local ownership remain future work.
 
-この段階では文字表と分類の共有までを完了とし、regexのCompileOptions/境界変換への接続は次に行う。ローカルオプションはユーザーの既定値どおりM4に残し、option全体のチェックも開いたままにする。追加probeの漢→ひらがな/漢→カタカナ/ASCII→emojiの境界は、既定のRust標準単語境界では6件中5件が一致しなかった。Native NFA_BOW/EOWは前後の文字種の差も見るため、単なるUnicode単語文字の有無では足りない。既定値の単純写像という設計記述を修正し、正確な位置条件への変換を次の未完了作業に残す。既知の意図的差異や人の確認待ちへは移さない。見直し条件はNativeの文字表/境界反例、境界変換の時間/メモリの実測、基準Vimの更新。
+This stage completes only the shared character table and classification, with regex CompileOptions and boundary conversion next. Local options remain in M4 as the user specified, and the overall option check stays open. Additional probes of kanji→hiragana/kanji→katakana/ASCII→emoji boundaries found that 5 of 6 cases differed with default Rust word boundaries. Native NFA_BOW/EOW also checks class changes, so a Unicode word-character predicate alone is insufficient. Correct the design's simple default mapping and leave translation to precise position conditions as the next implementation task, outside known intentional differences or items awaiting human verification. Revisit for native table/boundary counterexamples, measured boundary conversion time/memory, or a reference Vim update.
 
-## 単語境界のロープ走査と変更した文字表
+## Rope Scanning for Word Boundaries and Modified Character Tables
 
-CompileOptionsにKeywordSetを渡し、既定値の単語境界はregex-automataの公開Thompson NFAのWordStart/WordEndをVimの前後の文字種で評価する。パーサやNFA生成器を重複実装せず、regex-cursorから公開される型と遷移を使う。境界を含まない通常パターンは既存のmetaエンジンを保つ。既定値でもRustのWordの真偽だけでは日本語やemojiの切り替わりを表せないための変更である。
+Pass KeywordSet to CompileOptions. For default word boundaries, evaluate WordStart/WordEnd in regex-automata's public Thompson NFA using Vim's classes on both sides. Use the types and transitions exposed by regex-cursor without duplicating its parser or NFA generator. Ordinary patterns with no boundaries retain the existing meta engine. Even with default values, Rust's Word Boolean cannot represent transitions between Japanese text and emoji.
 
-文字表を変更した単一行パターンと、既存の明示的な後方参照等を伴うパターンでは、文字種ごとに文字クラスの前後アサーションを生成する。大小文字無視によって文字表への所属まで変わらないよう、生成した境界部分だけcase sensitiveにする。変更した文字表と改行消費を組み合わせる場合は、行単位fancyの制約を破らずロープ上の同じNFAを使う。明示的な後方参照等と改行消費の組合せの拒否は維持する。この最小限の経路追加を設計書にも記録する。ローカルオプションの所有/UIはM4のままで、今回のライブラリAPIの完成と区別する。
+Generate lookaround character classes by character category for single-line patterns with a modified table and for patterns with existing explicit backreferences or similar constructs. Keep only the generated boundary subpattern case-sensitive so ignoring case does not change table membership. A modified table combined with newline consumption uses the same NFA on the rope, preserving the line-by-line fancy limitation. Combinations of explicit backreferences or similar constructs and newline consumption remain rejected. Record the minimal added path in the design. Local option ownership/UI remains in M4, separate from completion of this library API.
 
-固定Vimのutf_iscomposingの290区間をcoreへ置き、基底文字まで戻るreg_prev_class/utf_head_offの規則を共有する。結合列の途中には境界を置かず、行頭の結合文字はそれ自体を基底として扱う。NFAは開始位置の直前の結合列をチャンクをまたいで戻り、以後は基底の文字種を保持する。fancyでは非結合の基底または行頭の文字と、後続の結合文字列を可変長後読みで検査する。使用中のfancy-regex 0.20の既定featureが可変長後読みを提供するため、入力依存の巨大な位置選択肢へ展開しない。
+Put the 290 pinned Vim utf_iscomposing intervals into core and share reg_prev_class/utf_head_off rules for traversing back to the base character. Do not set boundaries inside combining sequences. A combining character at line start acts as its own base. The NFA traverses back over the combining sequence before the start position across chunks, then retains the base class. fancy uses variable-length lookbehind for a noncombining base or line-initial character followed by combining characters. The default feature set of fancy-regex 0.20 supports variable-length lookbehind and avoids expanding input-dependent lists of positions.
 
-空へ戻る繰り返しでは、最後の空の反復のcaptureもVimの結果へ含める。NFAのepsilon閉包は探索中の祖先と保留分岐の出自を記録し、空の循環へ戻る場合はその循環の保留した出口へ最新captureを渡して循環を打ち切る。fancy側はnullableな反復の中へ常に真の位置条件を入れ、線形エンジンへの部分委譲によって最後の空captureが失われるのを防ぐ。入力長に対するNFAの線形走査と、fancyの既存のバックトラック上限を保つ。
+In repetitions that return to an empty match, include captures from the last empty iteration in Vim's result. The NFA epsilon closure tracks ancestors being explored and provenance for pending branches. When it returns to an empty cycle, pass the latest captures to the cycle's pending exit and stop the cycle. In fancy, put an always-true position assertion inside nullable repetition so partial delegation to the linear engine cannot lose the last empty capture. Preserve linear NFA scanning with respect to input length and the existing fancy backtrack limit.
 
-比較器の入力行はPythonの文字列分割で用意する。Vimのsplit()は正規表現であり、改行直後が結合文字だと意図したLFの分割にならず、バッファ比較の入力そのものが変わる反例があった。ケースや比較fieldを減らさず、Nativeの実バッファへ同じ行を渡す。見直し条件は固定Vimの境界/捕捉の反例、NFA経路の時間/メモリ、基準Vimの更新。
+Prepare input lines for the comparator using Python string splitting. Vim split() uses a regex. A combining character directly after a newline prevented the expected LF split in a counterexample and changed the buffer comparison input. Keep the cases and fields and pass identical lines to the actual native buffer. Revisit for pinned Vim boundary/capture counterexamples, NFA time/memory, or a reference Vim update.
 
-## 文字クラスの拒否規則とNativeの字句境界
+## Character Class Rejection Rules and Native Lexical Boundaries
 
-文字クラス内の数値エスケープ、等価クラス/照合要素、改行を端点にした範囲は未実装であり、普通の文字へ変換して受理してはいけない。既存の外側の%構文、option依存クラス、atomic/範囲付き後読み、syntax専用捕捉等の拒否と合わせて5つのmagic状態で検証する。未知の引用を一律に拒否することもしない。Nativeが文字として扱う引用は文字の意味を保つ。特に文字クラス内ではREGEXP_INRANGE/REGEXP_ABBRにない引用はバックスラッシュを残し、外側の\0は普通の0とする。
+Numeric escapes within character classes, equivalence classes/collating elements, and ranges with newline endpoints remain unimplemented and must be rejected instead of interpreted as ordinary characters. Verify under 5 magic states alongside the existing rejections of external % constructs, option-dependent classes, atomic/bounded lookbehind, and syntax-only captures. Avoid blanket rejection of unknown escapes. Keep character semantics where native Vim treats an escape as a character. In classes specifically, escapes outside REGEXP_INRANGE/REGEXP_ABBR retain the backslash, and \0 outside a class is an ordinary 0.
 
-閉じ括弧の探索は固定Vimのskip_anyofに合わせ、最初の]・-、引用、range、19種のPOSIX名、単一scalarの等価/照合要素を区別する。意味解析より先に終端を固定し、閉じていない通常の[は既存の検索用のliteral fallbackを保つ。a-[:digit:]のような書式では、range走査が内側の[を飛ばして内側の]を終端とし、残った外側の]が普通の文字になる。Named class直前の未完のrangeのハイフンはNativeと同じく所属させない。POSIXをすべて解釈してから最後の]まで消費する修正ではNativeの範囲を保てない。
+Closing-bracket scanning follows pinned Vim's skip_anyof and distinguishes initial ]/-, escapes, ranges, 19 POSIX names, and single-scalar equivalence/collating elements. Determine the end before semantic analysis and keep the existing literal fallback for an ordinary unclosed [ in searches. In a form such as a-[:digit:], range scanning skips the inner [ and takes the inner ] as the endpoint, leaving the outer ] as an ordinary character. An unfinished range's hyphen immediately before a named class does not belong to the class, matching native behavior. Interpreting all POSIX classes before consuming the last ] would change native boundaries.
 
-[\n]は正のクラスにだけ行境界を加え、負のクラスでは行境界を所属させない。空の正の集合に行境界だけが残ればLiteral LFへ変換し、不正な空集合のbackend構文を生成しない。Nativeは\nの直後に末尾のハイフンがある場合は行境界ではなくバッファ内NULとして扱うため、この場合はNULとハイフンの集合を保つ。\_付きのクラスの行境界は負でも追加する既存規則を維持する。
+[\n] adds line boundaries only to positive classes. Negative classes exclude line boundaries. If an otherwise empty positive set contains only line boundaries, emit Literal LF to avoid invalid empty-set backend syntax. Native Vim interprets \n followed immediately by a trailing hyphen as an in-buffer NUL instead of a line boundary. Preserve the set of NUL and hyphen in this case. Keep the existing \_ rule that adds line boundaries even for negative classes.
 
-固定8.2のNFAはバックスラッシュで引用された非ASCII scalarを一度emitした後、old_regparseからの長さ差のため同じscalarを再走査する。\éはé単独には一致せずééに一致し、\é\+では二番目のéにだけ反復が付く。Cソースのnfa_do_multibyteと独立したNative probeで確認した。この固定基準の挙動をLexerの2つのAtomへ適応し、単一Runeへ近似しない。VeryNoMagicで引用した^/$は文脈によらずアンカーとし、反復数はASCIIの数字とカンマだけを許す。Rustの整数parseが受理する+1へVimの数値文法を広げない。
+The pinned 8.2 NFA emits a backslash-escaped non-ASCII scalar once, then scans the same scalar again because its length differs from that reported by old_regparse. \é matches éé and fails on é alone. In \é\+, only the second é repeats. C source nfa_do_multibyte and an independent native probe confirmed it. Represent the fixed reference behavior with 2 Lexer Atoms without approximating it as a single Rune. Escaped ^/$ in VeryNoMagic are anchors regardless of context. Repetition counts accept only ASCII digits and commas, so Rust integer parsing must not extend Vim's numeric grammar to +1.
 
-Native比較の通常のcapture観測は置換callbackを使うが、置換は閉じていない[を検索より厳格に拒否する。そのケースでは実bufferのsearchposで開始位置を確認し、同じ単一行のmatchstrpos/matchlistで範囲と全10captureを得て開始位置も照合する。Nativeバッファの最終行末の仮想LFは、raw Snapshotを読むdriverの入力に明示的なLFとして加えて記録する。置換delimiterは全patternに含まれないSOHを使い、#の再引用でnomagicのクラス自体が変わらないようにする。対応1,765件は全fieldのNative一致、拒否280件はRustの明示的なエラーを検査し、Nativeが受理する未実装構文を「一致」とは数えない。Unicodeの結合文字を含むpatternや生の制御文字の残る監査は次に行い、未対応構文のチェック全体をこの比較だけでは閉じない。見直し条件は固定Vimの字句/捕捉の反例、基準バージョンの変更、未実装の構文を実装する時。
+Native capture observation normally uses a substitution callback, but substitution rejects an unclosed [ more strictly than search. In that case, confirm the start with searchpos in the actual buffer, obtain the range and all 10 captures from matchstrpos/matchlist on the same single line, and compare the start too. Record native Vim's virtual final LF as an explicit LF in the driver input that reads a raw Snapshot. Use SOH as the substitution delimiter because no pattern contains it, avoiding re-escaping # and changing nomagic classes. The 1,765 supported cases match native Vim in all fields. The 280 rejection cases check explicit Rust errors and do not count native acceptance of unimplemented syntax as a match. Audit remaining patterns involving Unicode combining characters or raw control characters next. This comparison alone does not close the unsupported-syntax check. Revisit for pinned Vim lexical/capture counterexamples, a reference version change, or implementation of unsupported constructs.
 
-## 検索パターンの生のLFとバッファ内NUL
+## Raw LF in Search Patterns and In-Buffer NUL
 
-VimのNL-used-for-Nulに従い、生のLFとNULのpattern scalarはSnapshotのNULへ変換し、エスケープした\nや正の改行クラスが作る行境界とは区別する。一般のliteral、未知の引用、collection内のliteralに同じ変換を使う。文字範囲はVimの内部文字順序（ファイルNULはNL=10）で逆向きかを判断し、10をまたぐ範囲を10未満・SnapshotのNUL・10超へ分ける。単に端点の10を0へ置き換えると、1～9を余分に所属させたりNULを落としたりする。後方参照や前後のアサーションと生LFの組合せは行内のNUL検索なので、改行消費として誤って拒否しない。
+Following Vim's NL-used-for-Nul, map raw LF and NUL pattern scalars to Snapshot NUL, distinct from the line boundaries created by escaped \n or positive newline classes. Use the same mapping for ordinary literals, unknown escapes, and literals in collections. Determine reversed ranges using Vim's internal character order (file NUL is NL=10). Split ranges crossing 10 into values below 10, Snapshot NUL, and values above 10. Simply replacing endpoint 10 with 0 would incorrectly include 1–9 or drop NUL. Raw LF with backreferences or lookaround searches in-line NUL and must not be rejected as newline consumption.
 
-前節の「改行だけ残る正の集合をLiteral LFへ簡約」は撤回する。そうするとParserが[\n]^の^を改行直後のアンカーと見なし、$[\n]の$も行境界の手前と見なしてliteralの意味を失う。集合はClassのまま保持し、Emitterが空の正の集合を常に失敗する文字クラスにして、行境界の選択肢を加える。ASTの文脈を変えず、不正な空集合のbackend構文も生成しない。
+Retract the previous section's reduction of a positive set containing only a line boundary to Literal LF. That would make Parser interpret ^ in [\n]^ as an anchor after a newline and $ in $[\n] as an anchor before a line boundary, losing their literal meanings. Keep the set as Class. Emitter represents an empty positive set with an always-failing character class and adds the line-boundary alternative. This preserves AST context and avoids invalid empty-set backend syntax.
 
-NativeへNULを直接JSONで渡すとVimのStringでは表現できず後続文字が失われる。Native比較の入力は元のRustの文字列とは別に記録し、pattern内NULと各buffer line内NULをあらかじめNLへ変換する。実ファイル/入力と同じ内部表現にするもので、本文の行分割はこの変換より先にPythonで行う。submatch(n,1)の行配列を全10captureで保持し、配列の内部のNLをファイルNULへ、配列要素の間を行境界へ復号する。submatch(n)を単純にjoinしてから変換すると両者を区別できない。
+Passing NUL directly in JSON to native Vim loses subsequent characters because Vim String cannot represent it. Record native comparison input separately from the original Rust strings and map NUL in patterns and in each buffer line to NL in advance. This matches internal representation for actual files/input. Split the text into lines in Python before the conversion. Retain the submatch(n,1) line array for all 10 captures and decode NL within an element as file NUL and boundaries between elements as line breaks. Joining submatch(n) before conversion cannot distinguish them.
 
-searchposのcフラグは最初の空行の行境界を含めないケースがある。今回のcontrol corpusでは、先頭に空のsentinel行を加えてcなしのnWでその行の後から探索し、2,$の置換で実本文の最初の一致だけを観測する。sentinelの1 byteを位置から引き、実本文とその最終行末の仮想LFを含むraw Snapshotへ比較する。Native入力とRust入力の両方をartifactに残す。このcorpusにsentinelで意味が変わるファイル先頭/行番号/mark等の構文を混ぜない。既存のそれらの検証の代用にも数えない。見直し条件はNativeの制御文字/行境界の反例、バッファ原バイトモデルの変更、基準Vimの更新。
+searchpos with c can omit the line boundary of the first empty line. For this control corpus, prepend an empty sentinel line, search after it with nW without c, and use substitution over 2,$ to observe only the first match in the actual text. Subtract the sentinel's 1 byte from positions and compare against a raw Snapshot containing the actual text and its final virtual LF. Preserve both native and Rust inputs in the artifact. Keep constructs whose meanings change with the sentinel, such as start-of-file, line numbers, or marks, out of this corpus. It does not replace their existing verification. Revisit for native control-character/line-boundary counterexamples, changes to the buffer raw-byte model, or a reference Vim update.
 
-## 結合列を消費する原子と共有するNFAステップ
+## Atoms That Consume Combining Sequences and Shared NFA Steps
 
-coding-planで、ASTへ構成原子を追加し、既存の公開Thompson NFAの空captureを位置条件として評価する方式を選んだ。普通のliteral、順不同/追加構成文字を許す構成原子、列全体を消費するdot/collectionを区別する。本文の正規化は位置とcaptureを変え、metaの一致後の単純フィルタは同じ開始位置の別の選択肢を失い、すべてfancyへ送る方式は改行/ロープの線形走査の契約を破るため採らない。既存の文字種Lookを扱うWordNfaを拡張し、別のパーサやNFA生成器を追加しない。範囲は原子/捕捉とその比較までで、Ex置換/global/mapping等はこの変更に混ぜない。後述の非線形の残る反例も完了扱いにしない。
+coding-plan chose to add composing atoms to the AST and evaluate empty captures in the existing public Thompson NFA as position conditions. Distinguish ordinary literals, composing atoms allowing reordered or additional composing characters, and dot/collections consuming entire sequences. Text normalization changes positions and captures, a simple meta post-filter loses alternatives at the same start, and routing everything to fancy breaks newline and linear rope scanning contracts. Extend WordNfa, which already evaluates class-dependent Look conditions, using its existing parser and NFA generator. Scope covers atoms, captures, and their comparisons. Ex substitution/global/mappings and the nonlinear counterexamples below remain open.
 
-構成原子は任意の基底または指定した基底と、必要な構成文字の集合を持つ。VimのNFA_COMPOSINGと同じく、基底の後の先頭6 scalarへの所属を調べ、重複は個数で数えない。列の消費は6個に制限せず最後まで進む。dot/collectionの後は列の途中を許さず、全体一致も行頭以外の構成文字の手前では終えない。一方、普通のliteralをcaptureしてからdotで残りを消費する場合は、captureが基底だけを含む挙動を保つ。後読み/先読みの内側はNativeのEND_INVISIBLEで終わり、全体のMATCHとは異なるため、内側へ全体終端の条件を無条件には追加しない。
+A composing atom has an arbitrary or specified base and a set of required composing characters. As in Vim's NFA_COMPOSING, check membership among the first 6 scalars after the base without counting duplicates. Consume the entire sequence, including any beyond 6. After dot/collection, the match cannot end inside the sequence. A whole match also cannot end just before a composing character except at line start. If an ordinary literal is captured and dot consumes the rest, retain the behavior where the capture includes only the base. The inside of lookbehind/lookahead ends at native END_INVISIBLE, distinct from whole-match MATCH, so do not unconditionally add the whole-match endpoint condition there.
 
-必要な位置条件は、線形側では名前付き空captureの開始slotへ割り当て、epsilon閉包で判定する。fancy側では前後のアサーションへ生成し、casefoldが構成文字の所属を広げないようにその部分をcase sensitiveにする。基底が指定された構成原子もNativeの比較と同じくcase sensitiveにする。既定のarshape=true/tbidi=falseでLAMと直後の4種のALEFが結合する場合は、一般の構成文字と同じ列の消費に含める。途中に構成文字が挟まるとLAM直後ではなくなることも保つ。arshape等のoption所有/UIを実装したとは扱わない。
+On the linear path, assign position conditions to the start slot of named empty captures and evaluate them in epsilon closure. For fancy, emit lookaround and make those parts case-sensitive so case folding cannot widen composing character membership. A composing atom with a specified base is also case-sensitive, matching native comparisons. With default arshape=true/tbidi=false, include shaping between LAM and any of the 4 immediately following ALEF forms in sequence consumption like other composing characters. An intervening composing character breaks that adjacency. Option ownership/UI for arshape and related settings remains pending.
 
-固定Vimでは成功した普通のliteralが、その入力位置で競合する状態のclenもscalar長へ縮める。a\|.と.\|aはáに対し基底からのdot一致を返さず、構成文字の位置からの一致になる。単純なdotへの結合文字star追加だけでは表せない。各scalarの一致条件は既存metaエンジンに最大4 byteだけ渡して判定し、Unicodeのcasefoldを別に近似しない。最初の有効なMATCHより前にある成功scalar状態から共有ステップを決め、dot/collectionの短い消費と長い消費、次の未固定探索の開始位置に適用する。epsilon循環のcapture処理と優先順を保つ。
+In pinned Vim, a successful ordinary literal also shortens clen of competing states at that input position to the scalar length. On á, a\|. and .\|a return a match from the composing character instead of a dot match from the base. Adding a composing-character star to dot alone cannot reproduce this. Test each scalar's match by passing at most 4 byte to the existing meta engine, without approximating Unicode case folding separately. Determine the shared step from successful scalar states before the first valid MATCH, and apply it to short and long dot/collection consumption and the next unanchored search start. Keep epsilon-cycle capture handling and priority order.
 
-候補探索用metaは位置条件を無視した広い言語を使い、候補から検証する。構成文字やArabic結合の途中へ候補が飛んだ場合は、要求された開始byteより前へ戻らず、同じ列の基底まで戻して検証する。語境界の標準LookはVimの文字種の切替を欠くため、語境界のあるパターンはこのprefilterを使わない。構成原子とnullable反復を含まない場合は、消費した候補が全ASCIIで終端も構成列の途中でなければmetaのcaptureをそのまま使う。チャンクを読み、本文を結合しない。これによりNative比較の100万文字の単純検索を含む既存経路を保つ。正式な最新release性能ゲートは別途残る。
+The meta candidate search uses a broader language that ignores position conditions, and validates starting from its candidates. If a candidate lands inside a composing or Arabic shaping sequence, back up to its base without passing the requested start byte. Standard word-boundary Look lacks Vim's character-class transitions, so patterns with word boundaries skip this prefilter. If the pattern has neither composing atoms nor nullable repetition, and the consumed candidate is entirely ASCII and ends outside a composing sequence, reuse the meta captures directly. Read chunks without joining the text. This preserves existing paths, including the simple 1,000,000-character native search comparison. The formal current release performance gate remains separate.
 
-collectionの手動ポインタ前進は構成文字も読み飛ばすため、[a]́は構成文字を別の原子として要求しない。collection内のliteral直後、閉じ括弧の直後、\nの直後の構成文字の読み飛ばしを固定ソースに合わせる。quoted非ASCIIのうち構成文字がバックスラッシュへ付く場合は、Nativeの旧ポインタの長さ計算が最後のUTF-8 continuation byteも構成列の要件としてemitする。そのbyteは有効な構成列に所属できず一致しない。単に元の文字のliteralや、二つの構成原子へ近似しない。構成原子の成立条件をfalseにしつつ、手前のliteral状態はNFAグラフに保つ。グラフから静的に削ると手前のliteralの共有ステップまで失うためである。
+Manual collection pointer advances skip composing characters too, so [a]́ does not require the composing character as a separate atom. Match the pinned source's skipping immediately after collection literals, closing brackets, and \n. For an escaped non-ASCII composing character attached to the backslash, native legacy pointer length calculation emits the final UTF-8 continuation byte as a composing requirement too. That byte cannot belong to a valid composing sequence, so it never matches. Approximating it as the original literal or as 2 composing atoms loses behavior. Make the composing condition false while keeping the preceding literal state in the NFA graph, because removing it statically would lose the literal's shared step.
 
-元の104反例を維持した上で3,247件のNative範囲/全10capture/errorが一致する。別の非線形30件のprobeには、選択肢と後方参照/先読みを組み合わせた8件の差が残る。fancyの通常のバックトラックへ移しただけではNativeの競合状態間の共有ステップを表せないため、次に行単位の実行へ接続する。これらを未知の意図的差異にも未対応ラベルへの付け替えにも移さない。見直し条件はNativeの状態優先順/構成列/非線形の反例、casefoldやArabic表示の既定値の変更、最新性能計測。
+Keep the original 104 counterexamples. Native ranges, all 10 captures, and errors match in 3,247 cases. A separate 30-case nonlinear probe still has 8 differences combining alternatives with backreferences/lookahead. Ordinary fancy backtracking cannot represent shared steps between competing native states, so connect this to per-line execution next. Keep these as open defects without labeling them intentional or unsupported. Revisit for native priority, composing-sequence, or nonlinear counterexamples, changes to case folding or Arabic display defaults, and current performance measurements.
 
-構成文字を報告する一致が現在のcursorと同じ書記素へ丸められる場合、前方検索ではその一致を「現在位置より後」と数えない。find_search_matchで現在の書記素の終端をcountごとに一度だけ求め、その内部の報告位置を比較上の現在byteへ揃える。e offsetの終端比較や報告rangeそのものは変更しない。これにより/a\|.がáの構成文字を報告しても、その場へ留まらずNativeと同じ次の文字へ進む。各一致で行全体をコピーしたり境界を引き直したりしない。編集/operator/Visual/repeatを含む24件を既存176件へ追加し、通常検索200件の全状態と元ファイルbytesを比較する。
+When a match reporting a composing character rounds to the same grapheme as the current cursor, forward search does not count it as after the cursor. In find_search_match, determine the end of the current grapheme once per count and compare reported positions inside it as the current byte. Preserve e offset endpoint comparison and the actual reported range. Thus even if /a\|. reports the composing character of á, search advances to the next character like native Vim. Avoid per-match whole-line copying or boundary recomputation. Add 24 cases including edit/operator/Visual/repeat to the existing 176 and compare full state and original file bytes for 200 ordinary search cases.
 
 
-## 非線形の行で共有する入力ステップと遅延アサーション
+## Shared Input Steps and Deferred Assertions on Nonlinear Lines
 
-構成原子の前turnで残った非線形30ケースの8反例を、行単位の実行へ既存WordNfaを接続して修正する。対象はM3の正規表現の実行と比較で、Exの置換/global、マッピング、設定やM4/M5は別に保持する。coding-plan/debug/implementで、通常のfancyバックトラックだけでは競合するscalarによるclenの変更を表せないと確認した。本文の正規化や一致後だけのフィルタにはしない。行内に構成文字または既定Arabic結合があるときだけNFAを実行の調整役に使い、それ以外の行は既存fancyを使う。依存を追加せず、明示的な後方参照/前後アサーションと改行消費のコンパイル拒否も維持する。
+Connect existing WordNfa to line-based execution to fix the 8 counterexamples among 30 nonlinear cases left by the composing-atom work. Scope is M3 regex execution and comparison, with Ex substitution/global, mappings, settings, and M4/M5 kept separate. coding-plan/debug/implement confirmed that ordinary fancy backtracking cannot reproduce clen changes caused by competing scalars. Avoid text normalization or post-match filtering. Use the NFA to coordinate execution only on lines with composing characters or default Arabic shaping, and keep existing fancy for other lines. Add no dependencies and retain the compile-time rejection of newline consumption mixed with explicit backreferences/lookaround.
 
-後方参照は実際の行の捕捉範囲を、行頭のlookaheadと現在位置までの可変長lookbehindでfancyの名前付きキャプチャへ再現してから照合する。参照が未設定なら固定Vimと同じく空文字とする。キャッシュは直前の1式だけで、捕捉環境の数に応じてコンパイル済み式を無制限に保持しない。後方参照が消費するbyte数をNFA_SKIP相当の遅延状態に渡す。先行する状態が見たclenで捕捉offsetを置いた後、後順位のscalarが実際の入力ステップを短くする場合があるため、状態を評価する入力位置と捕捉offsetを分ける。固定8.2のNFAログで、\(a.\|.\)\1がááへ一致しない理由をこの順序で確かめた。診断用のdebugビルドは/tmpの既存ソースのコピーだけに置き、期待値は通常の固定Vimで採る。
+For a backreference, reproduce the actual line's captured ranges in fancy named captures with lookahead from line start and variable-length lookbehind to the current position, then match. An unset reference is empty, as in pinned Vim. Cache only the last 1 expression to avoid retaining unbounded compiled expressions for capture environments. Pass bytes consumed by the backreference into a deferred state equivalent to NFA_SKIP. A higher-priority state can set a capture offset using the clen it saw before a lower-priority scalar shortens actual advancement, so separate the position used to evaluate a state from capture offsets. Pinned 8.2 NFA logs confirmed this ordering explains why \(a.\|.\)\1 does not match áá. Diagnostic debug builds used only copies of existing source in /tmp, and expected values came from the normal pinned Vim.
 
-前後アサーションの子は同じNFA生成器を使い、END_INVISIBLE相当で終わらせる。後読みは指定位置で終わる最初の成功を探す。子の番号付き捕捉を親のスロットへ渡せるよう、実行しない宣言枝で名前を登録する。調整役の重複判定は、同じ状態でも捕捉値・遅延アサーション・捕捉offsetが違う経路を分ける。空の反復の循環検出と最後の空captureを保ち、非線形の入れ子は親と同じ残りの実行上限を使う。fancyの照合自体にも既存の上限を適用する。
+Lookaround children use the same NFA generator and end at an equivalent of END_INVISIBLE. Lookbehind seeks the first success ending at the requested position. Register names in a declaration branch that does not execute so child numbered captures can pass into parent slots. Deduplication in the coordinator distinguishes paths with the same state but different captures, deferred assertions, or capture offsets. Preserve detection of empty repetition cycles and the final empty capture. Nonlinear nesting shares the parent's remaining execution budget. Apply the existing limit to fancy matching itself too.
 
-アサーションをすべて即時評価すると、NativeのPostponed Invisible Matchの捕捉と異なる。固定ソースのfailure_chance/match_followsに沿い、消費原子の境界で遅延した子を評価する。遅延した子からのコピーで、それ以前の未設定captureも消去される順序を保つ。正のアサーションからは\zsをコピーせず、番号付きcaptureを渡す。後続の修正で、\zeをコピーするのは即時評価時だけと確認した。構成原子の先へ進むmatch_followsの特殊扱いは、原子の開始/終端のメタデータで表し、内部のUnicode byte遷移に対する推測へ置き換えない。
+Evaluating all assertions immediately changes capture results compared with native Postponed Invisible Match. Follow pinned failure_chance/match_follows and evaluate deferred children at consuming atom boundaries. Preserve the copy order in which a deferred child also clears earlier unset captures. Copy numbered captures from positive assertions but skip \zs. A later fix confirmed \ze should be copied only on immediate evaluation. Represent match_follows's special traversal of composing atoms with metadata at atom starts and ends, avoiding inference from internal Unicode byte transitions.
 
-比較器は本文を先頭行からそのままNativeへ渡す。制御文字の比較器由来の空sentinel行を追加すると、後読みが前行へ進みcaptureが変わることを独立したNativeで確認したため、新しい非線形比較器では追加しない。元の30反例は削除せず、全範囲/10capture/errorを保ってmagic状態、case/smartcase、Arabic、入れ子、空参照、文字表とVisualを広げる。Visualのbyte位置をcursor()へ渡すと構成文字から基底へ丸められるため、vの種類を確立した後に選択マークへ指定byteを直接設定する。getposで同一の値が保存されたことも確認し、Rustへ渡す選択範囲とNative入力を一致させる。1,506件を一度にdriverへ渡した実行は合計60秒のtimeoutへ達したが、ケース別では各0.4秒未満だった。全ケースを150件ずつ同じ60秒上限で渡し、ケース削除や性能目標の緩和にはしない。見直し条件は、状態の優先順/捕捉コピー/資源上限のNative反例、生成メタデータと固定Vimの最適化判定のずれ、最新release性能と基準Vimの更新。
+The comparator sends native Vim unmodified text starting at the first line. An independent native run confirmed that adding the control comparator's empty sentinel line lets lookbehind move to a previous line and changes captures, so omit it in the nonlinear comparator. Keep all original 30 counterexamples, full ranges, 10 captures, and errors while extending magic states, case/smartcase, Arabic, nesting, empty references, character tables, and Visual selection. Passing Visual byte positions to cursor() clamps composing characters back to their base, so establish the v kind and then set the exact byte on selection marks. Confirm with getpos that native positions match the selection range sent to Rust. Sending all 1,506 cases in a single driver call hit the 60-second total timeout even though individual cases took under 0.4 seconds each. Run all cases in batches of 150 with the same 60-second limit, keeping the cases and performance targets. Revisit for native state priority, capture copying, or resource limit counterexamples, differences between generated metadata and pinned Vim optimizations, current release performance, and reference Vim updates.
 
 
-## 非結合行の観測できる捕捉にも同じ実行順を使う
+## Same Execution Order for Observable Captures on Noncombining Lines
 
-前の結合列の修正後も、既存のfancy経路ではASCII行の捕捉がNativeと違った。aa上の\(\(.\)\@=.\)\1は先読みの遅延コピーによって外側のcaptureが空になり、全体はaだけに一致する。aaaab上の\(a\|aa\)\@<=bは、後読みの最初の成功を使うためcaptureがaaとなる。いずれも実本文を先頭行から渡したNativeと先行2単体で失敗を確認した。
+After the composing-sequence fix, the existing fancy path still produced different captures from native Vim on ASCII lines. On aa, \(\(.\)\@=.\)\1 clears the outer capture through deferred lookahead copying, so the whole pattern matches only a. On aaaab, \(a\|aa\)\@<=b uses the first successful lookbehind, so the capture is aa. Both failures were reproduced in native Vim with actual text from the first line and in 2 tests written first.
 
-内容がASCIIでもこの順序は変わらないので、捕捉または\zs/\zeを持つ非線形パターンの行は既存の同じ調整役へ渡す。新しいVM/パーサ/依存を増やさず、捕捉も報告位置もなく結合列もない行だけfancyの全体実行を保つ。行単位と実行上限を維持する。元の1,706ケースを削らずASCII77ケースと構成文字の報告位置3ケースを追加し、遅延コピー、後読みの選択順、空/未設定参照、先読み内の報告位置、繰り返しを全範囲/全capture/errorで照合する。見直し条件はNativeの優先順/捕捉の新しい反例、変更した文字表を含む既存比較の失敗、実行上限と性能の実測である。
+ASCII contents do not change that ordering, so pass nonlinear patterns with captures or \zs/\ze through the same coordinator on such lines. Keep whole-pattern fancy execution only for lines without captures, reported positions, or composing sequences. Reuse the existing VM, parser, and dependencies, and retain per-line execution and limits. Keep the original 1,706 cases and add 77 ASCII cases and 3 composing-character reported-position cases. Compare full ranges, all captures, and errors for deferred copying, lookbehind selection order, empty/unset references, report positions inside lookahead, and repetition. Revisit for new native priority/capture counterexamples, existing comparison failures including altered character tables, and measured execution limits and performance.
 
-遅延した\%(..\ze\)\@=.はabab上でaだけに一致し、即時の\%(ab\ze\)\@=.はabを報告する。先行単体とNativeの不一致を確認し、copy_sub_offだけを行う遅延経路では\zeをコピーしないよう修正する。報告開始位置を除外する従来の処理は維持する。どちらも実際に消費する範囲0..1と報告範囲を区別して検査する。
+Deferred \%(..\ze\)\@=. matches only a on abab, while immediate \%(ab\ze\)\@=. reports ab. A test written first and native observation confirmed the mismatch. In the deferred path, which only calls copy_sub_off, do not copy \ze. Preserve the existing exclusion of the reported start. For both, verify the actual consumption range 0..1 separately from the reported range.
 
-宣言された捕捉番号の最大値を遅延コピーの範囲にすると、子の選択肢で使わなかった捕捉も親から消してしまう。\(\%(\(b\)\|.\)\@=.\)\1をaaまたはááへ照合すると外側の捕捉を保つのがNativeの挙動であり、先行単体とNativeで退行を確認した。成功した子のスロットで開始または終端が設定された捕捉までをコピー対象にする。未設定のbranchと設定されたbranchの両方をASCII/結合文字の15ケースへ残す。
+Using the maximum declared capture number to bound deferred copies also clears parent captures unused by the child's selected alternative. Native Vim preserves the outer capture when matching \(\%(\(b\)\|.\)\@=.\)\1 against aa or áá, as confirmed by a regression test written first and native observation. Copy through the last successful child capture slot that has a start or end set. Retain both unset and set branches in 15 ASCII and combining-character cases.
 
-## 構成原子の評価位置と捕捉offsetを分ける
+## Separating Composing-Atom Evaluation Positions and Capture Offsets
 
-通常dotの先行2反例は、後順位のscalarが最終clenを短くすると、先行dotが置くcaptureも短くなる不具合だった。captureの値だけを一致後に広げる案は、同じ問題が文字クラスやNFA_COMPOSINGの構成文字の所属検査にもあるため採らない。固定NFAは原子を状態順に評価し、その時点のclenで後続状態のoffsetを置く。後のscalarが変えるのは実際の入力advanceである。
+2 regressions for ordinary dot showed that when a lower-priority scalar shortens final clen, the capture placed by the preceding dot was shortened too. Widening capture values after the match was rejected because character classes and NFA_COMPOSING membership checks have the same issue. The pinned NFA evaluates atoms in state order and sets the next state's offset using clen at that moment. Later scalars change actual input advancement.
 
-後方参照で使った遅延状態を、dot/文字クラス/構成原子/行境界にも再利用する。名前付き空captureへ原子のmatcherと必要な構成文字を割り当て、原子の終端を同じ公開Thompson NFA上で対応付ける。実行時は原子の先頭で状態を保留し、先行scalarまでが決めたclenで条件を判定して、最終の共有ステップの後へ後続状態を置く。捕捉へ書くoffsetは判定時の値を保持する。これで別のパーサ/NFA生成器/VMを追加せず、線形経路と非線形調整役の原子の消費規則を共通にする。
+Reuse the backreference deferred state for dot, character classes, composing atoms, and line boundaries. Assign an atom's matcher and required composing characters to a named empty capture and pair its end on the same public Thompson NFA. At runtime, suspend the state at atom start, test the condition against clen as determined by preceding scalars, and place the successor after the final shared step. Capture offsets retain the value at evaluation time. This shares atom consumption between the linear path and nonlinear coordinator without another parser, NFA generator, or VM.
 
-metaの候補用には元の正規表現の本体を残すが、実行時は対応する原子の終端へ渡す。候補は必ず広い言語にし、構成原子もscalarまでの短い消費を候補から除外しない。ASCII fast pathは既存の安全条件を維持する。後方参照/アサーションの行単位、既存の上限、I/Oのないcore/engine、既存コーパスを変えない。置換/global等はこの修正へ混ぜない。反証は先行3反例、状態順を反転した原子、構成要件のある選択肢、改行を含む捕捉をNativeの全範囲/全captureへ照合して行う。
+Keep the original regex body for meta candidates, while execution jumps to the corresponding atom end. The candidate language is deliberately broad. Composing atoms must also allow candidates consuming only a scalar. Keep the existing safe conditions for the ASCII fast path. Preserve line-based backreferences/assertions, existing bounds, I/O-free core/engine, and the existing corpus. Substitution/global remain separate. Compare full native ranges and captures for the 3 initial counterexamples, reversed state order, alternatives requiring composing characters, and captures containing newlines.
 
 
-先頭starはrawか明示的な演算子かをTokenで区別する。literalへ戻す場合はソースの直後が構成文字であることを確認してから統合する。後続のdotから生成された構成原子や、引用から作った構成要件を統合してはいけない。同じソース確認を既存の^/$の再解釈にも使う。
+Use Token to distinguish a raw leading star from an explicit operator. When converting it back to a literal, first check that the source immediately follows it with a composing character before merging. Do not merge composing atoms generated by a subsequent dot or requirements generated by escapes. Use the same source check for existing ^/$ reinterpretation.
 
-公開NFAは範囲付き反復の本体を複製してもcapture slotを共有するため、原子の終端をslotだけで引いてはいけない。コンパイル時に各原子の開始状態から本体をたどり、対応する終端slotの最初の状態を見つけて、状態ごとに保存する。探索は原子内で止め、反復の循環はvisitedで打ち切る。さらに反復0回の本体はNFA生成時に消えるので、生成後の名前表に存在しないguardは登録しない。どちらも先行単体で実際の不一致/panicを確認してから修正した。
+The public NFA shares capture slots across copies of bounded repetition bodies, so an atom's end cannot be looked up by slot alone. At compile time, traverse the body from each atom start state, locate the first corresponding end-slot state, and store it per state. Stop within the atom and use visited tracking to terminate repetition cycles. A body repeated 0 times disappears during NFA generation, so register only guards present in the generated name table. Tests written first confirmed the actual mismatch and panic before both fixes.
 
 
-## POSIX空白クラスとバッファ内NUL
+## POSIX Whitespace Classes and In-Buffer NUL
 
-固定NativeのNFA_CLASS_SPACEは内部コード9〜13または32へ一致する。ファイルのNULは内部コード10なので、Snapshotへ戻したNULも[:space:]の所属文字になる。従来のRust POSIXクラスの直接利用はその1文字を落とし、否定クラスでは逆に誤って所属させていた。先行2単体と独立したNative5ケースで確認した。
+Pinned native NFA_CLASS_SPACE matches internal codes 9–13 or 32. File NUL uses internal code 10, so the NUL restored to Snapshot belongs to [:space:] as well. Direct use of Rust's POSIX class omitted that 1 character and wrongly admitted it in the negated class. Confirmed with 2 tests written first and 5 independent native cases.
 
-既存のクラス生成時にspaceの所属へSnapshot NULを加えてから否定/unionを組み立てる。通常の\sは空白とtabという既存規則を保つ。パーサとASTは変えず、全12 POSIXクラスのASCII制御文字/NUL/結合列と5 magic状態をNativeへ比較して、同じ生成経路の波及を検証する。
+Add Snapshot NUL to space membership during existing class generation, then construct negation or union. Ordinary \s keeps the existing space-and-tab rule. Leave the parser and AST intact. Compare all 12 POSIX classes across ASCII controls, NUL, composing sequences, and 5 magic states against native Vim to verify effects of the shared generator.
 
-## 後読みの有限幅と失敗確率のメタデータ
+## Finite Lookbehind Width and Failure Probability Metadata
 
-固定Nativeのnfa_postprocess()は、後読みの最大幅が正と分かる場合はfollows*10 < insideで即時評価を選ぶ。幅未知/0で後続が失敗し得る場合は遅延する。従来は常に未知としていたので、aaa上の捕捉と報告終端で不一致だった。先行2単体が失敗し、有限幅を判定すると解消した。
+In pinned native nfa_postprocess(), a known positive maximum lookbehind width selects immediate evaluation if follows*10 < inside. An unknown or 0 width defers if the following expression can fail. The old implementation always used unknown and disagreed on captures and reported endpoints on aaa. 2 tests written first failed and passed after finite-width detection.
 
-ここで必要なのは最大幅の正/未知の区別だけなので、既存ASTから消費の有無と最大split深さを調べる。Nativeのnfa_max_width()はsplitだけ深さを増やし、4を超えると未知になる。sequence/左結合alternative/有限反復の各経路を合わせ、後方参照・改行・無限反復は未知にする。後読みの走査開始位置をこの判定で狭める変更は含めない。
+Only the distinction between positive and unknown maximum width is needed here, so inspect consumption and maximum split depth in the existing AST. Native nfa_max_width() increases depth only for splits and returns unknown beyond 4. Combine paths for sequences, left-associative alternatives, and finite repetition. Backreferences, newlines, and unbounded repetition have unknown width. Narrowing the lookbehind scan start from this information is outside this change.
 
-独立96ケースは最初26不一致、幅の修正後10不一致だった。子プログラムの終端を全体MATCHの失敗確率0としていた点と、公開NFAの平坦なUnionをNativeの隣接splitと区別していない点が原因だった。Nativeの不可視終端は50、隣接splitは1である。終端の確率をguardへ残し、公開Unionが複数splitを表すときも1とする。回帰を足した後は6不一致まで減った。
+The 96 independent cases initially had 26 mismatches, then 10 after the width fix. Causes were treating child program end as a whole MATCH with failure probability 0 and failing to distinguish a public flat Union from adjacent native splits. Native invisible end is 50 and adjacent split is 1. Retain end probability on the guard and use 1 when public Union represents multiple splits. After adding regressions, 6 mismatches remained.
 
-残る6ケースでは、報告位置のZSTART/ZENDはNativeのfailure_chance()で50となる一方、従来は単なる空captureとして次へ通過していた。またa{0,4}はNativeでa?a?a?a?へ展開されるが、公開NFAの生成器は同じ形にしない。どちらも変換前に決まる確率をguardのメタデータへ保存する。guardの実行自体は成功し、消費と捕捉位置を変えない。先行回帰とNative96ケースの全範囲/全capture/errorが修正後に一致した。別のNFA生成器/実行VMを作る案は採らない。
+In the remaining 6 cases, native failure_chance() assigns 50 to reported-position ZSTART/ZEND, while they had been traversed as ordinary empty captures. Also native Vim expands a{0,4} to a?a?a?a?, unlike the public NFA generator. Save the pre-transformation probabilities for both in guard metadata. The guard itself succeeds without changing consumption or capture positions. Regressions written first and all ranges, captures, and errors in 96 native cases matched after the fix. Reuse the existing NFA generator and execution VM.
 
-## 後読みの走査窓に元のパターン幅を使う
+## Using Original Pattern Width for the Lookbehind Scan Window
 
-704c93dで修正した有限幅の有無だけでは、長い結合列を2個またぐ後読みがNativeと異なる。Nativeは推定最大byte数だけ戻ってからmb_head_offで基底へ戻し、その位置からだけ調べる。aとbに各40個の構成文字が続く場合、dot2個の推定幅42は2個目の列に入り、最初の列からは試さない。先行単体と独立Native6ケースで不一致を再現した。
+Merely knowing whether width is finite, as fixed in 704c93d, still differs from native Vim for lookbehind spanning 2 long composing sequences. Native Vim backs up by the estimated maximum byte count, adjusts to the base with mb_head_off, and searches only from there. With 40 composing characters each after a and b, the estimated width of 2 dots is 42, landing in the sequence 2 and excluding a start in the first. A test written first and 6 independent native cases reproduced the discrepancy.
 
-ASTのComposedへ重複除去前のbyte幅、ClassへNativeが元の表記から認識する幅を保持する。所属要件は従来どおり正規化する。dotと一般collectionは固定MB_MAXBYTESの21、認識された組み込みクラスは1または3、literalはUTF-8長を使う。引用した構成文字は固定Cと同じ旧ポインタ上のemit長を保存し、sourceの途中byteから読む場合も含める。後読み全体は従来のsplit深さ4の制約で合計/最大を求める。未知/0なら行頭、正ならそのbyte数だけ戻してUTF-8境界と結合列の基底へ戻す。即時/遅延どちらも保留時の位置と同じ幅を使う。本文は引き続き行単位で、既存NFAと実行上限を使う。
+Store the byte width before deduplication in AST Composed and the width native Vim recognizes from the original notation in Class. Continue normalizing membership requirements. Dot and general collections use the fixed MB_MAXBYTES of 21, recognized built-in classes use 1 or 3, and literals use UTF-8 length. Escaped composing characters store the same emitted length from the legacy pointer as pinned C, including reads from a byte inside the source. Compute the sum or maximum for the whole lookbehind within the existing split-depth limit of 4. Unknown or 0 starts at line beginning. For a positive width, back up by that many bytes and adjust to a UTF-8 boundary and the combining sequence's base. Both immediate and deferred evaluation use the position and width at the time of deferral. Text remains line-based and uses the existing NFA and execution limits.
 
-独立646ケースと引用/クラスのsource表記14ケースは全範囲/全capture/errorで一致した。重複構成文字のソース幅と、[a-z]と[a-b]/[:alpha:]で異なる幅も単体で保持する。既存1,909件を先頭へ残し、非線形コーパスへ660件を追加する。
+All ranges, captures, and errors matched in 646 independent cases and 14 cases covering escaped/class source spellings. Unit tests also retain the source width of duplicate composing characters and distinct widths of [a-z] versus [a-b]/[:alpha:]. Keep the existing 1,909 cases at the start, and add 660 to the nonlinear corpus.
 
-クラス認識の監査で、[0-9]等へ生LF/NULを加えた16ケースの9不一致も確認した。固定Cは一般collectionの解析より先に範囲表記を組み込みクラスへ認識し、この場合だけ生LFを行境界へ昇格する。否定クラスも行境界の選択肢を持つ。先行単体は失敗した。認識結果が改行ありの幅未知を返す場合は、クラスへ行境界を設定し、文字としてのNULを所属から外す。Native入力ではパターンNULもLFへ変換されるので、その表記も同じ認識へ渡す。認識できない一般collectionは従来のファイルNULを保つ。5 magic状態/12表記/3改行表記/肯定否定/前後位置/6入力の4,320件を既存7,710件へ足し、12,030件すべてがNativeと一致した。
+A class recognition audit also found 9 differences in 16 cases adding raw LF/NUL to forms such as [0-9]. Before parsing a generic collection, pinned C recognizes range notation as a built-in class, promoting raw LF to a line boundary only in that case. Negated classes also have a line-boundary alternative. A regression test written first failed. When recognition returns unknown width with a newline, set the class's line boundary and remove character NUL from membership. Native input also maps pattern NUL to LF, so use the same recognition for that spelling. Unrecognized general collections retain file NUL behavior. Added 4,320 cases across 5 magic states, 12 forms, 3 newline spellings, positive/negative classes, surrounding positions, and 6 inputs to the existing 7,710. All 12,030 matched native Vim.
 
-## POSIX lower/upper/printを固定VimのUnicode所属へ合わせる
+## Matching POSIX lower/upper/print to Pinned Vim's Unicode Membership
 
-NamedをRustのPOSIXクラスへ直接出していたため、lower/upper/printがASCIIだけになっていた。先行3単体は失敗し、独立576 Nativeケースの74不一致とも同じ原因だった。lower/upperはRustのUnicode属性でも代用しない。Nativeは単純なtoupper/tolowerで変化するかを見て、lowerへGerman sharp sを加え、ª/ºを除く。titlecaseのǅは両方へ属する。printは既定UTF-8の初期文字表（ASCII32〜126と160〜255）とutf_printableの非表示区間を使う。
+Directly emitting Named as a Rust POSIX class made lower/upper/print ASCII-only. 3 tests written first failed for the same reason as 74 mismatches in 576 independent native cases. Rust's Unicode lower/upper properties also differ. Native Vim checks whether simple toupper/tolower changes the character, includes German sharp s in lower, and excludes ª/º. Titlecase ǅ belongs to both. print uses the default UTF-8 initial character table (ASCII 32–126 and 160–255) and utf_printable's excluded intervals.
 
-固定Vim 8.2.3995のmbyte.c/charset.cから専用のregexクラスをscripts/generate-posix-classes.pyで生成し、ソースSHA256を記録する。生成と--checkは明示したローカルソースを使い、ネットワークを使わない。データはrv-regexのposix.rsに置き、パーサ/core/engineや依存へ追加しない。EmitterはNamedの3種類だけを固定クラスへ置き換え、literal/rangeのignorecase変換後へ加える。NativeどおりNamed自体はignorecase/\cの対象にしない。通常の\l/\u等の組み込みクラスへ流用しない。spaceのバッファNUL補正も維持する。
+Generate dedicated regex classes from pinned Vim 8.2.3995 mbyte.c/charset.c with scripts/generate-posix-classes.py and record the source SHA256. Generation and --check use an explicit local source without network access. Store the data in rv-regex's posix.rs without changing parser/core/engine or adding dependencies. Emitter replaces only the 3 Named variants with pinned classes and adds them after ignorecase transformation of literals/ranges. Like native Vim, Named itself is unaffected by ignorecase/\c. The new classes do not apply to ordinary built-ins such as \l/\u. Keep the space class's in-buffer NUL correction.
 
-生成された所属はlower1,411（619区間）、upper1,393（601区間）、print1,111,962（11区間）。新しい独立Nativeスクリプトは全1,112,064 Unicode scalarを実際のNative POSIX正規表現で観測する。posix-driverは同じ全scalarを実際のRegex APIで照合し、一致時の範囲とgroup0も検査する。3,336,192所属と全結果集合が一致した。これは元のC表から期待値を再計算するだけのテストではない。CIへdriverのbuildと全scalar比較を追加する。
+Generated membership is lower 1,411 (619 intervals), upper 1,393 (601 intervals), and print 1,111,962 (11 intervals). The independent native script observes all 1,112,064 Unicode scalars with actual native POSIX regexes. posix-driver checks the same scalars through the actual Regex API, including the range and group0 on matches. All 3,336,192 membership checks and complete result sets agreed. The test exercises the real engines independently of recalculating expectations from C tables. Add the driver build and full-scalar comparison to CI.
 
-既存非線形2,569件を保ち、全12クラス/24文字/肯定否定/5 magic、lower/upper/printの明示case指定/ignorecase/smartcaseと、後方参照/前後アサーションの5,760件を追加した。全8,329件が範囲/全10capture/errorでNativeと一致した。未対応構文の拒否・他のcasefold・正規表現全体の完了とは扱わない。追加32診断の3不一致は[a-z]\cとKelvin/long s、Unicode16で追加されたCyrillicペアのcasefoldであり、次の別修正へ残す。
+Keep the existing 2,569 nonlinear cases and add 5,760 covering all 12 classes, 24 characters, positive and negative forms, 5 magic states, explicit case settings/ignorecase/smartcase for lower/upper/print, and backreferences/lookaround. All 8,329 cases matched native Vim in range, all 10 captures, and error. Rejection of unsupported syntax, other case folding, and overall regex work remain open. The 3 mismatches in 32 further diagnostics involve [a-z]\c with Kelvin/long s and case folding of a Cyrillic pair added in Unicode16. Address them separately next.
 
-## 固定casefoldとASCII組み込みクラスを分ける
+## Separating Pinned Case Folding from ASCII Built-In Classes
 
-17bae66後の32診断は[a-z]\cとKelvin/long s、新しいCyrillicペアで3不一致だった。固定Cは認識された組み込みクラスをri_lower/ri_upper等のASCII所属で扱う一方、一般literal/collectionの文字と範囲はMB_CASEFOLDの同値を使う。範囲は元の各コードポイントを実際にfoldして比較するので、元の範囲に属する文字の同値類を加える。Rustの新しいUnicode foldへ渡さない。
+After 17bae66, 3 of 32 diagnostics still differed for [a-z]\c with Kelvin/long s and a newer Cyrillic pair. Pinned C handles recognized built-in classes with ASCII membership such as ri_lower/ri_upper. Characters and ranges in general literals/collections use MB_CASEFOLD equivalence. Ranges fold each original code point for comparison, so include the equivalence classes of original range members. Avoid delegating to Rust's newer Unicode folding.
 
-foldCase表から1,414変換と1,384同値類を生成し、生成元SHA256と--checkを残す。literalはNative同値類をcase無効の局所クラスへ展開し、未登録文字はその1文字だけとする。collectionは元のChar/Rangeと交差する同値類を足してから正規化し、認識された組み込みクラスではASCIIのメンバーだけを足す。Namedは従来どおり別に加える。既存ASTの元のクラス認識幅を使い、二つ目のパーサやNFAを作らない。
+Generate 1,414 mappings and 1,384 equivalence classes from the foldCase table, and retain the source SHA256 and --check. Expand a literal into a local class containing its native equivalents with case folding disabled. An unlisted character produces a class of 1 character. For collections, add equivalence classes intersecting the original Char/Range and then normalize. For recognized built-ins, add only ASCII members. Named is still added separately. Reuse the AST's original class recognition width and existing parser and NFA.
 
-追加10診断は4不一致で、後方参照の新しいUnicode foldと、titlecase/新Unicode文字のsmartcaseだった。後方参照はfancyで実キャプチャを復元して比較した候補を、Native foldでも検査する。同byte長の全Native同値類をfancyが比較できることを単体で確認した。byte長が異なるk/K、s/ſ、ß/ẞはNative自体も不成立だった。固定Cのcstrncmp/utf_strnicmpと同じbyte長の制約を保ち、2文字列を正規化してこの制約を消す案は採らない。空/未設定参照と実行上限も維持する。
+4 of 10 additional diagnostics differed because of newer Unicode folding in backreferences or smartcase with titlecase/new Unicode characters. Check candidates whose real captures are reconstructed and compared in fancy against native folding too. A unit test confirmed fancy can compare all same-byte-length native equivalents. Different-byte-length k/K, s/ſ, and ß/ẞ also failed in native Vim. Preserve the byte-length constraint from pinned C's cstrncmp/utf_strnicmp rather than removing it by normalizing the 2 strings. Preserve empty/unset references and execution limits.
 
-smartcaseの大文字判定はRustのis_uppercaseではtitlecaseやUnicode世代が合わない。既存POSIX生成器へNative upperの区間と純粋な二分探索を追加し、Lexerから使う。全Unicodeの独立Native POSIX upperと、実際のRegex APIのupper所属、単一文字をparseしたhas_uppercaseを照合する。パーサ本体/依存方向の追加を避け、既存パーサの文字分類だけを固定データへ合わせる。
+Rust is_uppercase differs from smartcase for titlecase and Unicode versions. Add native upper intervals and a pure binary search to the existing POSIX generator and use it from Lexer. Compare independent native POSIX upper across Unicode, actual Regex API upper membership, and has_uppercase from parsing each character. Align only the existing parser's classification with pinned data, without another parser or dependency direction.
 
-## literal高速経路のbyte終端と基準Vim
+## Literal Fast-Path Byte Endpoints and Reference Vim
 
-固定8.2.3995のfind_match_textは先頭だけパターンのUTF-8幅を進める。case無視でbyte幅が違う同値文字へ一致すると、終端がscalar途中/行外になる。これを一般NFAのscalar終端へ丸めるとNativeの捕捉byteが変わるため、bare literalのcase無視には同じ高速経路をchunk上で実装する。Match.range/consumedはNativeの報告終端を保ち、groups[0]は実在する行内の捕捉までとする。捕捉はMatch::captureでByteTextへ安全に取り出し、継続走査はnext_startでUTF-8境界/次行へ進む。Buffer本文やEditの境界契約を緩めない。置換を実装するときも、このbyte捕捉を使い、編集単位の境界との変換を検証する。
+Pinned 8.2.3995 find_match_text advances from the start by the pattern's UTF-8 width. If case-insensitive matching finds an equivalent of a different byte width, the end can fall inside a scalar or past the line. Rounding to the general NFA's scalar end would change native capture bytes. Implement the same fast path over chunks for case-insensitive bare literals. Match.range/consumed preserve the native reported end, while groups[0] stops at the actual in-line capture. Match::capture safely extracts captures into ByteText, and next_start advances the scan to a UTF-8 boundary or the next line. Preserve Buffer text and Edit boundary contracts. Future substitution uses this byte capture and verifies conversion to edit boundaries.
 
-Ubuntu追加パッチCVE-2022-2581は、正しいU+00C3までcstrchrで拒否する。Dockerfileとデータ生成元で固定した8.2.3995（patches1..3995）を基準とし、追加パッチの不具合は移植しない。非線形比較器のRV_REGEX_VIMで固定ビルドを明示でき、version/pathもartifactへ残す。これはケース/fieldの除外ではなく、全同一入力を指定済みの基準へ照合するもの。Ubuntu追加パッチの不一致は過去の失敗として保持する。
+Ubuntu's added CVE-2022-2581 patch makes cstrchr reject even valid U+00C3. Use the 8.2.3995 (patches1..3995) pinned by the Dockerfile and source data, leaving out the defect introduced by the extra patch. RV_REGEX_VIM selects the pinned build for nonlinear comparisons, and the artifact records version/path. All the same input and fields are compared to the specified reference. Retain mismatches with Ubuntu's additional patch as historical failures.
 
-固定参照の機能セットも揃える。normalビルドはfeature.hでFEAT_ARABICを含まず、既存のArabic65ケースが失敗した。設計で決めた既定Arabic結合を保つため、Dockerfileは固定8.2.3995/tag/SHAのまま--with-features=bigへ変更する。非線形比較器は+arabicを要求する。一時領域の同じソース/構成のbigビルドでも全ケースを再検証し、normalの失敗を成功として扱わない。将来固定tagを更新する場合は、生byte終端と全Unicode所属を同じ全コーパスで見直す。
+Align the feature set of the pinned reference too. A normal build lacks FEAT_ARABIC in feature.h and failed the existing 65 Arabic cases. To preserve the specified default Arabic shaping, change the Dockerfile to --with-features=big with the same pinned 8.2.3995 tag and SHA. The nonlinear comparator requires +arabic. Reverify all cases against a temporary big build from the same source and configuration. The normal build failures do not count as passes. When updating the pinned tag, revisit raw-byte endpoints and full Unicode membership against the same complete corpus.
 
-## 入力途中検索は固定Vimのbyte位置と実捕捉を分ける
+## Incremental Search Separates Pinned Vim Byte Positions from Actual Captures
 
-追加パッチ付きホストではなく、CI固定の8.2.3995 bigで再検証するとincsearch119件の33件が不一致だった。保存済みの全field/独立観測と固定ex_getln.cのset_search_matchで、プレビューは行末位置を保持することを確認した。Normal用の末尾補正を開始/終端へ行う処理を外すと、同じ119ケースは全一致した。古い単体期待値も固定基準の値へ訂正し、修正前に4件の失敗を確認した。ケース/fieldや検証条件は削らない。
+Rechecking against CI-pinned 8.2.3995 big instead of the additionally patched host produced 33 mismatches among 119 incsearch cases. Saved full fields, independent observations, and pinned ex_getln.c set_search_match confirmed that previews retain end-of-line positions. After removing Normal mode end adjustment from preview starts/ends, all 119 cases matched. Corrected old unit expectations to the pinned reference values and confirmed 4 failures before the fix. Preserve cases, fields, and verification conditions.
 
-literal高速経路のbyte終端がUTF-8途中/行外となる場合は、以前のbyte_to_pos変換がpanicした。同期検索の内部結果へ、移動先・巻き戻り・実捕捉範囲・同じ行に属する報告終端を持たせ、プレビューで再変換しない。行外の報告終端は表示cursorでは行末へ制限する。UTF-8途中の報告byte自体は保持する。編集時のcursor境界は保ち、入力中だけの表示位置の例外として設計へ明記する。Enter/取消は保存した編集位置から実行し、coreの本文/TransactionのUTF-8制約は変えない。描画とスクロール計測ではそのbyteを含む書記素へ写す。
+The old byte_to_pos conversion panicked when the literal fast path reported an end within UTF-8 or beyond the line. Store the destination, wraparound, actual capture range, and reported endpoint on the same line in the internal synchronous search result, avoiding reconversion in previews. For display, clamp an out-of-line endpoint to the end of the line. Preserve the actual reported byte inside UTF-8. Keep edit cursor boundaries and document the display-position exception during input. Enter/cancellation use the stored edit position and preserve UTF-8 constraints on core text/Transactions. Rendering and scroll measurement map the byte to its containing grapheme.
 
-追加24入力中の6不一致も切り分けた。4件は/eの順位比較で、固定search.cのextra_colは1でなく開始文字のbyte幅だった。2文字幅以上を同じ開始位置として扱わず、文字全体を飛ばして比較する。残る結合文字の表示差は、Rust比較driverがchar_indicesを1セルと扱う一方でNative split(,'\zs')が構成文字をまとめていたことが原因だった。driverも書記素単位で実Frameを読む。Native値へ寄せてfieldを消す処理は追加しない。
+Isolated 6 additional mismatches in 24 inputs. 4 were /e ranking comparisons: pinned search.c extra_col used the first character's byte width instead of 1. A character 2 bytes or wider does not count as the same start position. Skip the whole character for comparison. The remaining display differences for combining characters occurred because the Rust comparison driver treated char_indices as 1 cell per entry while native split(,'\zs') grouped composing characters. Have the driver read the actual Frame by grapheme. Keep all comparison fields.
 
-通常検索の追加比較で、/e+1後のn/Nの前位置マークにも差が出た。固定nv_nextは同じ位置への成功をcount+1で再検索し、normal_searchの成功ごとにsetpcmarkするため、再検索前の成功分もマークへ反映する。オペレータの編集は従来どおり最後に1回だけcommitする。固定inc/incl/declとutfc_ptr2lenが構成文字をまとめて進むことも確認した。文字offsetは既定カーソルの書記素単位へ揃え、構成文字の途中へ移してから丸める近似をしない。開始文字幅の比較も構成文字を含める。
+Additional ordinary search comparisons found previous-context mark differences for n/N after /e+1. Pinned nv_next retries with count+1 on success at the same position, and normal_search calls setpcmark for each success, so the mark includes the success before the retry. Operator edits still commit 1 time at the end. Pinned inc/incl/decl and utfc_ptr2len also advance through composing characters together. Align character offsets with the default cursor grapheme unit without moving inside a sequence and clamping afterward. Include composing characters when comparing the width of the starting character.
 
-## 先頭候補のbyte比較と通常のUnicode foldを分ける
+## Separating Starting-Candidate Byte Comparison from Ordinary Unicode Folding
 
-01197d3後の独立60件に22不一致が残った。捕捉/反復/選択肢の先頭がk/sの場合、Nativeのnfa_get_regstart/cstrchrは状態が空ならASCII byteを探すが、進行中の状態があるならUnicode foldを使う。一般のliteral同値類を狭めると、kK上のk+やkKY上の(kX|kY)まで壊す。先行の4単体で3失敗を確認した。
+After 01197d3, 22 of 60 independent cases still differed. With initial k/s in captures, repetitions, or alternatives, native nfa_get_regstart/cstrchr searches ASCII bytes when there are no active states and uses Unicode folding when states are already in progress. Narrowing general literal equivalents breaks k+ on kK and (kX|kY) on kKY. 4 tests written first showed 3 failures.
 
-固定nfa_get_regstartのsplit深さ4、同じ先頭を持つ分岐、必須/optional反復、開きgroupの通過と閉じgroupでの停止をASTから求める。大小無視のASCII同値類に非ASCIIメンバーがある場合だけ、既存NFAの開始条件へ渡す。他の文字ではcstrchrと通常のliteral比較が同じなので条件は不要。子アサーションには親の先頭条件を渡さない。パーサ/文字表/同値類は変えず、新しい実行VMも作らない。
+Derive pinned nfa_get_regstart's split depth of 4, branches with the same start, required/optional repetition, traversal of opening groups, and stopping at closing groups from the AST. Pass an initial condition to the existing NFA only when an ASCII case-insensitive equivalence class contains non-ASCII members. For other characters, cstrchr and ordinary literal comparison agree. Child assertions do not receive the parent's start condition. Reuse the parser, character table, equivalence classes, and VM.
 
-最初の修正ではkKYの正しい一致を失った。RustのScalar guardが次入力を早く検査して状態を消す一方、Nativeは先にキューへ追加していたためだった。さらに後方参照/アサーションの4独立例でも同じ差を再現した。これらと境界/Visual/全体一致の早期検査で、キュー内のNative状態の開始位置の最大値を保持し、同じ行の生存状態があるときUnicode候補を許す。実際の照合や捕捉は既存guardで判定する。改行後は前の行の開始状態を許可根拠にしない。
+The first fix lost the correct match on kKY. Rust's Scalar guard inspected the next input early and removed the state, while native Vim queued it first. 4 independent backreference/assertion cases reproduced the same issue. For these and early boundary/Visual/whole-match checks, retain the maximum start position of native states still in the queue and allow Unicode candidates when a live state exists on the same line. Existing guards determine actual matching and captures. After a newline, a start state on the previous line cannot authorize a candidate.
 
-完全一致だけを探すprefilterからNFAを開始すると、先行する失敗途中の状態を失う。この条件のある線形パターンは元の開始位置からNFAで走査し、非線形の単純行も既存coordinatorへ渡す。KeywordSetや文字クラスへの近似はしない。Nativeの範囲/全10捕捉/生byte/errorで、元コーパスを維持した追加ケースを比較する。
+Starting the NFA from a prefilter looking only for complete matches loses preceding states that will eventually fail. Scan linear patterns with this condition from the original start in the NFA and send simple nonlinear lines to the existing coordinator. Avoid approximations through KeywordSet or character classes. Preserve the original corpus and compare added cases for native range, all 10 captures, raw bytes, and error.
 
-全32,906件が一致した後も、Nativeのnfa_regmatchで処理する述語の一覧へ戻って監査した。EOL/EOW/Visualもaddstate時ではなく評価前キューへ入る。追加4観測の3不一致と先行単体で再現し、公開NFAのLook状態と対応guardにも同じ生存情報を保持する。5 magic/3 iskeyword/6文脈/2同値類の境界比較360件と4反例も、先の全入力の後ろへ追加する。元の32,906入力を並べ替えず、Nativeの全fieldをそのまま比較する。
+After all 32,906 matched, audited the predicates handled by native nfa_regmatch again. EOL/EOW/Visual also enter the queue before evaluation instead of running at addstate. Reproduced 3 mismatches in 4 additional observations and in tests written first. Keep the same live-state information on the public NFA Look states and corresponding guards. Append 360 boundary comparisons covering 5 magic states, 3 iskeyword settings, 6 contexts, and 2 equivalence classes, plus the 4 counterexamples, after all previous inputs. Keep the 32,906 original inputs in order and compare all native fields as captured.
 
-## 2026-11-07: 同期置換の所有とundoの行範囲
+## 2026-11-07: Synchronous Substitution Ownership and Undo Line Ranges
 
-- `rv-ex`は区切り・range・flags・countを解決し、engineの`Editor::substitute`へ渡す。前回の置換pattern、元のreplacement、`~`を展開済みのreplacementをengineで分けて保持する。後続の`:g`や`:normal`も同じengineの履歴へつなげられ、逆依存やI/Oを増やさない。
-- `&`/番号付き捕捉は`Match::capture`のByteTextから取り出す。原バイトに戻してprefix/replacement/suffixを結び、Bufferへ渡す前にByteTextへ戻す。raw byteをUTF-8文字列へ正規化して失わない。`\r`は行境界、`\n`はバッファ内NULとして区別する。
-- 改行入りのreplacementは、Vimの`u_inssub`と`u_savesub`と同じく「元行の前への行挿入→残った元行の置換」の行保存範囲を残す。単に1行を複数行へ置換した履歴では、undo/redo中の前位置マークが消え、古い位置へ戻る。`MarkPolicy::Substitute`で本文の1回の行置換と、undoの行範囲を区別する。既存Text/Linewise/Moveの規則を変える案は、他の操作へ影響するため採らない。
-- 新しいマッチを行ごとに先頭から無制限に探し直すと、不一致時に同じ後続本文を何度も走査する。次行以降で得た候補は保持し、不一致が確定したら後続の行走査も終える。
-- 固定Native自身が不安定なbyteを生成する10入力は、`scripts/probe-substitute-bytes.py`へ全件を残す。実行ごとに結果が変わるため、現段階では決定的な一致証拠を作れない。既知の差異や完了したコーパスへ振り替えず、置換の残る調査として管理する。通常のNative一致133件や、式置換を明示的に拒否する検査とは分ける。
-- 見直し条件: 複数行match/確認フラグの実装時に、マーク追従とundo範囲の追加規則が必要になった場合、または不安定なNative入力について決定的な検証方法が得られた場合。`:s`全体の完了はこれらの残件を検証してから判断する。
+- `rv-ex` resolves delimiters, range, flags, and count and passes them to engine's `Editor::substitute`. engine separately stores the last substitution pattern, original replacement, and replacement with `~` expanded. Later `:g` and `:normal` can connect to the same engine history without reverse dependencies or added I/O.
+- Extract `&` and numbered captures as ByteText via `Match::capture`. Convert to original bytes, join prefix/replacement/suffix, and convert back to ByteText before passing it to Buffer. This preserves raw bytes without normalizing them to a UTF-8 string. Distinguish `\r` as a line boundary and `\n` as in-buffer NUL.
+- A replacement containing newlines preserves the undo save ranges for inserting lines before the original line and then replacing the remaining original line, as in Vim's `u_inssub` and `u_savesub`. Recording only a replacement of 1 line with multiple lines loses the previous-context mark during undo/redo and restores an old position. `MarkPolicy::Substitute` distinguishes 1 text line replacement from the undo line ranges. Changing existing Text/Linewise/Move rules would affect unrelated operations.
+- Searching again from the start for each line with no upper bound repeatedly scans the same later text when there is no match. Retain candidates found on later lines and end the remaining line scan once no match is known.
+- Keep all 10 inputs for which pinned native Vim itself produces unstable bytes in `scripts/probe-substitute-bytes.py`. Results vary across runs, so there is no deterministic evidence of agreement yet. Track them as open substitution research outside known differences or completed corpora. Keep them separate from the 133 ordinary native matches and explicit rejection checks for expression substitution.
+- Revisit if multiline matching or confirmation flags require additional rules for mark tracking and undo ranges, or if a deterministic validation method is found for unstable native inputs. Assess overall `:s` completion after verifying these open items.
 
-## 2026-11-07: 置換の準備と実行を分ける
+## 2026-11-07: Separating Substitution Preparation from Execution
 
-- Nativeの`ex_substitute`は、raw replacementとflagsを先に保存し、件数と末尾文字を検査し、最後にpatternを保存・コンパイルする。失敗したコマンドにも途中までの状態が残るため、rv-exで全引数を検証した後に一括更新する形は採らない。`Editor::prepare_substitute`へraw replacementと解決済みflagsを渡し、patternの履歴は実行段階で更新する。
-- `&`は前回のflagsを取り出してからg/c/eを反転し、n/p/#/l/i/Iを適用する。`r`はその呼出しで使うpatternの選択であり、前回flagsの一部として保存しない。`n`は確認を無効にする。件数0は通常拒否し、eでエラーを抑える場合は空の行範囲としてpattern/tildeの状態だけを更新する。
-- bare `:s`で既存の置換patternを再利用した場合、Nativeの`save_re_pat`は同じslotのポインタを検出してlast_idxを変えない。そのため新しい検索が間にあれば、置換に使うpatternと検索レジスタが異なることがある。新しく明示されたpatternだけが検索レジスタを更新する。
-- 同位置で終わる置換は、既存の`check_pcmark`で前の前位置へ戻す。Ex行オペレータと同じ処理を使い、検索/undo/共通の前位置処理へ条件を追加しない。
-- 見直し条件: 対話的な確認、別名コマンド、または検索patternのslotを明示的に選ぶ構文を実装する時。現段階でもこれらを実装済みとは扱わない。
+- Native `ex_substitute` stores raw replacement and flags first, validates count and trailing text, and finally stores and compiles the pattern. Failed commands leave partial state, so validating all arguments in rv-ex before a bulk update would differ. Pass raw replacement and resolved flags to `Editor::prepare_substitute` and update pattern history at execution time.
+- `&` retrieves the previous flags before toggling g/c/e and applying n/p/#/l/i/I. `r` selects the pattern for the current call and is not stored in previous flags. `n` disables confirmation. A count of 0 is normally rejected. When e suppresses the error, use an empty line range and update only pattern/tilde state.
+- When bare `:s` reuses the existing substitution pattern, native `save_re_pat` detects a pointer to the same slot and preserves last_idx. If a new search intervened, therefore, the substitution pattern can differ from the search register. Only a newly explicit pattern updates the search register.
+- If substitution ends at its starting position, use the existing `check_pcmark` to restore the earlier previous-context position. Reuse the Ex line operator behavior without adding conditions to search, undo, or shared previous-context handling.
+- Revisit when implementing interactive confirmation, command aliases, or syntax that explicitly selects a search-pattern slot. These features remain open.
 
-- 先頭barについては、固定ex_substituteの最初の条件がbarを新しいdelimiterから除外することと、s|set nu等の実行結果を優先する。parserの既存のbar-delimiterという期待値は誤りだったため、同じ元入力を残して空の引数と後続の分解を検査する形へ直した。この純粋なパーサ変更に対しては、進行中の旧fuzzを最新の証拠にせず、終了を保存してから新しい30分runを行う。
+- For an initial bar, follow pinned ex_substitute's first condition, which excludes a bar as a new delimiter, and observed results such as s|set nu. The parser's previous bar-delimiter expectation was wrong. Keep the same input and check empty arguments and splitting of the continuation. For this pure parsing change, preserve the old fuzz run's result and run a new 30-minute session afterward for current evidence.
 
 
-## 2026-11-07: 読込通知でも原バイトの由来を保持する
+## 2026-11-07: Preserving Raw-Byte Provenance in Load Notifications
 
-- 非正規UTF-8の128入力を調べると、固定Vimはc0/c1と80〜bfの2byteを保持し、左右移動とxでは一文字として扱う。一方、`%s/./[&]/g`では捕捉を通常の文字へ符号化し直す。c080では先頭Aの置換後に走査が止まり、元のc080/Bが残る。c08aの捕捉は行内NUL、c08dの捕捉は行境界になる。全128観測を/tmp/rust-vim-overlong-semantics.jsonへ保持する。単純な正規化や代理文字を期待値とする変更では、この契約を満たさない。
-- まず既存のByteTextをファイル読込通知まで通す。Loaded::textをByteTextとし、Buffer初期化はUndo entryを作らずraw位置集合を引き継ぐ。`:read`はformatによるString連結をやめ、ByteTextで改行を加える。再読込は同じ代理文字でも由来が変われば変更行とする。公開encodeもInto<ByteText>を受け、&ByteTextを保持する変換を用意する。Stringを受ける既存呼出しは保つ。
-- この段階ではRootのDecodedはStringのままで、load_file境界でByteTextへ変換する。非正規UTF-8の復号、文字境界、表示、正規表現、捕捉の再符号化は未実装として残す。65,792件中128件の失敗を成功や既知差異へ振り替えない。新たなメタデータを別経路へ増やす前に、既存ByteText/Undoの経路を利用する。
-- 見直し条件: 非正規列の文字境界とNativeの中間byte位置を両立できない場合。次は実際の論理文字と保存byteを別々に保ち、NUL相当の停止を含む正規表現/置換の経路を検証する。
+- Investigation of 128 overlong UTF-8 inputs found that pinned Vim preserves the 2 bytes c0/c1 followed by 80–bf and treats them as one character for left/right movement and x. In `%s/./[&]/g`, however, the capture is re-encoded as an ordinary character. For c080, scanning stops after substituting the initial A, leaving the original c080/B. A captured c08a becomes in-line NUL, and c08d becomes a line boundary. All 128 observations are retained in /tmp/rust-vim-overlong-semantics.json. Simple normalization or using surrogate characters as expected values would fail this contract.
+- First carry existing ByteText through file load notifications. Make Loaded::text ByteText and carry raw position sets into Buffer initialization without creating an Undo entry. `:read` adds newlines with ByteText instead of String formatting. A reload counts a line as changed if provenance differs even with identical surrogate characters. The public encode also accepts Into<ByteText>, with a conversion that preserves &ByteText. Existing String callers still work.
+- At this stage, Root's Decoded is still String, converted to ByteText at load_file. Decoding overlong UTF-8, character boundaries, display, regex, and capture re-encoding remain unimplemented. Keep the 128 failures out of 65,792 as failures rather than passes or known differences. Reuse existing ByteText/Undo paths before adding metadata elsewhere.
+- Revisit if overlong sequence boundaries and native offsets inside a byte sequence cannot be reconciled. Next, preserve actual logical characters and saved bytes separately and verify regex/substitution, including stopping on NUL equivalents.
 
-- 追加の/tmp/rust-vim-overlong-search.jsonではc080の後のBもliteral検索/置換では到達するが、.*Bは失敗する。c180はdotで消費でき、literal @では見つからない。NUL以降を一律切り捨てる案や、すべてのregexを正規化したSnapshotへ渡す案は採らず、Nativeのbyte単位のregstart探索と文字消費の違いを先に調べる。これは今回のLoaded移行の完了条件ではなく、残る128件の実装方針に必要な追加調査である。
+- In the additional /tmp/rust-vim-overlong-search.json, literal search and substitution can reach B after c080, but .*B fails. Dot consumes c180, while a literal @ cannot find it. Investigate native bytewise regstart search separately from character consumption. Truncating everything after NUL or passing all regexes a normalized Snapshot would lose this distinction. The investigation informs the remaining 128-case implementation and is outside the Loaded migration exit criteria.
 
-- 固定Nativeのregexp_nfa.c:5626のskip_to_startはregexp.c:1646のcstrchrを通り、ignorecaseなしではstrings.c:590のvim_strchrを使う。UTF8でもASCIIの探索は復号値でなく先頭byteと比較するため、c180がliteral @では候補にならない。一方、文字消費では復号する。期待値を代理文字へ変更せず、この経路差を次の検証に残す。
+- Pinned native regexp_nfa.c:5626 skip_to_start passes through regexp.c:1646 cstrchr, which uses strings.c:590 vim_strchr without ignorecase. Even with UTF8, ASCII search compares lead bytes instead of decoded values, so c180 is not a candidate for literal @. Character consumption does decode it. Keep original expectations and verify this path difference next.
 
 
-## 2026-11-07: 非正規UTF-8の文字境界と元バイトの位置を分ける
+## 2026-11-07: Separating Overlong UTF-8 Character Boundaries from Original Byte Positions
 
-- Loadedが原バイトを受け渡せるようになった後も、Lineは代理文字2個を別の書記素としていた。c0/c1と80〜bfの全128組について、固定Vimの左右移動/x/yank観測を正とし、内部4byteの代理文字範囲を一つの文字として扱う。literalのÀ/ÁとC1文字にはこの規則を適用せず、両byteの由来がrawであることを検証する。char_indicesは復号値と元の内部開始位置を返し、graphemesの文字列は元の内部幅を保つ。保存byteと中間byteのmark座標を捨てない。
-- 境界計算のたびに行全体を複製する案は採らない。BufferのOnceLockへ該当行のBoundaryLineを遅延構築する。Ropeを共有して非正規列だけを置き換え、元位置と投影位置の疎な表で変換する。apply_rawの確定時だけcacheを破棄し、失敗したtransactionや古いSnapshotの本文を変更しない。投影は境界計算専用で、検索・保存の原本ではない。
-- 固定utfc_ptr2lenは非正規ASCIIの制御文字相当にも後続の結合文字を付ける。全128組にacuteを付けた独立観測/tmp/rust-vim-overlong-combining.jsonは、0l/lのcol=2/6とx後のABで一致する。このため投影上の制御文字は同幅の通常文字へ置き、Unicodeの制御文字のbreak規則で結合を切らない。実際の復号値を返すchar_indicesは別に保持する。
-- 単語移動はStringから代理文字を分類する経路をやめ、Lineの書記素と復号値を使う。貼付けは元位置を保ち、非正規NUL上ではNativeのgchar_cursor()==NULによる挿入位置と末尾cursor補正に合わせる。Native register.cのdo_putとops.cのadjust_cursor_eolを参照した。追加差分が見つけたNormalのDも、既存d$の演算へcount/registerを保って接続する。新しい入力を削って通す変更はしない。
-- scripts/differential-overlong-motions.pyは全128組、結合文字、undo/redo、yank/put、単語移動、長い行のチャンク境界を含む6,920件を比較する。driverはLoaded::textへByteTextを渡す読込通知後のengineを測り、Root decodeは通さない。元の65,792codec診断や963全状態検査のfieldを置き換えない。この新gateが通っても非正規UTF8の読込/表示/検索を完了扱いにしない。
-- /tmp/rust-vim-overlong-screen.jsonでは、Nativeの非正規制御文字の画面は<01>/<09>/<7f>等の4セル表記だが、NUL以外のvirtcol/wincol計算は2セルになる。NULの<00>だけは両者4セル。drawline.cと幅計算のこの差を次の表示対応へ残し、strdisplaywidthだけから画面やcursorを決めない。先行probeはwincolへの誤った引数でE118となったため、traceを保存して原因を特定し、引数を外した後に全128結果の存在を検証した。
-- 見直し条件: 3byte以上の非正規列、他のUnicode書記素との組合せ、表示/正規表現への対応時に、境界と文字値/元byteの追加規則が必要になる場合。未実装を既知の差異へ逃がさず、個々の契約を実測する。
+- After Loaded carried raw bytes, Line still treated 2 surrogate characters as separate graphemes. For all 128 combinations of c0/c1 and 80–bf, follow pinned Vim's left/right movement/x/yank and treat the internal 4byte surrogate range as one character. This rule does not apply to literal À/Á and C1 characters. Verify both source bytes are raw. char_indices returns the decoded value and original internal start, and grapheme strings retain their original internal width. Preserve saved bytes and mark coordinates inside a byte sequence.
+- Avoid copying the whole line for every boundary calculation. Lazily build the affected line's BoundaryLine in Buffer's OnceLock. Share the Rope and replace only overlong sequences, converting with a sparse mapping between original and projected positions. Invalidate the cache only on successful apply_raw, without changing text on failed transactions or old Snapshots. The projection is solely for boundary calculation. Search and save still use the original data.
+- Pinned utfc_ptr2len also attaches subsequent combining characters to overlong ASCII controls. In /tmp/rust-vim-overlong-combining.json, independent observations adding acute to all 128 combinations matched col=2/6 for 0l/l and AB after x. For the projection, use an ordinary character of the same width in place of a control so Unicode control-breaking rules do not split the sequence. Keep the actual decoded values separately for char_indices.
+- Word movement uses Line graphemes and decoded values in place of classifying surrogate characters from a String. Puts preserve original positions. On an overlong NUL, insertion position and end-of-line cursor adjustment follow native gchar_cursor()==NUL. Referenced native register.c do_put and ops.c adjust_cursor_eol. Connect Normal D, found by the additional comparisons, to the existing d$ operation with count/register preserved. Keep new inputs in the comparison.
+- scripts/differential-overlong-motions.py compares 6,920 cases covering all 128 combinations, combining characters, undo/redo, yank/put, word movement, and long-line chunk boundaries. The driver measures engine behavior after loading by passing ByteText to Loaded::text, bypassing Root decode. Preserve the original 65,792 codec diagnostics and fields of 963 full-state checks. This gate leaves overlong UTF8 loading, display, and search open.
+- In /tmp/rust-vim-overlong-screen.json, native Vim draws overlong controls as 4-cell forms such as <01>/<09>/<7f>, while virtcol/wincol uses 2 cells except for NUL. Only NUL's <00> uses 4 cells for both. Carry this distinction between drawline.c and width calculation into display support. strdisplaywidth alone cannot determine display or cursor. An earlier probe returned E118 from an invalid wincol argument. Saved the trace to confirm the cause, removed the argument, and verified that all 128 results were present.
+- Revisit if overlong sequences of 3byte or more, combinations with other Unicode graphemes, or display/regex support require more boundary, character-value, or original-byte rules. Verify each contract through observation, keeping unimplemented work outside known differences.
 
 
-## 2026-11-07: 本文の描画セルとNativeのカーソルセルを分ける
+## 2026-11-07: Separating Text Rendering Cells from Native Cursor Cells
 
-- 固定Nativeの全128列では、非正規NULは描画/幅とも4セル、他の制御文字は描画4セル/幅2セルだった。20桁の17/18/19文字境界と、80桁・長い行でも観測した。行末の2セル幅には先行1セルが加わり、次行への移動の希望桁にも影響する。strdisplaywidthだけを描画幅として使う案も、画面の4セルを希望桁へ流用する案も採らない。
-- Engineのtext_cellsは元byte由来を見て文字幅と先行セルを返す。ViewのPainterと索引Pointは描画の位置とNativeの累積セルを分ける。行間のカーソル原点もNativeの行数で進めるため、4セル表記の物理的な折返しとカーソル位置が異なるNative自身の挙動も保持する。通常のUnicodeには既存のUnicodeWidthを使い、Snapshotや保存本文を変えない。
-- 制御文字の<xx>はASCIIの複数セルとして行末で分割し、非正規列の後の結合文字をNativeどおり表示から外す。通常文字と結合列はCoreのdecoded_graphemeで値だけを投影し、元の内部byte範囲を強調や索引に使う。タブのgetvcol規則も共有し、Normal/前向きVisualは末尾、Insert/後ろ向きVisualは先頭へカーソルを置く。既存の前向きVisualテストの期待位置2は固定Nativeのcol8と食い違っていたため、入力と選択セルの全assertを保って期待位置だけ7へ修正した。前/後/Insertは独立のpty観測でも確認した。
-- 差分driverはLoaded以降のengine/Rendererと実際のrv-tui::drawを使い、vt100のセルと画面カーソルを観測する。既存TUIテストと同じvt100 0.15をRootのdev依存でも使い、Cargo.lockには既存packageへの辺だけを追加する。Nativeの本文と編集位置を比較し、色と最終status行はこのgateの対象にしない。Rootのファイルcodecは通さない。
-- Nativeのshowmodeメッセージは12桁で本文をスクロールさせたため、本文領域を比較するfixtureではnoshowmodeを明示する。元の10,371件のうちVisual2件の失敗結果は/tmp/rust-vim-overlong-view-mode-banner-failure.jsonへ保持し、期待値を後処理して消さず、同じ入力でNativeを再測定した。元10,368件の入力・Native/Rustの全fieldは変わらず、3件のNormal/Visualタブも含む10,371件が全本文セル/画面cursor/編集cursor一致した。全再描画と差分描画の同一性も全件で検証する。
-- 見直し条件: nowrap、行番号や分割画面による本文幅の変更、表示範囲外の大量の非正規制御文字、追加の結合列や文字コードへ対応するとき。現在のgateをRoot復号/検索/全Unicode/色/statusの一致へ読み替えない。性能の正式判定は絶対値の100サンプルgateで行い、Criterionの版が固定されていない保存baseとの比較を今回差分の因果証拠にしない。
+- Across all 128 sequences in pinned native Vim, overlong NUL used 4 cells for both rendering and width, while other controls used 4 for rendering and 2 for width. Also observed boundaries at 17/18/19 characters in 20 columns, at 80 columns, and on long lines. The 2-cell width at end of line gets 1 extra leading cell, which also affects the desired column when moving to the next line. Neither strdisplaywidth as the sole rendering width nor the 4 rendered cells as the desired column reproduces this.
+- Engine text_cells uses original-byte provenance to return character width and leading cells. View's Painter and index Point keep rendering positions distinct from cumulative native cells. The cursor origin between lines also advances by the native row count, preserving how physical wrapping of 4-cell representations can differ from cursor positions in native Vim itself. Ordinary Unicode still uses UnicodeWidth, with Snapshot and saved text intact.
+- Split ASCII multicharacter control representations such as <xx> across the end of the line and omit combining characters after an overlong sequence from the display, following native Vim. For ordinary characters and combining sequences, core's decoded_grapheme projects only the value, preserving the original internal byte range for highlighting and indexing. Share Tab getvcol rules. Normal and forward Visual place the cursor at the end. Insert and backward Visual place it at the start. An existing forward Visual test expected position 2, but pinned native Vim showed col8. Kept the input and all cell-selection assertions and changed only the expected position to 7. Forward/backward/Insert were also confirmed in independent pty observations.
+- The differential driver uses engine/Renderer after Loaded and actual rv-tui::draw and observes cells and screen cursor through vt100. Root dev dependencies use the same vt100 0.15 as existing TUI tests, adding only an edge to an existing package in Cargo.lock. Compare native text and edit positions. Color and the final status line are outside this gate, and the driver bypasses Root's file codec.
+- Native showmode messages scrolled the text at 12 columns, so fixtures comparing the text area explicitly use noshowmode. The 2 Visual failures of the original 10,371 are retained in /tmp/rust-vim-overlong-view-mode-banner-failure.json. Native Vim was measured again with the same input without postprocessing expectations. The original 10,368 inputs and all native/Rust fields stayed intact. All 10,371, including the 3 Normal/Visual Tab cases, matched on every text cell, screen cursor, and edit cursor. Verify identical full and incremental redraw for all cases as well.
+- Revisit when supporting nowrap, text-width changes from line numbers or split windows, large numbers of off-screen overlong controls, or additional combining sequences and encodings. This gate covers its stated fields, leaving Root decoding, search, all Unicode, color, and status for their own checks. The formal performance decision uses the absolute 100-sample gate. Comparison with a saved baseline whose Criterion version is unpinned does not establish a causal change.
 
 
-## 2026-11-07: 非正規ASCIIを復号時から保持し、BOM候補の棄却を元入力へ戻す
+## 2026-11-07: Preserving Overlong ASCII at Decode Time and Retrying Rejected BOM Candidates from the Original Input
 
-- 症状は元の全65,792入力のうちc0/c1と80〜bfの128件で、Native UTF-8に対してRootがCP932等へ落ちることだった。Decoded::textをByteTextに変え、この完全な2byteだけをUTF-8候補で受理する。通常UTF-8は借用検証後の既存経路を使い、非正規列はタグ付き原byteとしてLoaded以降へ渡す。3〜6byteの非正規列やサロゲートまで対応したとは扱わない。
-- 非正規CR/LFは構造上の改行へ正規化しない。DOS正規化は実際のCRLF部分だけを置換し、ByteTextの切出し・連結で由来と末尾の裸CRを保つ。本文観測のbuffer_textは非正規ASCII値と行内NULを返す専用APIで、保存や検索への一括正規化には使わない。
-- 固定Nativeの実測ではBOM FFはLatin1の「ï»¿ÿ」、BOM C0 xはEUC-JPの「鏤神x」となる。UTF-8候補を棄却したときBOMを除いて次の候補へ渡すと元byteを失うため、全入力から再開する。BOM C0はUTF-8の不完全末尾として?へ修復し警告する。既存の有効接頭部後の修復規則も維持する。
-- BOMだけの3byteはNativeでendofline=trueの空バッファであり、無編集保存はBOMだけ、入力後の保存はLFを伴う。load_fileで既定値を設定し、Loaded::is_empty_fileでmeta.len=3を保ったまま空本文を判定する。:readでは空行を挿入しない。純粋decodeのstream roundtripにおけるendofline=falseとは区別する。
-- 元の65,792全入力/順序/Native/期待fieldを維持したまま全件一致したため、このgateをCIへ追加する。新しい1,294件は実load_file→Editor通知、本文・原byte・option・警告・空状態・再符号化を固定Nativeの実保存byteへ比較する。Rustの実保存は単体テストとptyで別途検証する。元92ptyを残して7件を追加する。
-- 見直し条件: 3byte以上の非正規UTF-8、別のBOM/文字コード、検索や捕捉の再符号化へ進むとき。検索のASCII先頭hintと非正規NULの停止規則は未対応であり、復号成功を検索/置換の完了へ読み替えない。
+- The symptom affected 128 inputs of the original 65,792, covering c0/c1 followed by 80–bf. Native Vim selected UTF-8, while Root fell back to CP932 or other encodings. Change Decoded::text to ByteText and accept only these complete 2byte sequences in the UTF-8 candidate. Ordinary UTF-8 follows the existing path after borrowed validation, while overlong sequences carry tagged raw bytes through Loaded. Overlong sequences of 3–6byte and surrogates remain outside this support.
+- Overlong CR/LF are preserved without converting them into structural newlines. DOS normalization replaces only actual CRLF, and ByteText slicing and joining preserve provenance and the trailing bare CR. The buffer_text observation API specifically returns overlong ASCII values and in-line NUL. It is not used for bulk normalization before save or search.
+- In pinned native observations, BOM FF becomes Latin1 “ï»¿ÿ” and BOM C0 x becomes EUC-JP `鏤神x`. Passing the input without the BOM to the next candidate after rejecting UTF-8 loses original bytes, so restart from the full input. BOM C0 is repaired to ? as a truncated UTF-8 suffix and produces a warning. Preserve the existing repair rules after a valid prefix too.
+- A 3byte BOM by itself is an empty buffer with endofline=true in native Vim. Saving without edits writes only the BOM, while saving after input includes LF. Set the default in load_file. Loaded::is_empty_file identifies empty text while keeping meta.len=3. :read inserts no empty line. Keep this separate from endofline=false in pure decode stream round trips.
+- All 65,792 original inputs matched with their order, native observations, and expected fields intact, so add the gate to CI. The 1,294 new cases use actual load_file→Editor notification and compare text, raw bytes, options, warnings, empty state, and re-encoding to pinned native actual save bytes. Verify real Rust saves separately through unit and pty tests. Keep the original 92pty cases and add 7.
+- Revisit for overlong UTF-8 of 3byte or more, other BOMs or encodings, and search or capture re-encoding. ASCII start hints and stopping on overlong NUL are still pending in search. Decode success does not establish search or substitution completion.
 
 
-## 2026-11-07: 非正規ASCIIのNFA文字値と消費範囲を分ける
+## 2026-11-07: Separating Overlong ASCII Character Values and Consumed Ranges in the NFA
 
-- Snapshotの全本文を正規化せず、原byteの有無と指定位置の非正規ASCIIを照会する。Contextは文字値と元の消費範囲を保持し、dot/クラス/リテラルの遷移を評価する。非正規LFはCoreの行内NUL値で評価し、非正規NULは行終端として次の実際の行へ進む。Nativeがliteral BでNULより後ろを探せる規則は、先頭hintを持つ状態が空のときの元byte走査で保持する。通常文字列や保存本文をcanonical化しない。
-- Nativeは単独の@で非正規C180を見つけない一方、A@Bの内部ではそれを消費する。nfa_get_regstart相当のhintは先頭byteの候補制限にだけ用い、先行状態が動いているときの候補追加を妨げない。既存のcasefold regstart処理は維持し、原byteがある場合だけ新しい候補制限を適用する。
-- proxyを読むprefilterは原byteを含むSnapshotで使わない。非線形経路の行Snapshotも通常Stringから作り直す処理をやめ、text_rangeのByteTextを保持する。lookaheadと同じ原byteを持つbackreferenceの検索を検証する。通常のUTF-8経路は既存prefilterを使う。
-- scripts/differential-overlong-regex.pyは元11,520入力に複数行/単語境界と長い行のチャンク境界を追加する。matchstrposと原byteのcapture、指定列をNFAへ渡すsearchposのzフラグを比較する。zなしの通常検索は行頭の一致を取得した後に選ぶsearch.cの別の経路なので、Engineの通常検索の証拠と混同しない。zなしで観測した128差も削除せず保持する。数値文字構文は既存regex-coverage.mdの方針により明示拒否し、Native一致件数へ加えない。
-- 追加の実測でA@B\c/AAB\cが非正規列を含む本文に一致しない経路を見つけた。ignorecaseのliteral高速経路はNFAを使わないため、先頭候補をbyteで探す規則を維持し、後続scalarの比較だけ非正規ASCIIの値と元の幅へ揃える。追加1,024入力と先行単体で検証する。先頭の幅に関する既存のNative規則は変更しない。
-- 見直し条件: 通常検索の候補選択、置換の捕捉のcanonical再符号化、異なる原byteとcanonical文字のbackreference、3byte以上の非正規列に進むとき。Engineに残るproxy単位の検索開始更新も別途検証する。今回の検索器の成功でM3や:s/ファイルMVPを閉じない。
+- Query the presence of raw bytes and overlong ASCII at specific positions without normalizing all Snapshot text. Context retains character values and original consumption ranges to evaluate dot/class/literal transitions. Evaluate overlong LF as core's in-line NUL value. Overlong NUL acts as a line terminator and advances to the next actual line. Native Vim can search past NUL for literal B. Preserve this by scanning original bytes for the start hint when no states are active. Ordinary strings and saved text stay uncanonicalized.
+- Native Vim does not find overlong C180 with standalone @ but consumes it inside A@B. Use the nfa_get_regstart equivalent only to restrict leading-byte candidates, allowing candidate insertion while an earlier state is active. Preserve existing casefold regstart behavior and apply the new restriction only when raw bytes exist.
+- Skip the proxy-reading prefilter for Snapshots with raw bytes. Preserve text_range's ByteText in nonlinear line Snapshots instead of reconstructing them from an ordinary String. Verify lookahead and backreference searches involving the same raw bytes. Ordinary UTF-8 retains the existing prefilter.
+- scripts/differential-overlong-regex.py adds multiline/word-boundary cases and long-line chunk boundaries to the original 11,520 inputs. Compare matchstrpos and raw-byte captures, plus searchpos with z, which passes the specified column to the NFA. Ordinary search without z follows a separate search.c path that selects after matching from the start of the line. It requires its own evidence for Engine normal search. Retain the 128 differences observed without z. Explicitly reject numeric-character syntax per regex-coverage.md and exclude it from native match totals.
+- Additional observations found that the literal path for A@B\c/AAB\c missed text containing overlong sequences. The case-insensitive literal fast path bypasses the NFA, so keep leading-byte candidate search and align only subsequent scalar comparisons with overlong ASCII values and original widths. Verify with 1,024 additional inputs and tests written first. Preserve existing native rules for the leading width.
+- Revisit when implementing ordinary search candidate selection, canonical re-encoding of substitution captures, backreferences across raw/ordinary encodings, or overlong sequences of 3byte or more. Separately verify Engine's remaining proxy-based search start updates. This search engine result does not close M3, :s, or the file MVP.
 
 
-## 2026-11-07: 置換捕捉の再符号化と引用を中間文字列で扱う
+## 2026-11-07: Substitution Capture Re-encoding and Escaping in an Intermediate String
 
-- Native regexp.cのvim_regsub_bothは、捕捉元の最初の物理byteがCR/バックスラッシュなら引用し、それ以外はmb_ptr2charで復号して大小文字変換後の値を再符号化する。このためc0/c1で始まる非正規CR/バックスラッシュは引用されず、後段のex_cmds.cのCR分割/バックスラッシュ除去へ入る。検索用Match.captureの原byte保持を変えてこの処理を代用しない。
-- State.appendは通常文字を引用した中間文字列へ出力し、捕捉した完全な非正規ASCIIだけは値を再符号化する。captureの通常CR/改行/バックスラッシュは従来のcase制御の扱いを保ち、非正規列は一つのscalarとしてcase制御を消費する。finishで引用を除去し、CARを構造上の改行、NLを行内NULへ戻す。非正規NULの捕捉で生じた中間NULは出力終端となる。
-- 先行単体は全128列の[&]とundo/redo、およびcase制御と引用を検証する。追加の引用fixtureで当初c1 bcをバックスラッシュと誤ったが、これは124の縦棒だった。固定Nativeの6観測でc1 9cとの違いを確かめ、元の3入力もNativeの縦棒として保持し、正しいバックスラッシュ3入力を追加した。期待をRustに合わせて変更したものではない。
-- 新しい差分はRootの実load_file→Editor→:s→実:w!保存を通し、保存byteとcursorを比較する。全128列、結合文字、複数行、10種類の置換、undo/redoを含める。Native/Rustの出力全体は保存するが、この追加gateの比較範囲を全register/markの一致へ広げない。元963件の全状態gateもそのまま維持する。
-- 見直し条件: 3byte以上の非正規UTF-8、不完全なcapture境界、異なる原byte/canonical値の参照、別の文字コード、case制御を跨ぐ追加の引用構文に進むとき。元44診断のNative不安定10件を既知差異へ移さず、全体:s/ファイルMVPは残る条件を満たしてから閉じる。
+- Native regexp.c vim_regsub_both escapes a capture when its first physical byte is CR/backslash. Otherwise it decodes with mb_ptr2char and re-encodes the value after case conversion. Overlong CR/backslash beginning with c0/c1 are therefore unescaped and reach the later CR split/backslash removal in ex_cmds.c. Keep raw-byte preservation in search Match.capture separate from this processing.
+- State.append writes ordinary characters into an escaped intermediate string and re-encodes only captured, complete overlong ASCII values. Ordinary capture CR/newline/backslash retain existing case-control handling. An overlong sequence consumes case control as one scalar. finish removes escapes, turns CAR into a structural newline, and converts NL back to in-line NUL. An intermediate NUL produced by capturing overlong NUL terminates output.
+- Tests written first verify [&] and undo/redo for all 128 sequences, plus case control and escaping. An additional escaping fixture initially mistook c1 bc for backslash, but it is vertical bar 124. 6 pinned native observations distinguished it from c1 9c. Kept the original 3 inputs as native vertical-bar cases and added 3 correct backslash inputs. Expected values follow the observations.
+- The new differential comparison exercises actual Root load_file→Editor→:s→real :w! and compares saved bytes and cursor. Include all 128 sequences, combining characters, multiline cases, 10 substitutions, and undo/redo. Preserve complete native/Rust output. This extra gate compares the stated fields, while the original 963 full-state cases continue to cover registers and marks.
+- Revisit for overlong UTF-8 of 3byte or more, incomplete capture boundaries, references crossing raw and canonical values, other encodings, or additional escaping across case controls. Keep the 10 unstable native cases from 44 original diagnostics open and close overall :s/file MVP only after their remaining conditions are met.
 
 
-## 2026-11-07: :normalの終了を入力キューの完了アクションで処理する
+## 2026-11-07: Finishing :normal Through an Input Queue Completion Action
 
-- Native ex_docmd.cのex_normal/exec_normalは既存のtypeaheadを保存し、指定キーが尽きたところで呼出元へ戻る。通常のキーへ予約文字を紛れ込ませる方法は使わず、InputQueueのsegmentへ内部アクションを追加する。マクロがキーをprependした場合もその後ろで完了するため、最後の@aが展開したマクロへ終了処理が割り込まない。
-- NormalFrameはキー列・元の行番号範囲・呼出元入力・bufferを保持する。明示rangeだけ行先頭へ移動し、削除で行が減っても元の反復数を保つ。Insert/未完コマンドライン/演算子は閉じ、完了したVisualはNativeのまま残す。範囲全体をundo一回へまとめ、入れ子のNormalでは親のundoを閉じない。実Ctrl-CとQuitではframeを破棄する。
-- 型付きキーの後続入力を完了前に消費せず、INPUT_QUANTUMごとに処理を戻す。保存待ちでも同じキューを残してFileSaved後に再開する。公開APIの範囲は空/範囲外を拒否するが、実行中の行削除による次の行番号のclampはNativeへ合わせる。remap属性を保持し、実際のマッピングとの組合せは後続のmap実装で検証する。
-- 初回1,200差分の1件は参照ツールがnr2char(0)でNULを失っていた。Nativeの独立観測で長さ0と確認し、keymap.hのK_SPECIAL/KS_ZERO/KE_FILLER（80 ff 58）でNULを配送するよう修正した。元のNUL入力と全期待fieldは維持し、実際にNativeへ渡すキーを修正する。元の差と、独立のK_ZEROプローブも保持する。
-- 見直し条件: mapping/maxmapdepthのユーザー設定、globalからの実行、別window/bufferの削除、LuaやInsertからの再入に進むとき。既定の再帰上限はNativeの1,000を用い、既存のScript/Macro入力処理を利用する。
+- Native ex_docmd.c ex_normal/exec_normal saves existing typeahead and returns to its caller when the specified keys run out. Add an internal action to the InputQueue segment, keeping reserved values out of ordinary keys. A prepended macro still runs before completion, so the action never interrupts the macro expanded by a final @a.
+- NormalFrame stores the key sequence, original line-number range, caller input, and buffer. Move to line start only for an explicit range and keep the original repetition count even if deletions reduce line count. Close Insert, unfinished command lines, and pending operators. Leave completed Visual mode active as native Vim does. Group the entire range into one undo, and keep parent undo open for nested Normal. Physical Ctrl-C and Quit discard the frame.
+- Preserve later typed keys until completion and yield every INPUT_QUANTUM. Retain the same queue during saves and resume after FileSaved. The public API rejects empty or out-of-bounds ranges, while clamping the next line after runtime deletion follows native behavior. Keep remap metadata and verify interaction with real mappings after map implementation.
+- 1 of the first 1,200 differential cases lost NUL because the reference tool used nr2char(0). An independent native observation confirmed length 0. Deliver NUL with keymap.h K_SPECIAL/KS_ZERO/KE_FILLER (80 ff 58). Preserve the original NUL input and every expected field, correcting the key actually sent to native Vim. Retain the original mismatch and independent K_ZERO probe.
+- Revisit when adding user settings for mapping/maxmapdepth, execution from global, deletion of another window/buffer, or reentry from Lua or Insert. Use native Vim's default recursion limit of 1,000 and existing Script/Macro input processing.
 
-- 暗黙Escapeが回数付きInsertの入力をprependする場合は、終了アクションも置き直して再入力を待つ。先行%normal 3iXで行を進めすぎる実装の欠陥を再現し、9単体と追加48全状態でundo/redoを含めて修正を検証した。空ファイルfixtureもNativeと同じ0byteで準備し、元の不一致を保持した。
+- When implicit Escape prepends counted Insert input, requeue the completion action to wait for replay. The test written first for %normal 3iX reproduced advancement too far down the buffer. Verify the fix, including undo/redo, with 9 unit tests and 48 additional full-state comparisons. Prepare empty-file fixtures as native 0byte files and retain the original discrepancy.
 
-## 2026-11-07: globalの行印と実行の継続を分離する
+## 2026-11-07: Separating Global Line Flags from Execution Continuations
 
-- 固定Nativeのex_cmds.c::ex_global/global_exe/global_exe_oneは、先に一致行へ印を付け、行ごとに印を取り出して消してからExを実行する。coreのBufferへ名前付きマークとは別の一時行集合を持たせ、Transactionの行変更情報で挿入/削除/置換へ追従する。Nativeの移動は元行を挿入・削除して一時印を失うため、Move元の未処理印は落とし、Copy先にも印を複製しない。名前付きマークのMove追従とは区別する。最終一行の削除は空行への置換になるため、そこにある未処理印は空行へ残す。undoに印を保存せず、途中のundoも現在ある印へだけ作用する。
-- engineのGlobalStepが各行のEx実行を開始する。次のGlobalStepを先にキューへ置くため、normal、マクロやI/Oを挟んでもそれらの完了後に次の行へ進む。最外globalだけでundoを区切り、内側normalと前位置マークの保存は外側へ従う。実Ctrl-C/QuitとI/O失敗は印と保留状態を片付ける。ExのResultエラーで残りの行を止め、表示メッセージから成否を推測しない。
-- 再帰globalは全範囲指定だけを許し、その時点の現在行だけを条件判定する。:global!は逆一致、:vglobal!はNativeのE477に従い拒否する。省略された末尾区切りと本文を許し、本文省略は現在行の表示とする。検索式の所属/位置判定は既存Regexと元byte付きSnapshotを利用する。
-- GlobalはNativeのRE_BOTHに合わせ、検索式と置換式の両スロットを更新する。そのため置換式を置換文字列/flagsから分離した。globalだけを実行しても「直前の置換文字列がある」と誤認しない。\&は置換式、\/と\?は検索式を再利用する。global内の:sの一致なしはNative同様に次の行へ進む。
-- 見直し条件: M4のbuffer/window切替と削除、Lua再入、対話置換、マッピング、巨大なglobal実行の性能や割込応答で新しい反例が得られた場合。全体のM3/M4/M5と最終clone条件は別に検証する。
+- Pinned native ex_cmds.c::ex_global/global_exe/global_exe_one first flags matching lines, then takes and clears each flag before executing Ex. Add a temporary set of lines to core Buffer, separate from named marks, and follow insertion/deletion/replacement through Transaction line changes. Native movement inserts and deletes the original lines, losing temporary flags. Drop unprocessed flags on Move sources and do not copy flags to Copy destinations. Named marks follow their separate Move rules. Deleting the last remaining line replaces it with an empty line, preserving any pending flag there. Undo does not store flags and operates only on flags currently present.
+- engine GlobalStep starts Ex on each line. Queue the next GlobalStep first, so normal, macros, or I/O complete before the next line. Only the outermost global establishes an undo boundary, and internal normal and previous-context saving follow that outer boundary. Physical Ctrl-C/Quit and I/O failures clear flags and pending state. Stop the remaining lines on an Ex Result error, independently of displayed messages.
+- Recursive global accepts only an all-lines range and tests just the current line then. :global! inverts the match, and :vglobal! is rejected with native E477. Allow omitted closing delimiters and bodies. The default body prints the current line. Pattern membership and position checks use existing Regex and raw-byte Snapshot data.
+- Global follows native RE_BOTH and updates both search and substitution pattern slots. Separate the substitution pattern from replacement text and flags, so global alone does not imply a previous replacement exists. \& reuses the substitution pattern, while \/ and \? reuse the search pattern. A no-match :s during global moves on to the next line as native Vim does.
+- Revisit for new counterexamples involving M4 buffer/window switches or deletion, Lua reentry, interactive substitution, mappings, large global performance, or interrupt responsiveness. Verify overall M3/M4/M5 and the final fresh-clone criteria separately.
 
-- 追加48境界で、Nativeの行印がMove元で消え、全行削除後の空行には最後の印が残ることが分かった。元の「Moveへ追従する」仮説を退け、実測とml_delete/ml_appendの経路へ合わせた。置換後にglobal_need_beginlineが立った場合も、後続normalの後でglobal終了時に行頭補正を適用する。
-- Script由来の明示EscapeはEx行を実行するが、normalの入力終端から作る暗黙EscapeはEx行を破棄する。独立の:set ic観測で区別した。Ctrl-RはEx行中でレジスタ名を待ち、次のEnterをEx実行へ流用しない。
-- 完了したVisualが残ると参照ツールの観測用コロンに範囲が自動挿入され、letが拒否される。global比較だけで観測用のCtrl-Uを使い、Rootも同じ観測開始に相当するVisual終了を行う。元の入力、全field、元840件を保ち、観測前のNativeモードVも独立に記録する。既存の呼出元は既定オプションのまま保持する。
-- Visual小文字化はreplacement用の中間引用文字列を流用せず、元byte上のswapchars/swapcharの消費幅と書換幅を分ける。非正規ASCIIを単にcanonical化しない。先頭byteだけを変更するASCII経路と、UTF8の文字全体を置換する経路を独立に保持する。元128入力の実保存byte/cursorと72通常Unicode全状態を保って検証する。
+- The 48 additional boundary cases showed that native line flags disappear on Move sources and the last flag remains on the empty line after deleting all lines. Rejected the original assumption that flags follow Move and matched observations and ml_delete/ml_append. When substitution sets global_need_beginline, apply the beginning-of-line adjustment at global completion after any subsequent normal.
+- Explicit Escape from Script executes the Ex line, while implicit Escape generated at the end of normal input discards it. An independent :set ic observation distinguished them. Ctrl-R waits for a register name in an Ex line, without reusing the following Enter to execute Ex.
+- If completed Visual mode remains active, the reference tool's observation colon automatically inserts a range, causing let to fail. Use Ctrl-U for observation in global comparisons only and have Root leave Visual mode equivalently at observation start. Preserve original inputs, all fields, and the original 840 cases, and independently record native mode V before observation. Existing callers retain default options.
+- Visual lowercasing works on original bytes, with separate consumption and rewrite widths for swapchars/swapchar, without using substitution's intermediate escaped string. Preserve overlong ASCII forms. Keep the ASCII path that changes only the first byte and the UTF8 path that replaces the whole character independent. Verify with real saved bytes and cursor for the original 128 inputs and 72 ordinary Unicode full-state cases.
 
 
-## 2026-11-07: 確認付き置換を行単位の再開可能な実行として扱う
+## 2026-11-07: Resumable Per-Line Execution for Substitution with Confirmation
 
-- 固定Nativeの27観測（/tmp/rust-vim-confirm-contract-native.json）で、y/n/a/q/lとundo/redoの位置を確認した。Typedの確認は行のcommitごとにundoを同期し、aで残りを受け入れた部分は一つのundoにまとまる。yyyy後のundoは最終行だけ、a後のundoは全変更を戻す。global内でも確認回答がTypedなら最後の行だけを戻す（同-confirm-continuations-native.json）。既定のglobal一回undoにはこのNativeの対話確認による同期の例外を明記する。
-- 同じ行の後続一致は元行から探す。Nativeはaccepted prefixと元行の残りを一時的に表示し、現在行を完成するまで最終置換をcommitしない。通常文字の置換を一件ずつ実バッファへ適用すると、先読み/後読み/列指定とundoが変わるため採らない。改行を挿入する場合のprefix行は先に挿入し、残る元行の検索を保つ。複数行一致後は元の同期置換と同様に残りのsuffixを再検索する。
-- 確認状態はbuffer/regex/replacement/行builder/一致位置/継続Exを所有する。表示用Bufferは共有Snapshotから作り、実バッファのundoを変更しない。viewだけが表示用Bufferを読み、現在一致を強調する。回答はマッピングを通さず、globalの完了アクションより先に消費する。Normalのキー終端は暗黙Escapeとして確認を終了する。
-- 先行5単体は同-confirm-red.logで新API未実装によるreturncode101。同期置換の既存経路は維持し、確認付きの行builderだけを別モジュールで再開可能にする。全体:s/置換文字列のチェックは、確認・境界と全状態gateが通るまで閉じない。
+- The 27 pinned native observations (/tmp/rust-vim-confirm-contract-native.json) verified y/n/a/q/l and undo/redo positions. Typed confirmation syncs undo on each committed line, while the remaining changes accepted with a form a single undo. After yyyy, undo affects only the last line. After a, it reverts all changes. Even within global, a Typed answer means undo reverts only the last line (see -confirm-continuations-native.json). Document this native interactive sync exception to the default single undo for global.
+- Search the original line for subsequent matches on that line. Native Vim temporarily displays the accepted prefix with the remainder of the original line and delays final substitution commit until that line is complete. Applying ordinary substitutions one at a time to the real buffer would change lookaround, column constraints, and undo. When inserting a newline, insert prefix lines first and continue searching the remaining original line. After a multiline match, search the remaining suffix again as in existing synchronous substitution.
+- Confirmation state owns the buffer, regex, replacement, line builder, match position, and Ex continuation. Build the display Buffer from a shared Snapshot and preserve the real buffer's undo. Only the view reads the display Buffer and highlights the current match. Answers bypass mappings and are consumed before global completion actions. End of Normal input implicitly escapes to finish confirmation.
+- The 5 tests written first returned 101 in the corresponding -confirm-red.log because the new API was missing. Preserve synchronous substitution and make only the confirmation line builder resumable in a separate module. Keep the overall :s and replacement-text check open until confirmation, boundary, and full-state gates pass.
 
-- 実Ctrl-Cではu_savesubがgot_intを見て失敗するため、現在元行の未確定prefixは捨て、編集entryのないundo headerだけを保存する。確定済みの行や挿入済みprefixは残す。q/Escapeの行確定とは区別し、独立12全状態で比較する。
-- 確認後の後続normalは現在のundo groupへ続ける。Typedの冒頭コロンで既に同期しているため、execute_normalの開始で重複して閉じない。元1,288 Normal入力を再検証する。:&/:~は元の置換文字列を再利用し、flagsを省略した場合は既定へ戻す。~は直前の検索式を使う。純粋parse closureを変更したためEx Parserの30分検証を更新する。
+- Physical Ctrl-C sets got_int so u_savesub fails. Discard the uncommitted prefix of the current original line and save only an undo header without an edit entry. Keep committed lines and previously inserted prefixes. Distinguish this from committing a line on q/Escape in 12 independent full-state cases.
+- A normal command after confirmation continues the current undo group. The Typed opening colon already synced undo, so execute_normal must avoid closing it again on entry. Reverify the original 1,288 Normal inputs. :&/:~ reuse the original replacement text and restore default flags when omitted. ~ uses the last search pattern. Update the Ex Parser's 30-minute verification after changing the pure parse closure.
 
-- 前位置markの確定はglobalの内側では保留し、全体が終わった時点で一度だけ行う。確認の単独/マクロと、globalの内部コマンドとを同じfinish時点で扱うと、以前のmarkを早く復元してしまうため、共有helperでNativeの外側normal_cmdの境界へ合わせる。強制指定:&!/:~!はE477に相当する拒否を置換準備の前に行う。
-- 完了時の確認は480全状態/944 Rust/145確認端末保存と、既存963置換/969global/1,288normal/126pty、最新release性能を通過した。:s全体の残件とNativeの未定義な10件、M3他/M4/M5と最終clone条件を別に保持する。
+- Defer previous-context mark finalization inside global and apply it once after the whole command. Finishing standalone/macro confirmation and global inner commands at the same point restores an earlier mark too soon, so use a shared helper to follow native outer normal_cmd boundaries. Reject force forms :&!/:~! with an E477 equivalent before preparing substitution.
+- Completion verification passed 480 full-state cases, 944 Rust cases, 145 confirmation terminal saves, the existing 963 substitution/969 global/1,288 normal/126pty, and current release performance. Keep remaining overall :s work, 10 undefined native cases, other M3/M4/M5 work, and the final fresh-clone conditions separate.
 
 
-## 2026-11-07: マッピングを既存キューの先読みに接続する（進行中）
+## 2026-11-07: Connecting Mapping to Existing Queue Lookahead (In Progress)
 
-- 既存入力キューとTyped/Mapped/Macro/Scriptの出所、remap属性を保つ。モード別trieを先読みし、完全一致を選ぶか、既定timeoutlenのTimerIdを要求して待つ。最長一致と不一致時のliteral fallbackを分け、完了アクションをまたいで先読みしない。prefixを別の実行キューへ移さないため、記録/undo/取消の二重管理を避けられる。
-- 消費したTyped LHSは既存位置で一度だけ記録してundoを同期し、RHSをMappedで先頭へ戻す。noremapとnormal!は再展開しない。NativeはRHSがLHSで始まると最初の1文字だけ再展開を抑える（getchar.cのREMAP_SKIP）。LHSの全長分を抑える規則ではない。
-- Normal/Visual/Operator/Insert/Commandのモード集合を使う。generic mapの!はInsert+Command、モード指定族の!は拒否する。register/mark/replace/g/text-objectの第2文字と記録register名、確認付き置換の回答等はNativeのno_mappingに合わせて解決を通さない。
-- Native sourceのmap.cはunmapをLHSで探し、なければRHSで探す。モード集合全体で第1段階の成功を判定し、モードごとに別々のfallbackを行わない。マッピングRHSの末尾空白は保持し、bar前の空白も勝手に削らない。
-- 複数のkeyを到着時にまとめて記録する案と、prefixを別キューへ移す案は、マクロ開始/停止やundo・完了アクションを重複管理するため採らない。prefix待ちを状態として保持し古いTimerIdを拒否し、Ctrl-Cで生成入力と待機を取り消す。
-- Nativeの28観測は/tmp/rust-vim-mapping-timer-contract.jsonに保持した。map!が採取用Ex文字列を変えるためtimer callbackで全状態を採る。先頭14件は元方式と全fieldが一致した。case19はQでExモードへ入り、前のE31により終了コード1になることをmain.c/getoutとmessage.c/ex_exitvalで確認し、そのケースだけ期待終了コード1を明示した。原入力は削らず、mapper実装の不一致へ読み替えない。
-- 最初の実装範囲はモード別trie/再投入/timeoutlen/noremapとmap系の基本定義・削除。特殊キー、modifier、再帰/マクロ/normal/global/保存待ちとの境界はNativeへ照合して順次広げる。未実装の属性を黙って無視せず、完了チェックも検証前に閉じない。逆依存、ライブラリI/O、VimL式評価、新しい既知差異、既存コーパスの削減は追加しない。
+- Keep the existing input queue, Typed/Mapped/Macro/Script sources, and remap flag. Look ahead through mode-specific tries, selecting a complete match or requesting a TimerId and waiting for the default timeoutlen. Distinguish longest match from literal fallback on mismatch, and stop lookahead at completion actions. Keeping the prefix in the same queue avoids duplicating recording, undo, and cancellation state.
+- Record consumed Typed LHS 1 time at the existing boundary, sync undo, and prepend RHS as Mapped. noremap and normal! prevent further expansion. When RHS starts with LHS, native Vim suppresses remapping only for the first 1 character (getchar.c REMAP_SKIP), even for a longer LHS.
+- Use Normal/Visual/Operator/Insert/Command mode sets. Generic map with ! covers Insert+Command, while mode-specific commands reject !. Bypass mapping resolution for register/mark/replace/g/text-object character 2, recording register names, and substitution confirmation answers, following native no_mapping.
+- Native map.c looks up unmap by LHS, then by RHS only if absent. Check stage 1 success across the whole mode set, avoiding per-mode fallback. Preserve trailing whitespace in mapping RHS, including before a bar.
+- Recording multiple keys in bulk on arrival or moving a prefix to a separate queue would duplicate macro start/stop, undo, and completion-action handling. Keep pending-prefix state, reject old TimerId values, and cancel generated input and the wait on Ctrl-C.
+- Retain 28 native observations in /tmp/rust-vim-mapping-timer-contract.json. map! changes the Ex observation string, so capture full state in a timer callback. The first 14 cases matched all fields using the original method. case19 enters Ex mode with Q and exits 1 due to earlier E31, confirmed in main.c/getout and message.c/ex_exitval. Set expected exit code 1 only for that case. Retain the raw input and keep the observation behavior distinct from mapper discrepancies.
+- The first implementation covers per-mode tries, replay, timeoutlen, noremap, and basic definition/removal of map commands. Extend special keys, modifiers, and interactions with recursion/macros/normal/global/save waits against native Vim. Reject unimplemented attributes explicitly and leave completion checks open until verified. Preserve dependency direction, library I/O boundaries, the absence of VimL expression evaluation, known differences, and existing corpora.
 
-- マクロ停止では、最初の実キーを返すまでに消費したTyped LHSの開始offsetを保持する。Nopや次のprefix待機を越えて累積し、停止qがその最初の実キーなら該当する原打鍵を除く。RHSのx等を既に返した後のqはLHSを除かない。Nativeのlast_recorded_lenに対応し、元196+追加6全状態を保持した。
-- 左辺の上限は50文字や50キーではなく、Native内部の特殊バイトescape後の50byteとする。Ctrl/Meta表記は簡約aliasと未簡約の主定義を別々に登録し、listingでは内部aliasを隠す。簡約版→主定義の順の検証/副作用もNativeへ従い、後者だけが長すぎる場合の前者の残存を保つ。未簡約ControlはKey::Controlとして保持し、Ctrl-X等の実バイトと誤って衝突させない。
-- 未簡約modifierはコマンドの意味を保つ。Controlの数字はNormalではcount、Insert/Command/記録register引数では文字になる。Ctrl-SpaceはNormal/Visual/OperatorでWORD前進となり、既存word walkerの非空白分類を統合して実行する。ドット用の記録ではNativeがmodifierを保存しないため、Ctrl-Space由来だけは通常SpaceRightへ戻す。文字Wを打った場合のWORD反復と区別する。
-- timeoutlen/ttimeoutlenのEx値と公開Duration setterは同じ値表/実行fieldを更新する。型/下限検証とresetを通し、:setで表示だけが変わる状態をなくす。物理Ctrl-Cの強制取消は既定の設計を維持する。
-- timer observerのNative設定はnormal! :setup経由であり、Rootだけexecute_exを直接呼ぶと開始時のcheck_pcmark境界が違う。新しいmapping gateだけex-driverのsetup_as_keysを有効にし、同じ:normal!経路を通す。既存driver利用の既定値と比較fieldを変えない。ESC+aのpty比較では、Nativeに端末コードset <M-a>=ESC aを明示し、設計のAltプロトコルを同じにする。元の誤観測と独立したNative証拠も残す。
-- 現時点でglobal定義の基本実行だけを検証中である。<buffer>/<silent>/<nowait>/<unique>/<special>/<script>/<expr>は黙って無視せず明示拒否し、M3の:map系全体は未完了とする。照会の短いLHS prefixの取りこぼしは独立Nativeの出力で再現して修正した。属性/ローカル/照会の残境界、通常のAlt未割当時の挿入、既存の保存/I/O/マクロとの追加境界は今後の検証対象として維持し、既知差異へ振り替えない。
+- For macro stop, preserve the starting offset of Typed LHS consumed before returning the first real key. Accumulate across Nop and another prefix wait. If stop q is that first real key, remove the corresponding raw keystrokes. A q after already returning RHS x or another key keeps the LHS. This follows native last_recorded_len. Retained the original 196 plus 6 additional full-state cases.
+- The LHS limit is 50byte after native internal special-byte escaping, rather than 50 characters or 50 keys. Register simplified Ctrl/Meta aliases and unsimplified primary definitions separately and hide internal aliases in listings. Match native validation and side-effect order from simplified alias to primary, preserving the former when only the latter is too long. Keep unsimplified Control as Key::Control to avoid colliding with actual bytes such as Ctrl-X.
+- Unsimplified modifiers preserve command meaning. Control digits are counts in Normal and characters in Insert, Command, and recording register arguments. Ctrl-Space moves forward by WORD in Normal/Visual/Operator, sharing the existing word walker's non-whitespace classification. Native dot recording omits modifiers, so only Ctrl-Space reverts to ordinary SpaceRight. Keep that separate from WORD repeat when W was typed.
+- Ex timeoutlen/ttimeoutlen values and public Duration setters update the same value table and runtime fields. Apply type and minimum validation and reset, so :set changes behavior as well as display. Physical Ctrl-C retains its existing forced cancellation design.
+- The native timer observer configures through normal! :setup. A direct execute_ex only on Root changes the initial check_pcmark boundary. Enable ex-driver setup_as_keys only for the new mapping gate, using the same :normal! path. Preserve existing driver defaults and comparison fields. For ESC+a pty comparison, explicitly set native terminal code set <M-a>=ESC a so it uses the specified Alt protocol. Retain the original bad observation and independent native evidence.
+- At this point only basic global definitions are being verified. Explicitly reject <buffer>/<silent>/<nowait>/<unique>/<special>/<script>/<expr> and keep overall M3 :map work open. Reproduced the omission of short LHS prefix queries in independent native output and fixed it. Remaining attribute/local/query boundaries, unassigned Alt insertion, and additional save/I/O/macro interactions stay open for verification outside known differences.
 
-## マッピング属性の実行契約（2026-11-08）
+## Mapping Attribute Execution Contracts (2026-11-08)
 
-- buffer-localをBufferId別のtrieへ持ち、実行キューを増やさない。local/globalの候補を同時に調べ、scope→Native entry順にnowaitを判定する。同modeの再定義と共有entryのmode切り分けの順序を区別する。独立Native18+6観測と367/442全状態、31ptyで確認した。
-- silentは論理入力を消さずsegment metadataへ持たせる。Nativeのcmd_silentは文字列だけでなく表示済みセルとcmdsposへ影響するため、Viewへ表示済みセルの値を渡す。command_line本体は唯一の論理本文のまま保つ。Native timer callbackがcmd_silentへ干渉するため、UIはcallback無しのpty出力をvt100へ投影して確認し、logical timer観測と分ける。元の観測失敗とすべての80セル/cursor/ANSIを保持する。
-- script属性は通常キーの再マップを止め、listingの&を保持する。VimLを実装しない方針を維持し、exprは明示拒否する。script-localやVimL式を通常の文字列実行へ置き換えない。
-- 未割当のASCII AltはInsert/Commandでhigh bitを立てた文字になり、原打鍵のmacro registerもその文字を保存する。Nativeの物理ESC+xと端末コード設定を使う2独立macro観測、ESC+aのInsert観測、feedkeysによるregister iøQ<Esc>の独立観測で確認した。既存のAlt無視という2単体期待はNativeに反し、元本文/失敗を/tmpへ保持して訂正する。入力/比較field/assert数を減らさない。
-- 追加コーパスで発見した:undo未実装は、既存undo_changesへの入口を追加して解決する。先行テストは通常/silent両方で失敗し、同じ入力で成功した。番号付きundo/forceとearlier/later/undolistの未達は保持する。コマンド表を変更するため、新しい30分pure Ex Parser fuzzを実行する。
-- 見直し条件は固定Native 8.2.3995の反例。設定Ex行の残存、silent再描画後の端末cursor、通常オプション/M3全体とM4/M5/最終cloneは未解決であり、新しい許容差や完了へ振り替えない。
+- Use per-BufferId tries for buffer-local mappings and retain the shared execution queue. Examine local/global candidates together and evaluate nowait in scope order, then native entry order. Distinguish the ordering of same-mode redefinition from splitting modes of a shared entry. Verified with 18+6 independent native observations, 367/442 full-state cases, and 31pty.
+- Store silent in segment metadata and preserve logical input. Native cmd_silent affects displayed cells and cmdspos as well as strings, so pass the displayed cell values to View. command_line remains the sole logical text. A native timer callback interferes with cmd_silent, so verify UI by projecting callback-free pty output into vt100, separately from logical timer observations. Retain original observation failures and all 80 cells/cursor/ANSI.
+- The script attribute stops ordinary key remapping and preserves & in listings. Keep VimL out of scope and reject expr explicitly. Script-local behavior and VimL expressions are not ordinary string execution.
+- Unassigned ASCII Alt becomes a character with the high bit set in Insert/Command, and the raw macro register stores that character too. Confirmed in 2 independent macro observations using physical ESC+x and a terminal code setting, an ESC+a Insert observation, and an independent feedkeys observation yielding register iøQ<Esc>. 2 existing unit expectations that ignored Alt disagreed with native Vim. Retain the original text and failures in /tmp and correct the expectations without reducing input, fields, or assertions.
+- Add an entry point to existing undo_changes for the missing :undo found in the additional corpus. Tests written first failed for ordinary and silent execution and passed with the same inputs after the fix. Numbered undo/force and earlier/later/undolist remain open. The command table change calls for another 30-minute pure Ex Parser fuzz run.
+- Revisit for pinned native 8.2.3995 counterexamples. Persistence of the configuration Ex line, terminal cursor after silent redraw, ordinary options and overall M3, and M4/M5/final fresh clone remain open, without adding tolerances or marking them complete.
 
-- Altの観測では、Vimの<M-BS>特殊キーと、設計のESC形式でBackspace byte DELを配送したキーを区別する。後者のNative端末コードは<M-Char-127>であり、ÿを挿入/記録する。<M-BS>をsetしようとした元runはE518で起動失敗し、Meta付き255を指定した独立probeもmodifierが残って失敗した。option.c/find_key_optionとmisc2.c/extract_modifiersを診断し、修飾前の127を明示する独立物理probeで正しいbyteを確認した。M-BS=無視の独立観測自体を削らず、DELへ当てはめない。
+- For Alt observations, distinguish Vim's <M-BS> special key from delivering Backspace byte DEL using the designed ESC protocol. The latter's native terminal code is <M-Char-127>, which inserts and records ÿ. The original run setting <M-BS> failed to start with E518, and an independent probe specifying Meta with 255 also failed because the modifier remained. Diagnosed option.c/find_key_option and misc2.c/extract_modifiers and confirmed the correct byte in an independent physical probe explicitly specifying pre-modifier 127. Keep the independent M-BS ignored observation separate from DEL.
 
-## 完了したExの表示セルを保持する（2026-11-08）
+## Preserving Display Cells After Ex Completion (2026-11-08)
 
-- Nativeの独立6 traceで、成功Ex/空のEx行は完了後も表示され、通常Escape/移動/編集では消えないことを確認した。コマンドラインの取消しとCtrl-Lでは消える。silent入力は直前に表示されていたセルを残し、後続のTyped文字だけが保存cmdsposを上書きする。
-- 論理入力文字列を二つ持たず、既存command_line_echoのセルを完了後も保持する。完了時はカーソル指定を外し、message/Visual/recording表示がない場合だけViewのfallbackとする。silent開始は表示セルを保持して入力用の位置だけを初期化する。メッセージやモード表示の更新では過去のEx行を復活させない。
-- 新しい3単体の先行失敗/成功と、元の未消去9入力/従来の消去9入力の全80セル・cursorで確認する。正式CIは元9入力を先頭へ保持した18入力/108段階へ拡張する。Native undo報告の件数/経過秒を含む既存status差と、silent resize後のcursor差は別の未解決観測として保持し、比較fieldを省かない。
+- 6 independent native traces confirmed that a successful or empty Ex line remains visible after completion and survives ordinary Escape, motion, and editing. Cancelling the command line or using Ctrl-L clears it. Silent input preserves the previously displayed cells, and only subsequent Typed characters overwrite the saved cmdspos.
+- Retain existing command_line_echo cells after completion, keeping a single logical input string. Drop the cursor designation on completion and use the echo as View's fallback only when no message, Visual, or recording display is present. Starting silent input preserves display cells and resets only the input position. Message or mode display updates must not revive an old Ex line.
+- Verify 3 new unit cases before and after the fix, and all 80 cells and cursor for the original 9 uncleared inputs and 9 previously cleared inputs. Extend formal CI to 18 inputs and 108 stages, keeping the original 9 inputs first. Keep existing status differences such as native undo counts and elapsed seconds, and the cursor difference after silent resize, as separate open observations with all comparison fields.
 
-## vmapのSelect所属をデータとして保持する（2026-11-08）
+## Preserving vmap's Select Membership as Data (2026-11-08)
 
-- Selectの編集UIは追加しないが、vmapがVISUAL+SELECTMODEを共有するNativeのデータモデルは保持する。Selectを捨てると、xmapでVisualだけを上書き/削除した後のentry探索順、unique、generic unmapの左辺優先判定が変わる。独立Native15予測が全的中し、8件の全状態反例を保存した。map.c:304〜312/715〜777/863〜899を根拠とする。
-- registryにSelectの所属を加え、実行は従来のNormal/Visual/Operator/Insert/Commandだけとする。vmap/mapのmode集合にSelectを含め、xmapではVisualだけを扱う。既存orderの全所属を上書きするときだけ再利用する規則を、その所属も含めて適用する。
-- 照会は同じorderを持つentryのmodeをまとめる。RHSが同じでも別orderの定義は合併しない。Nativeの独立6照会でv/s/空mode/!と別entryの存在を確認し、照会の順序や整列等の未検証境界は保持する。新しい4先行単体はruntime失敗を確認してから修正し、Ex37が成功した。見直し条件はNativeのmode mask/探索順に関する反例。
+- Preserve native vmap's shared VISUAL+SELECTMODE data model without adding Select editing UI. Dropping Select changes entry lookup order, unique, and generic unmap's LHS precedence after xmap overwrites or removes only Visual. All 15 independent native predictions held, and 8 full-state counterexamples were saved. The source is map.c:304–312/715–777/863–899.
+- Add Select membership to the registry. Execution still covers Normal/Visual/Operator/Insert/Command. Include Select in vmap/map mode sets, and handle only Visual for xmap. Apply the rule that an existing order is reused only when overwriting all memberships, including Select.
+- Queries group modes for entries with the same order. Entries with different orders remain separate even when RHS matches. 6 independent native queries confirmed v/s/empty mode/! and distinct entries. Query order, sorting, and other unverified boundaries remain open. 4 new tests first reproduced runtime failures, and Ex37 passed after the fix. Revisit for native mode-mask or lookup-order counterexamples.
 
-## 履歴のlocal time変換をRootへ置く（2026-11-08）
+## Keeping History Local-Time Conversion in Root (2026-11-08)
 
-- undolistのNative9画面観測で、100秒未満は相対秒、100秒以上12時間未満はlocalの時分秒、12時間以上はlocalの日付と時分秒になる。OSのtimezone/DSTをcore/engineへ持ち込まないため、取得済みのnowとheader timestampsをEffectでRootへ渡し、書式化結果をEventで戻す。
-- Rootは既存lock/cacheにあるlibc 0.2.191を直接依存として固定し、localtime_r/strftimeとtzsetのFFIを小さいRoot moduleに閉じ込める。core/engineにはUnix秒だけを持たせる。libcの他バージョンや新しい外部crateは取得しない。関数結果のNULL/長さ/UTF8を確認し、エラーを戻す。
-- 見直し条件はLinux以外の対象追加、Nativeとのtimezone/DST/表示境界の反例、またはRoot内のlocale変更APIを追加した場合。比較では子プロセスごとにTZを設定し、テスト実行プロセスのglobal環境を書き換えない。
+- 9 native undolist screen observations showed relative seconds below 100 seconds, local hours/minutes/seconds from 100 seconds to under 12 hours, and local date plus hours/minutes/seconds at 12 hours or more. Keep OS timezone/DST out of core/engine by passing the captured now and header timestamps to Root in an Effect and returning formatted results in an Event.
+- Root pins libc 0.2.191 already in the lockfile/cache as a direct dependency and confines localtime_r/strftime and tzset FFI to a small Root module. core/engine store only Unix seconds. Use the existing libc version without fetching another external crate. Check function results for NULL, length, and UTF8 and return errors.
+- Revisit when adding non-Linux platforms, if native timezone/DST/display boundaries supply a counterexample, or after adding a locale change API in Root. Set TZ separately for each comparison child, leaving the test runner's global environment alone.
 
-## undolistの表示背景を履歴と分けて保持する（2026-11-08）
+## Keeping the undolist Display Background Separate from History (2026-11-08)
 
-- 一覧の後続barで編集しても、Nativeは表示開始前の本文をスクロールした背景へ一覧を重ねる。実本文へ編集を反映する時点は変えず、一覧開始時の共有Snapshot・cursor・viewportだけを一時的なHistoryBackgroundに保持する。undoノードへSnapshotを追加しない。
-- Viewは既存presentation_bufferと同じ境界でpresentation_cursor/viewportを読む。一覧中は実cursorへ画面を追従させず、一覧終了直後は旧viewportから現在cursorを下端へ収める一度限りの復元要求を使う。M1で決めた通常の遠いジャンプの規則と元テストは維持する。
-- 見直し条件はNativeの背景/スクロールの反例、複数windowの導入、または表示中に別bufferへ移る継続の追加。Nativeの部分再描画で残る古い行、長いコマンド行の右側残存、:normal生成入力と一覧待機の干渉は未解消として進捗へ残す。
+- Even when a command after the listing's bar edits the buffer, native Vim overlays the list on a scrolled background of the text as it existed before display began. Keep the timing of real text edits and store only the shared Snapshot, cursor, and viewport from list start in a temporary HistoryBackground. Undo nodes need no Snapshot.
+- View reads presentation_cursor/viewport across the same boundary as existing presentation_buffer. While listing, the screen does not follow the real cursor. Immediately after the list ends, a one-time restore request fits the current cursor at the bottom edge from the old viewport. Preserve M1's normal distant-jump rules and original tests.
+- Revisit for native background/scrolling counterexamples, multiple windows, or continuations switching buffers during display. Old lines left by native partial redraw, residue at the right of a long command line, and interactions between :normal generated input and listing waits remain open in progress.
 
-## More中のEx継続とTyped回答（2026-11-08）
+## Ex Continuation and Typed Responses During More (2026-11-08)
 
-- NativeのMoreはget_keystrokeで実際のページ回答を読み、mapping/macro/normalの残りは保持する。InputQueueはTypedだけを取り出し、混在tapeのgenerated prefix/suffixと未展開反復を元順で残す。大きな反復を回答探索のために展開しない。
-- 後続barは最後の出力行を表示してから、元のinput/silent属性で1回だけ再開する。q/Escape/Ctrl-C/新しい:で未実行barを取り消し、以前のcolon registerへ戻す。barなしのundolist中断はcolonを戻さない。この区別は独立Native4観測による。
-- 一覧回答自体はundoの区切りにしない。通常のキーを待機から入力キューへ戻した後にだけ、通常のTyped同期を行う。global中の2行削除とMore回答が、1回のuで2行とも戻る独立Native2観測を根拠とする。
-- 見直し条件はMore/global/normalの入力順やregister/undoに関するNative反例。resize時のページ再計算と継続、Nativeの部分再描画等は別の未解消境界として保持する。
+- Native More reads actual pagination answers through get_keystroke, preserving remaining mapping/macro/normal input. InputQueue extracts only Typed input, preserving the original order of generated prefixes/suffixes in mixed tapes and unexpanded repetitions. Avoid expanding large repetitions to search for answers.
+- Resume commands after the bar exactly 1 time, with original input/silent attributes, after displaying the last output line. q/Escape/Ctrl-C/a new : cancel the unexecuted bar and restore the previous colon register. Interrupting undolist without a bar preserves the colon register. 4 independent native observations establish this distinction.
+- Listing responses do not create undo boundaries. Apply normal Typed synchronization only after returning a regular key from the wait to the input queue. 2 independent native observations showed that after global deletes 2 lines with a More response, 1 u restores both.
+- Revisit for native More/global/normal input-order, register, or undo counterexamples. Page recomputation and continuation on resize, native partial redraw, and related behavior remain separate open boundaries.
 
-## 設定ファイルの行と未対応ブロックをRootで読む（2026-11-08）
+## Reading Configuration Lines and Unsupported Blocks in Root (2026-11-08)
 
-- 設定ファイルはUTF-8（先頭BOM可）/LF/CRLFとする。既存Ex APIはstrを受けるため、不正UTF-8を置換して実行せず、行番号付き診断にして後続行を読む。実ファイル読取はRootだけに置く。NotFoundは任意設定ファイルの不在とし、他のI/Oエラーは報告する。
-- Command/Diagnosticのenumで元の行番号と本文の空白を保持する。if/functionは評価しない。function内ではifの不整合を外側へ漏らさず、入れ子functionだけを追う。照会用functionは定義開始にしない。省略fu/endf/enと照会の区別は固定Nativeのex_cmds.h/userfunc.cで確認した。
-- 既知Exのbarは既存parse_nextに従い、未対応制御部だけ引用・boolean OR・関数照会patternを除いた構造境界を読む。bare mapping barは区切り、\|/<Bar>はliteralという独立Native4観測を保持する。元の2つの誤ったfixture期待は別保存し、元入力を残して訂正と追加assertを行った。
-- 見直し条件はNativeのsource構造/省略/区切りに関する反例、設定入力encodingの追加、またはVimL対応範囲の変更。現段階はreaderだけで、mainへの実行接続と診断表示/非同期待ちは未実装である。
+- Configuration files use UTF-8 with optional leading BOM and LF or CRLF. Existing Ex APIs accept str, so report invalid UTF-8 with its line number and continue to later lines instead of executing replacement text. Only Root reads actual files. Treat NotFound as absence of optional configuration and report other I/O errors.
+- Use a Command/Diagnostic enum to retain original line numbers and text whitespace. if/function are not evaluated. Within a function, ignore if imbalances outside the function boundary and track only nested functions. A function query does not start a definition. Pinned native ex_cmds.h/userfunc.c confirmed fu/endf/en abbreviations and the query distinction.
+- Bars in known Ex commands follow existing parse_next. Only unsupported control sections need a structural scan excluding quotes, Boolean OR, and function query patterns. Retain 4 independent native observations that a bare mapping bar is a separator and \|/<Bar> is literal. Save the 2 incorrect fixture expectations separately and keep their inputs when correcting results and adding assertions.
+- Revisit for native source structure, abbreviation, or separator counterexamples, additional configuration encodings, or changes to VimL support scope. This stage provides only the reader. main execution integration, diagnostics display, and asynchronous waits remain open.
 
 
-## 起動設定の実行と起動ファイル（2026-11-08）
+## Executing Startup Configuration and Opening the Startup File (2026-11-08)
 
-- 設定行の直列化はRootのStartupが所有し、Engineにはcommand_is_pending/command_needs_responseとScript入力のEx実行を追加する。pendingの内部状態をRootへ公開せず、完了と対話待ちを区別する。ContinueInputの予約フラグだけは取消後もイベントが残るため、実作業の存在を判定する条件へ含めない。通常入力は保持し、設定が終わって診断への応答も済んだ後に流す。保存取消後の実I/Oが残る場合は完了まで待つ。
-- 診断はエラー以外のEx出力も中立的に保持し、messageの存在を失敗の判定に使わない。実行中の「読み込み中」等の一時状態は集約せず、完了/対話時だけ捕捉する。既存HistoryOutputを使い、制御文字をescape_defaultで可視化してから折り返す。設定なしの正常起動には新しいEnter待ちを追加しない。
-- Native 8.2 main.c:create_windowsは、設定ですでに開いたバッファを再読込しない。独立観測でも設定edit→normal x→writeの後は起動引数へ移動せず、後続Qと保存は設定のファイルへ作用した。初期案の「設定後に必ず起動ファイルを開く」は修正し、旧観測/ptyの期待と失敗も/tmpへ保持した。
-- Nativeでは設定normal iZの後に起動ファイルを割り当てても本文Zを保持し、通常wqで保存できた。名前だけを付ける初回Root案は外部変更として拒否したため、Rootがmetadataを取得しEngineのファイル状態へ渡す。正常な外部変更検出/保存処理は変更しない。編集→undoもNativeは空本文を保持するため、state_versionでなく単調増加versionで初期バッファが使われたことを判定する。
-- 見直す条件は複数起動ファイル/複数window・追加の起動オプションや設定言語を実装するとき。現在は設計の先頭起動ファイルとExサブセットだけを扱い、VimLの評価を導入しない。
+- Root Startup owns command sequencing. Add command_is_pending/command_needs_response and Ex execution from Script input to Engine. Keep pending internals private and distinguish completion from waiting for interaction. ContinueInput's scheduling flag can remain set after cancellation because the event is still queued, so exclude it when checking for actual work. Preserve ordinary input until configuration and diagnostic responses are complete, then process it. If cancelled saving leaves real I/O outstanding, wait for its completion.
+- Diagnostics retain non-error Ex output neutrally as well. Message presence does not imply failure. Aggregate output only at completion or interaction, excluding temporary states such as “loading.” Use existing HistoryOutput and expose control characters with escape_default before wrapping. A normal startup without configuration gains no Enter wait.
+- Native 8.2 main.c:create_windows avoids reloading a buffer already opened by configuration. Independent observation showed that configuration edit→normal x→write stayed on the configured file instead of moving to the startup argument. Subsequent Q and save operated on the configured file. Corrected the initial plan to always open the startup file after configuration, retaining old observations, pty expectations, and failures in /tmp.
+- Native Vim retained Z when assigning the startup file after configuration normal iZ and saved successfully with ordinary wq. The first Root approach only assigned a name, causing an external-change rejection. Root now obtains metadata and passes it to Engine file state. Preserve normal external change detection and save processing. Native Vim also retains empty text after edit→undo, so detect use of the initial buffer through monotonic version rather than state_version.
+- Revisit when implementing multiple startup files/windows, more startup options, or configuration languages. Current scope is the specified first startup file and Ex subset without VimL evaluation.
 
 
-## ambiwidthの判定と表示状態（2026-11-08）
+## ambiwidth Classification and Display State (2026-11-08)
 
-- unicode-width 0.2.3のwidth_cjkはGeneral_Category Letter/Modifier_Symbolを除く仕様で、固定NativeのGreek Ω/αやéとは異なる。最初の128全状態で12件の実行不一致を観測し、単体でもΩが1になる失敗を保存した。通常の幅は既存unicode-widthに任せ、doubleの加算対象は固定Native mbyte.c:ambiguousの179区間から生成する。基底幅1の対象だけを広げ、結合文字/既存の2セル文字を重ねて加算しない。
-- 幅はプロセス共通状態へ置かず、EditorごとのAmbiwidth/TextMetricsで渡す。Indexのキー、CommandLineEcho/HistoryOutput、確認scroll Effectも幅を保持する。異なるEditorを同時に扱うテストや、非同期処理中の設定に影響を漏らさない。
-- Nativeのscreenpos()は長い折返し行の先頭が表示外になると0,0を返した。独立screenstring/画面位置probeでscreenposの無効値とwinline/wincolの有効位置を同時に観測し、元12入力/全セルを保持してcursorを後者で採取する。旧画面JSON/scriptと失敗は別保存する。
-- doubleからsingleへの切替で古いtop_screen_rowが残ると、Rootだけcursorが画面先頭へ移る。Native全セルと追加先行View testを根拠に、幅変更時だけ折返し内skipを取り消して再計算する。通常のジャンプ/resizeの元期待は変更しない。
-- 矩形初期化のNative setupへliteral Ctrl-Vを打つと、コマンド行の引用入力として消費されてregisterがLinewiseになった。Vim文字列の\<C-v>表記へ訂正し、Root ex-driverへ既存clipboard-driverと同じBlockwise初期化を追加する。元128入力/期待と観測を保持し、不正なoracleを捨てて一致件数へ含めない。従来のV以外をCharwiseとするfallbackも保つ。
-- 見直す条件は固定Nativeの文字幅表を変更するとき、端末の個別幅補正やfillchars/listcharsを実装するとき、追加のNative反例が出るとき。nu/swのローカル定義・値の所有とM4のWindow機能は別に残す。
+- unicode-width 0.2.3 width_cjk excludes General_Category Letter/Modifier_Symbol, differing from pinned native Vim on Greek Ω/α and é. The first 128 full-state cases showed 12 execution mismatches, and a unit failure recorded width 1 for Ω. Use existing unicode-width for ordinary widths and generate the double additions from 179 pinned native mbyte.c:ambiguous intervals. Widen only affected characters with base width 1, avoiding overlapping additions for combining or existing 2-cell characters.
+- Store width in per-Editor Ambiwidth/TextMetrics rather than process-global state. Index keys, CommandLineEcho/HistoryOutput, and confirmation scroll Effects carry width too. Prevent settings from leaking between concurrent Editor tests or into asynchronous work.
+- Native screenpos() returned 0,0 when the start of a long wrapped line was off-screen. An independent screenstring/screen-position probe observed invalid screenpos and valid winline/wincol together. Keep the original 12 inputs and all cells and capture the cursor using the latter. Save the old screen JSON/script and failure separately.
+- A stale top_screen_row when switching from double to single moves only Root's cursor to the top of the screen. Based on all native cells and a View test written first, clear the within-wrap skip and recalculate only on width changes. Preserve original expectations for ordinary jumps and resize.
+- Sending literal Ctrl-V to native blockwise setup consumed it as command-line quoting, producing a Linewise register. Corrected it to Vim string notation \<C-v> and added the same Blockwise setup to Root ex-driver as existing clipboard-driver. Retain the original 128 inputs, expectations, and observations, and exclude invalid oracle results from match totals. Preserve the existing fallback treating types other than V as Charwise.
+- Revisit when changing the pinned native width table, implementing per-terminal width adjustments or fillchars/listchars, or finding another native counterexample. Local nu/sw definitions and value ownership and M4 Window behavior remain separate.
 
 
-## number/shiftwidthの所有と初回読込（2026-11-08）
+## number/shiftwidth Ownership and First Load (2026-11-08)
 
-- M3の宣言的scope表とnu/sw構文を実際の挙動として満たすため、代表2項目の所有・継承を実装する。Window分割/ジャンプリストやその他のローカル設定はM4のまま。Bool/Int/Strの共通Ex処理に分岐を足さず、numberはWindow、shiftwidthはBufferと宣言する。BelowMinimum Clamp/Defaultで、従来timeoutの0補正とNative swの8への復元を区別する。
-- NativeはWindow-localのnumberも、同じWindowから以前のBufferへ戻るとそのBufferで使っていた値を復元する。WindowごとにBufferId→値のmapを持ち、Bufferの値はEditorのBufferId→値へ置く。別Windowのnumberは独立し、同一Bufferのswは共有する。
-- Nativeのsetglobal sw=3→手動edit BはLocal3を継承するが、init内のsetglobal sw=3→起動BはLocal8を保持する。最初のテストは起動用open_file APIを使って手動editの期待3を置いた誤りだった。元test全文を保存し、手動edit APIと起動用APIへ分けて両方をテストする。initial bufferの再利用時だけpending.editで継承を切り替える。
-- :readで名前だけ作ったBは、初めてeditするときのGlobal swを継承する。初期案は名前の作成時にコピーしていたため、Native Local8/Root4の全状態失敗を保存した。filesに読込済みの状態がない場合だけ初回読込時に既定値をコピーする。
-- 同じ経路のquote mark未設定は、直前be97e67の隔離ビルドでも再現した既存不具合。known nameだけをreloadの条件にしていたので、ファイルの読込済み状態も条件へ足す。原失敗と基準ビルドを保持し、Coreの初期化とundo/markの再読込分岐を混同しない。
-- numberのskip行表示はNative drawline.cと全セルの観測に従い、先頭が隠れた行の番号前空白を`-`にする。nu/ambiwidthの数値の希望桁はNative option.c/optionstr.cのP_RALL更新に従って再計算し、MAXCOLだけは保持する。設定変更直後の4全状態不一致と先行testを根拠とする。
-- 見直す条件はM4のWindow生成/破棄と未読込Bufferの操作、setlocal/setglobalのEx入口、追加のNative反例。全ローカルオプションを実装済みとは扱わない。
+- Implement ownership and inheritance for 2 representative options to make M3's declarative scope table and nu/sw syntax work in practice. Window splits, the jump list, and other local settings remain in M4. Declare number as Window and shiftwidth as Buffer without branching the shared Bool/Int/Str Ex logic. BelowMinimum Clamp/Default distinguishes the existing timeout correction to 0 from native sw restoration to 8.
+- Native Vim restores the Window-local number value previously used for a Buffer when returning to it through the same Window. Give each Window a BufferId-to-value map and store Buffer values in Editor's BufferId-to-value map. Separate Windows have independent number values, and the same Buffer shares sw.
+- Native setglobal sw=3 followed by manual edit B inherits Local3, while setglobal sw=3 in init followed by opening startup B keeps Local8. The first test incorrectly used startup open_file while expecting manual edit's 3. Preserve the full original test and verify manual edit and startup through their separate APIs. Switch inheritance through pending.edit only when reusing the initial buffer.
+- A B created by :read with only a name inherits Global sw on its first edit. The initial proposal copied at name creation, yielding a saved full-state failure of Native Local8/Root4. Copy defaults at first load only if files has no loaded state.
+- The unset quote mark on the same path was an existing defect also reproduced in an isolated build of preceding be97e67. Reload detection checked only for a known name. Add the file's loaded state to the condition. Preserve original failure and baseline build and keep core initialization separate from the undo/mark reload branch.
+- Match native drawline.c and full-cell observations for number on a skipped row by turning blanks before the number into `-` when the line start is hidden. Recompute the numeric desired column for nu/ambiwidth following native option.c/optionstr.c P_RALL updates, preserving only MAXCOL. The evidence is 4 full-state mismatches immediately after changing settings and a test written first.
+- Revisit for M4 Window creation/destruction and unloaded Buffer operations, setlocal/setglobal Ex entry points, and additional native counterexamples. Other local options remain open.
 
 
-## 外部シェル引数と端末受渡しの基盤（2026-11-08）
+## External Shell Arguments and Terminal Handoff Foundation (2026-11-08)
 
-- ファイル名展開のワーカーはstdinを閉じて10秒で終了させるため、対話型`:!`の実行には流用しない。まず実行引数の構築と端末モードのスコープを独立に検証し、Engine/mainへの実行接続は後続とする。シェルM3チェックは接続前に閉じない。
-- shellの単語分解、shcfの分割、sxq/sxeの引用は既存実装を共通化する。外部コマンドはshq→sxqの順で囲む。構築だけのAPIではstdioを設定せず、所有者が継承/pipeを決める。ファイル名展開だけは明示的にstdin nullを保つ。
-- Native実argvのcase14でraw sxe=0xffが挿入されないのにRootは^を挿入した。strings.c:vim_strchrは不正UTF-8の一致を避ける。旧unitのÿ（正規UTF-8）による0xffのエスケープは正しいので保持し、escape表の不正byteだけを除く。元失敗/argv/入力と追加の先行失敗を残し、同じ16入力へ正規ÿの1件を加えた17全argv/cwdで確認する。
-- Terminalのcallback前にcooked属性を保存する。子のstty変更を戻さずrawを再開すると、crosstermが子の変更を起動前属性として再保存してしまうため、先に保存属性を戻す。panicでもRAII guardが再開し、明示的な再開失敗は呼出側へ返す。処理と再開の両方が失敗した場合は両方のエラーを保持する。
-- stdin非TTY時はcrosstermと同じ制御端末へフォールバックする。stdinのみを保存する初回APIは/dev/null入力でcallback前に失敗した。元8成功/1失敗を保持し、/dev/ttyへの修正後は9経路で起動前termiosまで一致した。Rustixは既存の版を使いtermios機能だけを追加する。新しいcrate版は導入しない。
-- 見直す条件はメイン入力readerと子の排他的な受渡し、割込/ジョブ制御、ShellDone/Enter待ちやfilterを接続するとき。この基盤だけではユーザーの`:!`を実行できない。
+- The filename expansion worker closes stdin and exits after 10 seconds, so interactive `:!` needs a separate runner. First verify argument construction and terminal-mode scope independently. Engine/main execution integration follows, and the M3 shell check remains open until then.
+- Share existing shell tokenization, shcf splitting, and sxq/sxe quoting. Wrap external commands with shq then sxq. The construction-only API leaves stdio unset so the owner chooses inheritance or pipes. Filename expansion alone retains explicit null stdin.
+- In case14 of actual native argv, raw sxe=0xff inserted no escape, while Root inserted ^. strings.c:vim_strchr avoids invalid UTF-8 matches. Preserve the old unit test's valid escape of 0xff using ÿ (valid UTF-8) and exclude only invalid bytes from the escape table. Retain the original failure/argv/input and added test failure. Verify all argv/cwd for 17 cases, the same 16 inputs plus 1 valid ÿ case.
+- Save cooked attributes before the Terminal callback. Resuming raw mode without reverting a child's stty changes would make crossterm save the child's changes as the pre-start attributes, so restore saved attributes first. The RAII guard resumes even on panic. Return explicit resume failures to the caller and preserve both errors if processing and resumption both fail.
+- If stdin is not a TTY, fall back to the same controlling terminal as crossterm. The original stdin-only API failed before the callback with /dev/null. Retain the original 8 successes and 1 failure. After the /dev/tty fix, all 9 paths matched even in pre-start termios. Use the existing Rustix version and add only the termios feature.
+- Revisit when implementing exclusive handoff between the main input reader and child, interrupt/job control, ShellDone/Enter waits, or filters. Running user `:!` still requires execution integration.
 
 
-## 通常の外部シェルと端末readerの所有（2026-11-08）
+## Ownership of the regular external shell and terminal reader (2026-11-08)
 
-- Engineは副作用を実行せず、RunShellへ要求IDと所有するcommand/設定を渡す。ShellDoneまで編集キューを止め、古い要求の通知は無視する。`:normal`自身が生成した`:!`は許可するため、公開のcommand_is_pending全体で実行を拒否しない。
-- 対話子には実TTYを継承し、Rootで背景readerのpoll/read区間を排他する。親だけSIGINT/SIGQUITを一時無視し、子は既定の動作に戻す。cooked属性の復元は既存Terminalスコープに任せ、待機入力のraw化にcrosstermの保存属性を上書きさせない。
-- 通常の物理入力6経路と完了後の全状態10件で確かめる。crossterm内またはEngineキューへ先読みされた文字を子へ戻す契約は未確定。一括送信payloadの観測はNative/Root双方が入力待ちでtimeoutとなり、片方だけの不具合と断定しない。原入力と両traceを保持し、後続でNativeのtypebuf/TTY境界を切り分ける。
-- 通常実行の接続は`:!`全体の完了ではない。ファイル名展開、範囲filter、失敗メッセージ（Nativeのshell returned 7に対するRootのexit status:接頭辞）、待機の全画面・resize/特殊キー等の比較を実装・検証してからチェックを閉じる。実TTY継承で確定した入力契約を満たせない場合は、PTY中継等へ見直す。
+- Engine performs no side effects and passes a request ID, an owned command, and owned settings to RunShell. It pauses the edit queue until ShellDone and ignores notifications for old requests. Allow `:normal` to run the `:!` it generates, so the public command_is_pending flag alone cannot block execution.
+- The interactive child inherits the real TTY, and Root excludes the background reader from polling or reading during that time. Only the parent temporarily ignores SIGINT/SIGQUIT, while the child restores their default behavior. The existing Terminal scope restores cooked attributes, and switching to raw mode for the input prompt must preserve the attributes saved by crossterm.
+- Verify 6 regular physical input paths and 10 full states after completion. The contract for passing bytes prefetched by crossterm or queued in Engine back to the child remains undefined. Both Native and Root timed out while waiting for input in the batched payload observation, so the result does not establish a defect on either side alone. Preserve the original input and both traces, and isolate Native's typebuf/TTY boundary in follow-up work.
+- Keep the `:!` check open until filename expansion, range filters, failure messages (Native's shell returned 7 versus Root's exit status: prefix), and comparisons of the full-screen prompt, resize, and special keys are implemented and verified. Revisit the design, for example with a PTY relay, if inheriting the real TTY cannot satisfy the agreed input contract.
 
 
-## 外部コマンドの終了診断（2026-11-08）
+## Exit diagnostics for external commands (2026-11-08)
 
-- RustのExitStatus::DisplayはNativeのメッセージと異なるため表示へ直接使わない。純粋なEngineのshell_status_messageを実端末出力でも共有し、数値終了・シグナル終了・Unixの122を明示して分ける。
-- 122はNativeの予約値であり、実際のexec起動が成功したexit 122でもCannot execute shellと表示する。要求時shellのPathBufをpending状態にも保持し、途中のset_optionで診断が変わらないようにする。起動syscallの失敗も、失敗自体を保ったIoErrorとして同じshell名付き診断へ翻訳する。
-- Native 8.2.3995 bigの原ANSIとソース、追加のexit122実ptyで確かめた。終了コードの全文とシグナル/起動失敗の文言を強化して比較し、既存の入力・保存byte・termios・timeoutとassertは保持する。失敗以外の待機画面の全セルやファイル名展開の完了を意味しない。
+- Rust's ExitStatus::Display differs from Native's message. Use Engine's pure shell_status_message for real terminal output as well, with explicit cases for numeric exit codes, signal termination, and Unix status 122.
+- 122 is reserved by Native. Display Cannot execute shell even when exec succeeds and the process exits with 122. Keep the shell PathBuf from request time in pending state so an intervening set_option cannot change the diagnostic. Map a failed launch syscall to the same diagnostic with the shell name, keeping the underlying failure as an IoError.
+- Verified with the original ANSI output and source for Native 8.2.3995 big, plus an additional exit122 run in a real pty. Strengthen comparison of the complete exit-code message and the signal/launch failure messages, and retain the existing input, saved bytes, termios, timeout, and assertions. Full-cell coverage of the prompt outside failure cases and filename expansion are still pending.
 
 
-## 外部シェル内のfilename前処理（2026-11-08）
+## Filename preprocessing in the external shell (2026-11-08)
 
-- RootのOS依存処理をEngineへ入れず、既存ModifyFilenameとResolvedFilenameの要求ID/継続を使う。解決済みPathBufをEx文字列へ埋めて再解析しない。既存file操作の文字列修飾子と同じアルゴリズムをbyteへ移し、従来入口をUTF-8 wrapperとして残す。
-- RunShellのcommandとEditorの実行履歴はOsStringにする。既存execute_shell(&str)は互換入口として残し、Exはexecute_shell_osを使う。%/#のPathはregisterの表示文字列を経由せず、実際のbuffer名を参照する。raw filenameの実子argvと保存byteをNativeへ照合する。
-- Native expand_filename→ex_bangの順序に合わせ、挿入した名前の!を保護してから履歴を適用する。空白等は勝手に引用せず、:Sで明示する。不明な修飾子はliteral、<cword>/<cWORD>の修飾子もliteralとして保持する。Native88argvと独立36カーソル境界を基準にする。
-- 既定のfile名文字と語クラスを実装し、句読点だけのfallbackや日本語/英字の境界も比較する。isfname/iskeywordの設定自体、引数リスト/無名の特殊形、環境を含む名前の再展開、追加修飾子やshell族の引用、source/autocmd context、filterは未完了として別に残す。これらを既知差異へ追加しない。
+- Keep Root's OS-dependent processing out of Engine and use the existing ModifyFilename and ResolvedFilename request IDs and continuations. Pass the resolved PathBuf without embedding it in an Ex string for reparsing. Port the algorithm for existing file operations' string modifiers to bytes, and keep the original entry point as a UTF-8 wrapper.
+- Use OsString for the RunShell command and Editor's execution history. Keep execute_shell(&str) as a compatibility entry point and use execute_shell_os from Ex. Resolve the %/# Path from the actual buffer name without going through the register's display text. Compare the real child's argv and saved bytes for raw filenames against Native.
+- Follow Native's expand_filename→ex_bang order by protecting ! in inserted names before expanding history. Leave spaces and similar characters unquoted unless explicitly requested with :S. Keep unknown modifiers and modifiers on <cword>/<cWORD> literal. Use 88 Native argv cases and 36 independent cursor boundary cases as the baseline.
+- Implement the default filename characters and word classes, and compare the fallback for punctuation-only input and the boundary between Japanese and Latin letters. Keep the isfname/iskeyword options themselves, the argument list and special unnamed forms, re-expansion of names including the environment, additional modifiers and shell-family quoting, source/autocmd context, and filters open as separate work. Leave the known differences list unchanged for these items.
 
 
-## 範囲filterの一時ファイル実行（2026-11-08）
+## Temporary-file execution for range filters (2026-11-08)
 
-- Native既定shelltempの経路に合わせ、パイプ送受信を独自に挿入する代わりに入出力を通常ファイルへリダイレクトする。括弧で連結コマンド全体を囲み、shq/sxq/sxeはその後に適用する。Nativeの実argvとSourceのmake_filter_cmd/append_redirで確認した。
-- Nativeは一時名を無引用で挿入するため、runnerはshell-safeな接頭辞と乱数だけのディレクトリをLinuxの/tmpへ直接作る。TMPDIRの空白やshell構文を無引用のscriptへ混ぜない。依存は既存tempfileのみで追加しない。設定として一時場所を提供する場合は引用方式もNativeと再照合する。
-- 出力ファイルを先に作らない。shellが出力を作らなかったときの読み取りエラーを、空出力と区別するためである。非ゼロ終了でも生成された出力は保持する。端末とシグナル、入力の符号化と出力の復号、Engineの単一undo/mark適用は別の所有者へ残す。
-- ここでは通常の:!、範囲filter、:r !/:w !の全体を完了とせず、既定の入出力tempfile実行を提供する。shellredir/shelltempの接続やpipe側、Engine/mainと失敗時の画面は後続である。
+- Follow Native's default shelltemp path by redirecting input and output to regular files without adding custom pipe handling. Group the complete compound command in parentheses, then apply shq/sxq/sxe. Verified against Native's real argv and make_filter_cmd/append_redir in the source.
+- Native inserts temporary names unquoted, so the runner creates a directory directly under /tmp on Linux with only a shell-safe prefix and random characters. Keep spaces or shell syntax from TMPDIR out of the unquoted script. Use the existing tempfile dependency. Compare quoting with Native again if the temporary location becomes configurable.
+- Let the shell create the output file so a read error when the shell creates no file remains distinct from empty output. Keep any output produced on nonzero exit. Leave terminal and signal handling, input encoding and output decoding, and Engine's single undo and mark application to their respective owners.
+- This change provides the default temporary-file input/output path. Regular :!, range filters, and :r !/:w ! remain open overall. Wiring shellredir/shelltemp, the pipe path, Engine/main integration, and the failure screen are follow-up work.
 
 
-## 範囲filterの要求・置換と観測同期（2026-11-08）
+## Range filter requests, replacement, and synchronization of observations (2026-11-08)
 
-- 通常RunShellと範囲RunFilterを区別し、既存pending_shellを共有する。要求にsnapshot/範囲/FileOptionsを所有させ、応答はID/種別とbuffer/window/versionの確認後に一度だけ適用する。空出力と空行はOption<ByteText>で区別する。非ゼロ出力も取り込み、I/O失敗では本文を保持する。
-- Nativeのtempfile読込→元範囲削除に合わせ、Coreのmark変換を通常行置換から分ける。本文Editは一つ、undoの行範囲は二段階で記録する。対応する行のmark保持、空buffer、同一本文のundo、global元行印を独立テストと30全状態比較で確認する。
-- 以前の範囲拒否テストは接続前の暫定guardだった。同じ名前/入力を保ち、Nativeの実動作に沿ったsnapshot/範囲付きRunFilter要求と本文未変更の検証へ強化した。旧版と先行runtime失敗を保存し、拒否の削除を無断のtest緩和として扱わないよう理由を明記する。
-- 出力は既存fileencodings判定へ戻す。入力FFのraw維持と、出力のLatin1再判定後のUTF8保存を別々にassertする。初期の新テストの誤ったFF期待と独立Native証拠も残す。
-- Native比較でfilter実行中に後続undo/redoを送ると4ケースの履歴が一致しなかったため、新filter比較だけShellFilterPostの実完了数を待つ。元のキー列/比較field/10秒期限を保持し、任意引数の既定Noneで旧helper呼出しの挙動は変えない。元の失敗を保存し、完了数も観測JSONに残す。
-- 端末の既定Escape→160ms後のコロンの失敗は今回の実装から切り離して未解決として残す。元5入力と期待を保持し、4成功/1失敗として記録する。待ち時間やtimeout設定で通過へ変更せず、端末入力のNative境界を修正してから再実行する。これは既知差異への追加や人の確認待ちではない。
+- Distinguish regular RunShell from range-based RunFilter and share the existing pending_shell. Let the request own the snapshot, range, and FileOptions. Apply the response only once, after checking its ID and kind along with the buffer/window/version. Use Option<ByteText> to distinguish empty output from an empty line. Apply output from nonzero exits too, and preserve the text on I/O failure.
+- Match Native's temporary-file read followed by deletion of the original range by separating Core's mark transformation from regular line replacement. Use one text Edit and record the undo line range in two stages. Verify that corresponding line marks survive, and check empty buffers, undo with identical text, and marks on original lines in global operations through independent tests and 30 full-state comparisons.
+- The previous range rejection test was a temporary guard before integration. Keep its name and input, and strengthen it to verify the RunFilter request with a snapshot and range, as well as unchanged text, in line with Native's actual behavior. Preserve the previous version and preliminary runtime failure, and document why removing the rejection is intentional.
+- Decode output with the existing fileencodings detection. Assert separately that input FF stays raw and that output is saved as UTF8 after being detected again as Latin1. Keep the new test's initial incorrect FF expectation and the independent Native evidence.
+- Sending subsequent undo/redo while Native was running the filter produced different histories in 4 cases, so wait for the actual ShellFilterPost completion count in the new filter comparison only. Preserve the original key sequences, comparison fields, and 10-second deadline, and keep the old helper calls unchanged by making the optional argument default to None. Save the original failures and record the completion count in the observation JSON.
+- Leave the default terminal case where a colon follows Escape by 160ms open separately from this implementation. Keep the original 5 inputs and expectations and record 4 passes and 1 failure. Fix the Native terminal input boundary before rerunning, with the wait and timeout settings intact. Keep it open as an implementation issue outside known differences and items awaiting human verification.
 
 
-## Escape/Altの確定境界を再検証する（2026-11-08）
+## Rechecking the Escape/Alt resolution boundary (2026-11-08)
 
-- crosstermは同じread bufferのESC+文字へAlt修飾を付け、単独ESCをKeyCode::Escとして返す（採用版のparse_event/UnixInternalEventSourceで確認）。Rootがその結果をTerminalKeyへ渡すと別の1000ms期限で後続コロンへ再結合する。一方、crosstermのread境界は論理的な確定境界ではない。すべてをEvent::Keyへ変える試行は既存の10ms間隔Altマッピングを破壊したため、採用せずコードを元へ戻した。
-- Engineの未確定入力API/既存6testだけでは実端末を検証しきれていない。従来M1チェックを完了済みとした根拠が不足しているため、該当一項目を再度開く。生バイトの受信/termcode解析/期限を同じ層へ統合する接続と、Native既定・明示Altプロトコルの比較を残す。設計の期限要件/既定値は削らず、人の確認待ちにも移さない。
-- Native既定のESC+コロン/x/a/CRを同時write/10ms/160msの12条件で独立観測した。100ms観測では10ms組の処理未完了のInsert状態を採取した。元の証拠を保存し、1.2s後の安定観測では全組がEscapeと別キーの処理になった。Sourceの25ms分岐は表示の先行処理であり、25msの入力確定期限を導く根拠にしない。
-- 過去のAlt Native比較は端末コードを明示しており、既定のraw ESC+文字がhigh-bit文字を挿入する証拠ではない。既存47マッピングptyはbyteごと10msで送信し、明示ttimeoutlen=20とNativeのAlt termcodeを使う。この入力/期待/期限を弱めず、既定160msの原filter5と双方を満たす設計が必要である。logical Alt/macro表現は変更しない。既存pty-keyのAlt-x無視という期待も今回変更しない。
-- 一律確定化の試行では性能runnerの終了時に2フレームを前提とする待機もtimeoutした。性能の数値未達とは別であるが、runner自体の契約も再検証が必要になる。元scriptは今回変更せず、サンプル数・数値閾値・端末属性assertも保持する。
+- crossterm adds Alt to ESC+character in the same read buffer and returns a standalone ESC as KeyCode::Esc (confirmed in parse_event/UnixInternalEventSource in the version in use). When Root passes that result to TerminalKey, it can recombine it with a subsequent colon under a separate 1000ms deadline. crossterm's read boundary does not establish a logical resolution boundary. Converting everything to Event::Key broke the existing Alt mapping with 10ms spacing, so the experiment was discarded and the code restored.
+- Engine's pending input API and 6 existing tests do not fully cover the real terminal. Reopen the single M1 check because the evidence for closing it was insufficient. Integration must place raw-byte reception, termcode parsing, and deadlines in one layer and compare Native's defaults and its explicit Alt protocol. Retain the design deadline requirements and defaults and keep the item open for implementation.
+- Observed Native's default ESC+colon/x/a/CR independently across 12 conditions with simultaneous writes, 10ms spacing, and 160ms spacing. At 100ms, the 10ms cases were still in Insert mode with processing pending. Keep the original evidence. At the stable 1.2s observation, every case processed Escape and the following key separately. The 25ms branch in the source handles display ahead of time and provides no basis for a 25ms input resolution deadline.
+- The earlier Native Alt comparison explicitly configured terminal codes, so it does not establish that default raw ESC+character inserts a high-bit character. The existing pty comparison for 47 mappings sends bytes 10ms apart and uses explicit ttimeoutlen=20 and Native Alt termcodes. The design must support both those inputs, expectations, and deadlines and the original 5 default filter cases with 160ms spacing. Keep logical Alt/macro representation and the existing pty-key expectation that Alt-x is ignored.
+- In the experiment that resolved all inputs immediately, the performance runner also timed out at exit while waiting for an expected two frames. This is separate from missing a performance threshold, but the runner's own contract needs rechecking. Keep the original script, sample count, numeric thresholds, and terminal attribute assertions.
 
 
-## termcode解析器を先に分離する（2026-11-08）
+## Separate the termcode parser first (2026-11-08)
 
-- T1の最初の実装単位はrv-tuiの純粋なInputDecoderとする。read境界を意味上の確定にしない。I/OをEngineへ入れず、push/needs_timeout/expire/finishでbyte解析と期限の境界を公開する。OS reader、Timer Effect、Exのtermcode設定と既存readerの置換は後続とし、既存API/テストを維持する。予測と除外は/tmp/rust-vim-termcode-plan.txtに先行記録した。対話/外部refuteは作業指示の質問・外部送信禁止に従って行わない。
-- 任意のESC+文字をAltへ合成しない。既定NativeはESCと文字を別々に返し、明示したESC+xコードだけが248（ø）へなるというgetcharstr実観測を基準にする。コードはbyte列→KeyEventの表とし、bind/unbindで明示更新する。優先された完全一致/未完了prefixを分け、未完了の期限切れでは先頭の通常キーから再解析する。
-- 初期の一般的なVT表に含めたESC[H/ESC[Fは、固定Nativeの既定xterm-256colorでは文字列だった。ESC[1~/ESC[4~はHome/Endと区別したkHome/kEndだった。40入力を減らさず、前者を既定表から外し、後者を既存crosstermのKEYPAD stateで保持する。Native raw内部キー列との比較で差を隠さない。他のTERMへの一般化はしない。
-- UTF-8の断片にはtermcode期限を掛けない。InvalidByte(u8)で復号不能な元byteを残し、入力終端の未完了UTF-8もfinishから返す。RootがそれをBufferのraw byte入力へ渡す接続は別に必要で、単に置換文字へ変換して完了としない。
-- Nativeの観測はgetcharstr+str2list(c,1)を使う。最初に使ったkeytransはこの8.2では存在せず、空配列だけの初回runはVOIDとし、原script/JSONを保存した。修正版はError detectedがないこと、結果が非空、終了0、termios復元をassertする。driverはVimのkeymap.hに基づく独立の内部キー表現へ変換し、Nativeの各キーの元byte表現まで比較する。
+- Implement the pure InputDecoder in rv-tui as the first unit of T1. Do not use read boundaries as semantic resolution points. Keep I/O out of Engine and expose byte parsing and timeout boundaries through push/needs_timeout/expire/finish. Keep existing APIs and tests, leaving the OS reader, Timer Effect, Ex termcode settings, and replacement of the existing reader to follow-up work. Predictions and exclusions were recorded in advance in /tmp/rust-vim-termcode-plan.txt. The work instructions prohibit questions and external messages, so skip interactive and external refutation.
+- Do not synthesize Alt from arbitrary ESC+character input. Use the actual getcharstr observation that default Native returns ESC and the character separately, and only the explicitly configured ESC+x code produces 248 (ø). Map byte sequences to KeyEvent and update the table explicitly with bind/unbind. Distinguish the prioritized full match from an incomplete prefix. When an incomplete prefix expires, reparse from the first ordinary key.
+- ESC[H/ESC[F in the initial generic VT table were literal strings under pinned Native's default xterm-256color. ESC[1~/ESC[4~ were kHome/kEnd, distinct from Home/End. Keep all 40 inputs, remove the former from the default table, and preserve the latter in the existing crossterm KEYPAD state. Compare Native's raw internal key sequences directly. Limit the result to the observed TERM.
+- Do not apply the termcode deadline to UTF-8 fragments. Preserve undecodable original bytes as InvalidByte(u8), and return any incomplete UTF-8 at end of input from finish. Root still needs to route those bytes to Buffer's raw byte input, preserving them through the edit path.
+- Observe Native using getcharstr+str2list(c,1). The initial choice, keytrans, does not exist in this 8.2 release. Mark that first run with only an empty array as VOID, and preserve the original script and JSON. The corrected version asserts no Error detected, nonempty results, exit 0, and termios restoration. The driver translates to an independent internal key representation based on Vim's keymap.h and compares the original byte representation of each Native key.
 
-- 最初の候補表をBTreeMapでbyte順に並べ、長い候補を優先していたが、追加Native反証で誤りが分かった。<M-x>=ESCx/<M-y>=ESCxyではNativeは短いxを先に返す。<M-x>=ESCxy/<M-y>=ESCxでは長いxのprefixが期限切れしても短いyへ戻らず、ESCとxを別に返す。表を順序付きVecへ直し、最初の完全/部分一致で判定を止める。呼出側がNativeのtermcode名順などの優先度でbindし、同じbyteの再登録はその位置を保持する。Ex/TERMからその順序を作る処理はまだ未接続である。
-- 初期の最長一致を期待した新unitの本文と、先行412 source/6バイナリ/40比較の記録は別に保存した。追加4入力で短優先・長優先・期限切れをNativeへ比較し、元40は同順で残す。最初の40だけの成功を重複候補の正しさへ拡大しない。
+- The initial BTreeMap candidate table sorted by bytes and preferred longer candidates, which additional Native evidence disproved. With <M-x>=ESCx/<M-y>=ESCxy, Native returns the shorter x first. With <M-x>=ESCxy/<M-y>=ESCx, when the longer x prefix expires, Native returns ESC and x separately instead of falling back to the shorter y. Use an ordered Vec and stop at the first full or partial match. The caller binds in priority order, such as Native's termcode name order, and rebinding the same bytes retains their position. Constructing that order from Ex/TERM is still pending.
+- Preserve separately the initial new unit test body that expected longest match and the preliminary records for 412 source tests, 6 binaries, and 40 comparisons. Compare 4 additional inputs against Native for shorter-first, longer-first, and timeout behavior, keeping the original 40 in order. The original 40 passes do not cover overlapping candidates.
 
 
-## 入力termcodeの設定をEngineへ保持する（2026-11-08）
+## Keep input termcode settings in Engine (2026-11-08)
 
-- T1の範囲/除外/予測は/tmp/rust-vim-terminal-settings-plan.txtへ先行記録した。Engineにcrossterm型を入れず、[u8;2]→Vec<u8>のBTreeMapで所有する。unsignedの名前順がNativeの優先順の基準である。空値の設定も残し、Rootが既定のコードを無効化できるようにする。C文字列としての値は先頭NULで切る。I/Oやデコーダーへの接続は後続である。
-- Native option.c:2135付近のkey code optionは、通常のString optionと違って右辺をadd_termcodeへ直接渡す。+=/^=/-=でも追記・削除でなく置換する。set_words_indexedの復号後のwordだけではbackslashを失うため、同じstart/endを使った元の引数sliceからtermcodeだけを先に処理する。既存OptionDefの処理と非同期オプション展開を維持する。
-- Rawのt_xxと<t_xx>は2 byteを固定位置で読み、記号を一般のset演算子と誤認しない。基本のspecial key、F番号、ASCII Meta/ControlとChar番号をNativeの名前へ変換する。find_special_keyの修飾子がない1文字表記は既知のキー名でなければ拒否する。<a>は無効、<Char-97>/<M-a>は有効というNative観測を基準にした。
-- Native optiondefs.hのp_term 84名は入力コードではなく通常の端末出力オプションであるため、この経路から除く。既存未対応の出力オプションを誤って入力コードへ格納しない。照会/termcap reset/既定TERM表と追加のmodifier表記は未完了として明示する。新しい入力コードを保存できることを、実行ファイルがそれを使用できることへ読み替えない。
-- Native比較はExのsetterを実行し、21個のコード名について格納byteを読み、errorの有無と本文/cursor保持を比較する。-esの未設定code getterは例外になり得るためgetterをtry/catchし、commandの例外とは分ける。初回の診断probeはこのgetter由来でexit1になっており、正式run成功の件数に含めない。正式runは各Native/driver終了0を要求する。照会画面やエラー文言全体の一致の証拠にはしない。
+- Record T1's scope, exclusions, and predictions in advance in /tmp/rust-vim-terminal-settings-plan.txt. Engine owns a BTreeMap from [u8;2] to Vec<u8> and uses no crossterm types. Unsigned name order is the basis for Native priority. Retain empty settings so Root can disable default codes. Truncate values at the first NUL as C strings. I/O and decoder integration are follow-up work.
+- Native's key code options near option.c:2135 pass the right-hand side directly to add_termcode, unlike ordinary String options. +=/^=/-= all replace the value. Since the decoded word from set_words_indexed loses backslashes, process termcodes first from the original argument slice using the same start/end offsets. Preserve existing OptionDef processing and asynchronous option expansion.
+- Read the two bytes of raw t_xx and <t_xx> at fixed positions so symbols are not mistaken for general set operators. Map basic special keys, F numbers, ASCII Meta/Control, and Char numbers to Native names. Reject an unmodified one-character find_special_key notation unless it names a known key. Native observations showed that <a> is invalid and <Char-97>/<M-a> are valid.
+- The 84 p_term names in Native's optiondefs.h are ordinary terminal output options. Exclude them from this path to avoid storing unsupported output options as input codes. Queries, termcap reset, default TERM tables, and additional modifier forms remain open. Saving a new input code is the extent of executable support at this stage.
+- In the Native comparison, run Ex setters, read stored bytes for 21 code names, and compare error presence and preservation of text and cursor. Since an unset code getter under -es can throw, wrap the getter in try/catch separately from command exceptions. The initial diagnostic probe exited with 1 because of that getter and is excluded from the official success count. Official runs require exit 0 from Native and the driver in every case. Query screens and full error wording require separate verification.
 
 
-## 名前付き設定と修飾子パターンをデコーダーへ渡す（2026-11-08）
+## Pass named settings and modifier patterns to the decoder (2026-11-08)
 
-- T1の範囲/予測は/tmp/rust-vim-named-input-plan.txtへ先行記録した。既存bindのbyte列単位の更新では、異なるNative名に同じ入力列がある場合の優先順を再現できない。set_named_codesで名前単位の最後の設定を採用し、空値を除いてunsigned名順のテーブルを組む。既定値のiteratorへEngine::terminal_codesをchainすることで上書き/削除を適用する。途中byteを保持して再解析し、発生したイベントを返す。
-- キーを早期にcrosstermの汎用キーへ潰さず、DecodedInput::Termcode{name,modifiers}で未知の名前も保持する。aliasや修飾子を含む最終的なNativeキー正規化とEngine Keyへの変換は後続である。従来のbind/defaultの解決済みKeyEventと既存9testは維持する。旧input-driverは新variantの観測分岐だけを追加する。
-- 固定Nativeの全画面getcompletion/getbufvarから136名の値を採取した（output84/input52）。SourceのExpandSettingsは非表示byteの名前をcompletionから除くため、この52だけを完全な既定入力表として採用しない。値にESC O*AやESC[...;*Xが含まれることから、名前付き設定の導入と同時に修飾子パターンも実装する。OS reader/完全TERM表/alias/Engine deadline/cooked typeaheadの接続は未完了として残す。
-- Native termcode_starは末尾が*Xで長さ3以上ならパターンとし、長さ5以上の;*Xではsemicolonも省略できる。@;*Xの@は修飾子付き入力の1に対応する。literalの完全/部分一致を先に調べ、名前順の最初の成立/部分一致で判定を止める。数値のdecode_modifiersはn-1の低4 bitをShift/Alt/Control/Metaにする。Linuxのatoi互換の桁あふれと負数もNativeで比較した。
-- NativeのK+数字のliteral一致は、後続に同じ列がある場合にそのコードを使う。通常名同士の重複では先の名前を維持する。unknownのaa/zzやMeta等の直接対応を使い、Ex設定→Engineの名前順→デコーダー→Native getcharstrを比較する。既定builtinキーすべてのalias正規化まで検証したことにはしない。
+- Record T1's scope and predictions in advance in /tmp/rust-vim-named-input-plan.txt. Existing byte-sequence-based bind updates cannot reproduce priority when different Native names share an input sequence. set_named_codes takes the last setting per name and builds a table in unsigned name order, excluding empty values. Chain Engine::terminal_codes after the default iterator to apply overrides and removals. Keep buffered bytes, reparse them, and return any resulting events.
+- Preserve unknown names in DecodedInput::Termcode{name,modifiers} without collapsing them early to generic crossterm keys. Final Native key normalization for aliases and modifiers and conversion to Engine Key remain follow-up work. Preserve the resolved KeyEvent behavior of existing bind/default and all 9 existing tests. Add only the new variant's observation branch to the old input-driver.
+- Collect 136 values from pinned Native's full-screen getcompletion/getbufvar (output 84/input 52). ExpandSettings in the source excludes names with nonprinting bytes from completion, so those 52 alone are insufficient for the complete default input table. Values include ESC O*A and ESC[...;*X, so implement modifier patterns alongside named settings. Integration of the OS reader, complete TERM table, aliases, Engine deadlines, and cooked typeahead remains open.
+- Native termcode_star recognizes a trailing *X as a pattern at length 3 or more, and permits omission of the semicolon in ;*X at length 5 or more. The @ in @;*X corresponds to 1 in modified input. Check full and partial literal matches first and stop at the first full or partial match in name order. Numeric decode_modifiers maps the low 4 bits of n-1 to Shift/Alt/Control/Meta. Also compared overflow and negative values against Native for Linux atoi compatibility.
+- For a Native literal K+digit match, use a later code for the same sequence if present. Ordinary duplicate names retain the earlier name's priority. Compare the chain from Ex settings through Engine name order and the decoder to Native getcharstr using unknown aa/zz and direct mappings such as Meta. Full alias normalization for all default builtin keys remains outside verification.
 
 
-## RawInputのdescriptor所有（2026-11-08）
+## RawInput descriptor ownership (2026-11-08)
 
-- RootがOS入力を所有するRawInputを追加する。ttyのstdinをCLOEXEC付きで複製し、stdinがttyでない場合は/dev/ttyを開く。元のstdioは置換しない。pollと一回の上限付きreadのみを行い、Timeout/EOF/Bytesを区別する。read済みbyteの保持・デコード・期限・読み取りを止める判断は呼出側が所有する。内部BufReaderやtermios変更は入れない。
-- OS socketの未読queueを別descriptorから読むテストで、指定上限を越えた先読みがないことを証明する。実ptyでは同じreaderをcooked childの前後で使い、子のstdio/入力/端末属性、CLOEXEC、終了0/7の後のraw復帰と最終termios完全復元を検証する。mainの旧readerはこの段階では変更しない。
-- Nativeのstdinを単に/dev/nullへ向けると、ui.c:984のEOF fallbackが初回raw mode設定後にstdinをttyへ複製し、端末属性のキャッシュが正しく復元されない。初回の失敗は保存する。比較ではmain.c:1982のvim -を使って先に端末を選択し、子のshellを明示的に< /dev/nullへ向ける。Rootのfallbackと子の実stdioを一致させるためのfixture設定であり、両者の起動argvが同一という主張はしない。
-- Nativeの正常端末shell経路は子の実行中に親が入力を読まない。未読queueにあるbyteと、すでにeditorが読んだtypeaheadを区別する。既存Mainへの垂直接続では、readを要求した主体がbyteを保持し、cooked callbackとACKも同じ所有者を使う必要がある。これを後回しにしたままM1や:!を完了にしない。
+- Add Root-owned RawInput for OS input. Duplicate TTY stdin with CLOEXEC, or open /dev/tty when stdin is not a TTY. Preserve the original stdio. Only poll and perform one bounded read, distinguishing Timeout/EOF/Bytes. Callers own already-read bytes, decoding, deadlines, and decisions to stop reading. Include no internal BufReader or termios changes.
+- A test reads the OS socket's unread queue from another descriptor to prove that the reader does not prefetch beyond the specified limit. In a real pty, use the same reader before and after a cooked child, and verify the child's stdio, input, and terminal attributes, CLOEXEC, return to raw mode after exit 0/7, and complete final termios restoration. Keep main's old reader at this stage.
+- Simply directing Native's stdin to /dev/null causes the EOF fallback at ui.c:984 to duplicate the TTY onto stdin after the first raw-mode setup, preventing proper restoration of cached terminal attributes. Preserve that initial failure. In the comparison, use vim - from main.c:1982 to select the terminal first and explicitly redirect the child's shell with < /dev/null. This fixture aligns Root's fallback and the child's real stdio. The launch argv still differ.
+- On Native's ordinary terminal shell path, the parent does not read input while the child runs. Distinguish bytes still in the unread queue from typeahead the editor already read. When integrating with existing Main, the party requesting the read must own those bytes, and the cooked callback and ACK must use the same owner. Keep M1 and :! open until this is addressed.
 
 
-## Mainの単一raw readerへの接続（2026-11-08）
+## Connect Main to a single raw reader (2026-11-08)
 
-- 前turnはRawInput基盤を171e62db1bec6db36f68fb1e2d47aa2a0e44ee55へcommitした進捗あり。T1予測は/tmp/rust-vim-main-input-plan.txtへ先行記録。今回はMainを実際に置換し、app::runを通常binaryと明示設定付きpty driverで共有する。質問/外部送信は禁止に従い、スキルの対話/外部refute/変更数確認より既存の自走許可を優先する。
-- getter補完の52入力名だけでは非表示のKS_EXTRAを失うため、固定Nativeの253名前空間を直接getterへ渡して15コードを採取した。xtermの既定値はこの67名を使用し、通常の出力capabilityを含めない。他TERM、未表現のspecial keyとmodifier、Unicode scalar外の入力表現は未完了として残す。
-- RootはInputStateでコード表・確定出力・現在の期限IDを所有する。Engineの既存next_timerから発行してmapping/従来APIと衝突しない。古いIDは期限切れとして使わず、UTF-8断片をtermcode待機へ混ぜない。idle worker確認の5msをttimeoutlenへ転用せず、読取り可能な続きbyteを先に読む。読み取りの都合で同時入力のゼロ期限コードを壊さない。
-- 既存mapping fixtureはNativeだけにAlt端末コードを登録していた。Rootへも既存Editor::set_terminal_codeで同じraw codeを設定したEditorをapp::runへ渡す。47入力・期待保存byte・10msの送信間隔・20msの期限は維持する。テスト用の本番CLI/環境変数や、設定していないAltの暗黙追加は使わない。
-- 元pty-keyのiA/ESCxB/ESC/x/:wqを独立Nativeで再現すると、既定はLF一つ、明示Alt-x時はAø+LFで、旧A+LF期待とは違った。原scriptとNative原ANSI/保存byteを保持してから、両protocolの厳密な保存比較へ置き換える。既定と明示設定の差をなくすための変更にはしない。
-- C3 28の新実端末比較ではNativeがÃだけを挿入した。getchar.c:1872のvgetcは宣言長を集めてから検証し、不正な後続byteも消費する。純粋InputDecoderの既存lossless契約を変更せず、native_utf8 constructorを実入力だけに使う。FFと分割UTF-8、過長ASCIIも実保存で比較する。
-- 性能observerの旧cleanupはEscapeの未確定frameと確定frameの二つを待つことを前提にしていた。新Mainでは確定frame一つになり、元observerが30秒timeoutすることを原logへ保持した。確定frameを待ってから:q!を送り、終了0/完全termios復元は維持する。100MB・10条件各100sample・p99/最大値の数値とgate集計は変更しない。
+- The previous turn committed the RawInput foundation in 171e62db1bec6db36f68fb1e2d47aa2a0e44ee55. T1 predictions were recorded in advance in /tmp/rust-vim-main-input-plan.txt. Replace Main's reader here and share app::run between the regular binary and the explicitly configured pty driver. Follow the ban on questions and external messages, and prioritize the existing authorization to proceed autonomously over the skill's interactive review, external refutation, and confirmation of change counts.
+- The 52 input names from getter completion omit nonprinting KS_EXTRA codes. Pass the 253 names in pinned Native's namespace directly to the getter to collect 15 codes. Use those 67 names for xterm defaults and exclude ordinary output capabilities. Other TERM values, unrepresented special keys and modifiers, and input outside the Unicode scalar range remain open.
+- Root owns the code table, resolved output, and current deadline ID in InputState. Issue IDs through Engine's existing next_timer to avoid collisions with mappings and the original API. Ignore stale deadline IDs and keep UTF-8 fragments out of termcode waits. Read available continuation bytes before waiting and reserve the idle worker's 5ms for its own check. Preserve zero-deadline codes written simultaneously across read boundaries.
+- The existing mapping fixture registered Alt terminal codes only in Native. Pass app::run an Editor with the same raw code set in Root via existing Editor::set_terminal_code. Preserve the 47 inputs, expected saved bytes, 10ms send interval, and 20ms deadline. Use the explicit configuration without adding test-only production CLI or environment settings or implicitly adding unconfigured Alt codes.
+- Independently replaying the original pty-key iA/ESCxB/ESC/x/:wq in Native produced a single LF by default and Aø+LF with explicit Alt-x, differing from the old A+LF expectation. Preserve the original script and Native's original ANSI and saved bytes, then compare exact saved bytes for both protocols. Keep the distinction between default and explicit settings.
+- In the new real terminal comparison for C3 28, Native inserted only Ã. vgetc at getchar.c:1872 collects the declared length before validation and also consumes an invalid continuation byte. Keep the pure InputDecoder's existing lossless contract and use the native_utf8 constructor for real input only. Also compare actual saved bytes for FF, split UTF-8, and overlong ASCII.
+- The performance observer's old cleanup expected two Escape frames, one pending and one resolved. New Main emits just the resolved frame, and the original observer's 30-second timeout is preserved in the original log. Wait for the resolved frame before sending :q!, and keep exit 0 and full termios restoration checks. Preserve the 100MB, 100 samples for each of 10 conditions, numeric p99/maximum values, and gate aggregation.
 
-- 正式回帰で再帰macroのCtrl-Cが飢餓になることを観測した。背景readerを除いた後でreceiverを常に先に見ると、ContinueInputが常在する間にOS入力を読まない。現在はRootがraw入力と通知を交互に優先し、片方の連続で片方を塞がない。キーと継続通知が同時に読める新unitを先行失敗させてから修正する。busy中のresize等、入力イベント全体の残境界は別途保持する。
-- pty-macroの旧Alt-x無視期待も独立Nativeで訂正した。全8キー列を残し、Altケースだけ既存Ex設定からESCxを明示する。Nativeの実保存øøQQabcdefとInsert/Normalのvirtcol 3/2を実観測し、保存byteと両カーソルassertを厳密に更新する。他7ケースと、それを使う中断5ケースの入力/期待は変更しない。
+- The formal regression run showed recursive macros starving Ctrl-C. With the background reader removed, always checking the receiver first prevents OS reads while ContinueInput stays queued. Root now alternates priority between raw input and notifications so sustained traffic on one side cannot starve the other. Add a failing unit test with a key and a continuation notification both ready before applying the fix. Keep other input-event boundaries, such as resize while busy, open separately.
+- Independent Native observations also corrected the old pty-macro expectation that Alt-x is ignored. Keep all 8 key sequences and configure ESCx explicitly through existing Ex settings only for the Alt case. Native actually saved øøQQabcdef and reported Insert/Normal virtcol 3/2. Update the exact saved bytes and both cursor assertions. Keep the inputs and expectations for the other 7 cases and the 5 interruption cases that use them.
 
 
-## Shell filenameの無名bufferとlegacy修飾子（2026-11-08）
+## Unnamed buffers and legacy modifiers for shell filenames (2026-11-08)
 
-- 前turnはMainのraw入力をfc2f99dbbaf027d5fb717c6bd5b3fa455e9f4b6eへcommitし、M1入力期限の再検証を完了した進捗あり。今回はM3のfilename残件へ戻る。T1予測/除外は/tmp/rust-vim-shell-name-validity-plan.txtへ先行記録し、全goal/質問・外部送信禁止を維持する。
-- Native eval_varsは存在する無名bufferの名前を空とし、modify_fnameで:pと:hを消費した場合だけ有効にする。存在しない番号/代替bufferとは区別する。Engineへbuffer_id_by_number/ex_filename_bufferの読取APIを追加し、Exは名前がなくても:p:hの修飾を既存ModifyFilenameへempty PathBufで依頼する。Rootの実cwd/末尾slash処理を再利用し、I/OをEngine/Exへ入れない。
-- legacyの%<と#<は、最後のbasename内のdotから切り、通常の:rと異なり先頭dotも対象にする。<の後の:p等を修飾子として消費しない。<cword>/<cWORD>の後置修飾子は従来通りliteralである。Linuxの:8は初期パス群に加えて:h群の後にも一回だけ消費する。
-- 最初の225比較は18差を捕捉した。Nativeは空初期bufferから:editを実行し、Rootは起動fileとして直接loadしていたため14差が初期化非対称だった。Rootも実際の空初期bufferから同じedit列を実行するようdriverの空名入力を追加した。Nativeは最初の:editで初期bufferを再利用する場合、代替bufferも自分自身とするため、Engineの成功時の代替名更新を合わせる。起動時のopen_fileではこの更新を行わない。
-- 残る4差は#<1を代替名のlegacy拡張子処理と誤認して子へ渡していたこと。oldfilesが未保持の現在は明示的にエラーとし、別のファイル名として実行しない。oldfiles自体の実装・引数リスト・追加修飾子/環境/source context等は依然残件であり、既知の意図的差異へ振り替えない。
-- Native/Rootの各225入力はargv全文/エラー有無/元本文を比較する。実ptyでは無名bufferから:p:h/#1:p:h/親/空白と!を含むcwdの:S、無効な:pでの子非起動と後続Q保存/端末完全復元を比較する。初回Root診断待ちでは文字ごとのANSIを含んだまま連続文字列を探してtimeoutした。原script/logを保存し、ANSIを除いた同じ診断文字列を待つようobserverを訂正する。
+- The previous turn committed Main's raw input in fc2f99dbbaf027d5fb717c6bd5b3fa455e9f4b6e and completed rechecking the M1 input deadlines. Return to the remaining M3 filename work. Record T1 predictions and exclusions in advance in /tmp/rust-vim-shell-name-validity-plan.txt. Keep the overall goal and the ban on questions and external messages.
+- Native eval_vars gives an existing unnamed buffer an empty name and considers it valid only when modify_fname consumes both :p and :h. Distinguish it from a nonexistent numbered or alternate buffer. Add Engine read APIs buffer_id_by_number/ex_filename_buffer, and have Ex request :p:h through the existing ModifyFilename with an empty PathBuf even without a name. Reuse Root's real cwd and trailing slash handling, keeping I/O out of Engine/Ex.
+- Legacy %< and #< truncate from the last dot in the basename and include a leading dot, unlike regular :r. Do not consume :p or other modifiers after <. Modifiers after <cword>/<cWORD> remain literal. On Linux, consume :8 only once, either in the initial path modifier group or after the :h group.
+- The first 225 comparisons found 18 differences. Native ran :edit from an empty initial buffer, while Root loaded a startup file directly, causing 14 initialization differences. Add an empty-name input to the driver so Root runs the same edit sequence from an actual empty initial buffer. When Native reuses the initial buffer for its first :edit, it sets that buffer as its own alternate, so align Engine's alternate name update on success. Leave startup open_file outside that update.
+- The remaining 4 differences came from misinterpreting #<1 as legacy extension removal on the alternate name and passing it to the child. Explicitly return an error while oldfiles is unavailable, preventing execution under a different filename. Keep oldfiles, the argument list, additional modifiers, the environment, and source context open as implementation work outside the intentional known differences.
+- Compare the complete argv, error presence, and original text for each of the 225 Native/Root inputs. In a real pty, compare :p:h/#1:p:h/parent from an unnamed buffer, :S with spaces and ! in cwd, and an invalid :p with no child launch, subsequent Q saved, and full terminal restoration. The first wait for Root's diagnostic timed out because it looked for a contiguous string in output containing per-character ANSI. Preserve the original script and log and correct the observer to wait for the same diagnostic after removing ANSI.
 
 
-## Filenameの文字列置換と再開する修飾子（2026-11-08）
+## Filename string substitution and resumed modifier processing (2026-11-08)
 
-- Buffer用のRegex/Replacementを文字列へそのまま流用すると、LF/NUL・CR・tilde・行頭/末尾の意味が異なる。既存のbuffer APIを既定のまま維持し、compile_stringとReplacementの文字列モードを追加する。既存のcase変換/捕捉/原byteモデルは共有する。過長LFは文字集合ではLFだがliteral \nでは元byte照合になるNativeの区別を保持する。
-- ExのShell/通常filenameで重複していた修飾子処理を共通pipelineへ集める。置換後にパス修飾子があれば既存のModifyFilename/ResolveFilenameへ戻り、解決済みPathBuf列を元コマンドから分離して再利用する。無名の:p/:h有効性は各置換をまたいで集約する。I/Oや履歴更新をEngineの純粋置換helperへ入れない。
-- 固定Nativeのmodify_fnameはbackslashを見て区切りを飛ばさない。最初の同一byteを使い、閉じ区切り不足ではsuffixをliteralにする。式置換の明示拒否は既存設計に従う。非ASCII区切りや未対応Regex/名前環境は完了を主張しない。Native argv/通常edit/PTYで観測を広げたときに見直す。
-- 新shell比較の不正UTF8 argvでex-driverのenv::argsがpanicした。検証用driverもargs_osを使う。旧入力/期待は変えない。新PTYのeditでは差分描画により既存のeが再送されず、ANSIを除くだけではtargetを見つけられなかった。元失敗を保持し、既存vt100投影driverで画面セルを判定する。同じ入力/期待byte/10秒期限を維持する。
+- Using the buffer Regex/Replacement directly on strings would give different meanings to LF/NUL, CR, tilde, and start/end of line. Keep the default buffer API and add compile_string and a Replacement string mode. Share the existing case conversion, captures, and original byte model. Preserve Native's distinction for overlong LF, which counts as LF in a character class but matches by original bytes for literal \n.
+- Consolidate the duplicate Shell and regular filename modifier processing in Ex into a shared pipeline. If path modifiers follow substitution, return to existing ModifyFilename/ResolveFilename and reuse the sequence of resolved PathBuf values separately from the original command. Accumulate :p/:h validity for unnamed files across substitutions. Keep I/O and history updates out of Engine's pure substitution helper.
+- Pinned Native's modify_fname does not skip a delimiter preceded by a backslash. It uses the first matching byte and leaves the suffix literal when the closing delimiter is missing. Explicit rejection of expression substitution follows the existing design. Non-ASCII delimiters, unsupported Regex, and filename environment handling remain open. Revisit when expanding observations of Native argv, regular edits, and PTY behavior.
+- ex-driver's env::args panicked on invalid UTF8 argv in the new shell comparison. Use args_os in the verification driver as well and keep old inputs and expectations. In the new PTY edit, incremental rendering did not resend an existing e, so removing ANSI alone could not find the target. Preserve the original failure and use the existing vt100 projection driver to inspect screen cells. Keep the same input, expected bytes, and 10-second deadline.
 
 
-## Filename文字列の末尾guard（2026-11-08）
+## End guard for filename strings (2026-11-08)
 
-- Native NFA_EOLはdecoded curcがNULであるかを判定する。物理UTF8の末尾assertionだけでは過長C0 80を表現できないため、文字列モードだけStringEnd guardを使い、snapshot末尾または過長NULの現在位置を認める。通常bufferの$は既存のままとする。
-- Guardを含む文字列のlinear検索ではASCII prefilterの一致をそのまま返さず、WordNfaで検証する。元のLFを含む文字列testが、guardを迂回する最初の修正の不一致を検出した。
-- 過長NULの後に実LFがある場合も文字列検索をそこで止める。bufferの行単位処理が使う次行への仮想遷移を文字列へ持ち込まない。置換のglobal進行だけはNativeのmb_ptr2lenに従って過長文字を越え、後続文字列を次の検索開始点にする。無条件のNUL切捨てやsnapshot全体の正規化は行わない。
+- Native NFA_EOL checks whether decoded curc is NUL. A physical UTF8 end assertion cannot represent overlong C0 80, so use StringEnd only in string mode and accept either the snapshot end or the current position of an overlong NUL. Keep ordinary buffer $ behavior.
+- During a linear search of a string with a guard, verify ASCII prefilter matches with WordNfa before returning them. The original string test containing LF detected a mismatch in the first fix, which bypassed the guard.
+- Stop string search at an overlong NUL even if a real LF follows. Keep the virtual transition to the next line used in buffer processing out of string search. Only global substitution advancement follows Native's mb_ptr2len past the overlong character and starts the next search in the remaining string. Avoid unconditional NUL truncation or normalization of the entire snapshot.
 
 
-## Filename置換の診断と継続（2026-11-08）
+## Filename substitution diagnostics and continuation (2026-11-08)
 
-- ParseErrorKindをInvalid/Unsupported/Limitへ分け、既存の表示とsource byte位置を保持する。文字列の回復APIはInvalidだけを元の値と診断へ変え、未対応構文や深さ等の資源制限を成功扱いにしない。旧strict APIも残す。Nativeで129捕捉はE872、129非捕捉は有効であることを確認して型分類のtestに反映した。
-- 共有filename pipelineが最後の診断を保持する。filename IOでは元のコマンドと解決済みPathBuf列から再計算し、展開値をEx sourceへ埋め戻さない。PendingShellへ診断を持たせ、通常の終了状態をcooked画面で表示した後も元の診断を残す。filterも同じ方針とする。
-- Nativeの通常editは診断付きでもbar継続するが、read/writeは非silent時に後続を止める。既存ExWarningPolicyを使い、止めた場合は元のcolon registerを保ち、wqは保存後のEnterで終了する。生成入力の破棄とglobalの停止は診断時に行い、Typed入力を破棄しない。macro/globalの全状態と子起動回数、実PTYで保存/確認/termiosを比較する。:silent! command modifier自体の実装完了を主張するものではない。
-- 非ASCII区切りはfirst byteの文字値を探すNative vim_strchrに合わせ、見つからなければsuffixをliteralへ残す。実際にUTF8の途中で区切る特殊な入力はrawなpattern/replacement/suffixを必要とするため未対応を明示し、panicや誤ったliteral展開へ落とさない。この残件を意図的差異一覧へは移さない。
-- 旧Ex fuzzの候補は現lib.rsのhashと一致しなかったため最新版へ流用せず、新しいEx30分runを実行する。Regexはparse_stringを公開し、元のassertを両モードへ適用する。長時間run中に変えたEngine/Ex executor等のruntimeと、変えていないpure parserのcall pathを分けてhashで監査する。parser fuzzをruntime fuzzの証拠にはしない。
+- Separate ParseErrorKind into Invalid/Unsupported/Limit while preserving existing display and source byte positions. The string recovery API converts only Invalid into the original value plus a diagnostic, and leaves unsupported syntax and resource limits such as depth as errors. Keep the old strict API. Native returned E872 for 129 captures and accepted 129 noncapturing groups. Reflect that distinction in the error classification test.
+- The shared filename pipeline retains the last diagnostic. Filename IO recalculates from the original command and resolved PathBuf sequence without embedding expanded values back in Ex source. Keep the diagnostic in PendingShell so it survives display of the normal exit status on the cooked screen. Use the same approach for filters.
+- Native's regular edit continues past a bar with a diagnostic, while read/write stop subsequent commands when non-silent. Use existing ExWarningPolicy. When stopping, keep the original colon register. For wq, exit after Enter following the write. On a diagnostic, discard generated input and stop global, while preserving Typed input. Compare macro/global full states, child launch counts, and real PTY save, confirmation, and termios behavior. The :silent! command modifier itself remains open.
+- For non-ASCII delimiters, follow Native vim_strchr in searching for the character value of the first byte, leaving the suffix literal if absent. Unusual inputs where the actual split falls inside UTF8 require raw pattern/replacement/suffix. Report them as unsupported to avoid a panic or incorrect literal expansion. Keep this work open outside the intentional differences list.
+- The old Ex fuzz candidate did not match the current lib.rs hash. Run a new 30-minute Ex run for the current version. Regex exposes parse_string and applies the original assertions to both modes. Audit by hash, distinguishing runtime code changed during the long run, including the Engine/Ex executor, from the unchanged pure parser call path. The fuzz run provides parser evidence only.
 
 
-## 2026-11-08: シェルread/writeをfilterの入出力方向として扱う
+## 2026-11-08: Model shell read/write as filter I/O directions
 
-- Native8.2.3995のdo_filter/make_filter_cmdと30全状態/stdio、追加の空buffer/1行/履歴/global観測を根拠に、RunFilterへRead/Write/Replaceを付け、既存APIをReplace wrapperとして保持する。Rootで片側のtempfileだけを使い、EngineへOS呼出しを入れない。
-- Readのundoは最初のアドレス、挿入は最後のアドレスを別々に保持する。Native0番地の一時cursorを巨大なPos sentinelにせず、undo headerのcursor_before_startで表し、既存saved_cursorと通常undo挙動を保つ。変更理由は0rのundo/redo差と複数アドレスのNative反例。
-- Writeは保存通知を流用せず本文/undo/保存状態を保持し、子へ範囲byteを渡す。ACKは実端末の同一readerで扱い、headless比較には回答キーを編集として混ぜない。shelltemp/shellredirと追加codec/UIを接続するときに見直す。
+- Based on Native 8.2.3995's do_filter/make_filter_cmd, 30 full states and stdio observations, and additional empty-buffer, single-line, history, and global observations, add Read/Write/Replace to RunFilter and keep the existing API as a Replace wrapper. Use only one side's tempfile in Root and keep OS calls out of Engine.
+- For Read, keep the first address for undo and the last address for insertion separately. Represent Native's temporary address-0 cursor with cursor_before_start in the undo header, preserving existing saved_cursor and regular undo. The reason is the 0r undo/redo difference and Native counterexamples with multiple addresses.
+- Write sends the range bytes to the child and preserves text, undo, and saved state without reusing save notifications. Handle ACK on the same real terminal reader and keep response keys out of the edit stream in headless comparisons. Revisit when connecting shelltemp/shellredir and additional codecs/UI.
 
-- global内WriteのACKはPTYでNative=2child後1ACK/Root=1child毎ACKという差を確認した。Rootはglobal終了までACKをまとめ、入力readerを増やさず既存Terminalのcooked scopeと親signal保護を再利用する。75状態比較の誤った2回答を実PTYに基づき1回答へ訂正し、PTYにも2child-before-ACK/2度目promptなしのassertを追加する。
+- PTY showed that global Write in Native prompts once after 2 children, while Root prompted after each child. Defer Root's ACK until global ends, reusing existing Terminal's cooked scope and parent signal protection with a single input reader. Correct the erroneous 2 responses in the 75-state comparison to 1 based on the real PTY and add PTY assertions for 2 children before ACK and no second prompt.
 
 
-## 2026-11-08: シェル設定を要求へ所有し、pipeでは同じ端末readerを借りる
+## 2026-11-08: Own shell settings in the request and borrow the same terminal reader for pipes
 
-- Nativeの24設定/66状態/28byte観測と追加比較を根拠に、ShellIoOptionsをRunFilterへ所有して渡す。従来APIは既定wrapperとして維持し、Rootへ借用ShellIoConfigを渡す。EngineへOS操作を入れず、mutableな設定をワーカー側で読み直さない。
-- srrは起動時shell名で初期化し、runtime set shには追従しない。明示設定を保つ状態を持つ。fish groupingもNativeのraw shell名を使い、argv解除後の名前に置き換えない。
-- noshelltempの全方向でchild stdin/stdoutはpipe、stderrは継承する。Nativeの入力送信/出力転送に合わせ、Rootのnonblocking pollと同じRawInputのcallbackで処理する。低レベルAPIは未消費byteをcallbackへ返すが、Mainは固定Nativeの非GUI条件に合わせて破棄する。Nativeの実syscall traceは子へ1byteだけ送った後の残りを通常編集へ戻さず、新しいACK入力まで待つ。ui_incharでの再利用はFEAT_GUIの条件内にある。物理入力をechoしたReadは成功時もACKする。子の早期終了は部分出力を採用し、一時的なInterruptedは子の失敗にしない。
-- pipeはfileencodingsによる出力再判定をせず、内部原byteとBOMを保ち、末尾CRを除く。tempfileの文字コード比較は設計書のutf-8,cp932,euc-jp,latin1をNativeへ明示する。前turnのvanilla Native byte観測とは条件を分け、上書きや成功の振替をしない。
-- pipe Read/Replaceのundo cursorと操作mark列、空Readの変更markはNative固有の経路として保持する。codec/++/先読み済み入力/画面等を接続するときに追加検証し、M3全体の完了へ広げない。
+- Based on Native observations of 24 settings, 66 states, and 28 byte cases, plus additional comparisons, pass owned ShellIoOptions in RunFilter. Retain the previous API as a default wrapper and pass Root a borrowed ShellIoConfig. Keep OS operations out of Engine and keep the worker from rereading mutable options.
+- Initialize srr from the startup shell name independently of runtime set sh changes. Track explicit settings so they are retained. Base fish grouping on Native's raw shell name before argv unquoting.
+- Every noshelltemp direction pipes child stdin/stdout and inherits stderr. Match Native input sending and output forwarding using Root's nonblocking poll and the same RawInput callback. The low-level API returns unconsumed bytes to the callback, and Main discards them to match pinned Native in non-GUI mode. The actual Native syscall trace sends only 1 byte to the child, waits for new ACK input, and does not return the remaining input to ordinary editing. Reuse in ui_inchar is conditional on FEAT_GUI. Read that echoes physical input also prompts for ACK on success. If the child exits early, use its partial output, and treat transient Interrupted as retryable.
+- For pipes, skip fileencodings redetection, preserve internal original bytes and BOM, and remove the trailing CR. For tempfile encoding comparisons, explicitly configure Native with the design's utf-8,cp932,euc-jp,latin1. Keep this separate from the previous turn's vanilla Native byte observations and leave those records and success counts intact.
+- Preserve Native's specific pipe Read/Replace paths for the undo cursor and operation-mark columns, and for change marks on empty Read. Add verification when connecting codecs, ++, prefetched input, and screens. Overall M3 remains open.
 
-- shellのexec失敗はpipeの読込/置換にもstatus122と空出力を反映する。Rootのspawnで報告されるENOENT/EACCES等だけをこの終了結果へ変え、pipe生成・fork資源の失敗はIoErrorのままにする。Native実測9全状態/undo/redoとRootの両errno×3modeで固定する。
+- A shell exec failure also produces status 122 and empty output for pipe reads and replacements. Convert only spawn errors reported by Root such as ENOENT/EACCES to that exit result. Keep pipe creation and fork resource failures as IoError. Pin the behavior with 9 actual Native full states covering undo/redo and both Root errno values across 3 modes.
 
 
-## 2026-11-08: 一時fileformatを永続buffer設定から分ける
+## 2026-11-08: Separate temporary fileformat from persistent buffer settings
 
-- FileIoOptionsはEngineのコマンド実行設定として所有し、既存FileOptionsの保存状態を直接変えない。既定FileCommand/LoadFile APIを残し、configured wrapperとLoadFileConfiguredを追加する。FileFormatをEngineから再公開し、rv-exへCoreのproduction依存を増やさない。
-- Native実測はwrite/readでbuffer ffを保持し、editで指定値を反映した。SaveFileのbyte要求だけを変更し、PendingSaveのbuffer設定は元のままとする。filename継続には元の++付き引数を保持し、bar後続へ一時設定を漏らさない。
-- MacはCR分割だけではLFを持つ本文を復元できないため、原byteを持つByteTextの構造CR/LFを交換し、同じ逆変換で保存する。既定decode/load APIの動作を保つ。
-- 設計書が以前から最終行の改行の有無を保持すると定めるため、Native差分には既存codec/euc-jpと同じnofixeolを明示する。今回vanilla84の10差は全てこの保存byteだけで、元の観測を保持する。追加EOF6件はNative既定の補完結果、nofixeolの原byte保持、Rootの保持を全て検証し、設計由来の差だけを既知の差異へ記録する。未実装のcodec等をここへ含めない。
+- Own FileIoOptions as Engine command execution settings without directly changing the saved state of existing FileOptions. Keep the default FileCommand/LoadFile APIs and add configured wrappers and LoadFileConfigured. Re-export FileFormat from Engine to avoid adding a Core production dependency to rv-ex.
+- Native observations showed that write/read retain buffer ff and edit applies the specified value. Change only the byte request in SaveFile, and preserve PendingSave's buffer settings. Keep the original arguments with ++ in the filename continuation, and scope temporary settings to the command before the bar.
+- Splitting Mac input on CR alone cannot reconstruct text containing LF. Swap structural CR/LF in ByteText that retains original bytes and reverse the transformation when saving. Preserve default decode/load behavior.
+- The existing design preserves the presence or absence of a newline on the last line, so explicitly use nofixeol in Native differential tests, as in existing codec/euc-jp tests. All 10 differences in the 84 vanilla cases were limited to these saved bytes, and the original observations are retained. The 6 additional EOF cases verify Native default newline insertion, original byte preservation with nofixeol, and Root preservation. Record only design-driven differences as known differences, leaving unimplemented codecs and similar work open separately.
 
 
-## 2026-11-08: 強制codecと変換後の論理空状態
+## 2026-11-08: Forced codecs and logical emptiness after conversion
 
-- FileIoOptionsへEncodingを所有し、既定auto候補選択から強制復号を分ける。型はEngineからCoreの中立型を再公開し、rv-exのproduction依存を増やさない。UTF8だけBOMを除去し、Nativeと同じ2〜6byte形の原byteを保持する。3〜6byteのCore文字単位/表示の拡張は別の必須残件であり、既知の差異へ移さない。
-- Nativeのiconvは不正byteを1byteずつ置換するが、EOFの未完suffixは出力へ追加しない。最初の263168比較で得た30395差を保持し、末尾を全て?へするモデルを棄却した。EUC-JPの8f A1と8f A2の異なるprefix判定も固定する。
-- 変換により非空の物理fileが0行になるため、物理FileMetaの長さを変えて空状態を推定しない。Decodedのempty_bufferをconfigured-state loader/新しいFileLoadedConfigured通知でEngineへ渡し、旧Loaded/FileLoaded/load_file APIは維持する。shell tempfileも復号後の0行と空の1行を分ける。
-- 変換警告による保護は元ファイルへの上書きに適用し、新規の別名コピーへ持ち出さない。Nativeの16実測と実保存比較で確認する。保存backendの既存file/外部変更/強制条件は変えない。
-- 状態比較には両側でtest clock=1を使う。Nativeのreadonly警告は通常1002msの入力破棄を伴い、公式test_settime(1)だけでこれを無効化できる。変更したのは新しい388比較だけで、旧コーパスのclock1000は保持する。実端末の警告/遅延は別に完了させる。
+- Give FileIoOptions ownership of Encoding and separate forced decoding from default automatic candidate selection. Re-export Core's neutral type from Engine to avoid adding an rv-ex production dependency. Remove BOM only for UTF8 and preserve original bytes in the same 2–6-byte forms as Native. Core character units and rendering for 3–6-byte forms remain required implementation work.
+- Native's iconv replaces invalid bytes one at a time and omits incomplete suffixes at EOF. Keep the 30395 differences from the first 263168 comparisons and discard the model that replaces the entire suffix with ?. Also pin EUC-JP's differing prefix decisions for 8f A1 and 8f A2.
+- Conversion can turn a physically nonempty file into 0 lines. Keep physical FileMeta length and pass Decoded's empty_buffer to Engine through the configured-state loader and new FileLoadedConfigured notification. Preserve the original Loaded/FileLoaded/load_file APIs. Shell tempfile processing also distinguishes 0 decoded lines from one empty line.
+- Conversion-warning protection applies when overwriting the original file. A copy under a new name does not inherit it. Verify with 16 Native observations and actual saved-byte comparisons. Preserve the save backend's existing-file, external-change, and force conditions.
+- Use test clock=1 on both sides for state comparisons. Native's readonly warning ordinarily discards input for 1002ms, which can be disabled using just the official test_settime(1). Only the new 388 comparisons changed, and the old corpus retains clock1000. Real terminal warning and delay remain separate work.
 
 
-## 2026-11-08: 原UTF8単位の可変長座標と非スカラーセル
+## 2026-11-08: Variable-length coordinates for original UTF8 units and non-scalar cells
 
-- 原byteを同じ符号位置の代理文字で保持する既存表現を維持し、2byte専用だった境界投影をsource/logicalの範囲へ拡張する。異なる長さの列と合成文字、undo/redo後の再構築を検証する。リテラルC1制御文字にも合成文字を結ぶ。最初のC2高速skipでも長行末尾p99 18.634msとなったため、Buffer/SnapshotへC1位置集合を共有し、原byte位置と同じくEditで増減・移動する方式へ改める。通常編集で全文を走査しない。
-- Vimはサロゲートをhexで表示する一方、Unicode上限を超えるu32を1セルとしてNative UTF8で端末へ出す。これを通常のRust charへ落とせないため、画面Cellにoptionalの先頭値を保持し、端末境界でbyteへ戻す。Cell.textの置換文字で保存データやレジスタを変更しない。
-- 新motion比較はNative feedkeys xtを使い、移動失敗後も物理打鍵を処理するEngineと条件を揃える。元normal!版5440/169差は保持し、既存6920のnormal!条件や入力を変更しない。新viewはNativeのscreenstringを数値u32列へ変え、不正UnicodeのJSON decodeエラーを回避する。元script/結果を保持し、表示を置換して一致扱いにはしない。
+- Keep the existing representation that preserves original bytes as proxy characters at the same code points, and extend the 2-byte-only boundary projection to source/logical ranges. Verify sequences of different lengths, combining marks, and reconstruction after undo/redo. Attach combining marks to literal C1 control characters too. Even the first fast C2 skip put end-of-long-line p99 at 18.634ms, so share a set of C1 positions between Buffer/Snapshot and add, remove, and move positions with Edit as for original byte positions. Avoid scanning the entire text on ordinary edits.
+- Vim displays surrogates in hex and emits u32 values above the Unicode limit to the terminal as a single cell in Native UTF8. These cannot be represented as ordinary Rust char, so keep an optional leading value in the screen Cell and convert it back to bytes at the terminal boundary. Preserve saved data and registers regardless of replacement characters in Cell.text.
+- For new motion comparisons, use Native feedkeys xt to match Engine's behavior of continuing to process physical keystrokes after a failed motion. Keep the original normal! version's 5440 cases and 169 differences and the existing 6920 normal! conditions and inputs. The new view converts Native's screenstring to a numeric u32 sequence to avoid JSON decode errors on invalid Unicode. Preserve the original script and results without substituting displayed values to force matches.
 
 
-## 2026-11-08: 矩形putの仮想末尾mark
+## 2026-11-08: Virtual end mark for blockwise put
 
-- 元の固定seed10000のcase783は、日x/次行qの幅3の矩形を2pすると]だけがNative[4,7]/Root[4,5]となった。9cf5f99の独立buildでも再現し、今回のUTF8変更より前の不具合と確定した。Native register.cは省略した最後の補完もtotlenへ数えるため、同じ予定byte数を操作markへ残す。
-- 既存単体7入力のうち2つの旧末尾値は生markではなくジャンプ後の位置だった。Native7入力で生mark/ジャンプ/ジャンプ後不変を別々に採取し、旧入力と旧位置はジャンプ検証へ保持し、Nativeの生markと不変も追加する。期待や入力を捨てず、Native契約を強化する。追加192全状態と元10000全件の一致を確認した。
+- In case783 of the original 10000 fixed-seed cases, 2p on a width-3 block of `日x` followed by q on the next line differed only in ], with Native[4,7]/Root[4,5]. An independent build of 9cf5f99 reproduced it, confirming that it predates this UTF8 change. Native register.c includes omitted trailing padding in totlen, so keep the same planned byte count in the operation mark.
+- Two of the old end values for the 7 existing unit inputs represented positions after a jump. Separately collect the raw mark, jump position, and mark stability after jumping for the 7 Native inputs. Keep the old inputs and positions for jump checks and add Native's raw mark and stability. This strengthens the Native contract while retaining expectations and inputs. All 192 additional full states and the original 10000 cases matched.
 
 
-## 2026-11-08: C1位置propertyのNative例外
+## 2026-11-08: Native exception for the C1 position property
 
-- 既存proptestはU+0080 U+0C81で失敗した。310d6cdの独立checkoutでも保存seedを再現し、今回の検索器変更より前からある期待モデルの矛盾と確認した。固定Vimで0lは末尾Xのcol6へ進み、C1と合成文字を一単位にする前回実装が正しい。
-- 入力の除外やassert削除は行わず、全scalar往復と全書記素往復を保持する。C1だけ同byte幅の通常文字へ投影したUnicodeSegmentationを期待モデルとし、固定反例のscalar位置/書記素位置/途中floorも個別に検証する。
+- The existing proptest failed on U+0080 U+0C81. An independent 310d6cd checkout reproduced the saved seed, confirming an inconsistency in the expectation model predating this search change. In pinned Vim, 0l moves to col6 at the final X, confirming the prior implementation's treatment of C1 and the combining mark as a single unit.
+- Keep all scalar and grapheme round trips, inputs, and assertions. Use UnicodeSegmentation with only C1 projected to ordinary characters of the same byte width as the expectation model, and verify scalar position, grapheme position, and flooring within a unit separately for the pinned counterexample.
 
 
-## 2026-11-08: Pipeへ送信済みの未読入力
+## 2026-11-08: Unread input already sent to the pipe
 
-- workspaceで既存のread-one入力testがBを失った。子のsleepを.08にした固定testでもBC全欠落を再現し、送信成功を消費成功とみなしていたことを確認した。Linuxのwriter fdでも最後のreader閉鎖後のFIONREADが残数2を返すことを独立観測した。
-- 待ち時間や元期待BCは変更しない。送信履歴の未読末尾だけを回収し、未送信typeaheadより前へ戻す。stdoutの先行閉鎖によるstdin EOF待ちを防ぐ単体も追加した。
+- The existing read-one input test in the workspace lost B. A pinned test with the child sleeping for .08 also lost all of BC, confirming that successful delivery had been treated as successful consumption. Independently observed that FIONREAD on the Linux writer fd returns 2 unread bytes after the last reader closes.
+- Keep the wait and the original BC expectation. Recover only the unread tail of the sent data and insert it before unsent typeahead. Also add a unit test that prevents waiting for stdin EOF after stdout closes first.
 
 
-## 2026-11-08: Native UTF8のNFA値と元byte座標
+## 2026-11-08: Native UTF8 NFA values and original byte coordinates
 
-- 原byteの保管表現を変えず、共有readerをByteText/Snapshotへ公開して2〜6byte/u32/格納長を得る。literalの検査と元座標の消費を分け、通常scalarの公開Thompson NFA経路を保持する。サロゲート/上限外値をFFFDの正規表現へ誤同値化しない。
-- 固定Vim cstrncmp/utf_strnicmpに従い、raw値の大小無視後方参照も同じ原byte予算で比較する。捕捉の出力はNative regsubと同じcanonical化を行い、原byte保持の一般編集とは混同しない。Visual swapcharはASCIIの場合に先頭byteだけを書き換えるため、同じ変換へ統一しない。
-- 新buffer比較のcursor_startはNative cursor()の位置正規化だけに使う。独立3観測と元40差を保持し、直接findや旧24192の入力/比較は変更しない。numeric text observerは不正UnicodeとしてJSONへ出る非スカラーをu32で比較するためのoptional入口で、旧dumpを置換しない。
-- filename空一致の進行は固定Native utfc_ptr2lenを基準にする。原UTF8長だけでなく合成尾と既定LAM-ALEFも含め、不完全な原byteを合成の基底として扱わない。既存12POSIX/unsupported構文の拒否方針は不変とする。
+- Keep original byte storage and expose the shared reader to ByteText/Snapshot to obtain 2–6-byte units, u32 values, and storage lengths. Separate literal checks from consumption in original coordinates, and preserve the public Thompson NFA path for ordinary scalars. Keep surrogates and out-of-range values distinct from FFFD in regular expressions.
+- Follow pinned Vim cstrncmp/utf_strnicmp and compare case-insensitive backreferences involving raw values using the same original byte budget. Canonicalize capture output as Native regsub does, separately from ordinary edits that preserve original bytes. Visual swapchar rewrites only the first byte for ASCII, so keep its transformation separate.
+- In the new buffer comparison, use cursor_start only for Native cursor() position normalization. Retain the 3 independent observations and original 40 differences, and keep direct find and the old 24192 inputs and comparisons. The numeric text observer is opt-in and compares non-scalars as u32 values when they would appear as invalid Unicode in JSON. Keep the old dump.
+- Advance after empty filename matches according to pinned Native utfc_ptr2len. Account for original UTF8 length, combining tails, and default LAM-ALEF, and exclude incomplete original bytes from use as combining bases. Retain the existing rejection policy for 12 POSIX cases and unsupported syntax.
 
 
-## 2026-11-08: 単語位置条件と合成文字直前の一致終端
+## 2026-11-08: Word-position conditions and match endings just before combining marks
 
-- 原byte+合成文字の単語境界94差を、固定Vimのreg_prev_class/utf_head_offと同じ物理byteの宣言長/距離検査へ合わせる。Snapshot全体は正規化せず、判定時だけ必要な前byteを読む。不正列を走査した結果が末尾continuation byteなら、そのbyteの文字種を使う。
-- 設計の「合成列の途中には単語境界を置かない」は、ゼロ幅の一致全体と位置条件を混同していた。Nativeは\<.\+など消費を伴うパターンをmarkから開始できる一方、mark直前では一致全体を確定しない。全38768追加観測で位置条件とMatchEdgeを分け、設計の該当文を修正する。
-- CompileOptionsのKeywordSetへ値10を含めると、原C08Aはwordである。文字照合の非正規LF→NUL投影をword分類へ流用せず、前/現在の元値を用いる。8文字表の3840追加を含む42608で検証した。Engineのiskeyword UI/所有はM4のまま残し、未実装set経路の32観測は今回のRegex API証拠へ数えない。
-- 見直す条件は固定参照Vimの変更、または宣言長・文字種・原byteの独立反例が出たとき。既存Corpus/閾値/意図的差異/人の確認待ちは変更しない。
+- Align the 94 word-boundary differences for original bytes plus combining marks with pinned Vim reg_prev_class/utf_head_off checks for declared length and distance in physical bytes. Read only the previous bytes needed for the check and leave the snapshot unnormalized. If scanning an invalid sequence reaches its trailing continuation byte, use that byte's character class.
+- The design statement that word boundaries cannot occur inside combining sequences conflated a zero-width whole match with a position condition. Native can start a consuming pattern such as \<.\+ at a combining mark, but cannot finalize the entire match just before the mark. Separate position conditions from MatchEdge based on all 38768 additional observations and correct the corresponding design statement.
+- Original C08A is a word character when CompileOptions' KeywordSet includes value 10. Use the previous and current original values for word classification without reusing the noncanonical LF→NUL projection for character matching. Verified with 42608 cases including 3840 additional cases for an 8-character table. Keep Engine's iskeyword UI and ownership in M4, and exclude the 32 observations for the unimplemented set path from the Regex API evidence.
+- Revisit if the pinned reference Vim changes or an independent counterexample arises for declared length, character class, or original bytes. Preserve the existing corpus, thresholds, intentional differences, and items awaiting human verification.
 
 
-## 2026-11-08: Native byte範囲から安全なEditへの変換
+## 2026-11-08: Convert Native byte ranges to safe Edits
 
-- 不正byteの後では固定NativeのcursorがUTF8途中へ残り、xがその1byteだけを消せる。前進の文字単位を直すだけの試作は退行を起こしたため、文字消費・cursor正規化・編集範囲を分ける。
-- Buffer.applyはUTF8境界を要求するままにし、Native範囲は明示的なadapterで完全なstorage scalarへ広げる。範囲外のscalar断片を原byteのByteTextとして戻し、本文の物理byteとundoの逆Editを維持する。行全体の代理化や、黙って範囲を切り捨てる方法は採らない。
-- NativePosは行と原byte列、既存Posは内部storage byteとして区別する。cursorの具体的な接続は後続のNative head/step実装で検証する。見直す条件は部分byteの保存/undo/markに反例が出るか、局所変換で性能条件を満たせない場合。
+- After an invalid byte, pinned Native can leave the cursor inside UTF8, where x can delete just one byte. A prototype that only changed the forward character unit caused regressions, so separate character consumption, cursor normalization, and edit ranges.
+- Keep Buffer.apply's UTF8 boundary requirement and use an explicit adapter to expand Native ranges to whole storage scalars. Restore fragments outside the range as original-byte ByteText and preserve the physical text bytes and inverse undo Edit. Avoid proxying the entire line or silently truncating the range.
+- NativePos uses line and original byte column, while the existing Pos uses internal storage bytes. Verify concrete cursor integration in the follow-up Native head/step work. Revisit if a counterexample arises for saving partial bytes, undo, or marks, or if the local conversion cannot meet performance requirements.
 
-- Native cursorのEngine接続では、不正な原byteに触れたstep/headだけNative pointerへ切り替え、通常Unicodeの書記素契約を維持する。wordは固定のgrapheme配列でなく方向別stepと現在位置の文字種を使い、途中byteからのbも表す。Normalの位置補正とoperator-pending lの未補正の消費終端を区別する。
-- Insert中は検証済みのNative cursorを保持し、開始位置も原byte列で保存する。断片を合法なEditへ広げた後のstorage位置変化を、追加文字/mark/undoへ漏らさない。マークは物理原byte位置を許可するが、Buffer.applyのEdit範囲は従来どおりUTF8 scalar境界に限定する。
-- 履歴復元では、Native normal.cのcheckpcmark→mb_adjust_cursor順に合わせる。E0/FE/FFの削除redoとFE/FFのappend undoでは、head補正前に同位置かを判定しないと前位置markが変わる。全状態288とE0の36対照が再現根拠で、タイミング差として扱わない。
+- For Engine's Native cursor integration, use Native pointer logic only for step/head that touches invalid original bytes. Preserve the ordinary Unicode grapheme contract. For words, use direction-specific steps and the character class at the current position, allowing b to start inside a byte sequence. Distinguish Normal mode position correction from the uncorrected consumption endpoint of operator-pending l.
+- In Insert mode, retain a validated Native cursor and save the starting position as an original byte column too. Keep storage position changes from expanding fragments into legal Edits from affecting additional characters, marks, or undo. Marks may use physical original byte positions, while Buffer.apply Edit ranges remain limited to UTF8 scalar boundaries.
+- Restore history in Native normal.c's checkpcmark→mb_adjust_cursor order. For deletion redo on E0/FE/FF and append undo on FE/FF, determine whether the position is unchanged before head correction to preserve the previous-position mark. Reproduced in 288 full states and 36 E0 controls, establishing a behavioral difference independent of timing.
 
-- 不正な原byteは表示境界の投影で合成文字から分ける。完全な原UTF8値はSome(value)、単独不正byteはNoneとして、後者だけ制御文字相当の境界を作る。Native head補正は方向依存なので、表示の書記素partitionとは別に維持する。
-- Nativeが保持した書記素群内部のcursorは、その群の直後の画面位置を使う。UTF8途中に限定すると2個目の合成文字先頭でずれる。通常Unicodeでは従来の書記素先頭への補正を保つ。
-- Charwise putは最終本文の最後の物理byteからNative headを求めてop_endへ置き、非正規NULならcursorだけを左へ戻す。原byte registerをUnicodeへ変換せず、部分scalarのEdit adapterを維持する。全状態で失われるbyte情報はopt-inのregister byte観測へ追加し、従来の観測経路は既定Falseのまま保持する。
+- Separate invalid original bytes from combining marks when projecting display boundaries. Represent a complete original UTF8 value as Some(value) and an invalid standalone byte as None. Only the latter creates a control-character-like boundary. Keep Native head correction separate from display grapheme partitioning because it depends on direction.
+- A cursor retained by Native inside a grapheme group uses the screen position immediately after the group. Restricting this to positions inside UTF8 bytes misplaces a cursor at the start of the second combining mark. For ordinary Unicode, keep the existing correction to the start of the grapheme.
+- For characterwise put, use Native head from the final physical byte of the resulting text for op_end, and move only the cursor left for a noncanonical NUL. Preserve original-byte registers and the partial-scalar Edit adapter. Add byte information missing from full states to opt-in register byte observations and keep the existing observation path at its False default.
 
-## 2026-11-09: ++bad と復号境界
+## 2026-11-09: ++bad and decoding boundaries
 
-- 不正byteの扱いはKeep/Drop/Replace(u8)としてFileIoOptionsへ置き、要求に所有させる。buffer設定へ持ち越さず、writeは構文検証だけ行う。既定Noneは従来の?置換。NativeのKEEP/DROP大小文字とASCII1byteの構文を観測し、Unicode置換や空指定を拒否する。
-- 強制UTF8だけでなく自動UTF8候補もNative形式の完全な2〜6byte単位を受理する。既存のc0/c1限定処理は、3〜6byteを誤って別codecへ回していた既存不具合だった。未完末尾の候補再試行規則は維持し、受理済み末尾だけへbad指定を適用する。
-- CP932の私用1880文字はencoding_rsのWHATWG encoderに符号化先がないため、NativeのF040〜F9FCの割当てを補う。decodeの受理範囲や依存は変えない。全1880のNative復号/保存byteを独立に比較する。
-- Native readonlyと設計書の往復警告を同一視しない。byteが別の符号化先へ変わる有効なCP932にも、既存の設計どおり上書き保護を残す。変換失敗時のNativeの空/部分targetを再現せず、事前符号化による原file保護を維持する。同名非強制保存ではこの上書き保護が符号化に先行する。
-- 見直す条件は固定3995の独立反例、原byte/元file/undoを失う経路、またはcodec対応範囲の変更。binary/++edit/追加codec/readonly実端末遅延は未完の別項目で、人の確認待ちや既知の差異へ移さない。
+- Put invalid-byte handling in FileIoOptions as Keep/Drop/Replace(u8), owned by the request. Keep it out of buffer settings and validate syntax only for write. Default None keeps the existing ? substitution. Observe Native's KEEP/DROP casing and single-byte ASCII syntax, rejecting Unicode replacements and empty values.
+- Accept complete Native-format 2–6-byte units in automatic UTF8 candidates as well as forced UTF8. The existing c0/c1-only path incorrectly passed 3–6-byte forms to another codec. Preserve retry rules for incomplete tails and apply the bad setting only to accepted tails.
+- The encoding_rs WHATWG encoder lacks targets for CP932's 1880 private-use characters, so add Native's F040–F9FC assignments. Keep the accepted decode range and dependencies. Compare Native decoding and saved bytes independently for all 1880.
+- Keep Native readonly separate from the design's round-trip warning. Preserve overwrite protection as designed for valid CP932 that encodes to different bytes. Retain pre-encoding protection for the original file instead of producing Native's empty or partial target on conversion failure. For a non-forced save to the same name, check overwrite protection before encoding.
+- Revisit on an independent counterexample in pinned 3995, loss of original bytes, original file, or undo, or a change in codec coverage. Keep binary, ++edit, additional codecs, and the real terminal readonly delay open as separate implementation items.
 
-- ++optのtokenはquote/barの構文より先に消費し、backslashで引用された次文字をtoken境界の探索だけで飛ばす。値のbackslash自体は除去しない。実際のbad値の妥当性は実行層で検査する。shellの!判定も++指定の後で行い、shell本文のbarをEx継続へ分割しない。
+- Consume the ++opt token before quote/bar syntax and skip the character escaped by a backslash only when searching for the token boundary. Retain backslashes in the value. Validate the actual bad value in the execution layer. Check the shell ! after ++ options too, so bars in the shell body do not split Ex continuations.
 
-## 2026-11-09: read ++edit のmetadataと初期化段階
+## 2026-11-09: Metadata and initialization stages for read ++edit
 
-- binaryのbuffer設定所有へ進む前段として++editを先に実装する。同じM3ファイル項目の順序分割であり、binary/追加codec/M4/M5を完了範囲から除外しない。
-- FileOptionsの所有は既存BufferFileを維持し、無名/未load bufferだけfallback mapで保持する。架空のpath/metaを持つBufferFileを作る案と、全file stateを移す公開APIの全面変更は棄却した。成功時の設定更新は現在bufferだけで、元fileのstat/recovery/警告を維持する。
-- 失敗では全設定が不変という初案はNative24観測で反証された。missing/permissionはformat初期化が残り、directoryは初期化前に失敗する。request付きの初期化通知をI/O側から送り、EngineでI/Oせずに区別する。遅い応答はrequest lifecycleで除外する。
-- Normalと-esでは空bufferの:rに残る空行がNative自身で異なる。実PTY2対照で通常のRootが一致したため、編集処理を変えず、追加testの誤ったbatch期待を修正した。全状態の空入力ではNative/Rootへ同じ物理byteを渡すassertを追加し、失敗48件を削らず全388を再検証する。
-- 追加character device境界で旧loaderの成功扱い8差が判明した。Nativeの/dev/fd/数字規則を共有し、不許可のcharをread_to_end前に拒否する。旧24条件を含む32条件の読込直後のerror/metadataと保存byteを検証する。
-- 見直す条件はNative固定版の変更、他OSへ対象を広げる場合、またはfilename/stat/late response/EOF/BOM/保存に独立反例が出た場合。既知の差異と人の確認待ちは増やさない。
+- Implement ++edit before moving to ownership of the binary buffer setting. This sequences work within the same M3 file item, with binary, additional codecs, M4, and M5 remaining in scope.
+- Keep FileOptions in the existing BufferFile and use a fallback map only for unnamed or unloaded buffers. Discard proposals to create a BufferFile with fake path/meta or overhaul the public API to move all file state. On success update only the current buffer's settings and preserve the original file's stat, recovery, and warnings.
+- 24 Native observations disproved the initial assumption that all settings are unchanged on failure. Missing/permission errors retain format initialization, and directories fail before initialization. Send a request-tagged initialization notification from I/O so Engine can distinguish these without I/O. Exclude late replies through the request lifecycle.
+- Native itself differs between Normal mode and -es in the empty line left by :r in an empty buffer. Two real PTY controls matched normal Root behavior, so keep editing logic and fix the added test's incorrect batch expectation. Add an assertion that both sides receive the same physical bytes for empty full-state inputs, and reverify all 388 without removing the 48 failures.
+- Additional character-device boundary checks found 8 differences where the old loader reported success. Share Native's /dev/fd/ plus digits rule and reject disallowed character devices before read_to_end. Verify post-read error/metadata and saved bytes for 32 conditions including the original 24.
+- Revisit if the Native pin changes, support expands to other OSes, or an independent counterexample arises for filename/stat/late response/EOF/BOM/save. Keep the known differences and items awaiting human verification unchanged.
 
-### binaryと改行欠落の状態所有（2026-11-09）
+### Ownership of binary and missing-newline state (2026-11-09)
 
-- binaryの永続値は既存buffer-local optionだけに置く。FileOptionsやBufferFileへ同じboolを追加しない。要求は明示overrideと継承snapshotを区別する。Native読込1152/保存576/tempfile・pipe192でwriteの一時性とreadの永続化を独立に確認した。
-- 空fencはEncoding::Internalとし、UTF8という表示名へ丸めない。保存のformatは呼出側で解決するため、WriteOptionsへ二重のforce_formatを増やす案は採用しない。BOM抑制はbinaryとcodec双方の条件で決める。
-- Native fileio.cのb_no_eol_lnumは&eolと別であり、普通の編集/undoに追従しない。最初の1152比較で本文/metadataが一致しても120保存byte差が生じたため、Engineに行番号を保持する。EOF144でread/undo/削除/範囲保存/filter/2回目writeを反証する。保存障害時の全境界、関連設定tw/wm/et/mlを追加する場合はこの設計を再検証する。
-- 旧入力/assert/既知差異/人待ち/数値目標を維持する。Native準備の+連結誤りと実PTYの保存終了timeoutは保存し、修正後/診断の成功と混ぜない。
+- Keep persistent binary only in the existing buffer-local option, without duplicating the bool in FileOptions or BufferFile. The request distinguishes an explicit override from an inherited snapshot. Independently verified temporary write settings and persistent read settings with 1152 Native reads, 576 saves, and 192 tempfile/pipe cases.
+- Represent empty fenc as Encoding::Internal and preserve the empty display name. The caller resolves the save format, so discard the proposal to duplicate force_format in WriteOptions. Use both binary and codec settings to decide whether to suppress BOM.
+- Native fileio.c's b_no_eol_lnum is separate from &eol and does not follow ordinary edits and undo. The first 1152 comparisons had 120 saved-byte differences despite matching text and metadata, so keep the line number in Engine. Use 144 EOF cases to challenge read, undo, delete, range save, filter, and second write behavior. Reverify the design when adding save-failure boundary coverage or related tw/wm/et/ml settings.
+- Preserve old inputs, assertions, known differences, items awaiting human verification, and numeric targets. Preserve the + concatenation error in Native setup and the real PTY save-and-exit timeout separately from corrected or diagnostic successes.
 
-### DOS EOFのCtrl-Z行（2026-11-09）
+### DOS EOF Ctrl-Z line (2026-11-09)
 
-Nativeのfileio.cはDOSかつ非binaryで、EOFの未完行がCtrl-Z1文字ならその行を追加しない。Coreの文字値26だけで比較すると過長UTF8のCtrl-Zまで落とすため、正規化したByteTextのstorage上のliteralだけを判定する。末尾の記号を除外後に改行を判定し、記号のみの空bufferはendofline trueへ保つ。未完行のA+Ctrl-Z、Ctrl-Z+LF、Unix/Mac、binary、raw/過長表現のcontrolを差分に含める。
+Native fileio.c omits an incomplete EOF line consisting of a single Ctrl-Z in DOS and non-binary mode. Comparing Core character value 26 alone would also drop overlong UTF8 Ctrl-Z, so check only the literal in normalized ByteText storage. Determine newline state after excluding the trailing marker and keep endofline true for a marker-only empty buffer. Include incomplete A+Ctrl-Z, Ctrl-Z+LF, Unix/Mac, binary, and raw and overlong representations in the differential controls.
 
-元144入力を先頭に保持した3168比較を追加した。最初の16差はNative fencsの準備漏れで本文/保存byteは一致し、設計の候補4codecへ揃えて全一致。全状態初回10差はsetlocal nofixeolだけで新edit先がglobal fixeol=trueを継承したためで、元全観測を保存し、global/localの両方を0にする追加assertを入れた。数値目標/元入力/assertは維持する。
+Add 3168 comparisons with the original 144 inputs first. The first 16 differences came from missing Native fencs setup, while text and saved bytes already matched. All cases matched after aligning the four design codecs. In the first full-state run, 10 differences occurred because setlocal nofixeol alone let the newly edited file inherit global fixeol=true. Preserve all original observations and add an assertion that both global and local are 0. Retain numeric targets, original inputs, and assertions.
 
-### 既存4codecの別名とBOM読込状態（2026-11-09）
+### Aliases for the four existing codecs and BOM read state (2026-11-09)
 
-canonical aliasはEx実行層で既存Encoding enumへ変換する。Linux NativeでjapanはEUC-JPであり、CP932へ寄せない。prefixの除去だけで未知名を受理せず、SJIS/MS932/windows-31jの名前保持・利用不能codec fallbackは後続で実装する。既存prototypeのengine/shellやfileio全体をコピーしない。
+Convert canonical aliases to the existing Encoding enum at Ex execution. On Linux Native, japan maps to EUC-JP. Do not accept unknown names by merely stripping a prefix. Preserve SJIS/MS932/windows-31j names and implement unavailable-codec fallback in follow-up work. Avoid copying the prototype's entire engine/shell or fileio implementation.
 
-shell別名3636の12差と独立228条件の14差から、Nativeが既存bombの有効時には追加読込のBOMを検出しないことが分かった。BOMを除いた後で本文へ戻す案は、BOM-onlyの論理空状態や自動codec判定も変えるため採用しない。復号前のkeep_bomを要求snapshotとして渡し、新規edit/++editでは再検出する。file read・shell read/filter・binary・pipeを独立に比較する。見直す条件は固定Nativeの反例、buffer/request所有の変更、または新codec導入時とする。
+The 12 differences among 3636 shell alias cases and 14 among 228 independent cases showed that Native does not detect the BOM on subsequent reads when existing bomb is enabled. Reject reinserting the BOM after decoding because it also changes BOM-only logical emptiness and automatic codec detection. Pass pre-decode keep_bom as a request snapshot and redetect on new edit/++edit. Compare file read, shell read/filter, binary, and pipe independently. Revisit on a pinned Native counterexample, a change to buffer/request ownership, or a new codec.
 
-### shell専用Latin1変換と通常file保護（2026-11-09）
+### Shell-only Latin1 conversion and regular file protection (2026-11-09)
 
-Native960条件では、Latin1の表現不可文字だけが0xBFへ置換され、CP932/EUC-JPはiconvの変換失敗でchildを起動しない。共有encode_outputのstrict policyを緩めず、shell入力の呼出側からencode_shell_outputを選ぶ。単にUnicode charを0xBFへ写すだけでは、原UTF8の過長表現や未完suffixの結果が違うため棄却した。Nativeの8192byte chunk、検査pass後にも残るremainder、Latin1のin-place変換を作業用buffer内で再現する。
+In 960 Native conditions, only Latin1 replaced unrepresentable characters with 0xBF. CP932/EUC-JP fail iconv conversion and do not start the child. Keep shared encode_output strict and have the shell input caller choose encode_shell_output. Reject simply mapping Unicode chars to 0xBF because overlong original UTF8 and incomplete suffixes behave differently. Reproduce Native's 8192-byte chunks, the remainder left after the validation pass, and in-place Latin1 conversion in a working buffer.
 
-旧Native960の全入力/child/本文/metadata/error有無と、実Exで準備した新Native960は一致を確認した。元4markerを削らず回帰へ加え、通常fileのstrict保存を別に検証する。見直す条件は固定Nativeの変更、追加codec/別OS、またはchunk境界・範囲・末尾改行に独立反例が出た場合とする。
+Confirmed that all inputs, child activity, text, metadata, and error presence match between the original 960 Native cases and the new 960 prepared with actual Ex. Retain the original 4 markers and add them to regression coverage. Verify strict regular file saves separately. Revisit if pinned Native changes, another codec or OS is added, or an independent chunk-boundary, range, or trailing-newline counterexample appears.
 
-### Named Japanese encodingとprefix所有（2026-11-09）
+### Named Japanese encodings and prefix ownership (2026-11-09)
 
-Native400と全1/2byte197376から、SJISのJIS Roman/標準JIS0208とMS932/Windows31jのCP932対応を分ける。JIS0208の変換表を二重に持たず、SJISの行列を標準EUC-JPへ写す。最初の列offset差とEB〜EFのEOF誤分類は元観測を保持し、Native全単位で修正する。
+Use 400 Native cases and all 197376 single- and double-byte cases to distinguish SJIS JIS Roman and standard JIS0208 from MS932/Windows31j CP932 mappings. Map SJIS row and column coordinates to standard EUC-JP to avoid duplicating the JIS0208 conversion table. Preserve the initial column-offset and EB–EF EOF misclassification observations and fix them against all Native units.
 
-追加Native11で、SJISはprefixをcanonical化するがMS932/Windows31jはprefix付きの名が残ると確認した。unit variantだけの初案を棄却し、非canonicalの2種へEncodingPrefixを持たせ、名前と変換が同じ要求snapshotに属するようにした。別のbuffer-name mapへ二重管理する案は採用しない。型変更が必要と確定した時点で旧Regex fuzzの対象PIDを確認して終了し、新しい型で30分を開始する。途中の実行は成功へ数えない。
+11 additional Native cases confirmed that SJIS canonicalizes prefixes, while MS932/Windows31j retain prefixed names. Reject the initial plan for unit variants only and give the 2 noncanonical variants an EncodingPrefix so their names and conversions belong to the same request snapshot. Avoid duplicating ownership in a separate buffer-name map. When the type change is confirmed necessary, verify the PID of the previous Regex fuzz run, stop it, and start a 30-minute run with the new type. Do not count the interrupted run as a success.
 
-文字集合10244の符号化でNative one-way alias33差を確認した。共有CP932 encoderの5aliasとSJISの3aliasを追加し、元7codec71708を保持してplain CP932も加えた81952を比較した。Nativeエラーのfilename prefixに関する検査誤りと実装のbyte差を分け、E513以外を成功扱いしない。見直す条件は固定Vimの変更、他OS、追加名やprefixの反例、原byte/EOF/保存/undoの差が出た場合とする。
+Encoding the 10244-character set found 33 Native one-way alias differences. Add 5 aliases to the shared CP932 encoder and 3 to SJIS. Keep the original 71708 cases for 7 codecs and compare 81952 including plain CP932. Distinguish errors in checking Native's error filename prefix from actual byte differences, and accept only E513 as the expected error. Revisit for a pinned Vim change, another OS, a counterexample for added names or prefixes, or differences in original bytes, EOF, save, or undo.
 
-### 任意encoding名の所有と変換器境界（2026-11-09）
+### Ownership of arbitrary encoding names and converter boundary (2026-11-09)
 
-Nativeのmissing30で、利用不能名でも新規bufferのfileencodingには任意長のcanonical名が残ると確認した。Encoding::Named(Arc<str>)とし、FileOptions/FileIoOptionsはCloneで要求・buffer・snapshotへ所有する。空名のUnavailable unit variant、固定長文字列、global interning、別名mapは名前の欠落・上限・二重所有を生むため使わない。変換器を開く処理はRootへ置き、Core/Engine/ExはI/Oを持たない。
+30 Native missing-file cases confirmed that a new buffer retains an arbitrary-length canonical fileencoding name even when unavailable. Use Encoding::Named(Arc<str>) and Clone FileOptions/FileIoOptions for ownership in requests, buffers, and snapshots. Avoid an unnamed Unavailable unit variant, fixed-length strings, global interning, and alias maps because they lose names, impose limits, or duplicate ownership. Open converters in Root so Core/Engine/Ex stay free of I/O.
 
-Nativeの追加400でUTF16LE/KOI8-Rは利用可能だったため、全未知名を利用不能へ分類しない。Linux libc iconvをRAIIで所有し、実際に変換を開けない場合だけ既存Internal/UTF8へfallbackする。Unicode builtinはiconvと異なるBE既定・BOM・surrogate/UCS値を持つためRootの専用変換で扱う。Native canonical60/alias61はLinux条件でmbyte.cを前処理したデータをExへ置き、751表記でNative missing-fileのfencを照合した。既定autoの4codec順と既存7codecの変換は維持する。
+An additional 400 Native cases showed UTF16LE/KOI8-R were available, so try unknown names. Manage Linux libc iconv with RAII and fall back to existing Internal/UTF8 only if opening the conversion fails. Unlike iconv, Unicode builtins have a BE default and their own BOM and surrogate/UCS value behavior, so use dedicated Root conversion. Place the 60 canonical names and 61 aliases in Ex using data preprocessed from mbyte.c for Linux, and compare 751 spellings with Native missing-file fenc. Preserve default automatic ordering of 4 codecs and existing conversion of 7 codecs.
 
-通常fileのLatin1について、Native0xBF出力を合わせる試作を一度適用したが、設計の「:w!でも文字コードによる表現不可は上書きしない」と既存known-differencesの明示的な拒否に反するため戻した。shellだけの2pass/in-place置換は維持する。完全なNative UTF8の値をLatin1へ写す際も、表現不可の非スカラーをproxyの3byteへ誤って通さず拒否する。原byteの未完列、UCS2での切り捨て、Nativeの検査pass後に生じる保存先破壊は、新しい観測のすべてを保持したまま設計の保護条件と照らす。これらを単に一致へ数えたり、実装困難を理由に既知差異へ移したりしない。
+A prototype briefly matched Native 0xBF output for ordinary Latin1 files, but was reverted because the design prohibits overwriting with unrepresentable characters even with :w! and explicitly rejects this in existing known differences. Keep 2-pass in-place substitution for the shell only. When mapping complete Native UTF8 values to Latin1, reject unrepresentable non-scalars before the proxy's 3 bytes can pass through. Preserve all new observations of incomplete original-byte sequences, UCS2 truncation, and target destruction after Native's validation pass, and assess them against the design's protections. Keep mismatches visible and reserve known differences for their documented criteria.
 
-見直す条件は固定Vim/OS/localeの変更、iconvの利用可否、UTF8未完列・Unicode境界・状態を持つcodec・shell forceの反例。全状態128/新PTY112/既存回帰と1401 Rust・全build・性能の正式gateは通過した。旧aliasのPTY終了待ちは初回失敗を保持し、同全群の第二runと同入力の16対照が成功した。待機関数の競合は独立に再現したが、初回の実PTYの原因確定とは分ける。
+Revisit for a change in pinned Vim, OS, locale, or iconv availability, or counterexamples involving incomplete UTF8, Unicode boundaries, stateful codecs, or shell force. 128 full states, 112 new PTY cases, existing regressions, and formal gates for 1401 Rust tests, all builds, and performance passed. Keep the initial wait-for-exit failure in the old alias PTY group. The second full-group run and 16 controls with identical input passed. The wait function race was reproduced independently without establishing the cause of the initial real PTY failure.
 
-### 保存差分の期待値と既存の保護条件（2026-11-09）
+### Save comparison expectations and existing protections (2026-11-09)
 
-追加保存528のLiteral Native byte一致だけを要求した最初のoracleは、既存の全codec共通「表現不可は:w!でも拒否」、変換前に保存先を変えない原子的保存、Latin1の1byte対応と矛盾した。NativeのUCS2切捨て8条件と、UTF7/ISO2022/KOI8のE513後のtarget破壊12条件は、実装をNativeの破壊へ寄せず、この既存設計の保護をassertする。Latin1の日本/emoji/非スカラーは既存の厳密拒否である。Latin1の未完2列は本文の先頭ASCIIを変え、入力にないNULも書くNative in-place writerの挙動で、ByteTextの単独byteを対応する1byteへ写す設計に従って原列を保存する。新しいcodecを実装できないことを理由に除外するものではない。
+The initial oracle required literal Native byte parity in the 528 additional save cases, contradicting existing protections shared by all codecs: reject unrepresentable characters even with :w!, preserve the target until conversion succeeds for atomic saves, and map Latin1 one byte at a time. Assert these existing protections in the 8 Native UCS2 truncation cases and the 12 cases of UTF7/ISO2022/KOI8 target destruction after E513. Latin1 retains its strict rejection of Japanese text, emoji, and non-scalars. For 2 incomplete Latin1 sequences, Native's in-place writer changes the initial ASCII in the text and writes a NUL absent from the input. Save the original sequences as designed by mapping individual ByteText bytes to their corresponding single bytes. These cases exercise existing protections and stay in coverage.
 
-Nativeの元528と過去の失敗JSONを保持し、実際のNative byte・errorをまずassertする。通常一致、表現不可拒否、E513時の原子的保護、単独原byte保持は、対象値/codec/元byteから決まる独立oracleで全本文/metadata/物理fileを比較する。不明な不一致を「保護」として吸収しない。元480のLatin1 24条件も同じ厳密拒否として検証する。一時的な通常fileへのBF policy導入は撤回済み。
+Keep the original 528 Native cases and previous failure JSON, and first assert actual Native bytes and errors. Independently determine ordinary parity, rejection of unrepresentable values, atomic protection on E513, and preservation of individual original bytes from the target value, codec, and original bytes. Compare all text, metadata, and physical files. Investigate unexplained mismatches separately. Verify the 24 Latin1 cases in the original 480 with the same strict rejection. The temporary BF policy for ordinary files has been reverted.
 
-### PTYの待機条件と終了観測（2026-11-09）
+### PTY wait conditions and exit observation (2026-11-09)
 
-`wait(predicate)`はプロセス終了自体も条件として使う。predicateが一度falseを返した直後に子が終了する可能性があるため、生存確認で終了を観測した場合はpredicateを再確認する。条件が満たされなければ従来どおり失敗させ、10秒の期限と保存byte/元file/termiosの検査は変えない。プロセス終了codeの成功判定は従来どおり呼出側で行い、waitはcode0/非0のどちらも完了条件として待てる。
+`wait(predicate)` uses process exit itself as a condition. A child can exit just after the predicate returns false, so recheck the predicate when the liveness check observes exit. If the condition remains unmet, fail as before and keep the 10-second deadline and the saved-byte, original-file, and termios checks. The caller still judges exit-code success and wait accepts exit code 0 or nonzero as completion.
 
-26個の実待機関数を構文木から読み出し、終了code0/7の観測競合、未成立の終了、期限切れ、pump、既に成立した条件を決定的に検証する。これは以前の実PTY一過性失敗の原因を確定するものではない。実装コードのデータ変更はなく、変更23関数の外のコーパスとassertは保持する。見直す条件は待機条件の副作用、時計/入力所有の変更、子終了後の未読出力が必要な新しい反例。
+Read 26 actual wait functions from the syntax tree and deterministically verify the race when observing exit codes 0/7, exit without meeting the condition, deadline expiry, pump, and already-met conditions. This does not establish the cause of the earlier transient real PTY failure. Implementation data is unchanged, and the corpus and assertions outside the 23 changed functions are preserved. Revisit if the wait predicate has side effects, clock or input ownership changes, or a new counterexample requires unread output after child exit.
 
-### readonly警告の実入力観測と以前の仮説の訂正（2026-11-09）
+### Physical readonly warning input and correction of the earlier hypothesis (2026-11-09)
 
-以前の「Nativeのreadonly警告は通常1002msの入力破棄を伴う」という記述は、今回の物理入力4条件では裏付けられなかった。0644/0444の各fileにxを送り、150ms後にiX、1秒超後にEscapeと別名保存を送ると、Native/RootはどちらもXbcを保存した。readonlyのNativeだけW10とISIG=trueの待機状態が見え、Rootには両方が欠けていた。未読入力を破棄する一般規則は採用しない。以前の観測資料は残し、今回の結果を全入力種/中断時へ拡大しない。
+The earlier claim that Native's readonly warning normally discards input for 1002ms was unsupported by the 4 physical input conditions tested here. Send x to each 0644/0444 file, then iX 150ms later, then Escape and save under a different name after more than 1 second. Both Native and Root saved Xbc. Only readonly Native showed W10 and waited with ISIG=true, both absent in Root. Keep the earlier observations and avoid adopting a general unread-input discard rule or extending the current findings to all input types or interruptions.
 
-Nativeの読み取り専用と既存の往復警告を別の状態として扱う。権限由来のreadonlyを読込側で観測し、要求IDと成功した読込の対象bufferへ伝える経路が必要である。最初の変更の警告、undo後の再警告、silent、SIGINT、生成/物理入力の再開はNativeで境界を観測してから実装する。Engineへsleep/terminal I/Oを入れず、Rootの一時端末状態と待機の効果を分離する。今回のundo検証ではruntimeを変えず、file MVPや:!全体を完了へはしない。
+Treat Native readonly and the existing round-trip warning as separate states. Observe permission-based readonly on load and pass it to the requested buffer after a successful load, using the request ID. Observe Native's boundaries before implementing the first-change warning, a repeated warning after undo, silent, SIGINT, and resuming generated and physical input. Keep sleep and terminal I/O out of Engine, and separate Root's temporary terminal state from the waiting effect. This undo verification leaves runtime unchanged and the file MVP and overall :! work open.
 
-### readonlyを読込結果へ所有する（2026-11-09）
+### Own readonly in the load result (2026-11-09)
 
-権限状態の別通知とpending flag追加より、Loaded.readonlyという中立なboolを既存の成功結果へ含める形を選ぶ。これにより既存FileLoaded/FileLoadedConfigured/load APIの通知形を保ち、失敗/古いrequest/追加readの検査を一つの結果のまま適用できる。従来の手製Loadedはfalseを明示するsource移行だけを行い、既存入力/assertを変えない。FileMetaへPOSIX modeやI/Oを持ち込まず、Rootで書込bitとaccess(W_OK)を調べる。Engineのreadonly/roはBuffer scoped、globalは既存OptionTarget処理、成功したedit/reloadは実際の権限でlocalだけを更新し、read/read ++editは現在のlocalを保つ。
+Add a neutral Loaded.readonly bool to the existing successful load result instead of adding a separate permissions notification and pending flag. This preserves the existing FileLoaded/FileLoadedConfigured/load API notification forms and applies failure, stale request, and additional read checks to a single result. Existing hand-written Loaded values only need a source migration to explicitly set false, with inputs and assertions intact. Keep POSIX mode and I/O out of FileMeta and check write bits and access(W_OK) in Root. Engine's readonly/ro is Buffer scoped, and the global option uses existing OptionTarget processing. Successful edit/reload updates only local readonly from actual permissions, and read/read ++edit preserve it.
 
-現在名への通常保存ではNativeのE45を部分保存制約より先に返す。コピーは現在bufferのreadonlyにより拒否しない。強制の現在file保存開始通知でlocal readonlyを解除し、古いrequestや他fileのcopyは解除しない。旧callerが開始通知なしにFileSavedを返す場合は成功通知でも解除する。解除は往復警告/変換失敗時の保存前保護を弱めない。W10表示・Nativeの1002msとSIGINT・入力再開は次の垂直接続で実装し、権限所有の検証で全体を完了にはしない。
+For a regular save to the current name, return Native E45 before checking partial-save restrictions. The current buffer's readonly does not block a copy. On notification that a forced save to the current file started, clear local readonly, leaving it intact for stale requests and copies to other files. If an older caller returns FileSaved without a start notification, clear it on success as well. Preserve the round-trip warning and pre-save protection on conversion failure. Implement W10 display, Native's 1002ms and SIGINT behavior, and input resumption in the next integration step. Permission ownership verification covers only the current step.
 
-readonlyを論理optionとして解除しても、実ファイルへの書込権限はRootの保存前検査で別に確認する。modeのいずれかのwrite bitだけでは、所有者にwriteがなくgroupにだけある0464を判定できない。loadとsave/start通知で同じPOSIX mode+access(W_OK)を使い、forceは従来どおり明示overrideする。新規単体は0644/0444/0464/0644を保持し、非破壊write-openを独立oracleにする。rootと一般UIDで0464の可否は異なるため、固定のUID非依存なtrueを期待しない。root上で実行したという証拠にはせず、現在の実行actorによる検証として記録する。
+Even after clearing readonly as a logical option, Root separately checks real file write permission before save. Checking for any mode write bit cannot classify 0464, which gives write permission to the group only. Use the same POSIX mode and access(W_OK) for load and save/start notifications, and retain the explicit force override. The new unit test keeps 0644/0444/0464/0644 and uses a nondestructive write-open as its independent oracle. Root and ordinary UIDs differ for 0464, so avoid expecting UID-independent true. Record the result as verification under the current execution identity, with no claim of running as root.
 
-### W10実装前のNormal dispatch境界と独立試作
+### Normal dispatch boundary and independent prototype before W10
 
-パース済みCommandの実行をinput.rsのexecute_normal_commandへ切り出す。警告を出した後に元キーを再投入するとcount/registerや入力源を再解釈し得るため、begin_change前のCommandとQueuedKey/silentを所有して再開する境界を使う。切出し自体は動作変更を含めず、既存全test/差分で確認する。
+Extract execution of a parsed Command to execute_normal_command in input.rs. Reinjecting original keys after warning can reinterpret the count, register, or input source, so resume from an owned Command and QueuedKey/silent before begin_change. Keep behavior unchanged in the extraction and verify with all existing tests and differential comparisons.
 
-Native batch77のcursorをgg0へ固定した観測では、履歴なしg-は警告するがg+は警告しない。未変更bufferへのsetlocal roは既存true値でも警告済みflagをresetし、setglobal roではresetしない。silentでもwarningmsgと警告済みflagは更新される。commandの名前だけで一律に警告せず、Nativeのundo保存/編集開始境界へ接続する。batchの結果を実端末待機時間や割込の証拠として扱わない。
+In 77 Native batch observations with the cursor fixed by gg0, g- without history warns and g+ does not. setlocal ro on a clean buffer resets the warned flag even when already true, whereas setglobal ro preserves it. Silent execution still updates warningmsg and the warned flag. Connect the warning to Native's undo-save and edit-start boundaries instead of issuing it uniformly by command name. Batch evidence is limited to behavior outside real terminal wait time and interrupts.
 
-正式差分実行中のmain source/binaryを保つため、試作は/tmp/rust-vim-w10-workと専用targetへ分離した。現在のNormal基本経路の9Engine/12MainPTY成功だけでW10全体を完了にしない。Ex置換等の未接続経路と全gateが残る間は、一時treeの未commit差分を保持しprogressへ所在を記録する。
+To preserve Main source and binary during the formal differential run, isolate the prototype in /tmp/rust-vim-w10-work with a dedicated target. The current 9 Engine and 12 Main PTY passes cover only the basic Normal mode path. Preserve the temporary tree's uncommitted diff and record its location in progress while Ex substitution, other unconnected paths, and the full gates remain open.
 
-### W10のNormal基本経路とシグナルの所有
+### Basic Normal mode W10 paths and signal ownership
 
-Normalのx/Insert開始/u/Ctrl-R/g-はbegin_changeより前で停止し、パース済みCommandとQueuedKey/silent、bufferとrequestを一緒に保存する。古い通知は無視し、中断時には残りのnormal/map入力も中止する。変更済みbuffer、yank、空bufferのxは待機しない。silentは警告済み状態だけを消費する。buffer-local readonly=true（既存true値を含む）と再読込で警告済みをresetし、global-only設定ではresetしない。これらの境界はNative batch77と先行失敗testで決めた。
+Normal mode x, Insert start, u, Ctrl-R, and g- stop before begin_change, saving parsed Command, QueuedKey/silent, buffer, and request together. Ignore stale notifications and cancel remaining normal/map input on interrupt. Changed buffers, yank, and x in an empty buffer skip the wait. Silent execution consumes only the warned state. Reset it on buffer-local readonly=true, even if already true, and on reload, while global-only settings preserve it. These boundaries follow 77 Native batch observations and preliminary failing tests.
 
-警告の表示寿命とcursorは別に所有する。Nativeは警告後のyyやCtrl-CでもW10を残し、待機後のcursorを本文へ戻す。Engineが完了後の警告を識別し、Viewはfooterの表示で本文cursorを奪わない。Mainの一時描画後は描画cacheを無効にする。最初のfooter差、次のcursor差、各先行失敗testを残し、成功へ振り替えない。
+Manage the warning's display lifetime separately from the cursor. Native retains W10 after yy or Ctrl-C and returns the cursor to the text after waiting. Engine identifies the completed warning and View keeps the cursor in the text when displaying the footer. Invalidate the render cache after Main's temporary rendering. Keep the initial footer difference, the subsequent cursor difference, and the preliminary failing tests as failures.
 
-Rootの待機は通常入力を読まずに1002ms待ち、一時的なSIGINT/SIGQUIT handlerとISIGだけを所有する。Nativeのos_unix.c:mch_delay/deathtrapと実PTYではCtrl-\が待機を終了するが編集を中止しない。SIGINTだけを中断として扱い、別のwake flagでSIGQUITの待機終了を伝える。worker上のhandlerからの中断値はwakeのRelease/Acquireで公開する。新しい外部依存は加えない。
+Root waits 1002ms without reading ordinary input and owns only temporary SIGINT/SIGQUIT handlers and ISIG. In Native os_unix.c:mch_delay/deathtrap and real PTY observations, Ctrl-\ ends the wait while allowing the edit to proceed. Treat only SIGINT as an interrupt and use a separate wake flag for SIGQUIT completion. Publish the worker handler's interrupt value through the wake flag with Release/Acquire. Add no external dependencies.
 
-試作の最新初回workspaceでは、変更していないfilename_pathsのquoted expansion testが1回失敗した。元mainと試作の同25test、および後続の全workspaceは成功したが、元の失敗原因は未確定とする。fixture/assertを変更せず、初回logを保持する。Normal基本経路の成功をW10の全編集経路、file MVP/M3、実I/Oのfuzzや最新cloneリリース検証の達成へ広げない。
+In the latest prototype's first workspace run, the unchanged filename_paths quoted expansion test failed once. The same 25 tests passed in both original Main and the prototype, as did a subsequent full workspace run. The initial cause remains undetermined. Keep the fixture and assertions and retain the initial log. The basic Normal mode passes leave full W10 editing, file MVP/M3, real I/O fuzzing, and fresh-clone release verification open.
 
 
-### W10置換の保存境界と表示状態
+### W10 substitution save boundaries and display state
 
-- 通常置換のreadonly初回も既存の確認付き行taskへ通す。Regex/Replacementの再コンパイルやraw Exの再実行では、置換履歴の~展開やpcmarkを二重更新するため、実際のPrefix/Row保存段階を所有して再開する。既に警告済み/変更済み/書込可能な通常置換は元のbulk経路を保持する。
-- Native8.2.3995の実SIGINTは一律の無変更rollbackではない。xはregisterと空undo header、o/Oは空行、u_inssubの対象0行保存は改行prefixを残す。確認のyは実保存までpreviewだけである。入力を保った差分testでこれらを区別し、古い期待値がNativeと違う場合は独立した実PTY oracleに基づいて訂正する。
-- ACK画面は本文だけでなくcursor/viewport/highlightと外側globalコマンドも一緒に保持する。通常の本文へ表示用位置を上書きしない。既定report=2の警告後報告を対象とし、print/可変report/長い出力・resizeをW10全体の完了として扱わない。見直し条件はこれらを実装する際にNativeのメッセージ行数・保持規則が増えること。
+- Route the first readonly warning in ordinary substitution through the existing confirmation row task. Recompiling Regex/Replacement or rerunning raw Ex could update substitution-history ~ expansion or pcmark twice, so own and resume the actual Prefix/Row save stage. Keep the existing bulk path for ordinary substitution on already warned, modified, or writable buffers.
+- Actual SIGINT in Native 8.2.3995 has operation-specific effects. x leaves a register and empty undo header, o/O leave an empty line, and u_inssub saving 0 target lines leaves a newline prefix. Confirmation y is only a preview until actual save. Distinguish these cases in differential tests with original inputs and correct old expectations that differ from Native using an independent real PTY oracle.
+- Own the ACK background's text, cursor, viewport, highlight, and outer global command together. Keep display-only coordinates separate from the actual text position. Cover post-warning reporting with default report=2. Print, variable report, long output, and resize remain open in W10. Revisit when implementing these paths if Native message line counts or retention rules expand.
 
-- Nativeの-c setupと起動後打鍵の開始位置差を独立PTYで確認したため、ex-driverの既定入口は変更しない。新しいW10実SIGINT全状態比較だけstartup_cursor=trueを指定し、Mainと同じ起動条件を選ぶ。旧mapping/globalの初期位置・入力・期待値は保持する。
+- An independent PTY confirmed different starting positions between Native -c setup and keystrokes after startup. Preserve ex-driver's default entry point. Set startup_cursor=true only for new full-state W10 actual SIGINT comparisons to use Main's startup conditions. Preserve the initial positions, inputs, and expectations for old mapping/global cases.
 
 
-### Normal undo/redoのW10中断
+### W10 interruption of Normal mode undo/redo
 
-- Native u_doは警告後にgot_intが立ってもcount loopを完了するため、Normal u/Ctrl-Rだけは中断時にも保持Commandを実行してから入力の残りを捨てる。新しい履歴再生器や回数の書き換えは導入しない。空履歴・保存済み1/3変更・最古/中間位置、1/2/9回の60全状態を固定し、保存byteも比べる。
-- この状態修正を履歴情報表示の完了とはしない。NativeのNormal footerは履歴情報に置き換わり、現在のRootはW10を保持する。g-/g+とEx undo/historyは移動方向やtarget探索で割込停止規則が異なるため、別の失敗goldenから実装する。見直し条件は複数header・枝・時刻/保存境界の新しいNative反例。
+- Native u_do completes its count loop even if got_int is set after warning, so for Normal mode u/Ctrl-R only, execute the retained Command on interruption and then discard the remaining input. Keep the existing history replay and count. Pin 60 full states covering empty history, 1/3 saved changes, oldest/intermediate positions, and counts 1/2/9, and compare saved bytes.
+- History display remains open. Native's Normal mode footer switches to history information while Root currently retains W10. g-/g+ and Ex undo/history have different interrupt stop rules based on move direction and target search. Implement them from separate failing golden tests. Revisit with a new Native counterexample involving multiple headers, branches, time, or save boundaries.
 
 
-### 履歴情報とEx ACKの表示所有
+### Ownership of history information and Ex ACK display
 
-- undoの情報件数は編集キー数やTransaction数ではなく、Native u_savecommon/u_undoredoの行保存entry数を使う。Coreは直近10entryの単一行再利用と再生後の中立な行件数/header情報だけを提供し、英語報告・相対秒・日時整形要求はEngineへ置く。Root既存formatterに古い日時のlocal time変換を委譲し、Engineに時計/locale I/Oを追加しない。
-- Ex連続undoは複数行の報告とACKを持ち、normal!やtypedの連続undoは最後の報告を残す。Readonly warningが先行する場合はnormal!後もACKを保持する。背景は最初の報告前のbuffer/cursor/viewportを所有し、ACK後には現在の本文へ戻す。Nativeの実CTTY composition観測に従う。
-- :undo {番号}は0を原点、正数を完全一致で探索し、不在をE830とする。earlier/laterの近傍探索へ置き換えない。番号指定時のafter header優先もNative u_undo_endのabsolute規則へ合わせる。不在かつbarありの入力は後続を取り消し、直前のcolon registerを保持する。
-- この変更の実端末比較は80x24である。長いreadonly出力の折返し/ページング/resize、任意のEx出力混在を検証済みと扱わない。見直し条件はそれらのNative画面の追加反例。
+- Base undo report counts on line-save entries from Native u_savecommon/u_undoredo. Core provides only single-line reuse among the latest 10 entries and neutral post-replay line counts and header information. Engine owns English reports, relative seconds, and date/time format requests. Delegate local-time conversion for older dates to Root's existing formatter and keep clock and locale I/O out of Engine.
+- Consecutive Ex undo commands have multiline reports and ACK, while consecutive normal! or typed undo retains the last report. When a readonly warning precedes normal!, retain ACK afterward too. Capture the buffer/cursor/viewport before the first report as background, then return to current text after ACK. Follow Native's actual CTTY composition observations.
+- For :undo {number}, use 0 as the origin and require an exact match for positive numbers, reporting E830 when absent. Keep this distinct from earlier/later nearest-target search. For a specified number, prioritize the after header according to Native u_undo_end absolute rules. If the target is absent and a bar follows, cancel subsequent commands and preserve the previous colon register.
+- The real terminal comparison for this change uses 80x24. Wrapping, paging, and resize for long readonly output and arbitrary mixed Ex output remain unverified. Revisit with additional Native screen counterexamples for these cases.
 
 
-### Normal編集のW10保存境界とredo
+### W10 save boundaries and redo for Normal mode edits
 
-- 範囲演算は警告前にregisterと操作markを記録し、解決済み範囲を所有して再開する。再開時はregisterを二重記録しない。Ex行APIは別contextを保ち、未接続のEx警告をNormal待機として扱わない。rはcount成立後に警告し、空行d$は保存不要。Native u_save失敗が残すentryなしheaderを保持する。
-- Putの中断はregister種別と保存箇所で分ける。非空bufferへの行単位Putは適用し、文字/ブロック/空bufferへのPutは2回目の正サイズ保存で停止する。特殊「.」の経路とブロック全条件は今回の新184の検証scopeへ含めず、後続の独立比較で確認する。
-- 中断したdd/dw/J/~/gu/gUはredoへ残す一方、rは以前のredoを保つ。未完了のChangeをdotしたら新しいInsert入力を待つため、完了した空Insertと未完了Insertをflagで区別する。JのredoはNative nv_joinで補正した有効countを記録するが、警告後の元Command再開には補正前のcountを使う。
-- Rootは警告前に既に到着したraw typeaheadだけを先読みし、SIGINT時に捨て、SIGQUIT時に保つ。待機中は読み進めず、後続の:setによるdecode規則を尊重するため再開後は1byteずつ渡す。FIONREAD独立probeのNative0/Main2とSIGQUIT保存差、および修正後双方0/保存一致に基づく。端末NOFLSHは変更しない。
-- typed i/aのshowmodeとW10を併記し、行数変化/Insert入力/終了によるfooter寿命をNative実画面へ合わせる。比較は80x24の選定72対で、長い出力/resize/他Ex/read/filter・W10全体の完了ではない。見直し条件は未検証経路からの新しいNative反例。
+- Range operators record registers and operation marks before warning, retain the resolved range, and resume without recording the register a second time. Ex line APIs retain a separate context, keeping unconnected Ex warnings out of Normal mode waiting. r warns only after validating the count, and d$ on an empty line needs no save. Keep the header without entries left by failed Native u_save.
+- Handle interrupted Put by register type and save point. Apply linewise Put to a nonempty buffer. Characterwise and blockwise Put and Put into an empty buffer stop at the second positive-size save. Leave the special . path and full blockwise coverage outside the new 184 cases, with their own follow-up comparison.
+- Keep interrupted dd/dw/J/~/gu/gU in redo, while r preserves the previous redo. Repeating an unfinished Change with dot waits for new Insert input, so distinguish an empty completed Insert from an unfinished one with a flag. For J, record the adjusted valid count from Native nv_join in redo and resume the original Command after warning with its pre-adjustment count.
+- Root prefetches only raw typeahead already available before warning, discards it on SIGINT, and retains it on SIGQUIT. Pause reads during the wait, then feed one byte at a time so later :set changes can alter decoding rules. This follows the independent FIONREAD probe (Native 0/Main 2), the SIGQUIT save difference, and matching saves and zero counts after correction. Keep terminal NOFLSH unchanged.
+- Show both typed i/a showmode and W10, and match the Native screen's footer lifetime across line-count changes, Insert input, and exit. The comparison covers 72 selected 80x24 pairs. Long output, resize, other Ex/read/filter paths, and W10 overall remain open. Revisit with new Native counterexamples from unverified paths.
 
 
-### Ex行編集のW10と未報告の移動
+### W10 for Ex line edits and unreported moves
 
-- Ex deleteもNormalと同じregister記録後・行保存前で停止するが、Ex専用intentにしてdotを上書きしない。解決済み範囲・registerと残りExを所有し、再開時に二重ヤンクやアドレス再解決をしない。中断でbar末尾を取り消すとcolonは直前のコマンドへ戻す。yankと実際に位置が変わらないmoveは警告を消費しない。
-- Native do_move/ex_copyは移動先の0行保存後に複写する。SIGINTでもcopyは完了し、moveだけは元行の正サイズ保存で失敗して複写/移動済みmarkを残す。通常の移動Transactionは維持し、中断経路だけCoreのMoveInsertを使って複写entryとmark追従を記録する。
-- 中断moveの本文はundo/redoされるがmodified=falseである。本文のstate_versionを旧値へ潰す案は保存後のundo先を区別できず、新しいNative4観測と先行testで棄却した。Nodeのunreported_stateを未報告の保存状態として照合し、成功保存時に解除する。空headerでも、保存後のundo先は本文が同一でも変更済みになるため、Native u_unchanged/u_unch_branch同様、保存位置以外の履歴の未変更判定を無効にする。保存前の空の予約では旧未報告状態を継承する。
-- Nativeは中断moveでchanged_linesへ達せず、複写した本文をすぐ再描画しない。表示用背景は本文/保存/実cursorと分け、移動だけでは旧行と~を残し、Ctrl-Lや本文変更時に解除する。描画索引は旧表示bufferにないcursor行だけ実bufferで測る。新Viewの先行失敗と独立Native10画面に基づく。長い行/scroll・表示option変更の全組合せは今回の選定画面だけで検証済みとはしない。
-- p/l/# flagsは待機の後に表示する。警告とprint出力は既存のreadonly表示背景/ACK機構へ渡す。copy中断時は文字出力を止め、行番号prefixだけは残す。move中断時はprintへ進まない。選定12print probeの9差と新Viewの先行失敗を保持し、元の状態・保存・ISIG条件を削らない。
+- Ex delete stops after recording the register and before line save like Normal mode, but uses a dedicated Ex intent to preserve dot. Own the resolved range, register, and remaining Ex commands, and resume without yanking again or resolving addresses again. If interruption cancels commands after the bar, restore the previous colon register. Yank and moves that do not actually change position do not consume a warning.
+- Native do_move/ex_copy copy after a 0-line save at the destination. On SIGINT, copy completes. Move alone fails at the positive-size save of the source lines and retains the copied text and moved marks. Keep the ordinary move Transaction and use Core MoveInsert only for the interrupted path to record copy entries and mark movement.
+- Interrupted move text participates in undo/redo, with modified=false. Reverting state_version to its old value cannot distinguish the undo target after save, so reject it based on 4 new Native observations and preliminary tests. Compare Node unreported_state as an unreported saved state and clear it on successful save. Even with an empty header, the undo target after save becomes modified despite identical text. Invalidate clean judgments for history outside the saved position, as in Native u_unchanged/u_unch_branch. An empty reservation before a save inherits the previous unreported state.
+- Native interrupted move never reaches changed_lines and does not redraw the copied text immediately. Separate display background from text, save state, and actual cursor. Cursor movement alone keeps old lines and ~, and Ctrl-L or a text change clears the background. For display indexing, measure only cursor lines absent from the old display buffer in the actual buffer. This follows a preliminary View failure and 10 independent Native screens. The selected screens leave combinations of long lines, scroll, and display option changes unverified.
+- Display p/l/# flags after the wait. Route warning and print output through the existing readonly background and ACK. On interrupted copy, stop text output and retain only the line-number prefix. On interrupted move, stop before print. Keep the 9 differences in 12 selected print probes, the new View's preliminary failure, and the original state, save, and ISIG conditions.
 
 
-### read/filterのW10と匿名buffer
+### W10 for read/filter and unnamed buffers
 
-- 通常file readは保存前に警告し、path/after/FileIoOptionsと後続Exを所有する。再開後のLoad完了まで後続を実行しない。中断は0行のundo予約だけ残し、本文を読まない。shell read/filterは準備済みRunFilter要求を所有し、SIGINTでも出力を適用する。0行予約済みのReplaceはContinueで同じundoへ合流する。Native ex_read/do_filter/u_saveの順序と先行16全差に基づく。
-- 明示した既存buffer名は中断後もalternateになるが、新規名は作成されない。引数なしreadは既存alternateを保つ。追加20の先行12差から修正し、同20全状態で一致を確認した。filename modifier診断は待機中も所有し、再開後は現在のreadを完了して後続barを止める。非同期path解決前のcolonを警告/Loadへ引き継ぐ。診断付きMain表示/ACKは別の未完了項目で、全状態一致だけを表示成功としない。
-- 既定filterの3行超reportは警告前背景と件数ACKを保持し、少数行はW10 footerを残す。global file readは通常完了時にW10を消してfilename/行数/byte報告を出し、中断時はcommand/W10/Interruptedを保持する。選定80×24の実端末対を根拠とし、codec表示/長い出力/可変reportの全組合せへ広げない。
-- 匿名readの準備に必要なenew/eneを既存buffer管理へ接続する。dirtyはforceなしで拒否し、繰返す空匿名bufferはnamed alternateを失わず、新規bufferのlocal readonlyはglobal readonlyに関係なくfalseとする。先行24の7差と追加unitの失敗から修正し、代替へ戻る操作を含めた36状態で確認する。M4のbuffer/window管理全体の完了とはしない。
-- tempfile入力の符号化/準備失敗より前後のW10、診断付きMain描画/ACK、長い出力/resizeは未検証または未一致として継続する。既存testはwarning完了Eventを追加するprotocol変更だけを許し、元readonly/本文の全assertと元差分入力/閾値を保持する。
+- Warn before saving undo for an ordinary file read. Own path/after/FileIoOptions and subsequent Ex commands, and defer subsequent commands until Load completes after resumption. Interruption leaves only a 0-line undo reservation and skips reading text. Shell read/filter own a prepared RunFilter request and apply output even on SIGINT. Replace with a reserved 0-line entry joins the same undo via Continue. This follows Native ex_read/do_filter/u_save order and the initial differences in all 16 cases.
+- An explicitly named existing buffer becomes alternate even after interruption, while a new name is not created. An argumentless read retains the existing alternate. Fix the 12 differences among the initial 20 cases and confirm parity in all 20 full states. Keep filename modifier diagnostics through the wait, finish the current read on resumption, and stop subsequent bar commands. Carry the colon register from before asynchronous path resolution through warning and Load. Main display and ACK for diagnostics remain separate work beyond state parity.
+- Default filter reports for more than 3 lines retain the pre-warning background and an ACK with counts. Fewer lines retain the W10 footer. A global file read clears W10 on normal completion and reports filename, line and byte counts. On interruption, it retains the command, W10, and Interrupted. Evidence comes from selected real terminal pairs at 80×24, with combinations of codec displays, long output, and variable report outside coverage.
+- Connect enew/ene to existing buffer management to set up unnamed reads. Reject dirty buffers without force, keep the named alternate when repeatedly opening an empty unnamed buffer, and default local readonly to false for new buffers regardless of global readonly. Fix based on 7 differences in the initial 24 cases and a new unit failure, and verify with 36 states including switching back to the alternate. Overall M4 buffer/window management remains open.
+- Keep W10 ordering around tempfile input encoding and setup failures, diagnostic Main rendering/ACK, long output, and resize open as unverified or divergent. For existing tests, change only the protocol to send a warning-completion Event, preserving all original readonly and text assertions, differential inputs, and thresholds.
 
 
-### filename診断付きreadの表示と待機
+### Display and waiting for reads with filename diagnostics
 
-- 元のエラー文字列は維持し、RegexのParseに任意Native message、FilenameDiagnosticにmessage/displayを持たせる。文字列の日本語からVimエラー番号を推測する実装は採らない。捕捉/非捕捉・元の開きtokenのescape有無からE53/E54を決め、元のDisplayと対応済み以外のエラーは変更しない。独立Native4観測と既存の日本語message固定assertを根拠にする。
-- 診断付きreadの報告は専用の表示状態で診断/完了phaseを保持し、既存readonly背景/ACKへ接続する。通常完了はW10を消してfilename/行数/byteを出し、中断は診断/W10/Interruptを残す。ACKと異なるbufferへの切替で所有を解除する。先行View2とstale切替1の実失敗、および同testの成功から確認する。
-- Nativeは通常read約1.016秒に対し、診断付きは通常約2.009秒/QUIT約1.158秒/INT約0.164秒だった。filemess→check_for_delayの1006msをRootの既存WarnReadonly待機へ足す。最初のSIGQUITが1002ms待機を終えても追加待機へ進み、SIGINTなら進まない。新Effect/Eventを増やす案より既存の待機所有者に収める案を選び、Engineの同期/I/Oなしと既存完了protocolを維持する。待機中の中間undo/alternateを別のhostへ通知する要件や追加待機中の状態差が現れたら、この判断を見直す。
+- Preserve existing error strings. Give Regex Parse an optional Native message and FilenameDiagnostic message/display fields. Determine E53/E54 from capturing versus noncapturing and whether the original opening token was escaped, without guessing Vim error numbers from Japanese message text. Keep the original Display and unmatched errors. Use 4 independent Native observations and existing assertions pinned to Japanese messages.
+- For a read with diagnostics, own the diagnostic and completion phase in a dedicated display state and connect it to the existing readonly background and ACK. Normal completion clears W10 and displays filename, line and byte counts. Interruption retains the diagnostic, W10, and Interrupt. Release ownership on ACK or switching to a different buffer. Verify using 2 preliminary View failures and 1 stale-switch failure, followed by passes in the same tests.
+- Native regular read took about 1.016 seconds, versus about 2.009 seconds normally with a diagnostic, 1.158 seconds on QUIT, and 0.164 seconds on INT. Add the 1006ms from filemess→check_for_delay to Root's existing WarnReadonly wait. A first SIGQUIT ends the 1002ms wait and advances to the additional wait, while SIGINT skips it. Keep responsibility with the existing wait owner to preserve Engine's synchronous I/O-free design and completion protocol without adding Effect/Event variants. Revisit if a separate host needs intermediate undo/alternate notifications during the wait or state diverges during the additional wait.
 
-- globalの診断付きreadはNative6対の全差から、汎用history報告を重ねず、開始時行数との差を追加して一度のACKへ終える。中断時はglobalだけInterrupted行を追加する。先行Ex2の実assert失敗と同2/実端末6の成功を保持する。
+- For a global read with diagnostics, all 6 Native pairs differed. Add the change from the starting line count and finish with one ACK, without adding a generic history report. On interruption, add an Interrupted line for global only. Keep the 2 preliminary Ex assertion failures and later passes in those 2 and all 6 real terminal cases.
 
 
-### filter input作成をW10より前へ移す
+### Prepare filter input before W10
 
-- Nativeのdo_filterはtemp名/入力作成の後にu_saveへ進む。有効なEACCES注入ではNativeが0警告/seq0、旧Rootが1警告/seq1になった。警告を出してから状態を戻す案は採らず、PrepareFilter/FilterPreparedでI/O境界を表す。Rootで成功したresourcesをtoken単位に保持し、Engineは成功後だけ警告とundoへ進む。既存成功testは準備完了Eventを返す手順だけ追加し、元assertは保つ。
-- private dir/input/CommandはPreparedShellIoとPreparedFiltersが所有し、一度だけtakeして実行する。inputを別bytes/0400へ変えた後の実行結果、drop/重複/staleのtestsで再作成と実行前の子起動を検出する。request/window/buffer/versionを照合し、Preparing/WaitingReadonly中の早いFilterDoneを無視する。Ctrl-Cや古い警告の解除でもpoolを保持しない。
-- input失敗はNativeのE212/E482両行とACKを保つ。複数行IOerrorは既存history出力へ渡し、globalも同じ集計で終える。Root interactive側の先行印字/ACKを避け、表示を閉じた後にfooterを復元しない。元4実端末対の全差と新Viewの失敗を保持して修正した。
-- TMPDIRの0500 fixtureはRootの安全な/tmp固定方針に届かず、不適切な比較だった。恒久testでは両者の実input write-openをC shimでEACCESにし、注入先と各1回の呼出し、私有資源の破棄を確認する。root UIDでも成立し、既存の/tmp方針や依存は変えない。
+- Native do_filter proceeds to u_save after temporary naming and input creation. Effective EACCES injection produced 0 warnings and seq0 in Native, and 1 warning and seq1 in old Root. Represent the I/O boundary with PrepareFilter/FilterPrepared, keeping successful resources in Root by token. Engine proceeds to warning and undo only on success. Existing success tests only add a preparation-complete Event and keep their original assertions.
+- PreparedShellIo and PreparedFilters own the private directory, input, and Command, and take them once for execution. Verify execution after changing input to different bytes and 0400, and test drop, duplicate, and stale cases to detect recreation and premature child launch. Match request/window/buffer/version and ignore early FilterDone during Preparing/WaitingReadonly. Release pooled resources on Ctrl-C or clearing a stale warning as well.
+- On input failure, retain both Native E212/E482 lines and ACK. Send multiline IOerror to existing history output and use the same aggregation for global. Avoid early printing and ACK in interactive Root and keep the footer from reappearing after closing the display. Preserve the differences in all 4 original real terminal pairs and the new View failure before fixing them.
+- The 0500 TMPDIR fixture never exercised Root because it always uses safe /tmp. A permanent test injects EACCES with a C shim at the real input write-open on both sides and verifies its target, one call per side, and cleanup of private resources. This works even as root and preserves the existing /tmp policy and dependencies.
 
-- 対応済み<silent> mappingの追加観測7入力はNativeが全てW10=1、旧Rootは0だった。入力echo抑制をwarning抑制にも使うguardを除き、pending処理の元silent属性は維持する。旧2testの「警告せず直ちに完了」という前提はNativeに反するため、入力/本文/重複警告/command完了のassertを保ち、警告と置換報告の完了手順を追加する。新2Rustと恒久差分14/Main21で独立に検証する。Exの:silent modifier未実装は別の残件とし、今回の成功scopeや意図的差異へ移さない。
-- 準備成功までの間にroが解除されてもReadの空undoを失わないよう、警告不要の成功分岐で同じundo予約を行う。新Engine testのseq0対期待1の実失敗を根拠にする。
+- In 7 additional observations of supported <silent> mappings, Native had W10=1 every time, while old Root had 0. Remove the guard that applies input echo suppression to warnings and preserve the original silent attribute in pending work. The 2 old tests assumed immediate completion without warning, contrary to Native. Keep input, text, duplicate-warning, and command-completion assertions, and add completion steps for warning and substitution reports. Verify independently with 2 new Rust tests and 14 permanent differential/Main 21 cases. Keep the unimplemented Ex :silent modifier open separately.
+- If ro is cleared before preparation succeeds, make the same undo reservation in the success branch that needs no warning, preserving the empty Read undo. This follows the new Engine test failure comparing seq0 with expected 1.
 
 
-### 一時名失敗の追加修正（検証中）
+### Additional fix for temporary naming failure (verification in progress)
 
-- 1!catのtempdir失敗で今回前倒しした]が変わるregressionが判明したため、現在componentをcommitする前に解決する。Native ex_cmds.c:1137-1141ではtempname失敗でbuf_writeへ達せず、bufwrite.c:778-782で入力書出し開始時にだけ操作markを更新する。エラーメッセージから処理段階を推定する案は採らず、FilterPreparedの失敗に入力書出しを試みたかという中立な情報を所有させる。
-- temporaryのRead/Replace/Writeはすべて準備を先行させる方針。Rootは私有dir確保を入力符号化より先に行い、以後の入力準備失敗では書出し開始を報告する。Engineは成功または入力書出し後の失敗だけでWrite/Replaceの操作markを設定し、成功時だけRead/Replaceのundo予約へ進む。Writeは警告/undoを作らない。pipeは既存経路を維持する。
-- 旧testのRunFilterと本文/option/履歴等のassertを保持し、必要な箇所だけPrepareFilter成功Eventを前置する。現在phaseのsource712/binary270と全gate/差分を保存してから変更し、同phaseを変更後の成功として扱わない。E483の表示/undo/markと、元E212/E482/成功corpusを再検証する。
+- A tempdir failure in 1!cat exposed a regression where ] changed because this work moved it earlier. Resolve it before committing the current component. In Native ex_cmds.c:1137-1141, tempname failure prevents buf_write, and bufwrite.c:778-782 updates operation marks only as writing input starts. Give FilterPrepared failure neutral information on whether an input write was attempted without inferring stages from error messages.
+- Prepare all temporary-file Read/Replace/Write requests first. Root reserves the private directory before encoding input and reports write start for subsequent input preparation failures. Engine sets Write/Replace operation marks only on success or failure after input writing starts, and reserves Read/Replace undo only on success. Write creates no warning or undo. Keep the existing pipe path.
+- Preserve old tests' RunFilter, text, option, and history assertions, adding a successful PrepareFilter Event only where required. Before making changes, save the current phase's source712/binary270 and all gates and comparisons. Keep those results tied to that phase. Reverify E483 display, undo, and marks and the original E212/E482 and success corpora.
 
-- 上の方針を実装し、E483の元4+追加10状態・元6Mainで一致を確認した。Rootの既存prepare_shell_io_files APIは維持し、私有dirを先に渡せる関数へ共通化した。FilterPreparationErrorは元IoErrorとinput_attemptedだけを運び、EngineへOS資源を入れない。旧12testfileの20siteへ準備成功protocolを追加するが、元RunFilter/本文/設定/履歴等のassertは保つ。新shared helper自身もtoken/pending/RunFilterをassertする。
-- global E483はNativeがcommand/error/ACKを出すため、入力前の単独errorも既存global history集計へ渡す。通常commandのE483 footerと分け、Rootで先にACKしない。新Main8の観測資料と、ContinueInputを処理した有効Ex1のhistory_output実失敗を根拠にする。最初のEx1 fixture不足による101は修正根拠へ混ぜない。
+- Implemented this approach and confirmed parity in the original 4 plus 10 additional E483 states and the original 6 Main cases. Retain Root's existing prepare_shell_io_files API and share a function that can accept an already prepared private directory. FilterPreparationError carries only the original IoError and input_attempted, keeping OS resources out of Engine. Add the preparation-success protocol at 20 sites in 12 old test files, preserving the RunFilter, text, settings, and history assertions. The new shared helper itself also asserts token/pending/RunFilter.
+- For global E483, Native emits the command, error, and ACK, so send even a lone error before input to existing global history aggregation. Keep the regular command's E483 footer separate and avoid an early Root ACK. Evidence is from 8 new Main observations and an actual history_output failure in 1 valid Ex test that processed ContinueInput. Exclude the initial Ex exit 101 due to incomplete fixture setup from the evidence for the fix.
 
 
-### filter入力のwrite/fsync/closeと失敗後のread印
+### Filter input write/fsync/close and the read marker after failure
 
-- Nativeはinputのwrite失敗後もsync/closeを行う。bufwrite.cのerrmsg代入順と実注入の48条件から、close E512、sync E667、write E514の順で失敗診断を優先する。Rust FileのDropはcloseエラーを返さないため、inputはinto_raw_fdで所有権を移し、Rootが一度だけcloseして結果を検査する。通常/複合失敗の実呼出し順序をC shimで比較し、子起動marker・元file・私有dir cleanupも独立に検査する。
-- エラー文字列はNativeのfilename付き診断・損傷注意2行・E482を一つのbundleにする。既存の多行history/global出力へ渡すことで、Rootの先行印字/ACKを増やさずに表示する。closeの診断をE514とした最初のtest前提はNative観測に反したのでE512へ訂正し、後段が優先する複合失敗も検証する。
-- 入力writeを試みた後の失敗はno-EOL read印を消費する。Native4保存対でRootだけLFを省く差と、有効な新Ex1の失敗を根拠にする。既存input_attemptedの中立な段階情報を使い、診断文字列から判定しない。create/tempdir対照4も観測し、入力作成を試みる前の失敗は印を保持することを確認した。
+- Native still syncs and closes after an input write failure. Based on bufwrite.c's errmsg assignment order and 48 actual injection cases, prioritize close E512, sync E667, and write E514 in that order. Rust File Drop cannot return close errors, so transfer input ownership with into_raw_fd and have Root close once and check the result. Compare actual syscall order for individual and combined failures with a C shim and independently check the child launch marker, original file, and private-directory cleanup.
+- Bundle the Native diagnostic with filename, the 2 damage-warning lines, and E482. Use existing multiline history/global output without adding an early Root print or ACK. The initial test assumed E514 on close, contrary to Native observations. Correct it to E512 and verify combined failures where the later stage takes precedence.
+- Failure after attempting the input write consumes the no-EOL read marker. This follows 4 Native save pairs where only Root omitted LF and a valid new Ex failure. Use existing neutral input_attempted stage information instead of reading diagnostic text. Also observe 4 create/tempdir controls, confirming failures before attempting input creation retain the marker.
 
 
-### input準備workerとNative割込位置（0ee9ec7後、設計）
+### Input preparation worker and Native interruption points (design after 0ee9ec7)
 
-- 固定条件はCore/Engineの同期・I/Oなし、RootだけのOS資源所有、Vim 8.2の観測、既存byte/codec/pipe/readonly corpusの保持。前ターンは2commitと4実Ctrl-C観測によるprogressであり、全goalはactive。質問/外部送信をせず、既存方針と参照実装から判断する。
-- Native bufwrite.cは8192byteのbufferを用い、通常データ中のflushではなく、行末追加でbufferが満ちたflushの後にui_breakcheckする。最後の短いflushはpollしない。したがって、Root MainがCtrl-Cを先に解釈して一律cancelする案は短い入力の子起動を壊す。準備workerがこのチェック位置でraw fdをpollし、通常入力を保持して完了後へ戻す案を選ぶ。文字コード変換のchunk境界も既存実装から保持し、単にencoded byteの任意間隔へ置き換えない。
-- Mainは準備中に同じfdを読まず、完了/resize等のイベントを受ける。workerはprivateな完了courierでPreparedFilterを返し、Mainの既存poolへ収める。Engine EventへFile/Command/Threadを入れる案、pool全体を共有して所有を曖昧にする案は採らない。古いbuffer/requestでは取消して資源を破棄し、終了時は取消・joinする。
-- 割込を消費した準備は、子/W10/undoへ進まず、NativeのInterrupted/損傷注意/空行/Interrupt ACKを表示する。中立な割込結果でno-EOL印の消費を区別し、文字列から判定しない。短い入力の未消費Ctrl-Cは次のW10/child/通常入力へ同じ順で渡す。
-- build順は(1)先読みCtrl-CとW10後報告の先行test、(2)入力writerのchunk/checkpoint計画とcontrolled API、(3)workerとraw入力所有/終了回収、(4)neutral interrupted完了と表示、(5)Native 4対を先頭に境界/codec/NoEOL/global/typeaheadを拡張して全gate/回帰/監査。短入力が中止する、codec byteが変わる、二重read/未回収workerが残るならこの設計を見直す。これは全goalの縮小ではなく、M3の残るinput割込を進める実装順である。
+- Fixed constraints are synchronous, I/O-free Core/Engine, OS resources owned only by Root, Vim 8.2 observations, and retention of existing byte/codec/pipe/readonly corpora. The previous turn made progress with 2 commits and 4 real Ctrl-C observations and the overall goal remains active. Decide from existing policy and the reference implementation without questions or external messages.
+- Native bufwrite.c uses an 8192-byte buffer and calls ui_breakcheck after a flush filled by adding an end of line, skipping flushes in ordinary data and the final short flush. Letting Root Main interpret Ctrl-C first and always cancel would prevent child launches on short input. Have the preparation worker poll the raw fd at these checkpoints and retain ordinary input for after completion. Preserve existing encoding conversion chunk boundaries instead of using arbitrary encoded-byte intervals.
+- Main does not read the same fd during preparation and receives events such as completion and resize. The worker returns PreparedFilter via a private completion channel, and Main stores it in its existing pool. Keep File/Command/Thread out of Engine Event and preserve clear ownership without sharing the entire pool. Cancel and release resources for stale buffers or requests, and cancel and join on exit.
+- If preparation consumes an interrupt, skip the child, W10, and undo and display Native's Interrupted, damage warning, blank line, and Interrupt ACK. Use a neutral interruption result to distinguish consumption of the no-EOL marker independently of message text. Forward unconsumed Ctrl-C on short input in the same order to the next W10, child, or normal input.
+- Build in this order: (1) preliminary tests for prefetched Ctrl-C and post-W10 reports, (2) input-writer chunk/checkpoint plan and controlled API, (3) worker, raw input ownership, and shutdown cleanup, (4) neutral interrupted completion and display, (5) extend the 4 Native pairs with boundary, codec, NoEOL, global, and typeahead cases, then run all gates, regressions, and audits. Revisit if short input aborts, codec bytes change, or duplicate reads or uncollected workers remain. This orders the remaining M3 input interruption work within the full goal.
 
-- 短入力の無入力対照を追加すると、writable時はCtrl-Cに関係なく元範囲の件数報告が未実装だった。先の「Ctrl-Cだけが報告を消す」という仮説を訂正し、既定report=2の通常成功報告をEngineへ接続する。Rootの子終了後先読み消費とは別の責務で、新Engine testはtempfile/pipe×1〜4行、出力1行を使って元範囲の件数・本文・undo・ACKなしを検証する。可変reportや他の長い報告は残件のまま。既存corpus/期待値を弱めず、12Main対の元10入力を保持する。
+- Short-input controls with no input showed that the original-range count report was missing on writable buffers regardless of Ctrl-C. Correct the earlier hypothesis that only Ctrl-C suppresses reporting and connect the normal success report for default report=2 to Engine. This is separate from Root consuming prefetched input after the child exits. New Engine tests use tempfile and pipe with 1–4 input lines and 1 output line to verify original-range counts, text, undo, and no ACK. Variable report and other long reports remain open. Keep existing corpora and expectations and retain the original 10 inputs in the 12 Main pairs.
 
-- 18Mainの追加境界では、noro1/2行だけNativeが入力済みコマンドをfooterへ残す。元12とro境界・noro4行の報告は一致する。新たに打鍵から文字列を組み直すのでなく、既存completed_command_line_echoの表示済みセルを保存する方針とする。silent・制御文字表記・全角幅・セル間の空白は既存echoの結果を使い、元本文cursorを保持する。Engine直接APIのように入力済みechoがない場合は何も作らない。既存3群を凍結phaseで完走した後、新先行typed-key testを加えてこの2差が消えると予測する。
+- Among 18 additional Main boundary cases, Native retains the typed command in the footer only for noro with 1/2 lines. The original 12, ro boundary cases, and noro 4-line report match. Preserve displayed cells from existing completed_command_line_echo without reconstructing text from keystrokes. Reuse its silent behavior, control-character notation, full-width text, and inter-cell spacing, retaining the original text cursor. When no typed echo is available, as with direct Engine APIs, create none. After all 3 existing groups run to completion on the frozen phase, add a preliminary typed-key test and expect these 2 differences to disappear.
 
-### Native filter入力chunkの所有
+### Ownership of Native filter input chunks
 
-- 変換前のphysical byte列を8192ごとに区切り、行末で満ちた完全chunkだけをcheck対象にする。DosのCR側だけで満ちたflushはcheckしない。BOMは別writeとし、入力bufferの位置へ加算しない。Latin1/Unicode/named変換は既存の二度のpassとrest/shift stateを保ち、実変換chunkの出力累積位置だけを追加で所有する。Japaneseのstateless変換はUTF8文字の未完suffixを次chunkへ渡す。
-- 共通のShellInputは変換後byteとwrite/check位置を所有し、RootのPreparedFiltersとsnapshot実行の両経路へ渡す。通常fileのencode_output/publicなraw-byte shell APIやpipeは既存経路を保つ。writerは指定chunkを完了してからだけcontrol callbackを呼び、BOM/通常data flush/最後の短いflushでは呼ばない。最初の接続は同期のno-op controlで実write境界を揃え、次にworkerへ同じcallbackを渡す。準備worker・CPU変換checking passの途中受付・中立interrupt結果/表示を完了したとはしない。
+- Split pre-conversion physical bytes every 8192 bytes and check only complete chunks filled at end of line. A flush filled by the Dos CR alone does not trigger a check. Write BOM separately without counting it toward the input buffer position. Retain the existing double pass and rest/shift state for Latin1/Unicode/named conversion, adding only ownership of cumulative output positions for actual conversion chunks. Stateless Japanese conversion carries an incomplete UTF8 suffix to the next chunk.
+- Shared ShellInput owns converted bytes and write/check positions for both Root PreparedFilters and snapshot execution. Regular-file encode_output, the public raw-byte shell API, and pipes retain their existing paths. The writer calls the control callback only after completing a designated chunk. Skip BOM, ordinary data flushes, and the final short flush. First align actual write boundaries with synchronous no-op control, then pass the same callback to the worker. The preparation worker, input during the CPU conversion checking pass, and neutral interrupt results and display remain open.
 
 
-### filter準備workerの完了順序と中断表示
+### Filter preparation worker completion order and interrupt display
 
-- 実fdの同時readを防ぐため、準備workerの間はMainの入力取得を停止する。private courierへownedな結果を送ってから中立Eventをmpscへ送る。Mainが結果受取/join/pool登録を終えた後でだけEngineが完了を処理する。後続workerも前のjoin後に開始し、終了はcancel/joinを資源ownerのDropへ集約する。既存Editorや資源poolの共有Mutexは増やさない。
-- 4096byteは固定NativeのFEAT_JOB_CHANNEL/CLIENTSERVER付きINBUFLENに合わせる。packet内のCtrl-Cまたは4つのmodifyOtherKeys形式では前後のtypeaheadも破棄し、通常byteはMainへ返す。write checkpoint以外で一律cancelすると8192/140000byteの単一行で子を起動するNativeを壊すため採らない。CPU変換checking passの途中受付は未完了として残す。
-- 実端末28対を途中frameも含めて比較すると、準備中cursorだけが本文に残り、global2対の診断最後が空行だった。Native実測に合わせ、準備中はechoを保持してcommand行先頭へcursorを置き、globalの中断診断だけ末尾Interruptedへ変える。finish_filterはdrain_input内でglobal完了まで進むことがあるため、診断行は呼出し前に確定させる。通常の空行、no-EOL印、子非起動、保存、termios、既存failureの優先を保持する。
+- Pause Main's input acquisition while the preparation worker owns the real fd to prevent concurrent reads. Send the owned result to a private channel before sending a neutral Event via mpsc. Engine processes completion only after Main receives the result, joins, and registers it in the pool. Start a subsequent worker only after joining the preceding one and centralize cancel/join on shutdown in the resource owner's Drop. Add no shared Mutex for the existing Editor or resource pool.
+- Use 4096 bytes to match pinned Native INBUFLEN with FEAT_JOB_CHANNEL/CLIENTSERVER. Ctrl-C or any of 4 modifyOtherKeys forms in a packet discards surrounding typeahead, while ordinary bytes return to Main. Unconditional cancellation outside write checkpoints would break Native's child launches on single lines of 8192/140000 bytes. Input during the CPU conversion checking pass remains open.
+- Comparing 28 real terminal pairs including intermediate frames showed that the cursor alone remained in the text during preparation and 2 global pairs ended diagnostics with a blank line. Match Native observations by retaining echo and moving the cursor to the beginning of the command line during preparation, and changing only global interrupt diagnostics to end with Interrupted. finish_filter may advance through global completion within drain_input, so finalize diagnostic lines before calling it. Preserve ordinary blank lines, the no-EOL marker, no child launch, save, termios, and existing failure precedence.
 
 
-### 変換検査passと有効画面のviewport
+### Conversion checking pass and the active-screen viewport
 
-- Nativeのchecking_conversionにもphysical EOL満杯chunkでui_breakcheckがある。ISO-2022-JPの書出しiconvだけを一度遅延するC fixtureと実FDのwrite/fsync/close traceで検証する。読込側のiconvと取り違えないようconverterの方向をthread localで追跡する。Nativeは中断時の入力write0に対し、旧Rootは7×8192をwriteしていた。検査passへcallbackを渡し、変換stateをresetせず、入力createより前にneutral interruptを返す。同chunkのerrorと後方errorの順序も保持する。
-- 後方に😀を入力してからfilterすると、元のRoot viewportがG/Goの段階でNativeと異なることが分かった。単に中断の背景を組み直しても直らないため、準備開始前の背景保持と、実端末のviewport更新を分けて直す。Nativeのscreen_invalid分岐はcursor行toplineであり、既存のheadless描画API/testはこのまま保持する。Mainは有効画面のprepare_interactiveを使い、各Event後に表示位置だけを進める。
-- 有効画面の最初のNative PTY24条件を保持して150へ拡張した。上下行を数えるscroll_cursor_botの境界は単なるcursorと旧窓の距離では決まらず、35Gは最下行、36G/45Gは中央になる。対するheadless-esのサイズ指定は画面が有効にならず、高さ23のままだったため実端末の根拠へ混ぜない。四列での観測にはmode bannerを抑えてhit-enterを避ける。80×24の通常設定でのGo/中断/背景は別のMain/Native全frame比較で検証する。
-- CPU entryのtraceより先に描画byteがPTYへqueuedされていてもobserverが未読の場合があった。注入した1.2秒pause内で両側を0.05秒drainし、全frame/cursorの比較を維持する。終了待機も、predicate評価とpollの間に正常終了した場合はpredicateを再確認する。テストの期待値/入力やtimeout上限を緩めない。
+- Native checking_conversion also calls ui_breakcheck when a physical end of line fills a chunk. Verify with a C fixture delaying only ISO-2022-JP output iconv once and actual fd write/fsync/close traces. Track converter direction in thread-local state to distinguish it from read iconv. Native did 0 input writes on interruption, while old Root wrote 7×8192. Pass the callback into the checking pass, keep conversion state, and return a neutral interrupt before input creation. Preserve the order of errors in the same chunk and later chunks.
+- Typing 😀 farther down before filtering showed that Root's viewport already differed from Native at G/Go. Reconstructing the interrupt background alone cannot fix this, so address background preservation before preparation and real terminal viewport updates separately. Native's screen_invalid branch sets topline to the cursor line, while the existing headless render API and tests remain. Main uses active-screen prepare_interactive and advances only display position after each Event.
+- Keep the first 24 active-screen Native PTY conditions and expand to 150. The scroll_cursor_bot boundary counts lines above and below and depends on more than the distance from the cursor to the old window: 35G lands at the bottom, while 36G/45G center. Headless -es size settings kept the screen inactive and height at 23, so exclude them from real terminal evidence. Suppress the mode banner for four-column observations to avoid hit-enter. Verify Go, interrupt, and background at normal 80×24 separately through all Main/Native frames.
+- Rendering bytes were sometimes queued in the PTY before the CPU entry trace but still unread by the observer. Drain both sides for 0.05 seconds within the injected 1.2-second pause and preserve all frame and cursor comparisons. When waiting for exit, recheck the predicate if normal exit occurs between evaluation and poll. Preserve all expected values, inputs, and timeout limits.
 
-- Go/global/変換中断を重ねると、元30条件の外に背景だけの2差が残った。仮のCore task背景snapshotでは表示用のviewportを保持しても、Rendererが実際のviewportを更新し、globalのhistoryがそこから再取得していた。準備中のviewport更新を保留すると新ViewのL22対L39がred→greenになり、Native2対も一致した。独立treeで仮のCore変更3fileを基点へ戻してもView全testとNative2が通ったため、背景snapshot/専用finish引数は除く。入力とbuffer versionの既存境界を使い、Core/Eventの状態を増やさない。EOF表示の中断/通常成功4対も追加し、元30を先頭のまま恒久36へ拡張する。
+- Combining Go, global, and conversion interruption left 2 background-only differences beyond the original 30 conditions. With a provisional Core task background snapshot, the display viewport was retained but Renderer updated the actual viewport, which global history then reread. Deferring viewport updates during preparation moved the new View L22 versus L39 test from red to green and matched both Native pairs. In an independent tree, reverting the 3 provisional Core files to baseline still passed all View tests and both Native pairs, so remove the background snapshot and dedicated finish argument. Use the existing input and buffer version boundaries without adding Core/Event state. Add 4 interrupted and ordinary-success EOF display pairs, expanding the permanent corpus to 36 with the original 30 first.
 
-### 可変reportと置換filterの再描画
+### Variable report and redrawing replacement filters
 
-`report`をglobal整数として追加し、負値は既定2へのresetではなくNativeの1へのfallbackとする。既存のoption検証に`BelowMinimum::Value`を加え、parserへ個別分岐を入れない。Nativeの35設定条件とEx単体で値・scope・照会・部分失敗を比較する。
+`report` is a global integer. Negative values fall back to Native's 1 instead of resetting to default 2. Add `BelowMinimum::Value` to existing option validation without a parser-specific branch. Compare values, scope, queries, and partial failures across 35 Native settings and Ex unit tests.
 
-短いfilterの実端末比較で、行数を減らす通常完了後のfooterがRootだけ残る差を発見した。Nativeへのgdb観測ではdo_filterの報告直前はmsg_scroll=1、報告後のmain loopではkeep_msg=NULLであり、報告自体の出力後に行の再描画で消えていた。Engineの既存message契約を変えず、Rendererが描画済み行数とbuffer/versionを持って一時footerの消去を再現する。元の40比較条件を保持し、行数を保つ40条件を追加する。折返し・長い表示・resizeや他のreport経路へ広げるときは、Nativeの物理画面更新を追加観測してこの判定を見直す。
+A short-filter real terminal comparison found that only Root retained the footer after ordinary completion reduced the line count. Native gdb observations showed msg_scroll=1 just before do_filter reporting and keep_msg=NULL in the main loop after reporting. The report was emitted and then cleared by line redraw. Preserve Engine's existing message contract and have Renderer track rendered line count and buffer/version to reproduce temporary footer clearing. Keep the original 40 comparisons and add 40 that preserve line count. Revisit the rule with additional Native physical screen observations when expanding to wrapping, long output, resize, or other report paths.
 
-### readonly置換のreport判定と中断時件数
+### Readonly substitution report threshold and counts on interruption
 
-Nativeのdo_sub_msgに合わせ、通常の手入力かどうかを件数判定へ含める。globalの外側が手入力でも内部の置換報告は生成入力として扱い、報告を省く場合にもW10と外側commandのACKを保つ。最初のprototypeでglobalにも外側の手入力属性を使ったが、Nativeの単一行3置換/report=1の実画面がW10のみ+ACKとなるため改めた。単数形も閾値0で到達するのでformatterで扱う。
+Include ordinary typed input in count evaluation as Native do_sub_msg does. A substitution inside global is generated input even when the outer global is typed, and omitting its report preserves W10 and the outer command's ACK. The first prototype used the outer typed attribute for global, but Native's real screen for a single line with 3 substitutions and report=1 showed only W10 plus ACK. Handle singular forms in the formatter because a threshold of 0 allows them.
 
-中断時のNative件数は適用済み本文だけの件数ではない。通常置換では先頭行の置換結果を組み立ててからu_savesubのW10へ進むため、SIGINTで本文が不変でもその行の置換数と1行を数える。既存taskから警告時の件数を所有した文字列へ変換し、既存の中断・背景/undo処理の後で表示する。報告に合わせて本文へ編集を追加しない。閾値の取得はfilterと共有し、既存filterの型/下限処理を変えない。
+Native's interruption count can include replacements not applied to the text. Ordinary substitution constructs the first line's result before W10 in u_savesub. Even when SIGINT leaves the text unchanged, count that line's replacements and 1 line. Convert the existing task's counts at warning time to an owned string and display it after existing interruption, background, and undo processing. Keep the reported changes separate from text edits. Share threshold lookup with filters and keep the existing filter type and lower-bound behavior.
 
-### global readの行数集計とNativeのACK描画欠落
+### Global read line counts and missing lines in Native ACK rendering
 
-通常のreadonly global readはhistory_messagesを使い、診断付きだけがreadonly_read_report.completeを使うため、従来の後者だけの固定>2判定では通常readへ届かなかった。成功したfilename報告付きfile readをbuffer付きで記録し、global終端で正味行数を集計する。通常/診断付き、閾値6値、挿入1〜4行と後続deleteを新96条件で検証する。診断のbar取消はsilent! headlessと通常実端末で異なるため、通常入力を正とした。
+Ordinary readonly global read uses history_messages, while only a diagnostic read uses readonly_read_report.complete, so the previous fixed >2 check on the latter missed ordinary reads. Record successful file reads with a filename report and their buffer and compute the net line count at global completion. Verify 96 new conditions for reads with and without diagnostics, 6 thresholds, insertion of 1–4 lines, and subsequent delete. A diagnostic cancels bar continuations differently under headless silent! and ordinary real terminal input. Use ordinary input as the reference.
 
-元15対を維持したところ、報告時点の6差は修正でき、ACK直後の4差が残った。Nativeの送信列は先頭へCSI 2 Lを出した後abcdef/addedだけを描き、nextを送らない。vt100とは別の小さなANSI再生でも全23本文行が一致し、Ctrl-Lでnextが復元する。保存内容は最初から一致するためCoreへ削除を加えない。未解決を隠すobserver正規化や条件除外はせず、全phaseをassertする回帰scriptを残す。新scriptは現状4条件で失敗し、CI登録も未完了のチェックリスト項目として保持する。
+Keeping the original 15 pairs allowed correction of 6 report-time differences, with 4 remaining immediately after ACK. Native emits CSI 2 L at the top, then draws only abcdef and added and does not send next. A small ANSI replay independent of vt100 agreed on all 23 text rows, and Ctrl-L restores next. Saved contents matched from the start, so leave Core text intact. Keep the regression script with assertions for all phases, without observer normalization or condition exclusions. The new script currently fails in 4 conditions, and CI registration remains an open checklist item.
 
 
-## message後のNative部分再描画
+## Native partial redraw after a message
 
-Native Vim 8.2.3995のdrawscreen.c/update_screen・win_updateと実端末観測に合わせ、global file readのACK後は表示セルと近似botlineをViewへ保持する。Core本文へ画面上の行欠落を反映しない。CoreのLineChangesは通知用、Engineの世代とhistory方針は中立データ、セルはViewが所有する。状態を持たないrender APIは保つ。厳密15条件/追加8条件とCtrl-Lで反証し、保持条件が異なるNative観測が出れば見直す。undo後motionの報告保持は別の未完了項目であり、この決定による意図的差異にはしない。
+Following Native Vim 8.2.3995 drawscreen.c/update_screen and win_update plus real terminal observations, retain display cells and approximate botline in View after global file read ACK. Keep screen-only missing lines out of Core text. Core's LineChanges are notifications, Engine's generations and history policy are neutral data, and View owns cells. Retain the stateless render API. Challenge the design with 15 exact conditions, 8 additional conditions, and Ctrl-L, and revisit if Native observations show different retention conditions. Report retention during motion after undo remains separate implementation work outside intentional differences.
 
 
-## 履歴messageと表示位置の有効性
+## History messages and display position validity
 
-Nativeのscreen.cは実際の行scroll時にcmdline再描画を要求し、単なる本文再描画では表示済みの履歴messageを消さない。messageをbuffer versionだけで消す案はro/noroのx/r/J観測で棄却した。Viewに履歴footerを保持し、行対応からscroll有無を判定する。通常のundo時はこの行対応をfooter判定だけに使い、本文の論理描画を保つ。
+Native screen.c requests cmdline redraw on actual line scrolling, while text-only redraw leaves visible history messages. Reject clearing messages based only on buffer version given ro/noro x/r/J observations. Keep the history footer in View and use line correspondence to detect scrolling. During ordinary undo, use correspondence only to judge the footer and retain logical rendering of the text.
 
-Ctrl-Lとresizeはセル破棄が共通でも、Nativeの位置有効性が異なる。gdbで採取したw_lines/topline/botline/cursorを根拠に、Engineのcell世代とgeometry世代を分ける。Viewは近似bottomと実bottomの差で一度だけ再スクロールし、2回prepareの呼出しでも確定位置を保つ。行末の挿入カーソルは本文行を延長しない。見直しは既存全phase/24行比較や追加Native観測で別の有効性遷移が確認された場合。
+Ctrl-L and resize both invalidate cells but differ in Native position validity. Separate Engine cell generations from geometry generations based on w_lines/topline/botline/cursor observed with gdb. View scrolls again only once when approximate and actual bottom differ and retains the settled location even across two prepare calls. An insertion cursor at end of line does not extend the text row. Revisit if existing full-phase or 24-line comparisons or additional Native observations establish another validity transition.
 
 
-## 初期loadの報告名とbuffer名の区別
+## Initial load report name versus buffer name
 
-Native Vim 8.2.3995の起動fileをHOME=cwdで絶対指定した15対の反例では、初期報告は「~/source」だがbuffer名のcwd短縮は既存のまま有効だった。従来のstartup_filenameの決定とassertを保ち、Rootが引数の元表記を別PathとしてEngineへ渡す。初期loadの成功報告だけがその元表記を参照し、手動edit・実file path・buffer番号/名前は継承しない。HOMEの短縮はRootから渡された中立Pathに対するcomponent単位のprefix判定で行い、Engineは環境やfilesystemを読まない。見直し条件はcwd変更・リンク・設定で本文/名前を作った起動経路など、追加Native観測で別の表示名が示された場合。これら未検証経路はfile MVPの残件であり意図的差異ではない。
+In 15 Native Vim 8.2.3995 counterexample pairs using an absolute startup file with HOME=cwd, the initial report was "~/source" and cwd shortening of the buffer name stayed active. Preserve the existing startup_filename decision and assertions. Root passes the argument's original spelling to Engine as a separate Path, consulted only by the initial load success report. Manual edit, actual file path, and buffer number/name keep their own values. Shorten HOME by component prefix comparison on the neutral Path from Root, keeping environment and filesystem reads out of Engine. Revisit if additional Native observations show different labels with cwd changes, links, or startup configuration creating text or names. These unverified paths remain file MVP work outside intentional differences.
 
 
-初期報告の追加で、マクロ記録の開始/終了が描画間に完了するとViewのMessageCacheが古いfile報告を復活させる回帰を発見した。旧interactive20の19条件成功/normal-macro失敗と独立record2、新Viewの中間frameあり/なし・移動対照で切り分けた。記録終了に既存command_line_redraw_generationの加算を追加して伝える。入力やSIGINT処理を変えず、Renderer側の既存世代判定を使う。見直し条件は他の一時mode表示についてNativeとの新しい寿命差が出た場合。i+Esc直後150msの表示差は旧本体でも再現しており、別の未完了項目として保持する。
+Adding the initial report uncovered a regression where View's MessageCache revived a stale file report when macro recording started and ended between renderings. Isolated it through 19 passes and a normal-macro failure in the existing 20 interactive cases, 2 independent record cases, and new View controls with and without intermediate frames and movement. Signal recording end by incrementing existing command_line_redraw_generation. Reuse Renderer generation checks and preserve input and SIGINT behavior. Revisit if other temporary mode displays show new lifetime differences with Native. The display difference 150ms after i+Esc also reproduces in the old executable and remains open separately.
 
 
-## More/read観測の完了条件
+## Completion criteria for More/read observations
 
-最終回帰のtall-spaceで、Nativeの全phaseは前回と一致した一方、RootはSPACE後250msでまだ再描画中の空footerを採取し、次のACK callableが空入力を選んだ。本文/保存は同一で、直後にはACKへ到達していた。Rootを400ms停止させる制御対照で競合を再現し、既存の10秒waitでEnter待ちを確認すると全画面/キー/保存byteが一致した。固定sleepの延長や画面の正規化は行わず、observerに任意のfollowing_readyを加える。既存の独立件数式でSPACEが全40件を完了する場合だけ使用し、残る呼出しは元の既定経路を保つ。見直し条件は他の非同期応答の採取にNative反例が出た場合。任意read/filter混在全体の完了とは扱わない。
+In the final tall-space regression, all Native phases matched the prior run, while Root was still redrawing 250ms after SPACE and the observer captured an empty footer, causing the next ACK callable to choose empty input. Text and saved contents matched and ACK appeared immediately afterward. A control stopping Root for 400ms reproduced the race. Waiting for the Enter prompt with the existing 10-second wait matched all screens, keys, and saved bytes. Add optional following_ready to the observer without extending fixed sleeps or normalizing screens. Use it only when the existing independent count formula says SPACE completes all 40 items. Other calls retain the original default path. Revisit if another asynchronous response observation has a Native counterexample. Arbitrary mixed read/filter behavior remains open overall.
 
 
-## 同じraw readの先行キーと単独ESCの期限
+## Earlier keys and the standalone ESC deadline in the same raw read
 
-初期open後にi+ESCを一度のraw readで送ると、Rootはiの処理前にNormal時の1000ms期限を予約し、Insertへ入ってもtimer_dirtyがfalseで25ms仮表示を選び直さなかった。RootのInputState.timerで、未確定単独ESCとreadyキーが共存する間は旧期限を無効化し、dirtyを維持して先行キーの処理後へ判断を回す。新たなmodeキャッシュやEngineへのI/Oを加えず、同じsliceで本文を変えた場合の既存buffer ID/version判定も使う。旧部分CSI+readyのtimer契約とassertは維持する。見直し条件は他のNative typebuf slice/生成入力/遅着コードで異なる期限遷移が観測された場合。
+Sending i+ESC in a single raw read after initial open made Root reserve the 1000ms Normal mode deadline before processing i. After entering Insert mode, timer_dirty was false and the 25ms provisional display was never selected. In Root's InputState.timer, invalidate the old deadline while an unresolved standalone ESC coexists with ready keys, and leave it dirty so it is evaluated after earlier keys are processed. Reuse existing buffer ID/version checks for same-slice text edits without adding a mode cache or Engine I/O. Preserve the existing timer contract and assertions for partial CSI plus ready keys. Revisit if other Native typebuf slices, generated input, or late codes show different transitions.
 
-新しい同一packetのPTY比較は先行表示中を観測するため、既定でcommand内ESCを1.1秒待つobserverにsettle_command_escape=Trueの任意指定を追加し、新packet条件だけFalseにする。既存の呼出しと旧12条件は変えない。初回の追加比較ではこの待機を見落として期限終了後を採取し、Native即確定と取り違えたため、voidのfull rowと訂正を記録した。元の150ms red/greenと期限前の遅着code復帰を別に検証する。
+To observe the provisional display, add optional settle_command_escape=True to the observer that waits 1.1 seconds by default for ESC in a command. Set it to False only for new same-packet cases. Preserve existing callers and the 12 old conditions. The initial added comparison overlooked the wait, sampled after expiry, and incorrectly inferred immediate Native resolution. Record the void full row and correction. Separately verify the original 150ms red/green and recovery with a late code before the deadline.
 
 
-## 起動設定の最初の行操作とargumentの実体化（診断）
+## First line operation in startup configuration and argument materialization (diagnosis)
 
-設定終了後に変更済みbufferへargument名だけを関連付ける既存経路は、既存fileの後続行を失う。Nativeの通常PTY11条件で保存byteを固定し、Root6不一致/5対照一致を確認した。GDBは最初の挿入のml_replace_lenと行追加のml_append_flagsからopen_bufferへ入ることを示した。したがって、設定前に一括openする案と設定後に末尾を合成する案ではなく、準備済みNative行操作の途中でRootへLoadを依頼して継続する形を検討する。実装は未着手で、具体的な停止境界/undo/報告の未検証点をdocs/startup-lazy-load-plan.mdへ残す。
+The existing path associates only the argument name with a modified buffer after configuration ends, losing subsequent lines from the existing file. Pin saved bytes for 11 ordinary Native PTY conditions and confirm 6 Root mismatches and 5 matching controls. GDB showed entry to open_buffer from the first insertion's ml_replace_len and line addition's ml_append_flags. Consider requesting Load from Root during a prepared Native line operation and then resuming, rather than opening everything before configuration or appending a synthetic tail afterward. Implementation has not started. Record outstanding questions about the precise suspension boundary, undo, and reports in docs/startup-lazy-load-plan.md.
 
-headlessのNativeではfileio.cのexmode_activeにより読込後cursorが末尾へ移る。通常PTYは先頭であり、複数設定や101ASCII/Unicode後続の保存結果が異なる。headlessの値をPTY期待へ流用した初回11条件はvoidとしてpartialを保持し、両方の観測を消さず区別する。見直し条件は通常端末で新しい行操作/入力バッチ/名前の反例が出た場合。未実装を既知の意図的差異や人の確認待ちへ移さない。
+In headless Native, fileio.c exmode_active moves the cursor to the end after loading. Ordinary PTY starts at the top, producing different saved results for multiple settings and following 101ASCII/Unicode input. Mark the initial 11 cases that reused headless values for PTY expectations as void and retain partial results and both observation sets. Revisit on new ordinary-terminal counterexamples for line operations, input batches, or names. Keep implementation work open outside intentional known differences and items awaiting human verification.
 
 
-## 2026-11-11 起動設定中のargument遅延読込と初期画面
+## 2026-11-11 Lazy argument loading during startup configuration and initial screen
 
-前の「設定が編集したbufferへ起動名とmetadataだけを結び付ける」規定をNative通常PTYの実測へ合わせて修正する。Nativeは準備済み行置換/行追加からopen_bufferへ入り、後続行を読み込み、同じnormalと次の設定で使う。Engineは準備済み操作と既存キューを止め、Rootの非同期Load後に同じundoグループ内でLoadedと行操作を順に適用する。undoは読込前の空を復元する。CoreへI/Oを入れず、missingの回復候補は既存findと同じ走査・判定を共用し、候補確認だけではbackup本文を開かない。
+Revise the earlier rule linking only the startup name and metadata to the buffer edited by configuration, based on ordinary Native PTY observations. Native enters open_buffer from a prepared line replacement or addition, reads subsequent lines, and uses them in the same normal command and the next setting. Engine pauses the prepared operation and existing queue, then applies Loaded and the line operation in order in the same undo group after Root's asynchronous Load. Undo restores the pre-load empty buffer. Keep I/O out of Core and reuse the existing find scan and checks for missing-file recovery candidates. Candidate checks alone never open backup text.
 
-設定中のfile報告は一般のsource診断と分け、初期描画前のblank canvasでACKし、その後に本文を描画する。既存HistoryOutputの初期画面originだけを追加し、一般のpagerやinterrupt_inputは保持する。Native25条件で旧11/追加の明示edit・移動・20/40列・Directory・文字Ctrl-C・OS SIGINT・長い名前を全画面/ACK/byteまで照合した。時刻を含むundo結果は、両子processのtime/CLOCK_REALTIMEだけを1000へ固定するテストfixtureで比較し、Rust SystemTimeと実Instant進行を別に検証する。製品の時計設定や入力deadlineを変更しない。
+Separate file reports during configuration from ordinary source diagnostics and acknowledge them on a blank canvas before the first text frame. Add only an initial-screen origin to existing HistoryOutput and preserve the general pager and interrupt_input. Compared full screens, ACK, and bytes in 25 Native conditions, including the old 11 and explicit edit, movement, 20/40 columns, Directory, character Ctrl-C, OS SIGINT, and long names. For timed undo output, use a fixture that fixes only time/CLOCK_REALTIME to 1000 in both child processes. Verify Rust SystemTime and actual Instant progression separately. Keep product clocks and input deadlines unchanged.
 
-DirectoryはNative fileio.cのNOTDONEであり、ml_replace_lenが止めるFAILとは異なる。準備済み編集を適用するskip通知を、Rootの通常読込失敗や回復候補エラーと分ける。permissionの実測は最初の挿入破棄とW10/readonlyを伴い、警告・後続入力の所有は残件として保存する。再検討条件は、同じnormal内の後続入力、他の最初の行操作、read failure/readonly、early filename、取消/resizeで、この境界や出力所有がNativeと一致しない場合である。局所成功でfile MVPや全goalを完了にしない。
+Directory is Native fileio.c NOTDONE, distinct from FAIL, which stops ml_replace_len. Distinguish a skip notification that applies the prepared edit from Root's regular load failure or a recovery candidate error. Actual permission failure discards the first insertion and brings W10/readonly. Keep ownership of the warning and subsequent input open. Revisit if the boundary or output ownership differs from Native for later input in the same normal command, other first-line operations, read failure/readonly, early filename, cancellation, or resize. Local success leaves the file MVP and overall goal open.
 
 
-## 2026-11-11 未読込argument名とExのundo保存範囲
+## 2026-11-11 Unloaded argument names and Ex undo save ranges
 
-起動設定でedit %/#1/%:p/引数省略を実行すると、Nativeは未読込argument名を使って設定内で開く。Rootは既存buffer_namesだけを見て展開エラーを出し、設定終了後に開いていた。予約と待機中のLoad要求が持つpathを名前参照APIのfallbackへ渡し、実file stateや本文を名前参照のために先行生成しない。明示editが通常I/Oを開始すると予約を解除し、通常Loadで名前/codec/metaを確定する。これは参照APIと明示editの修正であり、暗黙read/writeや最初のEx行操作をすべて実装したという規定ではない。再検討条件は名前解決・buffer切替・失敗/取消・同名alternateの反例である。
+Running edit %/#1/%:p or omitting the argument in startup configuration makes Native open the unloaded argument name during configuration. Root looked only at existing buffer_names, reported an expansion error, and opened it after configuration. Pass the path in the reservation and pending Load request as a fallback to the name lookup API, without creating actual file state or text merely to resolve a name. Clear the reservation once explicit edit starts regular I/O, then establish name, codec, and metadata through regular Load. This fixes name lookup and explicit edit. Implicit read/write and other first Ex line operations remain open. Revisit with counterexamples for name resolution, buffer switching, failure/cancellation, or an alternate with the same name.
 
-Native通常PTYとu_savecommon/ml_append_flags/ml_replace_lenのGDB stackを照合すると、readのundoはabc、0readはend、置換は空の先頭行と後続行を残す。readの末尾までを指すue_bot=0、0readの行数差から計算するue_bot、置換の固定newbot=2という保存範囲の違いによる。Insertのundoで空へ戻す実装を流用したり、設定の前にargument全体を開く実装ではこの契約を保てない。新10条件を独立期待付きの有効redとして残し、Coreの純粋な行保存/undo entryとEngineの非同期停止・再開を次に設計・検証する。filesystemは引き続きRootが所有する。未実装は意図的差異や人の確認待ちへ移さない。
+Comparing ordinary Native PTY with GDB stacks for u_savecommon/ml_append_flags/ml_replace_len showed that undo for read leaves abc, 0read leaves end, and substitution leaves an empty first line plus subsequent lines. This follows their distinct saved ranges: ue_bot=0 through the end for read, ue_bot calculated from the line-count change for 0read, and fixed newbot=2 for substitution. Reusing Insert undo to return to empty or opening the whole argument before configuration cannot preserve this contract. Keep the 10 new cases as valid red tests with independent expectations, then design and verify Core's pure line save/undo entry and Engine's asynchronous pause/resume. Root retains filesystem ownership. Keep unimplemented work outside intentional differences and items awaiting human verification.
 
 
-## 2026-11-11 読込前の行保存と物理変更通知の分離
+## 2026-11-11 Separate pre-load line saves from physical change notifications
 
-Nativeの最初のread/0read/置換は、u_savecommonのtop/bot/newbotにより、Loadedのどこまでをundoへ含めるかが異なる。Coreの通常applyが記録する全byte inverseを変更せず、保存済み行範囲用のprepare_line_undo/apply_with_line_undoを追加する。行内容・保存時line_count・固定/動的終端・Snapshot/版/headerを予約し、読込後の物理Transaction群は共有Ropeの作業bufferで検証する。公開時に保存範囲だけをundo/redoへ結び、返す物理ChangeNoticeはそのままにする。I/O・codec・file名をCoreへ持ち込まない。
+Native's first read/0read/substitution include different portions of Loaded in undo according to u_savecommon top/bot/newbot. Keep the full byte inverse recorded by ordinary Core apply and add prepare_line_undo/apply_with_line_undo for the saved line range. Reserve line contents, saved line_count, fixed/dynamic end, and Snapshot/version/header. Validate the post-load physical Transactions in a working buffer with a shared Rope. On publication attach only the saved range to undo/redo and return physical ChangeNotice as before. Keep I/O, codecs, and filenames out of Core.
 
-保存済みentryに先行byte編集がないことを要求し、予約が古い場合や後続編集/終端が不正な場合は本文・marks・版・履歴を公開しない。予約破棄後の空headerはNativeの失敗/空readのために保持する。Native EMPTYは復元後も本文が空の場合だけ戻す。新13と1837Rust/全8gateでCore契約を検証したが、Root/Engineはまだ使わず永久10差は残る。次は別workspaceで有効redにしたEngine4から所有付きのread待機・再開を接続する。見直し条件は他の保存範囲/複数行の最初の物理操作/readonly・取消で、この予約またはundo/redo範囲がNativeと異なる反例である。
+Require that the saved entry has no preceding byte edit and publish no text, marks, version, or history if the reservation is stale or a later edit or endpoint is invalid. Keep an empty header after dropping the reservation for Native failure and empty-read cases. Restore Native EMPTY only if text remains empty after restoration. Verified the Core contract with 13 new cases, 1837 Rust tests, and all 8 gates. Root/Engine do not use it yet, so 10 permanent differences remain. Next wire owned read suspension and resumption from 4 valid red Engine cases in a separate workspace. Revisit with Native counterexamples involving other save ranges, multiline first physical operations, or readonly/cancellation.
 
 
-## 2026-11-11 起動read継続と保存完了の観測境界
+## 2026-11-11 Startup read continuation and save-completion observation boundary
 
-起動readの最初のappendでは、取得済みreadと未読込argumentの二つのI/Oを区別する。元read要求・Loaded・empty属性・PreparedLineUndoを所有したBox継続を第二PendingLoadへ入れ、argument読込完了後にCoreへ物理Load/appendを適用し、元readのEx継続へ戻す。空/失敗readには第二Loadを出さず予約と空headerを保持する。取消は両段を対象にする。回復/往復警告・argumentのcodec/meta/readonlyとread ++editの上書き規則を保ち、報告名は既存HOME短縮を共有する。Nativeのnested readは変更markをappend開始行へ置き、操作終端/報告件数にはargumentの追加行も含める。見直し条件は他の最初の操作/marks/複数read/取消/codecの反例である。未読込global・fixendofline・置換・permission等をこの単位の成功へ含めない。
+At the first startup read append, distinguish the completed read and unloaded argument as separate I/O operations. Put a boxed continuation that owns the original read request, Loaded, empty attribute, and PreparedLineUndo into the second PendingLoad. After argument load, apply the physical Load and append to Core and return to the original read's Ex continuation. Empty or failed reads issue no second Load and keep the reservation and empty header. Cancellation covers both stages. Preserve recovery and round-trip warnings, argument codec/meta/readonly, read ++edit override rules, and shared HOME shortening for report names. Native's nested read places the change mark on the first appended line and includes added argument lines in the operation end and report counts. Revisit with counterexamples for other first operations, marks, multiple reads, cancellation, or codecs. Unloaded global, fixendofline, substitution, and permission remain outside this unit's success.
 
-履歴UIの前置:wは、source byte一致だけでは完了を判定しない。rename後のdirectory syncを700ms遅らせると、旧6aと現CLIで本文が正しく保存されていてもpost/ACKが保存中になることを再現した。既存の10秒deadline内で本文cursorへの復帰も待つ。元44条件/打鍵/全比較/400ms書込前遅延を維持し、directory遅延のex-number/global-zero-time対照を追加する。初回27群のUI失敗と未到達後段を後の成功で相殺せず、原本を別保存する。見直し条件は同じ本文cursorが未完了の保存中にも現れる反例であり、長い固定sleepや再試行へ置き換えない。
+A preceding :w in history UI verification requires more than matching source bytes to establish completion. Delaying directory sync after rename by 700ms reproduced post/ACK still occurring during save in both old 6a and current CLI even though the text was saved correctly. Also wait for the cursor to return to the text under the existing 10-second deadline. Preserve the original 44 conditions, keystrokes, comparisons, and 400ms pre-write delay, and add directory-delay controls for ex-number/global-zero-time. Archive the initial 27-group UI failure and unreached later stages separately from later successes. Revisit if the same text cursor appears before save completion, and keep the condition-based wait instead of a longer fixed sleep or retry.
 
 
-readonly readのPTY観測も、警告のISIG解除だけでは非同期Loadの完了としない。元12×3条件/打鍵/警告の時間境界/全比較を保ち、診断付きreadはhit-enter、通常readは本文cursor復帰まで既存10秒のwaitで待つ。二度目のsource readだけを700ms遅らせ、通常read・診断付き通常/QUIT・診断によるbar取消の4対/8観測で、全画面/ACK/独立保存byte/元file/終了/復元を照合する。Native/旧6a/現CLIで完了前の採取を再現し、単なる再試行や長い固定sleepにしない。最終27のread1失敗と未到達後段も原本に保持する。
+The readonly read PTY observer also requires more than release of warning ISIG to establish asynchronous Load completion. Keep the original 12×3 conditions, keystrokes, warning timing boundaries, and all comparisons. Within the existing 10-second wait, wait for hit-enter for diagnostic reads and cursor return to the text for ordinary reads. Delay only the second source read by 700ms and compare full screens, ACK, independently expected saved bytes, original files, exit, and restoration for 4 pairs and 8 observations covering ordinary read, ordinary/QUIT diagnostic reads, and bar cancellation due to diagnostics. Reproduce premature capture on Native, old 6a, and current CLI, keeping condition-based observation. Retain the read1 failure and unreached later stages from the final 27 in the original records.
 
 
-## 2026-11-11 起動置換の準備済み本文の所有
+## 2026-11-11 Ownership of prepared text in startup substitution
 
-通常行置換のplanned行をPendingLoadへ所有し、Ex executorがLoad effectを一度取り出してdefer_ex_after_loadへ元barを結ぶ。元の空行へ準備した置換をLoaded本文へ再検索せず、plain/splitのNativeで異なるundo範囲を保持する。Core productionの変更は不要で、prefixの保存と読込後tailの通常Saveを組み合わせる。prefixをSubstitute通知へ通すと元行境界assertを満たさないため、物理読込/prefixと行全体の置換を区別する。Native marks8/multi10状態でcursorと操作範囲を固定した。成功報告は元Loadedの情報を使って既存Root経路でACKし、取消/失敗/遅着時にbarを再開しない。1865Rust/全8gate・通常PTY10/旧40は通過したが、固定28群/最終監査は未了。確認付き/複数行regex/特殊join等の別経路とcodec/print/回復の組合せは引き続き残件とする。見直し条件はこれらの反例であり、局所成功でfile MVPや全goalを閉じない。
+Let PendingLoad own the planned lines for ordinary line substitution. The Ex executor takes the Load effect once and attaches the original bar continuation to defer_ex_after_load. Use the substitution prepared for the original empty line without searching Loaded text again, and preserve Native's different undo ranges for plain and split substitutions. Core production code needs no changes: combine the prefix save and ordinary Save for the post-load tail. Passing the prefix through Substitute notification violates the original line-boundary assertion, so distinguish physical load/prefix from whole-line replacement. Pin cursor and operation range with Native marks8 and multi10 states. Use original Loaded information for the success report and ACK via the existing Root path. Keep bar continuations canceled on cancellation, failure, and late arrivals. 1865 Rust tests, all 8 gates, 10 ordinary PTY cases, and the old 40 passed. The pinned 28 groups and final audit remain pending. Confirmation, multiline regex, special joins, and combinations with codecs, print, or recovery remain open and are reasons to revisit. File MVP and the overall goal remain open.
 
 
-read/filterの差分観測では、W10の有無を80+120msのrawから推測せず、固定caseの期待として渡す。現102条件ではread-globalの/^a/がどの行にも一致しない6条件だけが警告なしで、他96条件は警告ありである。この規則は前commitのNative全102状態と照合する。Nativeをcommand投入直前から300ms停止する対照で、自動判定がFalseになった後のW10到着によるassert失敗と、明示Trueによる元10秒waitでの成功を確認した。共通helper・入力/corpus・全比較・警告なしassert・deadlineは保ち、callerの期待値だけを明示する。初回失敗の末尾rawと後続対照の完全rawを区別し、原本の未保存を後の採取で補ったとはしない。
+For read/filter differential observations, pass the expected presence of W10 for each fixed case without inferring it from 80+120ms of raw output. Of the current 102 conditions, only 6 read-global cases where /^a/ matches no lines lack a warning. The other 96 have one. Check this against all 102 Native states from the previous commit. A control that stopped Native for 300ms immediately before command injection confirmed the assertion failure when W10 arrived after automatic classification as False, and success with explicit True and the original 10-second wait. Keep the shared helper, inputs/corpus, all comparisons, no-warning assertion, and deadline. Only make caller expectations explicit. Keep the original failure's tail raw and later control's complete raw distinct, since the latter does not recover the missing original.
 
 
-## 2026-11-11 未読込起動argumentのglobal第一pass
+## 2026-11-11 First global pass for an unloaded startup argument
 
-Native Vim 8.2の起動設定内では未読込bufferの論理行数は0であり、globalの第一passは行を選ばない。Coreが編集用に持つdummy空行1をそのまま対象にすると、g/^/やv/x/が誤って本文を実行しargument Loadを始める。起動予約が現bufferを所有し、版0かつ空である間だけ走査終端を開始行へ揃える。patternのcompile/履歴更新は保持し、読込済み空bufferは通常どおり一行を走査する。Native13状態とExのg/v対照で確認した。
+During startup configuration in Native Vim 8.2, an unloaded buffer has 0 logical lines and global's first pass selects none. Using Core's one dummy empty editing line directly would incorrectly execute g/^/ or v/x/ and trigger argument Load. Set the scan end to the starting line only while the startup reservation owns the current buffer and it is empty at version 0. Keep pattern compilation and history updates, and scan one line as usual in a loaded empty buffer. Verified with 13 Native states and Ex g/v controls.
 
-対象なしのNative報告はsmsgの情報であり、起動後のfile報告に上書きされる。Rootがこれを設定エラーへ蓄積すると不要なEnter待ちが発生するため、未読込global報告だけ現在messageとの所有一致で識別し、設定エラーの蓄積から除く。既存edit_file_report_visibleと同じ所有照合を使う。通常bufferの既存報告は変更しない。通常PTYの元10を前置した14条件で全画面/cursor/全ACK/保存byte/元file/終了/復元が一致した。一般の情報/エラー分類、未読込でないglobalの報告文言、他の起動操作の完了へは広げない。見直し条件は後続設定や別bufferへの切替での情報保持の反例である。
+Native's no-match report is smsg information overwritten by the file report after startup. Accumulating it as a Root configuration error creates an unnecessary Enter prompt. Identify only unloaded global reports by ownership match with the current message and exclude them from startup error accumulation. Reuse the same ownership check as existing edit_file_report_visible. Keep existing ordinary buffer reports. In 14 ordinary PTY cases with the original 10 first, full screen, cursor, all ACKs, saved bytes, original file, exit, and restoration matched. General information/error classification, loaded global report wording, and other startup operations remain outside coverage. Revisit if subsequent configuration or switching buffers gives a counterexample for information retention.
 
 
-## 2026-11-11 起動putの準備済み計画と全buffer undo
+## 2026-11-11 Prepared startup put plan and whole-buffer undo
 
-Nativeの起動設定内では、文字単位putは準備した文字で読込後の先頭行を置換し、行単位putは読込後の先頭行の前後へ挿入する。どちらもundoは読込前の空buffer全体へ戻り、通常行置換の保存範囲とは異なる。PutPlanをPendingLoadへ所有し、LoadedのSaveとputのContinueを連結する。読込後にレジスタを再参照せず、通常putの最終Transaction/marks/cursor処理を共有する。Insert用のrecord/insert_undo_savedはputへ流用しない。元Native13を前置した20/30/31状態、新Ex6、元14を前置した通常PTY23で本文/undo/cursor/marks、Load取消/遅着/失敗/重複・register所有、options/meta/readonly/往復警告と実保存を検証した。矩形put/回復/codecの全組合せは未検証または未実装で、全putやfile MVPを閉じない。
+In Native startup configuration, characterwise put replaces the first loaded line with prepared characters, and linewise put inserts before or after the first loaded line. Both undo to the entire pre-load empty buffer, distinct from the saved range of ordinary line substitution. Give PendingLoad ownership of PutPlan and join Loaded Save to put Continue. Reuse normal put's final Transaction, marks, and cursor without rereading the register after load. Keep Insert record/insert_undo_saved separate from put. With 20/30/31 states prefixed by the original 13 Native cases, 6 new Ex cases, and 23 ordinary PTY cases prefixed by the original 14, verify text/undo/cursor/marks, Load cancellation/late arrival/failure/duplicate, register ownership, options/meta/readonly/round-trip warning, and actual saves. Combinations of blockwise put, recovery, and codecs remain unverified or unimplemented. Overall put and file MVP stay open.
 
-空/blackhole registerのNative modifiedは1、欠損は0である。version0を期待した追加testの誤りを原Native値から訂正し、製品の空put経路は変更しない。追加失敗時のsourceとstdoutを独立file保存せずtool応答/進捗記録だけが残る範囲を明示する。見直し条件は矩形/原byteやcodec、途中取消、別windowの反例である。
+Native modified is 1 for empty/black-hole registers and 0 for absent registers. Correct the added test's mistaken version 0 expectation using the original Native result, and preserve the product's empty-put path. Document that only tool output and progress records remain for the additional failure, with no separate file recording source and stdout. Revisit for blockwise, original bytes or codecs, mid-command cancellation, or another window.
 
 
-起動putの初回28差分群は27成功/undolistのsaved/before1失敗だった。完全Native rawを保全し、Native第二fsyncだけを600ms遅らせた独立対照で、元の固定採取ではfile名表示の途中となり、保存完了＋本文cursor復帰後はRoot全画面へ一致すると確認した。従って製品のputや履歴処理を変更せず、undolist observerのsavedだけに既知の保存完了報告/本文cursorを待つ処理と保存byteの独立assertを追加する。元42/全比較/時間閾値を維持し、元の失敗と修正後の影響群・遅延対照を別原本に残す。
+The first 28 startup-put differential groups yielded 27 passes and 1 undolist saved/before failure. Preserve complete Native raw output. An independent control delaying only Native's second fsync by 600ms showed the original fixed sample caught the filename mid-display, and waiting for save completion plus cursor return to text matched the full Root screen. Keep product put and history logic unchanged, adding only a known save-completion report and text-cursor wait and an independent saved-byte assertion for undolist observer's saved phase. Retain the original 42, all comparisons, and time thresholds. Archive the original failure separately from the corrected affected group and delay control.
 
 
-## 2026-11-11 起動矩形putの入力所有と読込前の行保存
+## 2026-11-11 Ownership of startup blockwise put input and pre-load line saves
 
-文字/行単位putの計画だけでは、矩形の後続行を取得した本文へ挿入するNativeの挙動を表せない。BlockPutPlanを独立variantとし、register/count/方向/幅とcolumns/ambiwidthを所有する。開始時の空先頭行を同じ入力で扱い、後続行はLoaded本文へ適用する。通常のpadding/insertion/overflow/marks/cursor計算は共有し、Core/View/Root I/Oへ例外を入れない。元36を前置した39/41/43状態と新Ex9で空・Tab・count・Unicode幅、待機中のregister/ambiwidth変更、取消/遅着/失敗、metadata/readonly/回復警告の優先を検証した。
+Characterwise and linewise plans cannot represent Native inserting later block rows into loaded text. Add a separate BlockPutPlan variant owning register/count/direction/width and columns/ambiwidth. Process the initial empty first line with the same input and apply subsequent rows to Loaded text. Share ordinary padding, insertion, overflow, mark, and cursor calculations without exceptions in Core/View/Root I/O. In 39/41/43 states prefixed by the original 36 and 9 new Ex cases, verify empty/Tab/count/Unicode width, register/ambiwidth changes while waiting, cancellation/late arrival/failure, and precedence of metadata/readonly/recovery warnings.
 
-実file差分12の初回ではundo後の終端markだけがNative2行目/Root3行目となった。読込後に通常blockの行保存を行うとmin(rows+1,loaded line_count)=3が追加され、CoreのLineChange集計へ入るためだった。読込前に元bufferの保存を行い、再開時に重複保存をしないことで、元通常呼出しの保存とNative markを両立する。初回full raw/全12/sourceを残し、修正後12とredoを追加した13が本文/cursor/marks/modified/options/実保存byteで一致した。差分13はCI登録し、ex-driverの新入口は任意trueだけに限定する。全codec組合せ・他の起動操作/M3-M5の完了へは広げない。見直し条件は複雑な原byte/幅境界、複数buffer/取消の反例である。
+The first 12 real-file comparisons differed only at the end mark after undo, with Native on line 2 and Root on line 3. Normal block line saving after load added min(rows+1,loaded line_count)=3 to Core LineChange aggregation. Save the original buffer before loading and skip the duplicate save on resumption, preserving ordinary caller saving and the Native mark. Keep the first full raw output, all 12 cases, and source. After the fix, 12 cases and 13 with added redo matched text/cursor/marks/modified/options and actual saved bytes. Add the 13 differential cases to CI and make the new ex-driver entry opt-in with true. Full codec combinations, other startup operations, and M3–M5 remain open. Revisit on complex original byte or width boundaries, multiple buffers, or cancellation counterexamples.
 
 
-## 2026-11-11 EOF後ACKの完成キーと通常半画面移動
+## 2026-11-11 Complete keys in post-EOF ACK and Normal mode half-screen movement
 
-改行なし受諾後のraw ACKを行末待ちで読むと単独キーの解除が遅れ、再解釈や自動Enter挿入は分割UTF8と後続入力を変える。既存InputStateが完成キーまで所有し、ACKで消費しないキーは状態ごとMainへ渡す。Native11条件で:直後は空本文、分割UTF8は完成までACK保持、その後のmappingとburst継続を確認した。SIGINT側のcanonical ACKへの適用は今回の検証範囲に含めない。
+Reading raw ACK after accepting a missing newline while waiting for end of line delays standalone keys. Reinterpretation or automatic Enter insertion also changes split UTF8 and subsequent input. Let existing InputState own input until a complete key and pass keys not consumed by ACK to Main with decoder state intact. In 11 Native conditions, verify empty text immediately after :, ACK retained until split UTF8 completes, and subsequent mapping and burst continuation. Applying this to the SIGINT canonical ACK is outside verification here.
 
-ACKから渡ったCtrl-Dは通常モードで未実装だったため、ケースを外さずWindowの半画面countとNative move.cの画面行数消費を実装した。Native8条件で論理行と折返し、番号/Tab/Unicode/制御文字、末尾のcursor移動を比較し、未完下端行の@表示とEOFで後続macroを止める独立回帰も追加した。Ctrl-U、skip行/resize/Source等の全交差は未完了。見直し条件は長い行・別buffer・特殊幅や初期ACKの検索/resizeとの交差で反例が出ること。
+Ctrl-D passed through ACK was unimplemented in Normal mode. Keep the case and implement Window's half-screen count and screen-line consumption from Native move.c. Compare logical lines and wrapping, numbers/Tab/Unicode/control characters, and end-of-file cursor motion in 8 Native conditions. Add independent regression for @ on an incomplete bottom line and stopping subsequent macro input at EOF. Ctrl-U and combinations with skipped lines, resize, and Source remain open. Revisit for long lines, other buffers, special widths, or combinations of initial ACK with search or resize.
 
 
-## 2026-11-11 canonical確認recordの残byteと後続Source
+## 2026-11-11 Remaining bytes in canonical confirmation records and subsequent Source
 
-回答1文字で確認が終わっても、残byteは同じrecordに属する通常入力であり破棄しない。RootがVecDequeと改行属性を所有し、次質問があれば1回答ずつ渡し、設定完了後は既存InputStateへ残byteを一度だけ投入する。Native15条件でyx/改行/分割UTF8、次recordの回答、Source後続normalとquitを比較した。初回探索8の保存期待はNative観測後に固定し、元の失敗/全比較を保持する。
+Even when one answer character ends confirmation, remaining bytes are ordinary input from the same record and must be preserved. Root owns a VecDeque and the newline attribute, sends one answer at a time if another question follows, and feeds remaining bytes to existing InputState once after configuration finishes. Compare yx/newline/split UTF8, the next record's answer, and Source's subsequent normal and quit in 15 Native conditions. Pin save expectations for the initial 8 probes after Native observation and retain all comparisons and original failures.
 
-途中Loadの報告は次質問で消費し、最後のACKで再scrollしない。通常readの新規file報告は保持するが、確認受諾に伴うNewは消してscrollするため、Readを別variantにし、現在bufferのmetaや文字列末尾から報告の出所を推定しない。Nativeのmsg_use_printf/msg_clr_eos_force/gotocmdlineに合わせ、実frameのreport scrollと前本文の論理cacheを分ける。最後の物理出力cursorから下が消えてもcacheは残る。単独QuitはACKを要求せず、全画面端末を開始する前に返す。見直し条件はresize/割込み、複数Load/別buffer、長い質問・報告での反例。
+Consume an intervening Load report in the next question without scrolling again at the final ACK. Keep the new-file report for ordinary read. Confirmation acceptance clears New and scrolls, so use a separate Read variant without inferring report origin from current buffer metadata or string suffix. Following Native msg_use_printf/msg_clr_eos_force/gotocmdline, separate real-frame report scrolling from the previous text's logical cache. Keep the cache even if the display below the last physical output cursor is erased. Standalone Quit requires no ACK and returns before starting the full-screen terminal. Revisit with counterexamples for resize/interrupt, multiple Loads or buffers, or long questions and reports.
 
 
-## 2026-11-11 複数確認時のサイズ・実端末とcacheの差
+## 2026-11-11 Size, real terminal, and cache differences during multiple confirmations
 
-Native screenalloc(doclear=false)は新cacheの各行へold_row=new_row+(old_rows-new_rows)をコピーする。実端末の表示は左上に残るため、両方を同じ座標でclipするとresize後の本文やtilde、消去範囲が変わる。Rootはcanonical record完結後の次質問と最終ACKでsizeを取得し、Viewはcacheだけを下端揃えで比較する。NonTextの空白属性と最後の物理本文出力位置も共通の差分走査で扱う。
+Native screenalloc(doclear=false) copies old_row=new_row+(old_rows-new_rows) into each new cache row. The real terminal display stays at the top left. Clipping both in the same coordinates changes text, tildes, and the cleared area after resize. Root reads size at the next question after a canonical record completes and at final ACK. View bottom-aligns only the cache for comparison. Use the same diff scan for NonText blank attributes and the last physical text output position.
 
-cooked echoと、遅延Load開始時に出るfile名prefixは論理cacheに存在しない。次質問の全Frame再送で消さず、実端末へprefix/reportを出してから差分描画し、Nativeのmsg_clr_eosと同じ出力位置から消す。確認中SIGINTのACKもraw scopeが完成キーを所有してMainへ渡し、診断はCR/LFを明示する。最終Native103比較（新16を含む）・設定11で画面/属性・取消・保存/復元を確認したが、初期I/O割込みは旧経路のまま残す。見直し条件はACK自体のresize、長い名前/本文や複数Loadとの交差で反例が出ること。
+Cooked echo and the filename prefix at the start of lazy Load are absent from the logical cache. Preserve them without resending an entire Frame at the next question. Emit prefix/report to the real terminal before differential rendering, then clear from the same output position as Native msg_clr_eos. For SIGINT ACK during confirmation, the raw scope also takes ownership of complete keys and passes them to Main. Specify CR/LF in diagnostics. Final verification across 103 Native comparisons including 16 new ones and 11 configurations checked screens/attributes, cancellation, saves, and restoration. Initial I/O interrupt remains on the old path. Revisit for ACK resize or combinations with long names/text or multiple Loads.
 
 
-## 2026-11-11 置換文字列のliteral CRと観測の初期状態
+## 2026-11-11 Literal CR in replacement strings and initial observation state
 
-Native vim_regsub_bothはordinary CRを行分割用の出力へコピーし、引用CRと捕捉由来のCRだけをbackslashで保護する。共通のcase::write_quotedを変えると捕捉/filenameへ広がるため、Replacement compileのordinary CRをbuffer modeだけ既存の内部改行へ変換する。保存する履歴sourceは元のCRを保つ。headless Nativeの初期前位置markは未定義でNormal Editorの既定値と異なるため、Source比較はnormal m'を両方へ先行させ、全71markを比較する。初期値を無断で期待へ上書きせず、旧6の観測も残す。
+Native vim_regsub_both copies ordinary CR to line-splitting output, escaping only quoted CR and captured CR with backslash. Changing shared case::write_quoted would affect captures and filenames, so convert ordinary CR to the existing internal newline only in Replacement compilation for buffer mode. Keep original CR in stored history source. Headless Native starts with an undefined previous-position mark, unlike the Normal Editor default. Run normal m' first on both sides for Source comparison and compare all 71 marks. Preserve the old 6 observations and establish initial values through the fixture.
 
-確認PTYのraw/CSI除去列には、前frameの同じcellを再利用した文字が出ない。元の145ケースは変更せず、全受信履歴を端末parserへ渡して質問を判定し、新しい受信fragmentのcursor-showも要求する。修正前/今回版の両実行物で同じ位置のl再利用を再現し、旧raw判定はfalse、完全frameは正しいことを確認した。保存/復元と10秒期限は保ち、全raw/質問frameと途中失敗を記録する。これはobserver修正であり、production描画の変更ではない。Native UB10は未解決として残す。見直し条件はliteral制御文字や履歴展開・引用、端末差分の観測で反例が出ること。
+Confirmation PTY raw output with CSI stripped lacks characters reused from the same cell in the previous frame. Keep the original 145 cases, pass all received history to the terminal parser to identify the question, and also require cursor-show in the new fragment. Both executables, before this fix and current, reused l at the same position. The old raw test returned false while the complete frame was correct. Preserve save/restoration checks and the 10-second deadline and record all raw output, question frames, and intermediate failures. This changes the observer only. Native UB10 remains unresolved. Revisit if literal control characters, history expansion or quoting, or incremental terminal observation reveals a counterexample.
 
 
-## 2026-11-11 quitのウィンドウ番号と後置count
+## 2026-11-11 Window addresses and trailing count for quit
 
-NativeのquitはEX_RANGE/EX_COUNT・ADDR_WINDOWSであり、先頭の2q!は単一windowでE16、q! 2は正のcountとして最後のwindowを閉じる。Rootの全range/全argument拒否をやめ、M3の既存単一windowドメイン(現在/最終=1)でrangeを検証し、後置の非0数字列をcountとして受理する。巨大countをusizeへ変換せず、単一windowを選ぶというNativeの結果だけを保持する。buffer行range resolverの既存offset計算を使うが、lookupはmark/検索を拒否し、Editorの現在行を書き換えない。M4では実際のwindow一覧と選択へ置き換える。見直し条件は複数window実装、巨大な先頭アドレス、逆順rangeの対話確認の接続時に反例が出ること。
+Native quit uses EX_RANGE/EX_COUNT and ADDR_WINDOWS. Leading 2q! yields E16 with one window, while q! 2 uses a positive count and closes the last window. Replace Root's blanket range/argument rejection with validation in M3's existing single-window domain (current/last=1), and accept trailing nonzero digits as a count. Keep Native's selection of the single window without converting huge counts to usize. Reuse the buffer line-range resolver's offset calculation, but reject mark/search in lookup and preserve Editor's current line. M4 will use the actual window list and selection. Revisit when implementing multiple windows, huge leading addresses, or interactive confirmation of reversed ranges.
 
-独立7の最初の1quit!拒否予測はNativeでmissし、原本を残して仕様を訂正した。normal! u | quitもbarをNormal入力へ含めるため検査入力の誤りであり、改行で別Exにした対照で両実装のundo後終了を確認した。silent Native探索は逆順rangeを自動交換するため、Typedの逆順確認の証拠とは扱わない。既存PTYの入力/期待/全byte/termios比較と10秒期限は維持する。
+In the 7 independent cases, the first prediction that 1quit! would be rejected was wrong in Native. Retain the original and correct the specification. normal! u | quit also includes the bar in Normal input, so the test input was wrong. A control using a newline to separate Ex commands confirmed exit after undo in both implementations. Silent Native automatically swaps reversed ranges, so use it only for that non-interactive behavior, outside evidence for Typed reversal confirmation. Keep existing PTY inputs, expectations, all byte/termios comparisons, and 10-second deadline.
 
 
-## 2026-11-12 履歴timer observerの入力完了条件
+## 2026-11-12 Input completion condition for the history timer observer
 
-Native timerはキーの配送完了だけでは、最後のExが実行された後に呼ばれるとは限らない。履歴490の4条件でmode=cの途中を採取し、最後のcolon registerも前のwriteだった。最終Enterを保留する対照で、旧observerの途中採取と、Normal/入力queue空を待つobserverの完了状態を同じbyte列で確認した。履歴の観測だけfinish_normal_observationを指定し、既存modeを観測するmapping/filter等へ一律のNormal制約を広げない。期限10秒/元490fixtureと全比較項目は保つ。複数modeや生成入力完了を対象にこのflagを使うときは、最終modeの契約を確認する。見直し条件は通常modeでも完了前にtimerが状態を採取する反例、またはgetchar(1)のpeekがmapping解決へ影響する反例が出ること。
+Finishing key delivery does not ensure a Native timer fires after the last Ex command executes. In 4 of 490 history cases, observations captured intermediate mode=c and the previous write still in the colon register. A control withholding the last Enter confirmed premature capture by the old observer and completion from an observer waiting for Normal mode and an empty input queue, using the same byte sequence. Set finish_normal_observation only for history so mapping, filter, and other checks keep their existing mode observations. Preserve the 10-second deadline, all 490 original fixtures, and all comparison fields. When using this flag for multiple modes or generated input completion, confirm the contract for the final mode. Revisit if a timer captures a pre-completion state even in Normal mode or a getchar(1) peek affects mapping resolution.
 
 
-## 2026-11-12 設定済み入力termcodeの照会
+## 2026-11-12 Query configured input termcodes
 
-入力codeの照会を通常optionのmessagesへ蓄積し、既存の報告経路と順序を共有する。Native show_one_termcodeは先頭4 byteのt_xxまたは空白、canonicalキー名、最少17 byteの欄を出すため、表示セル幅でpaddingを置き換えない。canonical名は固定Vimのkey_names_tableの先頭名を取得し、文字値/非表示文字には既存の固定Native分類を使う。格納byte・本文/undo・入力decoderを照会で変更しない。Native比較で既存の<C-Space>/<Char-0>受理の誤りも判明したため、C-@/Nulと区別して修正する。
+Accumulate input code queries with ordinary option messages and share existing reporting and order. Native show_one_termcode emits a leading 4-byte t_xx or spaces, canonical key name, and a field of at least 17 bytes, so pad by bytes. Use the first name in pinned Vim's key_names_table as canonical and the existing pinned Native classification for character values and nonprinting characters. Queries preserve stored bytes, text/undo, and the input decoder. Native comparison also found wrongly accepted <C-Space>/<Char-0>; correct them and distinguish C-@/Nul.
 
-TERM既定値は現在Rootのinput/profile.rsにあり、Editorの表はoverrideだけである。今回は設定済みの照会を接続し、TERM既定値の照会/resetを完了扱いにしない。次はこの既定表をEditorへ所有して渡す経路を検討し、既定とoverrideを混同せずNativeで検証する。見直し条件はTERM既定値の導入、raw非正規UTF列や追加のキー表記、複数行出力の実端末比較で反例が出ること。
+TERM defaults live in Root input/profile.rs, and Editor's table holds overrides only. Wire configured-value queries here. Queries and reset for TERM defaults remain open. Next consider passing ownership of the defaults to Editor and verify against Native while distinguishing defaults from overrides. Revisit with TERM defaults, raw noncanonical UTF sequences, additional key notation, or real terminal multiline-output counterexamples.
 
 
-## 2026-11-12 termcodeの初期値・reset値・overrideの所有
+## 2026-11-12 Ownership of initial, reset, and override termcode values
 
-NativeのExモードでは初期コード表が空でもterm名を設定するとresetできる。また固定xtermの初期67コードとresetで得る188コードは同一集合ではなく、Focusの初期コードはreset失敗し、F13等は初期にないがresetで追加できる。従ってEditorへ二つの所有表を渡し、初期値のlookupとreset用lookupを分ける。明示値(空を含む)を初期値より優先し、decoderへ渡すiteratorは従来のoverrideだけを列挙する。reset成功は明示設定へ変換し、失敗はE522で既存値を保持する。同期Editor内でtermcap I/Oを行わず、固定Linux xterm-256colorのデータはRootのprofile構築側に置く。
+Native Ex mode can reset after setting term even when its initial code table is empty. The pinned xterm's initial 67 codes and the 188 obtained through reset are different sets. Initial Focus codes fail to reset, while F13 and similar absent codes can be added by reset. Give Editor two owned tables and separate initial and reset lookups. Prioritize explicit values, including empty ones, over initial values, and keep the decoder iterator listing only overrides. Successful reset becomes an explicit value, while failure reports E522 and retains the existing value. Keep termcap I/O out of synchronous Editor and store fixed Linux xterm-256color data in Root's profile construction.
 
-Nativeの通常PTY初期化とvimrc内の両方で初期67値を確認できたため、RootもStartupより前にprofileを渡す。実Main5対で初期照会・起動設定内reset・F13追加・空値からの復元と物理Up/保存を確認した。resetデータは固定Vimとncurses 6.3.20211021のローカルtermcapのfallbackを含む。他TERMや動的なterm切替へ、この固定表の検証を拡大しない。見直し条件は対象terminal profileやtermcap環境の変更、動的TERM変更を実装するときに現在の境界で不足すること。
+Native's ordinary PTY initialization and vimrc both expose the initial 67 values, so have Root pass the profile before Startup. In 5 real Main pairs, verify initial queries, reset during startup configuration, adding F13, restoration from empty values, physical Up, and saves. Reset data includes the local termcap fallback from pinned Vim and ncurses 6.3.20211021. The fixed table's verification covers only this profile and does not cover other TERM values or dynamic term switching. Revisit if the terminal profile or termcap environment changes or the current boundary is inadequate for dynamic TERM changes.
 
-表示ではmodifier_keys_tableの変換も必要だった。#2のS-Homeと、%cのS-t_%5という未知の基底名をNativeに合わせ、未知名を近似した名前へ置き換えない。追加したxF/xHome等15表記もNativeで確認したが、S-Home等の一般modifier入力構文や追加キー名全体は次の検証で扱う。
+Display also requires modifier_keys_table conversion. Match Native S-Home for #2 and unknown base name S-t_%5 for %c, preserving unknown names verbatim. Verified 15 additional forms such as xF/xHome against Native, leaving general modifier input syntax such as S-Home and full additional key-name coverage for the next check.
 
-## 2026-11-12 termcodeの修飾キー名解決
+## 2026-11-12 Resolve modified key names in termcodes
 
-固定Vimのfind_special_key / simplify_key / extract_modifiers / find_key_optionの順序へ合わせる。key_names_tableはcanonical表示とは別に、最初の別名一致を維持した名前lookupを持つ。S-HomeやC-Leftは専用コードへ、SC-aやM-C-aは文字値へ変換する。C-S-Home/M-Up/C-Space等の残りmodifierは拒否する。Ctrl数字を一般入力のmay_adjust_key_for_ctrlで変換しない。
+Follow pinned Vim's find_special_key / simplify_key / extract_modifiers / find_key_option order. In addition to canonical display, key_names_table has name lookup that keeps the first matching alias. Convert S-Home and C-Left to dedicated codes and SC-a and M-C-a to character values. Reject leftover modifiers in C-S-Home/M-Up/C-Space and similar forms. Keep general input may_adjust_key_for_ctrl out of Ctrl-digit conversion.
 
-修飾付きt_xxは既存の非空codeを優先し、なければ所有するreset表から読む。後続modifierが残って拒否されてもロード済み基底codeは保持する。直接t_xx/無修飾<t_xx>は従来どおりロードなしで識別する。他TERM/動的term変更は未達のままで、set全体やM3を閉じる根拠にはしない。Native全状態差分と全gateが今回の確定条件。
+Modified t_xx prefers a nonempty existing code, otherwise reads from the owned reset table. Retain the loaded base code even if the key is later rejected for remaining modifiers. Continue identifying direct t_xx and unmodified <t_xx> without loading. Other TERM values and dynamic term changes remain open, as do overall set and M3. Acceptance requires Native full-state comparisons and all gates.
 
-実Mainの全画面比較で、キー名に含まれるraw C1文字をViewが削除して後続値を2列左へ詰める差が判明した。128/129/159のNativeは2つの空白cellを予約し、155はCSIの名前になる。report文字列自体はEx差分どおり保持し、描画時だけC1の2cellを空白として確保する。C0等の既存除去規則を拡大変更しない。独立実PTYとViewの先行redで検証し、S-Home等の特殊キー最終正規化の未達とは区別する。
+The full-screen Main comparison showed View removing raw C1 characters in key names and shifting the next value 2 columns left. Native reserves 2 blank cells for 128/129/159 and names 155 CSI. Preserve the report string from the Ex comparison, reserving the 2 blank C1 cells only at rendering. Keep existing removal of C0 and similar characters. Verify with an independent real PTY and a preliminary View red test, separately from pending final normalization for special keys such as S-Home.
 
-## 2026-11-12 名前付き特殊キーのEngine表現と記録
+## 2026-11-12 Engine representation and recording for named special keys
 
-既存Key::Left/Right/Up/Down等を維持し、未表現の2 byte名とNative modifier maskをKey::Specialへ保持する。Rootのcheck_termcode相当の順序はx alias→modifier_keys_tableで、Ex setはKEEP_X_KEYがあるためalias正規化をせず共有75変換だけを使う。Native内部のintキーが16bitを越える場合、変換がないときは元intを保つ。mapの左右辺はこのキーを保持し、raw t_xxは既存非空コードか所有resetのロードに成功した場合に解決する。
+Keep existing Key::Left/Right/Up/Down and similar variants, and preserve unrepresented 2-byte names and Native modifier masks in Key::Special. Root's check_termcode order is x alias followed by modifier_keys_table. Ex set uses KEEP_X_KEY, so it skips alias normalization and uses only the 75 shared conversions. Preserve the original int when a Native internal key exceeds 16 bits and has no conversion. Both sides of map preserve the key. Resolve raw t_xx if a nonempty existing code is present or the owned reset table loads it successfully.
 
-記録マクロのnative生バイトと、putで使う本文を分ける。S-F5の末尾コード10やM-S-BSのmodifier10は、Vimのレジスタ内では行内LFであり、本文へ貼るとNULになる。ByteTextの構造LFを全て変換せず、既存の記録由来key位置にあるSpecialの3/6文字内だけを対象にregister_for_bufferでCowを生成する。record/replay・registerの生バイトは変更しない。Nativeのraw_lines/各レジスタ行を使い、行内LFと構造LFの観測を区別する。
+Separate Native raw macro bytes from the text used by put. The trailing S-F5 code 10 and M-S-BS modifier 10 are inline LF in Vim registers and become NUL when pasted into text. Generate a Cow in register_for_buffer only for the 3/6-character Special sequences at existing recorded key positions, preserving other structural LF in ByteText. Keep record/replay and raw register bytes. Observe Native raw_lines and each register line to distinguish inline LF from structural LF.
 
-この表現とマッピング配送だけでは、未マップHome/Endや修飾矢印等の各モード標準動作を完了にしない。他TERM/マウス/文字modifier等と共にM3入力の残件として継続する。
+This representation and mapping dispatch leave default per-mode behavior for unmapped Home/End and modified arrows open. Continue these as remaining M3 input work alongside other TERM values, mouse, and character modifiers.
 
-## 2026-11-12 Home/Endのモード差とredoの修飾
+## 2026-11-12 Home/End mode differences and redo modifiers
 
-Key::Specialの識別子をmapへ渡した後、Normal/Operator/Visual/Insert/Commandの各処理でHome/End群を扱う。Nativeのnv_home/nv_endは専用Ctrlキーだけでなく残mod_maskのControlもfile jumpへ使うが、ins_home/ins_endは専用Ctrlコードだけを使う。Ctrl-kHomeやCtrl-Shift-Homeは、NormalとInsertで別の移動先になる。
+After passing Key::Special identifiers to map, handle Home/End in Normal, Operator, Visual, Insert, and Command processing. Native nv_home/nv_end use Control in the remaining mod_mask as well as dedicated Ctrl keys for file jumps. ins_home/ins_end use only dedicated Ctrl codes. Ctrl-kHome and Ctrl-Shift-Home therefore land at different positions in Normal and Insert modes.
 
-Ctrl-EndはG$の文字列へ置き換えず、LastLineEndというinclusive motionで行番号count・pcmark・operator rangeを扱う。Normal移動では既存のgotoとline-end経路を順に使い、operatorは直接範囲を解決する。専用Ctrlコードのredoはそのキーを使う。残ControlによるjumpではNative prep_redoがcmdcharだけを保存するため、redo用targetを普通のHome/Endへ戻す。初回の実行targetとは分ける。
+Use the inclusive LastLineEnd motion for Ctrl-End to handle line-number count, pcmark, and operator range without substituting G$. For Normal movement, use existing goto and line-end paths in order. Operators resolve the range directly. Redo for a dedicated Ctrl code keeps that key. For jumps from residual Control, Native prep_redo saves only cmdchar, so restore an ordinary Home/End redo target separately from the initial execution target.
 
-InsertのHome/Endはcursorが同じでもstart_arrowが記録を終了する。既存の矢印処理を共有し、Home/Endだけ無移動でも区切る。CommandのHome/End群はCtrl-B/Eと同じcmdpos更新を共有する。g-prefix/keymodel等の残挙動は未達のまま検証を続ける。
+Insert Home/End end recording via start_arrow even when the cursor stays in place. Share existing arrow handling, ending recording on a stationary cursor only for Home/End. Command Home/End share cmdpos updates with Ctrl-B/E. Continue verifying pending g-prefix/keymodel behavior.
 
-Nativeへ一括feedkeysした文字列と、Rootの逐次EventはInsertのまとめ書きが異なる。新Core fixtureは既存native_stateの10ms/キー物理入力とRoot key_delay_ms=10を対応付ける。helperの追加SGR step/初期termcodeはoptionalで、既存None経路を維持する。一括入力と実アプリburstの変更マーク対応は別の残件であり、このタイミングを全入力へ一般化しない。
+Native batched feedkeys and sequential Root Events batch Insert writes differently. In the new Core fixture, match existing native_state physical input at 10ms per key with Root key_delay_ms=10. The helper's SGR step and initial termcodes are optional and preserve the existing None path. Change marks under batched input and real application bursts remain separate work, with this timing limited to the fixture.
 
-## 2026-11-12 mapの閉じ括弧とNative修飾値
+## 2026-11-12 Closing brackets in map and Native modifier values
 
-mapの特殊キー名はtermcodeの2 byte中にある>を越えて読み、2 byte後の閉じ>までを消費する。setのoption-value境界は従来どおり最初の>であり、共通bracket解析へ境界選択を渡す。通常文字・Ctrl-V引用・\|は既存経路を維持する。
+Special key names in map read through > inside the 2-byte termcode and consume the closing > after both bytes. The set option-value boundary remains the first >. Pass the boundary choice to the shared bracket parser. Preserve ordinary characters, Ctrl-V quoting, and \|.
 
-T-は固定Linux NativeのMOD_MASK_METAに当たる16としてEx parse/displayとRootの配送を統一する。以前の128はExとRootの双方で同じ誤値を使っていたためmapping/物理入力の往復比較では見えず、Nativeのmacro生バイトとの比較で検出した。端末SGRのparameter9は変えず、Root内部値と観測driverのT-値を16に訂正する。Crossterm側のMETAフラグの内部bit値とNativeのmaskは混ぜない。
+Use 16 for T-, pinned Linux Native MOD_MASK_META, in Ex parse/display and Root dispatch. Earlier Ex and Root both used the same incorrect 128, hiding the issue from mapping and physical input round-trip checks until comparison with Native raw macro bytes. Keep terminal SGR parameter9 and correct Root's internal value and the observer driver's T- value to 16. Keep the Crossterm META flag's internal bit value separate from the Native mask.
 
-## 作業中: 文字modifierの保存とraw mapping順序
+## In progress: Preserve character modifiers and raw mapping order
 
-文字をKey::Specialの2 byte識別子へ詰めず、Key::ModifiedでUnicode文字と残modifierを保持する。既存Control/Alt表現を保ち、Nativeの主表現/簡約表現をEx定義で両方登録する。S-aのようにShiftを文字へ畳み込む場合と、C-S-aの主表現のようにShiftを残す場合をfrom_characterで区別する。
+Use Key::Modified to preserve a Unicode character and remaining modifiers without packing the character into Key::Special's 2-byte identifier. Keep existing Control/Alt representations and register both Native primary and simplified forms in Ex definitions. In from_character, distinguish folding Shift into a character for S-a from retaining Shift for the primary C-S-a representation.
 
-C-?の簡約は文字DEL127であり、専用BSコードとは別である。Nativeはraw mappingをtermcode lookupより先に試す。Rootで先にdecodeしてからEngineへ渡す現在の境界では両mappingを区別できないため、この順序の実装が済むまで文字modifier全体を完了扱いにしない。単にDEL mappingの有無でkb bindingを外す案は、raw prefixが不成立になった時のfallbackを失うため採らない。typed記録と幅の更新も選択後の所有値へ従わせる形を次に具体化する。
+C-? simplifies to character DEL127, separate from the dedicated BS code. Native tries raw mapping before termcode lookup. Root's current boundary decodes before handing input to Engine, making the two mappings indistinguishable. Keep character modifiers open overall until this ordering is implemented. Removing the kb binding based only on whether DEL has a mapping loses fallback when a raw prefix fails. Next specify how the selected owned value drives typed recording and width updates.
 
-### raw候補の保持へ進めた判断
+### Decision to retain raw candidates
 
-完成したtermcodeの元raw列と候補はEvent::TerminalInputで同時に保持し、InputQueueのsegment単位でraw判定を先行させる。raw不成立なら候補へ一度だけ置き換え、mappingを再判定する。rawの一部をmappingが消費したら元の候補は無効になる。modeを先読みしてbindingを除去する方式では、prefix不成立/timeout時の候補へ戻せないため、このqueue所有を選んだ。型付きsplit/normalizeイベントでtypeahead幅も追跡する。
+Keep the original raw sequence and candidate for completed termcodes together in Event::TerminalInput and check raw first per InputQueue segment. If raw matching fails, substitute the candidate once and retry mapping. If a mapping consumes part of raw, invalidate the original candidate. Queue ownership allows fallback when the prefix fails or times out, unlike removing bindings based on a predicted mode. Track typeahead width through typed split/normalize events.
 
-これは未完了の部分到着時の即時raw優先や、生成入力のtermcode解決まで完了したという判断ではない。それらと全M3の通過条件は維持して実装を続ける。
+Immediate raw priority during partial arrival and generated-input termcode resolution remain open. Continue implementation with those requirements and all M3 exit criteria.
 
-### Native検証で追加した制約
+### Constraints added from Native verification
 
-raw prefixの単なる不成立では候補を変換して再mapするが、timeoutしたその回はNativeがtermcode変換を飛ばす。両者をMappingStepで区別する。最初のtimeout unitの期待はNativeと異なっており、実PTYとソースを根拠に訂正した。
+On ordinary raw prefix mismatch, convert the candidate and retry mapping. On a timeout, Native skips termcode conversion for that pass. Distinguish these cases in MappingStep. The first timeout unit expectation differed from Native and was corrected using real PTY and source evidence.
 
-また、set t_kl=alの後のmap定義中のalは、NativeではLeftへ置き換わる。raw全一致を無条件に優先する設計では、この定義時のreplace_termcodesを省いてはいけない。物理文字のchar/modifierもExのextract_modifiersとは別の順序でmapとmerge_modifyOtherKeysを通る。いずれも新しい先行redを保持して未完了として実装を続ける。
+Also, after set t_kl=al, al in a Native map definition becomes Left. A design that always prioritizes exact raw matches must still perform definition-time replace_termcodes. Physical character/modifier input also passes through mapping and merge_modifyOtherKeys in an order separate from Ex extract_modifiers. Keep the new preliminary red cases and continue implementing both.
 
-### 定義時置換と受信modifierの実装結果
+### Implementation results for definition-time replacement and received modifiers
 
-Ex定義中のraw termcode置換はprefix lookupではなく、残るsuffix全体との一致を使う。effective表はinitialをoverride（空値も含む）で隠し、Native同様にraw stored idを保持する。Ctrl-V引用は置換対象から外し、左右辺とも同じ規則で処理する。
+Raw termcode replacement in Ex definitions matches the entire remaining suffix instead of looking up a prefix. The effective table overlays initial values with overrides, including empty values, and keeps the raw stored id as Native does. Exclude Ctrl-V-quoted input and apply the same rule to both sides.
 
-受信文字はKey::received_characterで元char/maskを持ち、Exのfrom_characterとは分離する。Control/Alt単独の既存型とModifiedの同じmaskはmapping identityでだけ共有する。map不成立後のmergeは固定Linux NativeのCtrl範囲とMeta/Alt ASCII折込を使い、Shiftを先に大文字へ変換しない。mergeで変化した幅を型付きイベントでRootへ伝える。timeout/報告/確認のその回はこの変換を行わない。
+Received characters keep the original char/mask in Key::received_character, separate from Ex from_character. Existing Control/Alt-only types and Modified with the same mask share mapping identity only. After mapping fails, merge using pinned Linux Native's Ctrl range and Meta/Alt folding into ASCII, without first using Shift to uppercase. Report width changes from merging to Root through typed events. Skip the conversion on that pass for timeout, reports, and confirmation.
 
-前段の「未完了」はEx raw定義変換と受信文字先行簡約の2回帰について解消した。ただし完成前raw prefixの優先、生成termcodeとgenerated Control/Alt幅は残件であり、raw mapping全体やM3完了とはしない。診断448のVisual A mark残差も保持する。見直し条件はNativeの別入力境界/全状態でこの順序と幅が反証された場合で、新たな人判断は要求しない。
+The two outstanding regressions for Ex raw definition conversion and premature simplification of received characters are fixed. Raw prefix priority before completion, generated termcodes, and generated Control/Alt width remain open, along with overall raw mapping and M3. Keep the Visual A mark difference in the 448-case diagnostic. Revisit if another Native input boundary or full state disproves ordering or width. No additional human decision is required.
 
-## 生成文字の幅と固定Nativeのstar表記
+## Generated character width and pinned Native star notation
 
-Vim 8.2.3995のfind_special_keyは<*...>のstarを読み飛ばすが、それだけでFSK_SIMPLIFYを除去しない。replace_termcodesの呼出側が渡す簡約フラグに従う。Rootでname.starts_with('*')を簡約抑止に使っていた判断を撤回し、Exの左右辺で通常名と同じ処理を使う。inoremap Q <*C-h>がXを削除するNative実観測と、定義値Char8/実編集の回帰で確かめる。
+Vim 8.2.3995 find_special_key skips the star in <*...> without itself removing FSK_SIMPLIFY. It follows the simplification flag from the replace_termcodes caller. Stop treating name.starts_with('*') in Root as disabling simplification and process both Ex sides like ordinary names. Verify with Native observation that inoremap Q <*C-h> deletes X, plus regression for defined Char8 and actual editing.
 
-Control/AltがKeyとしてまだ残っている時点では、ASCIIであってもmodifier prefix3byteを幅へ含める。定義時/受信後の簡約が済んだKey::Charだけを文字幅で数える。幅計算で先にfoldすると、簡約しないCtrl-minus等を展開した時のins_typebuf容量が変わり、次のread/割込で本文の削除数が変わる。Native4byte挿入と20個展開後の71対65文字削除を根拠に、記録やmap判定と幅計算の簡約時点を分けない。
+While Control/Alt remains a Key, count the 3-byte modifier prefix even for ASCII. Count only character width for Key::Char already simplified at definition time or after receipt. Folding during width calculation changes ins_typebuf capacity when expanding unsimplified keys such as Ctrl-minus, altering how many characters are deleted by the next read or interrupt. Native's 4-byte insertion and 71 versus 65 deletions after 20 expansions establish that width must use the same simplification timing as recording and mapping.
 
-残Shift/Ctrl付きSpaceの標準motionはNative nv_rightに従ってword/WORDへ分岐する。InsertのCtrl-Lは通常のFF文字として本文/last-insertへ保存し、矢印後は他の挿入文字と同じundo開始判定へ入れる。その他の未実装Control動作をこの観測から一般化しない。見直し条件は固定Nativeの別source/typebuf境界で反証された場合で、人の追加判断は不要。
+Default movement for Space with remaining Shift/Ctrl follows Native nv_right and branches to word/WORD. Insert Ctrl-L is stored in text and last-insert as an ordinary FF character, and after arrow movement follows the usual insertion undo-start check. Other unimplemented Control behavior stays open. Revisit if another pinned Native source/typebuf boundary disproves this. No additional human decision is required.
 
-## raw prefixの到着とtermcode候補の再比較（調査中）
+## Raw prefix arrival and rechecking termcode candidates (investigating)
 
-300ms分割の実PTYで、set <Left>=alとnnoremap a xにaだけを送るとNativeはbcdefへ編集し、Rootはabcdefで保留する。localでも同じ差。完成後の保存/画面は一致するので、完成入力だけの成功ではこの残件を検証できない。
+In a real PTY with 300ms split input, set <Left>=al and nnoremap a x followed by just a edits to bcdef in Native, while Root holds abcdef. The same difference occurs with a local mapping. Final save and screen match after the sequence completes, so this issue requires partial-input observations.
 
-さらにa→xとaz→xが共存する場合、alはNativeでLeft→2xとなる。長いmappingの不一致までの共通prefixが短い完全一致以上なら、handle_mappingはtermcode検査を先行する。InputQueueの完成候補に対してこの再比較を追加し、前段の「完全一致mappingを無条件に先行」という説明を訂正する。timeoutしたその回は先行変換をしない。
+When a→x and az→x coexist, al becomes Left→2x in Native. When the common prefix before the longer mapping's mismatch is at least as long as the shorter complete match, handle_mapping checks termcodes first. Add that comparison for completed InputQueue candidates and correct the earlier claim of unconditional complete-mapping priority. Skip early conversion on the timeout pass.
 
-部分到着を直すため、短い完全一致だけをRootの別probeで解放する案は採らない。長いmappingの待ち/timeoutとttimeoutlen、既にEngineへ渡ったprefixとRootに残るcode prefixの連結、local/nowait、rawの部分消費を同じ所有で扱う必要がある。mapping判定をRootへ複製すると、これらの規則が分裂する。
+Avoid a separate Root probe releasing only short exact matches to fix partial arrival. Mapping wait/timeout and ttimeoutlen, concatenation of prefixes already in Engine with code prefixes remaining in Root, local/nowait, and partial raw consumption need common ownership. Duplicating mapping checks in Root would split these rules.
 
-次の実装案は既存InputQueueのtermcode候補をPending/Completeへ拡張し、Rootの保留列をtoken付きで早期投入する形とする。継続byteは同じsegmentへ追加し、code完成時だけ候補を更新する。mappingがrawを消費した時はtokenと消費幅をInputBufferEventでRootへ返し、decoder側の対応prefixを破棄する。mappingの待ちはEngine timer、mapping不成立後のtermcode待ちはRoot timerとし、二重待ちを作らない。Rootの保留byteはEngineへ移った分をnative_pending_lenから除き、typeaheadを二重計上しない。macro記録/部分消費/confirm・ACK/UTF8未完はこの所有変更の検証対象であり、除外しない。これは未実装案で、全入力要件を通すまで完了扱いにしない。
+The next design extends InputQueue termcode candidates to Pending/Complete and sends Root's held bytes early with a token. Append continuation bytes to the same segment and update its candidate only when a code completes. When mapping consumes raw, return the token and consumed width to Root via InputBufferEvent so the decoder drops the corresponding prefix. Use the Engine timer for mapping waits and Root timer for termcode waits after mapping failure, avoiding double waits. Exclude bytes already moved to Engine from native_pending_len so typeahead is counted once. Verify macro recording, partial consumption, confirmation and ACK, and incomplete UTF8 under the ownership change. This proposal remains unimplemented pending all input requirements.
 
-### Pending受け口の実装段階と未接続の境界
+### Pending input API and remaining integration
 
-CoreのTerminalFragmentは同tokenの追加rawと候補状態を受け、Pendingならmap不成立後のliteral消費を止める。消費通知は個数を持ち、Rootが保持する実byte spanとの対応を管理する。TUIは消費prefixを破棄した残りを再decodeできる。これらの準備APIだけではRootの早期投入は直らず、先行redを保持する。
+Core TerminalFragment accepts additional raw input and candidate state for the same token. Pending stops literal consumption after failed mapping. Consumption notifications include a count and Root tracks correspondence to actual byte spans. TUI can redecode the remainder after dropping consumed prefixes. These preparatory APIs leave early Root delivery unfixed and retain the preliminary red case.
 
-再decodeの結果は一候補とは限らない。abcdのaをraw mapが消費した後、bcがliteral bと別のcx候補の未完成cへ分かれる実例をTUIで検証した。Rootから単一Completeを返して残り全体を一キーへ置換する案は採らない。Coreに保持した未消費raw spanを複数単位へ再構成し、byte/キーとtokenの対応を保ってからRootへ接続する。不正byteではcharのUTF8長から元byte長を推定しない。この境界とtypeahead二重計上/待ちtimerの所有は次の実装に残る。
+Redecoding can yield multiple candidates. TUI verified a case where raw map consumes the a of abcd and bc splits into literal b and incomplete c of a separate cx candidate. Avoid sending a single Complete from Root to replace the whole remainder with one key. Reconstruct the unconsumed raw span in Core into multiple units and preserve byte/key-to-token correspondence before connecting Root. For invalid bytes, avoid inferring original byte length from a char's UTF8 length. This boundary, duplicate typeahead counts, and wait-timer ownership remain for the next implementation step.
 
-### 再構成の検証と再解析待ち
+### Validate reconstruction and wait for reparsing
 
-Coreの未消費tokenを複数pieceへ置換するときは、元rawキー列との一致とidの一意性を先に検証してから一度に変更する。消費済みrawを新規入力として入れ直さず、SplitTerminalを再発行して幅を二重計上しない。不正なpiece列はqueueを維持して拒否する。
+When replacing an unconsumed Core token with multiple pieces, first verify equality to the original raw key sequence and uniqueness of IDs, then apply atomically. Avoid reinserting consumed raw as new input or reissuing SplitTerminal and double-counting width. Reject an invalid piece sequence while preserving the queue.
 
-部分raw消費の後は、旧code候補が無効になるだけでは足りない。残りへのmapping探索もdecoderによる再解析後まで止める。既にcodeのPartialと分かっているPending状態とは区別し、Rootからreparse/候補更新を受けた時にだけ再開する。Pending codeも、長い不一致prefixが短い完全一致以上の時にはtermcode待ちを先行する。
+After partial raw consumption, invalidate the old code candidate and also pause mapping the rest until the decoder reparses it. Distinguish this from Pending where a code is already known to be Partial, and resume only on Root reparse or candidate update. A pending code also gets termcode wait priority when a longer mismatch prefix is at least as long as a shorter complete match.
 
-Rootの元byte列はdecoderが返す実消費長で分ける。文字の再UTF8化ではoverlong/不正byteの元入力を復元できない。保持経路は追加したが、Rootの早期配送/消費通知適用と複数tokenの巻戻し・幅/timer所有は未接続である。
+Split Root's original bytes by actual consumed length returned by the decoder. Re-encoding characters to UTF8 cannot recover overlong or invalid input bytes. The retention path is in place, with early Root delivery, consumption-notification application, rollback across multiple tokens, and width/timer ownership still unconnected.
 
 
-### Rootの接続とACKへの所有返却
+### Root integration and returning input ownership for ACK
 
-TerminalBridgeをMainのkey/refreshへ接続した。refreshは設定を反映してからTerminalConsumedをtoken単位で集約する。同一tokenの複数通知を逐次再解析すると古いidを先に破棄するため、通知の全消費数をまとめてから再解析する。再構成は連続した複数terminal segmentと追加rawを照合し、非terminal segmentを越えて移動しない。通常のrawなし仮想キーはterminal tokenへ混ぜない。
+Connect TerminalBridge to Main key/refresh. refresh applies settings before aggregating TerminalConsumed by token. Sequentially reparsing multiple notifications for the same token discards the old ID too early, so sum all consumed counts first. Reconstruction matches consecutive terminal segments with additional raw input and never moves across a nonterminal segment. Keep ordinary virtual keys without raw input out of terminal tokens.
 
-Coreがmappingを待つ間はRootのtermcode期限を止める。再解析eventが配送待ちの間も期限を先に発火しない。Coreへ配送済みのraw幅はRootのpending幅から差し引き、再解析の既存rawへdeliveredを二重計上しない。部分消費後はRootが元byteの残りを再decodeするので、古い完成候補や未完成候補を再利用しない。
+Pause Root's termcode deadline while Core waits for mappings. Also defer expiry while a reparse event awaits delivery. Subtract delivered raw width from Root pending width and count previously delivered raw only once during reparse. After partial consumption, Root redecodes the remaining original bytes and discards stale complete or incomplete candidates.
 
-シェルACKはRootのraw入力を読むため、Coreが所有した未消費terminal suffixを先に回収する必要がある。Coreのtag付きsegmentを取り出してmapping待ちを解除し、typeaheadのdeliveredから同数をoffset移動なしで除き、Root保持byteを再投入する。abcdのaだけが:!trueへmapされた後のbcは、ACKの応答と後続通常入力へ一度だけ渡る。生成されたmapping右辺とACKの全交差はこの検証で完了扱いにしない。
+Shell ACK reads Root raw input, so recover the unconsumed terminal suffix owned by Core before it reads. Take out tagged Core segments, clear mapping waits, subtract the same number from delivered typeahead without shifting offsets, and reinsert the Root-held bytes. After only a in abcd maps to :!true, bc goes to the ACK response and subsequent normal input exactly once. Full interaction between generated mapping right-hand sides and ACK remains outside this verification.
 
-### Visual開始とシェルechoの画面境界
+### Visual entry and screen boundary for shell echo
 
-vとdが同じ描画までに完了するとViewはVisual frameを観測しない。開始時にcommand-line再描画世代を更新し、旧Normalのmessage cacheを次のNormalへ復元しない。論理messageを消すだけでは直らないことをViewの先行redで確認した。
+If v and d finish before one redraw, View never observes a Visual frame. Update the command-line redraw generation on entry so the old Normal message cache cannot return in the next Normal frame. A preliminary View red test showed that clearing the logical message alone is insufficient.
 
-:!のechoはalternate screenにいる間のcommand行へ出し、通常画面へ戻ってから改行する。Nativeのdo_bang/do_shellと同じ順序にすることで、外部commandの出力とACK promptの画面に:!trueが残らない。直接入力とmapping起動の双方を実PTYで比較する。見直し条件は出力を伴うcommand、resize、生成入力や非terminal segmentを跨ぐACKでの反例とする。
+Emit :! echo on the command line while on the alternate screen, return to the regular screen, then output the newline. Matching Native do_bang/do_shell order keeps :!true off the external command output and ACK prompt screen. Compare direct input and mapping launches in real PTY. Revisit for commands with output, resize, or ACK crossing generated input or nonterminal segments.
 
 
-## 生成入力と外部シェルACK（ac349e0後、実装中）
+## Generated input and external shell ACK (in progress after ac349e0)
 
-Native wait_returnはno_mapping下でsafe_vgetcし、改行/space/Ctrl-C以外をins_char_typebufで元KeyTyped/KeyNoremap/cmd_silentを保って戻す。Rootだけで生成キーを仮想Typedとして再配送するとremap/記録/幅を変えるため採らない。Coreに生成queueのACK判定を設け、応答をそのまま再実行するキーは位置・source/remap/silentを変えず保持し、消費だけの応答は既存Consume通知で幅を進める。既存message ACK同様、古いメッセージへのscrollキーは読み飛ばして次を待つ。action barrierを越えて後続キーを取り出さず、物理terminalの返却は既存経路を使う。シェル出力そのもののscrollbackや特殊キー/全入力源との交差は別に検証を続ける。
+Native wait_return calls safe_vgetc under no_mapping and reinserts keys other than newline, space, and Ctrl-C with ins_char_typebuf, preserving original KeyTyped/KeyNoremap/cmd_silent. Replaying generated keys as virtual Typed input in Root would alter remap, recording, and width. Classify ACK in the Core generated queue, retaining replayed keys in place with their source/remap/silent intact, and advancing width through existing Consume notifications for consumed responses. As in existing message ACK, skip scroll keys for old messages and wait for another key. Do not take subsequent keys across an action barrier, and use the existing path to return physical terminal input. Continue verifying shell output scrollback and interactions with special keys and all input sources separately.
 
-この変更はCore queueとRoot ACKのT2。受け入れ条件は:!true右辺に続くx/改行/space、再map可否、scrollキー待ちがNativeの途中/最終全画面と独立保存に一致し、通知とqueue順序を単体でも検査すること。全M3/M4/M5・最終clone/性能/fuzzをこの局所条件へ縮めない。未決の利用者判断はない。
+This is T2 work for the Core queue and Root ACK. Acceptance requires Native parity for intermediate and final full screens and independent saves with x, newline, or space after a :!true mapping RHS, remap behavior, and waiting through scroll keys, plus unit checks of notifications and queue order. The overall M3/M4/M5, final clone, performance, and fuzz requirements remain. No user decision is pending.
 
 
-Up/PageUpの先行redは生成/物理の両方で再現したため、応答のConsume/Ignore/ReplayをKeyの共通判定へまとめ、Core生成、Root物理、旧standalone readerへ適用した。既定のbkug/Up/PageUpはIgnore、改行/space/Ctrl-CはConsume、EscapeなどはReplayとする。元3を保った16恒久PTYで、新9生成・記録・残byte条件と特殊2/物理2が一致した。旧standalone API単独の直接PTYは未検証だが、同じ判定への配線は読んで確認し、全target build/clippy/testで検査した。長いshell出力のscrollback、more optionの交差と、未消費action barrier/生成termcode再解析の全入力源をこの結果で完了としない。
+The preliminary Up/PageUp red cases reproduced with generated and physical input. Consolidate Consume/Ignore/Replay in a shared Key classifier for Core generated input, Root physical input, and the old standalone reader. Default bkug/Up/PageUp are Ignore, newline/space/Ctrl-C are Consume, and Escape and similar keys are Replay. In 16 permanent PTY cases retaining the original 3, the 9 new generated, recording, and remaining-byte cases matched, as did 2 special and 2 physical cases. The standalone API alone lacks direct PTY verification, but its wiring to the shared classifier was inspected and checked by all-target build/clippy/test. Long shell output scrollback, more interactions, and all input sources for unconsumed action barriers and generated termcode reparsing remain open.
 
 
-## 置換の引用区切りと検索式slot（395784c後、実装中）
+## Quoted substitution delimiters and search pattern slots (in progress after 395784c)
 
-Nativeの:s\/replacement/と:s\?replacement?は実検索slot（RE_SEARCH）、:s\&replacement&は置換slot（RE_SUBST）を使い、r flagは最後に使用したslot（RE_LAST）へ上書きする。既存Engineのsearch_patternは@/へ見える最後の使用値であり、直前の実検索slotとは異なる。文字列を先頭のbackslashだけ外して通常pattern扱いへする案ではslot選択とbar境界を失うため採らない。
+Native :s\/replacement/ and :s\?replacement? use the actual search slot (RE_SEARCH), while :s\&replacement& uses the substitution slot (RE_SUBST). The r flag overrides the choice with the last-used slot (RE_LAST). Existing Engine search_pattern is the last-used value visible in @/ and differs from the preceding actual search slot. Simply stripping the leading backslash and treating the input as a normal pattern would lose both slot selection and bar boundaries.
 
-T2としてlexer/Ex実行/Core履歴を接続する。Editorに実検索slotを保持し、検索のset・空検索・n/N・addressとglobalで更新、置換による最後の使用値更新から分ける。SubstituteOptionsに呼出時だけの検索slot選択を持ち、保存flagsからはuse_last_pattern同様に除く。rを優先し、\&は既存の置換slot再使用を保つ。lexerはこの構文ではpattern fieldがなくreplacementから始まると判断し、閉区切りまでbar/commentを保護する。
+Wire the lexer, Ex execution, and Core history as T2. Keep the actual search slot in Editor and update it through setting a search, empty search, n/N, addresses, and global, separately from updating the last-used value for substitution. Add an invocation-only search-slot selection to SubstituteOptions and exclude it from stored flags like use_last_pattern. Prioritize r and keep \& reusing the existing substitution slot. In this syntax the lexer starts with replacement because there is no pattern field, protecting bars and comments through the closing delimiter.
 
-受け入れ条件は3構文の本文/@/・全状態とbyteのNative一致、r/履歴/空検索/後続bar/引用/undoの交差を新コーパスで検査し、元963/126/480置換群を縮小せず再検証すること。全Vim・Native UB10・M3/M4/M5と最終CI/性能/fuzzはこの局所実装で閉じない。利用者への未決質問はない。
+Acceptance requires Native parity for text/@/, full states, and bytes for all 3 forms, plus a new corpus crossing r, history, empty search, following bar, quoting, and undo. Reverify the original 963/126/480 substitution groups in full. Overall Vim parity, Native UB10, M3/M4/M5, final CI, performance, and fuzz remain open. No user question is pending.
 
 
-### generic global printの表示と入力源
+### Display and input sources for generic global print
 
-通常対話のglobal printは各行を上書きせず、表示開始時のsnapshotとcommand行を含む出力列を既存HistoryOutputへ渡す。最初のMoreは80×24でcommand1行＋data22行である。単一短行の参照message APIは保ち、表示上の出力列とACKを別に持つ。error/read/readonlyはprinted_outputで区別し、既存のACKと所有を変えない。normal printのfull-row改行はprint_newlines、read後の既存出力は明示空行という既存の規則を維持する。
+Ordinary interactive global print sends the snapshot at display start and the output sequence including the command line to existing HistoryOutput without overwriting individual lines. The first More at 80×24 contains 1 command line and 22 data lines. Keep the short single-line message API, with separate visible output sequence and ACK. Distinguish error/read/readonly with printed_output and retain existing ACK ownership. Keep existing full-row newlines for normal print via print_newlines and explicit blank lines for existing output after read.
 
-Native save_current_stateのmsg_scroll=FALSEに合わせ、:normal内部の通常printは従来の非scroll報告へ渡し、generic列を作らない。通常対話では後続編集があってもACKを保つ。印字時のbuffer versionだけでACKを省く試行は、対話Nativeによって否定されたため取り除いた。More/ACK後の本文復元はcommand入力中に消費せず、完了時に完了済みechoを消す。長いcommand/resize/signalや全ての生成入力・混在I/Oの交差を今回の基本条件だけで検証済みとはしない。
+Match msg_scroll=FALSE in Native save_current_state by routing ordinary print inside :normal to the existing non-scrolling report, without creating a generic sequence. Ordinary interactive input retains ACK even with subsequent edits. Remove the attempt to skip ACK based solely on the buffer version at print time, which interactive Native disproved. Do not consume text restoration after More/ACK during command input, and clear completed echo on completion. These basic conditions leave long commands, resize, signals, and combinations of all generated input and mixed I/O open.
 
 
-### 差分検証の基準をDockerfileの上流8.2.3995へ固定する
+### Pin differential verification to upstream 8.2.3995 from the Dockerfile
 
-Ubuntu修正版は置換countがINT_MAX以上ならE1510で拒否するが、DockerfileのSHA固定ソースと、手元の独立した上流3995実行物2本は2147483647/2147483648をEOFへ切り詰めて置換する。8.2のversion prefixだけで両者を同じoracleへ扱うと、基準版では正しい実装へ誤った件数制限を導入することになる。
+The Ubuntu-patched version rejects substitution counts at or above INT_MAX with E1510. The SHA-pinned Dockerfile source and 2 independently built upstream 3995 executables instead cap 2147483647/2147483648 at EOF and perform substitution. Treating both as the same oracle from the 8.2 version prefix would add an incorrect count limit to behavior that already matches the reference.
 
-候補isize制限とINT_MAX拒否は採用しない。元の実装を保ち、CIの先頭でIncluded patches: 1-3995の一致と4保存byte対照を要求する。ローカルでもDockerfileと同じ版をPATHへ選び、別patchを自動fallbackで混ぜない。check-vim-referenceは実行物のversion/SHAと保存結果を残す。既存のUbuntu上の成功結果はその実行物での証拠として保持し、上流版で再実行済みとは呼ばない。
+Discard the candidate isize limit and INT_MAX rejection. Keep the original implementation and require matching Included patches: 1-3995 plus 4 saved-byte controls at the start of CI. Put the same version as the Dockerfile on local PATH, with no automatic fallback to other patches. check-vim-reference records executable version/SHA and save results. Preserve existing Ubuntu successes as evidence for that executable, with upstream reruns tracked separately.
 
-誤った巨大count unit/observerと全失敗資料をarchiveへ保存した。基準版の定義された32bit境界を置換・undoの新unitで固定し、INT_MAX拒否を一時導入した先行redで保護を確かめる。元112入力はprobe-substitute-counts.pyへ縮小せず保持し、全状態/元fileの差を非0で報告する診断とする。仮説由来の独立期待は版が不適合だったため履歴として保存し、Nativeの実測と等値のoracleへ置き換える。巨大long加算の未定義な結果を模倣せず、診断の未解決差とNative UB10、M3全体は未完了のまま残す。
+Archive the incorrect large-count unit and observer and all failure evidence. Pin the reference version's defined 32-bit boundary with new substitution and undo unit tests, and confirm their protection with a preliminary red that temporarily introduced INT_MAX rejection. Keep all 112 original inputs in probe-substitute-counts.py as a diagnostic reporting full-state or original-file differences with a nonzero exit. Preserve the hypothesis-based independent expectations as history because they used an incompatible version, and replace them with an oracle based on actual Native observations. Avoid emulating undefined large-long addition outcomes. Unresolved diagnostic differences, Native UB10, and overall M3 remain open.
 
-見直し条件は、基準版を変更する明示指示、固定ソースと構成の違いによる反例、または未定義入力に決定的な検証方法が得られた場合。基準変更の承認を求める話ではなく、既存のDockerfile/設計を守るためのoracle訂正である。
+Revisit on explicit instruction to change the reference version, a counterexample due to differences in pinned source and configuration, or deterministic verification of undefined input. This corrects the oracle to follow the existing Dockerfile and design and requires no approval for a reference change.
 
 
-### 上流3995の確認取消後の仮想行末を保持する
+### Preserve virtual end of line after canceling confirmation in upstream 3995
 
-参照preflight導入後の上流480比較は、終了直後のcursorとundo後の前位置markに24差を検出した。q/Escape/Ctrl-Cとy後qの別timer観測でも、通常モードのまま仮想EOLに残る。Ubuntu修正版へ合わせた72ee9dfのfinish_substitute内clampは基準版と異なるため取り除く。global printの先頭非空白、read/ACK表示や他の通常モーションの補正は維持する。
+After adding reference preflight, 480 upstream comparisons found 24 differences in cursor immediately after completion and previous-position mark after undo. Separate timer observations for q/Escape/Ctrl-C and q after y also leave the cursor at virtual EOL in Normal mode. Remove the finish_substitute clamp from 72ee9df because it matched Ubuntu's patched version and differs from the reference. Preserve the first nonblank adjustment for global print, read/ACK display, and other ordinary motions.
 
-既存の2unitは入力・検証数を保って上流実測の位置へ訂正し、変更前に本文を保ったままcursor違いでredとなることを確認する。これは期待をRustへ合わせる変更ではなく、上流2実行物/独立timer/元480状態をoracleにした基準の訂正である。候補source/runtimeと24失敗の原本を残し、480の入力・field・期限を減らさず再検証する。先のUbuntuタイマーに基づくNormal補正の決定はここで撤回する。基準版を変える明示指示や、コマンド継続・undo・実Mainで反例が得られた場合に見直す。
+Correct the 2 existing unit tests to observed upstream positions while keeping their inputs and check counts. Confirm that before the change they fail on cursor position with text intact. The corrected oracle is based on 2 upstream executables, independent timer observations, and the original 480 states. Keep the candidate source/runtime and original 24 failures, and reverify all 480 with unchanged inputs, fields, and deadlines. This supersedes the earlier Normal correction based on Ubuntu timing. Revisit on explicit instruction to change reference versions or counterexamples in command continuation, undo, or real Main.
 
-実Main4条件を追加すると、Ctrl-Cのfooter欠落を検出した。cancel_substitute_confirmationはfinishでmessageを消した後に診断を出していなかった。Interruptedだけを設定する最初の候補では文字は一致してもcursorが最下行へ移ったため、既存report_text_cursor_messageを使う。型付き本文/位置と診断のunit red、本文cursor保持フラグの別unit redを確認し、それぞれ修正後に成功した。Viewに文字列の特別扱いを追加せず、報告の所有をEngineで明示する。
+Adding 4 real Main cases uncovered a missing Ctrl-C footer. cancel_substitute_confirmation cleared the message in finish and emitted no diagnostic. Setting only Interrupted matched the text but moved the cursor to the bottom, so use existing report_text_cursor_message. Verify separate preliminary unit failures for typed text/position and diagnostic, and for the text-cursor retention flag, followed by passes after each fix. Make report ownership explicit in Engine without string special cases in View.
 
 
-### moreオプションを出力とACKの共通条件へ渡す
+### Pass more as a shared condition for output and ACK
 
-上流3995のwait_returnはp_moreが偽ならbkug/Up/PageUpを読み飛ばさず通常入力へ戻す。現Key分類は既定moreの条件であり、moreは未登録だった。Global Bool/既定trueのmoreを登録し、Editorの分類へmoreを適用する。Rootの物理ACKとCoreの生成ACKは同じEditor分類を使う。状態を持たない旧standalone Key/reader APIは既定trueの契約を維持する。
+In upstream 3995 wait_return, when p_more is false, bkug/Up/PageUp return to ordinary input rather than being skipped. The current Key classification assumed default more, which was unregistered. Register more as a Global Bool defaulting to true and apply it in Editor classification. Root physical ACK and Core generated ACK use the same Editor classifier. Keep the stateless standalone Key/reader API's default-true contract.
 
-ACKだけを変更する案はnomoreでも通常出力がMoreで停止するため採らない。HistoryOutputの構築にpagingを渡し、nomoreは全行を表示してACKへ進める。既存のstreaming/journalへ接続し、globalの長い出力はMoreの有無ではなく表示行数で開始する。設定変更は既存出力にも反映し、resize後もnomoreを保つ。Moreを無効にしたACKではback/down応答の抑止も行わず再実行する。Coreのsource/remap/silent/消費通知は変更しない。
+Changing ACK alone would leave ordinary output stopping at More under nomore. Pass paging into HistoryOutput construction so nomore displays all lines and proceeds to ACK. Connect existing streaming/journal, with long global output starting according to display row count regardless of More. Apply changes to existing output and keep nomore after resize. ACK with More disabled also replays back/down responses instead of suppressing them. Keep Core source/remap/silent and consumption notifications.
 
-検証対象はmore/nomoreの設定・照会/反転/reset、通常出力/global print/read/historyのページング、物理/生成ACK、resizeと後続編集/保存。compatibleによる全既定値変更や、外部子プロセスが直接端末へ出した内容のscrollbackは別の未完了項目として維持する。インターフェースは既存Key既定分類を保ち、Editorの状態付き分類と内部HistoryOutputのboolを追加する。未決質問はなく、Native上流3995と既存の出力構造を根拠に進める。
+Verify more/nomore settings, queries, inversion, and reset, paging for ordinary output/global print/read/history, physical and generated ACK, resize, and subsequent editing and saving. Changes to all defaults under compatible and scrollback of direct external child output remain separate work. Keep Key's default classification API and add a stateful Editor classifier and internal HistoryOutput bool. No questions are pending. Use upstream Native 3995 and the existing output structure as evidence.
 
-- more/nomoreのACK後は、通常キーを既存ContinueInputへ渡す前にbody viewportの準備を要求する。Rootの既存prepare_interactiveと同じ契約をex-driverへ適用し、Engine→View依存や新Effectを導入しない。: / ? のcommand prefixはNativeのskip-redrawに従い従来経路を保持する。遅延paintだけの修正はCtrl-D等が古いviewportで計算されるため採用しない。&viはNative既定のnomoreへ戻し、&と&vimはmoreへ戻す。
+- After more/nomore ACK, require body viewport preparation before handing ordinary keys to existing ContinueInput. Apply Root's existing prepare_interactive contract to ex-driver without Engine→View dependency or new Effect. Keep the existing : / ? command-prefix path according to Native skip-redraw. Delaying only paint would leave Ctrl-D and similar operations using a stale viewport. &vi restores Native default nomore, and & and &vim restore more.
 
-### Moreの矢印・Pageキー
+### Arrow and Page keys at More
 
-固定上流message.cのdo_more_prompt/wait_returnに従い、Up/Downをk/j、kP/kNをb/SPACEへ対応させる。長い出力末尾の前進キー抑止にもDown/kNを含める。新しい入力分類や専用Effectは作らず、既存HistoryOutputのキーmatchへ接続する。nomoreは既存paging条件で通常操作へ再実行する。readonly長nomore read5は元実装のまま一致したため警告やviewportの特例を追加しない。
+Follow pinned upstream message.c do_more_prompt/wait_return by mapping Up/Down to k/j and kP/kN to b/SPACE. Suppress Down/kN as forward keys at the end of long output too. Connect existing HistoryOutput key matching without a new input class or dedicated Effect. Under nomore, replay as ordinary operations through existing paging conditions. All 5 long readonly nomore read cases already matched, so keep warning and viewport handling unchanged.
 
-### 外部子プロセスの長出力とscrollback
+### Long external child output and scrollback
 
-固定Vimのcall_shellは子のstdioを端末へ渡し、復帰後にmessage位置を最終行へ置く。子が出した行数を内部HistoryOutput相当の履歴へ捕捉する契約ではない。seq 1 60のmore/nomore・typed/map/noremap・b/k/Upの18条件は、従来のACK分類のまま全frame/cursor・保存/TTYが一致した。従って長い出力だけを理由とする新しい子stdout捕捉/内部scrollbackは追加しない。元18を保持した短/長36条件で再検証する。任意の外部コマンドや全入力/terminalの保証へ一般化せず、Native実測の反例があれば再調査する。
+Pinned Vim call_shell passes child stdio to the terminal and places the message position on the last line on return. Its contract has no internal HistoryOutput-like capture of child rows. For seq 1 60, all 18 combinations of more/nomore, typed/map/noremap, and b/k/Up matched full frames/cursor, saves, and TTY with the existing ACK classification. Keep direct child output and existing scrollback handling for long output. Reverify with 36 short/long conditions retaining the original 18. Limit the result to the observed commands and inputs/terminals, and investigate Native counterexamples if found.
 
-### Select所属データ用のExコマンド
+### Ex commands for Select-mode mapping data
 
-設計の既存方針（Select編集UIへは遷移せず所属データを保持）を保ち、smap/snoremap/sunmap/smapclearを通常のmode別mapping実行へ接続する。専用storeやUI modeは追加しない。省略は固定上流indexのsmap/snor/sunm/smapcを使い、smagic/snomagic等の省略と衝突しない。観測はASCII fixtureの6mode有効定義・buffer優先・remap/script・errorをmapargと照合し、既存全state/PTYは別の契約で再検証する。
+Keep the existing design of retaining Select-mode data without transitioning into the Select editing UI. Wire smap/snoremap/sunmap/smapclear into ordinary per-mode mapping execution without a dedicated store or UI mode. Use upstream abbreviations smap/snor/sunm/smapc, avoiding conflicts with smagic/snomagic and similar commands. Compare effective definitions in 6 modes, buffer precedence, remap/script, and errors against maparg using ASCII fixtures. Reverify existing full-state/PTY behavior as a separate contract.
 
-### Mapping照会の列・探索順と表示所有
+### Mapping listing columns, lookup order, and display ownership
 
-固定map.c:showmap/MAP_HASHとmessage.c:str2special/msg_outtrans_specialを基準とする。Coreは既存trie/orderからMappingListingを返し、入力解決用の順序やstoreは変えない。Exがmode/LHS/flagsの欄を整形し、短い単行はreport_text_cursor_message、複数/長行は既存HistoryOutputの全幅改行規則を共有する。新しいpage状態やEffectを作らず、bar後続は既存defer_paged_exに所有する。Native redirは先頭改行だけを取り除き原文も保存し、文字列の空白や行順を正規化しない。新observerは実際に公開したHistoryOutputの未折返し行を読み、messageだけを観測して複数行を見落とさない。
+Use pinned map.c:showmap/MAP_HASH and message.c:str2special/msg_outtrans_special as the reference. Core returns MappingListing from the existing trie/order while preserving input resolution order and store. Ex formats mode/LHS/flags. A short single line uses report_text_cursor_message, and multiple or long lines share existing HistoryOutput full-width newline rules. Use existing defer_paged_ex to own following bar commands, without new paging state or Effect. For Native redir, remove only the leading newline and retain original output without normalizing whitespace or line order. The new observer reads actual published HistoryOutput unwrapped rows so multiple lines cannot be missed by observing only the message.
 
-- C1追加実測で、mappingのraw msg_putsは入力cellを残し、termcodeの既存翻訳報告は空白で置換すると分かった。新report_raw_text_cursor_messageがTextCursorMessageとechoを一緒に所有し、既存report_text_cursor_messageは既存の表示規則を保つ。HistoryOutputはraw journalと表示上の2cellを分け、最初の行へ必要なechoを持つ。全報告へraw保持を適用した候補はtermcode2で反証されたため採用せず、原15入力を保持して再検証する。
+- Additional C1 observations showed that raw mapping msg_puts preserves input cells and translated termcode reports substitute blanks. New report_raw_text_cursor_message owns TextCursorMessage and echo together, while existing report_text_cursor_message retains its display rules. HistoryOutput separates the raw journal from the 2 display cells and keeps the required echo in its first line. Applying raw retention to all reports failed against 2 termcode cases, so reject it and reverify with all 15 original inputs.
 
-### set照会の論理捕捉と入力時行出力（0b1fe75以降）
+### Logical capture for set queries and line output during input (from 0b1fe75)
 
-- 直接execute_exで観測するmessage文字列は維持し、明示的な行列を報告するAPIを追加する。入力Exの完了時だけ複数行/幅超過をHistoryOutputへ公開する。値内容の推測やobserver専用分岐を導入しない。
-- 固定Nativeの実測とoption.cに従い、More-qでも同一setの残word更新は適用し、bar後続だけを取消す。wordごとの継続taskという初期案は反証されたため採用しない。
-- 照会出力中はオプション更新後の新本文ではなく既に見えていたcellをスクロールする。確認終了後は更新済みオプションで再描画する。numberの巻戻しではなく出力identityに紐付けた可視body保持を使い、Nativeの追加交差条件で見直す。
+- Preserve the message string observed by direct execute_ex and add an API to report explicit rows. Publish multiline or over-width reports to HistoryOutput only when an input Ex command completes. Use actual values and shared output rather than guessing contents or introducing observer-specific branches.
+- Following pinned Native and option.c, More-q still applies remaining word updates in the same set and cancels only following bar commands. Reject the initial idea of a continuation task per word based on that observation.
+- While queries are displayed, scroll previously visible cells. Redraw with updated options after confirmation ends. Preserve the visible body by output identity instead of rolling back number, and revisit with additional Native combinations.
 
-### bar連続set照会の出力所有（9f36579以降）
+### Ownership of output from bar-chained set queries (from 9f36579)
 
-- 同期set間の照会配列はExecutorが保持し、環境展開が必要な場合だけstd::mem::takeで既存pending要求へ所有を移す。More継続時は可視set出力の既存raw_linesを引き継ぎ、replace_rawの既存表示済み行更新を使う。別のページャーやword taskは追加しない。
-- 初回と継続の行変換を共用する。新Engine回帰は既存のTab逃避/改行分割と継続間の同一性を証明するもので、任意制御文字表示のNative一致を証明したとは扱わない。
+- Executor retains query rows across synchronous set commands. Use std::mem::take to transfer ownership to the existing pending request only when environment expansion is required. When continuing More, carry over the visible set output's raw_lines and use existing replace_raw to update already displayed rows. Add no separate pager or word task.
+- Share row conversion between initial and continuation display. The new Engine regression verifies identical existing Tab escaping and newline splitting across continuation. Arbitrary control-character display parity with Native remains outside that evidence.
 
-### option照会の制御文字と非標準UTF8（41724cc以降）
+### Control characters and nonstandard UTF8 in option queries (from 41724cc)
 
-- 設定値はOsStringの元byteで保持し、照会だけをNativeのtranschar規則で変換する。C0/DELのcaret、LFの^@、Mac形式CRの^J、不正な単独byteの<xx>、C1の<xx>、既存非表示Unicode表、先頭composingの空白と後続clusterを区別する。標準UTF8 decoderでoverlong/サロゲートを一律に置換せず、固定Vimが解析する値を観測して扱う。
-- 初期診断の0x110000生byte出力15差はMessageLineによるbyte所有で解消した。元5388を保持して5523へ広げ、全byte/成否/全文が一致してからCIへ登録した。実SHELL経由のRaw9も表示投影を検証する。未解決とした中間JSON/trace/失敗sourceは保持し、15差を除外した成功版や意図的差異は作っていない。任意長/ambiwidth/resize/他TERMと全raw入力は継続する。
+- Keep original option bytes in OsString and apply Native transchar rules only to queries. Distinguish C0/DEL caret notation, LF as ^@, Mac CR as ^J, invalid standalone bytes as <xx>, C1 as <xx>, the existing nonprinting Unicode table, and spacing for leading combining marks versus subsequent clusters. Observe the values parsed by pinned Vim instead of replacing all overlong UTF8 and surrogates with a standard decoder.
+- MessageLine byte ownership resolved the initial 15 diagnostic differences for raw 0x110000 output. Preserve the original 5388 and expand to 5523. Register in CI after bytes, success/failure, and complete text match. Raw9 through real SHELL also verifies display projection. Keep the intermediate JSON/trace and failing source as unresolved evidence, without counting the 15 cases as passes by exclusion or marking them intentional differences. Arbitrary length/ambiwidth/resize/other TERM and all raw input remain open.
 
-### 照会メッセージの所有値（文字列optionの残15+1差）
+### Owned query message values (remaining 15+1 string option differences)
 
-- 採用案はMessageLineに元byte、論理UTF8投影、表示用文字列を所有させる。Ex配列・環境展開pending・TextCursorMessage・HistoryOutputの同じ値を通し、照会byte APIとViewの表示入力をそれぞれの用途へ接続する。既存String報告は同一値のadapterを使う。観測のためだけの別データは作らない。
-- 原仮説を否定する条件は「同じ論理文字列で表示差が出ない」ことだが、Mainの先頭composingと元からblankがある値の経路をNative msg_outtransとraw列で区別できた。Stringだけに空白を追加するとredir原文と矛盾するため、表示情報を値へ持たせる。
-- 順序は所有型と非同期継続、単行/複数行表示、既存APIの回帰、元5388/31の全条件。範囲外UTF8のRoot入力decode・任意長/ambiwidth/resize/他TERMは別の未検証経路として残し、logical byte一致だけで全表示完了にしない。コーパスと失敗はpre-message-final/source/runtimeへ保持する。
+- Give MessageLine original bytes, logical UTF8 projection, and a display string. Pass the same value through Ex rows, pending environment expansion, TextCursorMessage, and HistoryOutput. Connect the query byte API and View display input to their respective projections. Use an adapter of the same value for existing String reports, with no separate observer-only data.
+- The original hypothesis would be disproved if identical logical strings showed no display difference. Native msg_outtrans and raw output distinguished Main's leading-combining case from a value with an original blank. Adding a space only to String would contradict the original redir output, so keep display information in the value.
+- Implement the owning type and asynchronous continuation, then single- and multiline display, existing API regression, and all original 5388/31 conditions. Root decoding for out-of-range UTF8 and arbitrary length/ambiwidth/resize/other TERM remain unverified paths beyond logical byte parity. Keep corpora and failures under pre-message-final/source/runtime.
 
-- 採用後の検証は5523値/照会・Main32/Raw9と旧回帰、2034Rust/標準8gate・audit30305。More後の全30行でもbytes/displayを保持し、同じUTF8投影の汎用報告・Exエラー・非同期エラーでは前のbyte/表示所有を再利用しない。先頭非表示composingのhex翻訳はprintableな独立字のgapと区別する。
+- Verification after adoption covered 5523 values/queries, Main32/Raw9 and old regressions, 2034 Rust tests, 8 standard gates, and audit30305. Preserve bytes/display for all 30 lines after More too. Generic reports, Ex errors, and asynchronous errors with the same UTF8 projection do not reuse prior byte/display ownership. Distinguish hex translation of leading nonprinting combining characters from padding for printable standalone marks.
 
-### 展開対象option照会のHOME metadata（2026-11-12）
+### HOME metadata for queries on expandable options (2026-11-12)
 
-- `shell`の照会は固定Vimの`option_value2string`/`home_replace(..., FALSE)`に合わせ、保存値を変えずに先頭space/tabを除き、space/comma区切りの各先頭で実HOME・環境HOMEを短縮する。tabは短縮の境界にも区切りにもならない。
-- RootでHOMEのcanonicalizeを行い、元HOMEとは別にEditorへ渡す。Engine/Exは渡されたpathのbyteだけを参照し、OS環境・filesystemを読まない。既存のfile読込報告は元HOMEを使い続ける。実HOMEを先に照合し、NameBuffの上限4095byte内で変換してから制御文字を表示する。
-- 実HOME/symlink/相対/末尾slash/空/未設定/不存在/rootと区切りをNative108件で確認した。HOMEが`~`で始まる特殊表記や実行中の環境変更に対応するときは、Nativeの`:p`処理とcached/currentの区別を追加検証してmetadataを見直す。set親項目の完了や意図的差異とはしない。
+- Match `shell` queries to pinned Vim `option_value2string`/`home_replace(..., FALSE)`. Leave the stored value intact, remove leading space/tab, and shorten real and environment HOME at the beginning of each space/comma-delimited item. Tab is neither a home-shortening boundary nor a delimiter.
+- Canonicalize HOME in Root and pass it to Editor separately from the original HOME. Engine/Ex use only the path bytes supplied and read no environment or filesystem state. Existing file read reports continue using the original HOME. Try real HOME first, and convert within NameBuff's 4095-byte limit before rendering control characters.
+- Verified real HOME, symlink, relative, trailing slash, empty, unset, nonexistent, root, and separators in 108 Native cases. Revisit metadata when supporting special HOME values starting with `~` or runtime environment changes, and verify Native `:p` handling and cached versus current values. Overall set remains open, and this behavior follows Native.
 
-### set失敗時の照会・診断出力（2026-11-12）
+### Query and diagnostic output on set failure (2026-11-12)
 
-- `:set`の失敗はそれまでの設定と照会を保持し、失敗した引数と残る区切りwhiteを含むNative診断を一度だけ報告して、後続の設定/barを止める。MessageLineの元byteと表示を維持した合流結果をExのErr投影にも返し、Engineの失敗処理で所有を失わないようにする。
-- bar後のerrorと未設定termcodeの照会はredirへ追加改行を出すが、実端末ではその分の空行を増やさない。追加改行をMessageLine.bytesへ、実表示をdisplayへ別々に保持する。非同期option展開から同じsetへ戻る場合はbar境界と区別する。finish_option_expansionのerrorも同期Exと同じ出力画面有効化へ進める。
-- スクリプトのsilent!実行に付くfile/line診断は元14観測へ全文保持した。永続差分テストはtry/catchの元v:exceptionとNative raw JSONを保持し、catch内で診断本文をechoして照会と全診断byteを照合する。実Mainのfile/lineなし診断画面を独立PTYで確認する。診断本文や既存コーパスを切り落として一致扱いにしない。
+- On `:set` failure, preserve preceding settings and queries, report the Native diagnostic once with the failing argument and remaining separator whitespace, and stop subsequent settings/bar. Return the combined result in Ex's Err projection as well, preserving MessageLine's original bytes and display through Engine failure processing.
+- Errors after a bar and queries for unset termcodes append a newline to redir without adding a blank line in the real terminal. Keep the extra newline in MessageLine.bytes and actual rendering in display. Distinguish continuation into the same set after asynchronous option expansion from a bar boundary. Errors from finish_option_expansion activate the same output screen as synchronous Ex.
+- Retain complete file/line diagnostics from script silent! execution in the original 14 observations. Permanent differential tests keep original catch v:exception and Native raw JSON, echo the diagnostic text within catch, and compare queries and all diagnostic bytes. Independently verify the real Main diagnostic screen without file/line in PTY. Preserve diagnostic text and the existing corpus in full.
 
-### option<の復元先とNative観測モード（2026-11-12）
+### Restoration target for option< and Native observation mode (2026-11-12)
 
-- 宣言済みoptionの`<`は現在のGlobal値を指定先へコピーする。`&`の既定値とは区別し、既存OptionTarget/型付き値を使う。Boolのno/inv接頭辞は復元値を反転せず、他の型の接頭辞や不正suffixはNativeのE474/E488で拒否する。
-- binary/report等で既にsetlocal/setglobal入口が動いているため、設計の古い入口未追加の一文を現在の契約へ訂正した。M4の本格的なbuffer/window管理を追加済みとはしない。
-- NativeのExモードは非tty stdinでもsilent_modeとなり、do_set完了時に追加LFを出す。`:silent`や-eへ替えるだけでは消えない。新しい復元照会の全byteは通常モードの-S/--not-a-termで採り、実PTYのscoped連続照会でも確認する。元-es/-eの72全入力/Native値/例外/出力と24byte差は別観測へそのまま保持し、observer由来の出力をRustの対話表示へ追加しない。Rust側へExバッチモードを追加するときは別の出力契約として見直す。
+- For declared options, `<` copies the current Global value to the specified target. Distinguish it from `&` defaults and use existing OptionTarget and typed values. Bool no/inv prefixes do not invert a restored value, while prefixes for other types or invalid suffixes are rejected with Native E474/E488.
+- Since setlocal/setglobal already work for binary/report and similar options, correct the old design sentence stating those entry points were missing. Full M4 buffer/window management remains open.
+- Native Ex mode enables silent_mode even with non-TTY stdin and adds LF when do_set completes. Switching to `:silent` or -e alone does not remove it. Collect all bytes for new restore queries in Normal mode using -S/--not-a-term and verify with real PTY chained scoped queries. Preserve all 72 original -es/-e inputs, Native values, exceptions, output, and 24 byte differences as separate observations. Keep observer-derived output out of Rust interactive display and revisit it as a separate contract if adding Rust Ex batch mode.
 
-### MVPのbang拒否と番地領域（2026-11-12）
+### MVP bang rejection and address domains (2026-11-12)
 
-- Native ex_cmds.hのEX_BANG/EX_RANGEをCommandDefの可否へ対応付け、禁止bangは実行handlerより前に拒否する。g!・normal!・generic map!等の許可は維持し、vglobal!とmode付きmapping!は拒否する。:silent自体の新規追加はMVP表にないため今回行わない。
-- 範囲構文の評価と境界検証を区別する。数値・semicolonは評価するが、最終負数/行末超過はbang拒否より後。ADDR_NONEは検索/markを評価せずE481、undoのADDR_OTHERも検索/markを評価せずE16とする。行番地で検索失敗/未設定markならE486/E20が先行する。通常range解決の規則は変更しない。
-- 検索wrapのbyteはredirに残るが、失敗時の端末は最終エラー行で上書きする。MessageLineのbytesへ記録を保持し、displayは最終行へ投影する。先行するset照会は別行として保持する。
-- Sourcing時のappend_commandとcwd差を含む初回380は別観測として全文保持した。恒久比較は既存timer observerの省略可能capture_messagesを使って物理打鍵を採り、Rootも同じcwd・実file・キーで実行する。全byteと43register/71mark等を比較し、%や診断の一部を除外しない。observer既定falseの元契約は保つ。
+- Map Native ex_cmds.h EX_BANG/EX_RANGE to CommandDef permissions and reject forbidden bang before invoking the handler. Preserve allowed g!, normal!, generic map!, and similar forms, and reject vglobal! and mode-specific mapping!. Adding :silent itself is outside the MVP table.
+- Separate range syntax evaluation from boundary validation. Evaluate numbers and semicolons, but check negative final values and beyond-end addresses after bang rejection. ADDR_NONE returns E481 without evaluating searches or marks, and undo ADDR_OTHER similarly returns E16. For line addresses, failed searches and unset marks return E486/E20 first. Keep ordinary range resolution rules.
+- Search-wrap bytes remain in redir, while the terminal overwrites them with the final error line on failure. Preserve the record in MessageLine bytes and project only the final line to display. Keep preceding set queries on separate lines.
+- Preserve all output from the initial 380, including sourcing append_command and cwd differences, as separate observations. Permanent comparisons use the existing timer observer's optional capture_messages with physical keystrokes. Root uses the same cwd, real files, and keys. Compare all bytes, 43 registers, 71 marks, and other fields, including % and full diagnostics. Preserve the observer's false default.
 
-### bangなしNoRangeとfile option失敗の優先順位（2026-11-12）
+### Precedence of NoRange without bang and file option failures (2026-11-12)
 
-- CommandDefのNoRange拒否はbangの有無にかかわらず行い、file optionやhandlerの前にE481で止める。検索/markを受け付けない領域はlookupを実行せず、数値/semicolonの先行効果は維持する。先行queryと診断のbyte/表示は共通report helperで保持する。
-- ++解析は純粋なので、有効な値の既存I/O経路は維持する。解析失敗時はエラー報告を遅らせ、read/write/wqの番地評価・境界・検索/markエラーを先行させる。これらが成功したときだけE474を報告し、I/O要求や途中の++bin等の適用を行わない。
-- この失敗経路では、既存のsigned resolverで全番地を読んだ後に境界を検査する。途中の99より後続の検索E486/mark E20が先行し、99;ではcursorを実行中bufferの最終行へ切り詰めてからlookupする。元8の反例と1190成功後の追加8を保持し、通常のunsigned範囲解決をこの修正で一律変更しない。
+- Reject CommandDef NoRange with E481 whether or not bang is present, ahead of file options and handlers. For domains without search/mark, skip lookup and retain earlier number/semicolon effects. Preserve preceding query and diagnostic bytes and display through the shared report helper.
+- ++ parsing is pure, so keep the existing I/O path for valid values. Defer a parse error until after read/write/wq address evaluation, boundaries, and search/mark errors. Report E474 only if those checks pass, with no I/O request or partial application of ++bin or similar settings.
+- On this failure path, use the existing signed resolver to read all addresses before checking bounds. Later search E486 or mark E20 precedes an intermediate 99. For 99;, clamp the cursor to the active buffer's last line before lookup. Keep the original 8 counterexamples and 8 additional cases after 1190 passes, leaving ordinary unsigned range resolution unchanged.
 
 
-### Exの保存事前検査と低レベル変換順序（2026-11-13）
+### Ex save preflight and low-level conversion order (2026-11-13)
 
-- Native do_writeの既存copy/dir検査はbuf_writeより前なので、RootのEx入口にpreflight_file_writeを置く。Mainとex-driverは同じ入口を使う。low-level save_file/with_hookまで順序を変える案は、既存の変換不可E213優先と衝突したため採用しない。低レベルは変換後にもcopy/metadataの保護を行う。
-- canonical E13/E17/E502/E212はRoot内の型付きio error payloadとして区別する。public IoError型の大量移行や、Coreによるエラー文字列の解析/ファイル検査は追加しない。注入エラー・rollback・既存metadata不一致の扱いは保つ。
-- 開始名のbyteと画面行は既存FileWriteInitialized/要求IDで一度だけ保持し、成功報告が置換、失敗が継続する。':'の保存タイミングはNative do_cmdlineに合わせ、非同期質問より前の値と実行中commandを分ける。
-- 元29+別fixture29と既存81、UI27+既存30PTY、2102Rust/全8gateで検証。新しい保存入口を追加する場合、または他の保存段階/codec/特殊fileで優先順位が異なると実測された場合は、入口とstageの対応を見直す。人への判断見直し依頼はなし。
+- Native do_write checks existing copy targets and directories before buf_write, so put preflight_file_write at the Root Ex entry point shared by Main and ex-driver. Changing low-level save_file/with_hook order conflicted with existing precedence for unrepresentable conversion E213, so leave low-level copy and metadata protection after conversion as well.
+- Distinguish canonical E13/E17/E502/E212 as typed io error payloads within Root. Avoid bulk migration of public IoError or error-string parsing and file checks in Core. Preserve injected errors, rollback, and existing metadata mismatch handling.
+- Keep the starting name bytes and screen rows once using existing FileWriteInitialized and request ID. Success reports replace them, and failures continue them. Match Native do_cmdline timing for saving ':' by distinguishing the value before asynchronous questions from the executing command.
+- Verified original 29 plus 29 separate fixture cases and existing 81, 27 UI plus existing 30 PTY, 2102 Rust tests, and all 8 gates. Revisit the entry point and stage mapping for new save entry points or observed precedence changes in other save stages, codecs, or special files. No human decision is requested.
 
-### 保存完了の表示用変換メタデータ
+### Display conversion metadata on save completion
 
-SavedMetaへoptional WriteReportを追加し、Rootで確定した変換結果と表示byte数をCoreへ渡す。Nativeは変換後のstat長ではなく内部byte数と物理改行/出力BOMを報告するため、実ファイル長を表示数へ書き換えない。Noneは既存のfake backend/recoveryに追加情報がない場合のfallbackとする。通常fileの厳密符号化と既存target保護は維持し、Nativeのlossy/部分書込との差を全保持して独立判定する。新たな意図的差異は追加しない。見直す条件は追加codec/特殊fileの実測で報告メタデータが不足すると判明した場合。
+Add optional WriteReport to SavedMeta and pass finalized conversion results and display byte count from Root to Core. Native reports internal byte count with physical newlines and output BOM instead of converted stat length. Keep actual file length separate from the displayed count. None is the fallback for an existing fake backend or recovery without extra information. Preserve strict regular-file encoding and existing target protection and keep all differences from Native lossy and partial writes for independent evaluation. Add no new intentional differences. Revisit if observed reports for more codecs or special files need additional metadata.
 
-### command行の引用待ちをCoreへ所有する
+### Own command-line quoting state in Core
 
-Ctrl-V Tabがcolon履歴から消える原因は、Ctrl-Vが待ちを作らず通常Tabを無視していたため。Editorへ1キー分の引用待ちを追加し、既存mapping/割込policyの境界で次の文字をそのまま挿入する。Rootへ引用状態を重複所有させず、既存physical_ctrl_c_interruptsを通して引用Ctrl-Cと明示割込を分ける。^は表示用だけに挿入し本文や履歴へ混ぜない。通常Tabのcommand補完と数値指定引用は今回の検証へ含めず残件を保持する。見直す条件は数値指定/特殊キーのNative検証で単一boolの待ちでは足りないと確認した場合。
+Ctrl-V Tab vanished from colon history because Ctrl-V did not establish a wait and ordinary Tab was ignored. Add a one-key quote wait to Editor and insert the subsequent character literally at the existing mapping/interrupt policy boundary. Keep quote state in one place and distinguish quoted Ctrl-C from explicit interruption with existing physical_ctrl_c_interrupts. Insert ^ only for display, keeping it out of text and history. Ordinary Tab completion and numeric quoting remain outside verification. Revisit if Native verification of numeric quoting or special keys requires more than a single bool.
 
-### Ex補完の境界とBig参照の候補表
+### Ex completion boundaries and the Big reference candidate tables
 
-コマンドの空欄にだけ!を入れる特例は採用せず、ExHandlerが純粋な補完記述を返し、Coreが置換範囲/cursor/候補巡回を所有する。既存のrange/bar/置換parserを使い、再実行やI/Oを補完へ持ち込まない。候補表は名前のnamespaceであり、MVP外の実行対応とは別にする。
+Avoid a special case that inserts ! only in an empty command field. ExHandler returns pure completion descriptions while Core owns replacement range, cursor, and candidate cycling. Reuse the existing range/bar/substitution parser and keep command replay and I/O out of completion. Candidate tables define a name namespace separate from support for executing commands outside the MVP.
 
-NormalとBigでoption候補数/順序が異なる実測を得たため、Docker/設計840のBig/X11を名前補完の正とした。検証を容易にするためDockerをNormalへ狭める案は採用しない。上流固定ソースから別Bigを構築し、Normal実行物/元観測値を残したままcommand589の一致とoption359/boolean121を確認した。Normalの既存比較や機能条件付きoption画面をBig成功へ読み替えない。見直す条件は基準Vimの版/機能セット変更や、動的user commandを名前補完へ接続する場合。
+Observed option candidate counts and order differ between Normal and Big, so use the Docker and design 840 Big/X11 build for name completion. Keep Docker on Big. Built a separate Big from pinned upstream sources, retained the Normal executable and original observations, and confirmed command589 parity and option359/boolean121. Existing Normal comparisons and feature-dependent option screens remain distinct from Big results. Revisit when the reference Vim version/feature set changes or dynamic user commands join name completion.
 
-### shellの対話確認済み結果
+### Interactively acknowledged shell results
 
-範囲writeの後続shellが保存報告に上書きされる原因は、後続要求へ出力所有を渡さずkept再表示を確定していたため。RunShellの要求へ所有を移し、echo/statusを保持する。Rootで実際に確認済みの完了だけを中立なShellDoneAcknowledgedで識別し、headless ShellDoneの既存message契約を変えずにfooterの重複を防ぐ。端末確認をCoreから推測しない。見直す条件は他の外部対話effectの確認所有を統合する場合。
+A shell command after a range write was overwritten by the save report because kept-message redisplay was finalized before output ownership could pass to the later request. Transfer ownership to RunShell and retain echo/status. Identify only completions actually acknowledged in Root with neutral ShellDoneAcknowledged. Prevent duplicate footers while keeping headless ShellDone's existing message contract, without inferring terminal acknowledgment in Core. Revisit if acknowledgment ownership is unified across other interactive external effects.
 
-### command行の原byteと貼付けの文字値を分ける
+### Separate original command-line bytes from pasted character values
 
-候補だけをByteTextへ変えても、command行/履歴/colonをStringで持てば原FFとliteralÿの区別が消えるため、既存ByteTextをこれらの所有へ用いる。Stringと別の位置集合を二重管理する案やlossy変換は採用しない。観測用str APIは残し、handlerには明示的なByteText入口を追加する。実装先がrawを処理できない場合は黙ってstrへ落とさず拒否し、rv-exの実装済みoption引数/継続へ原byteを渡す接続と56端末条件を検証してraw現在値候補を有効にした。未対応の他引数/全入力由来は残件とする。
+Converting candidates alone to ByteText would still lose the distinction between original FF and literal ÿ if command line, history, and colon retained String. Use existing ByteText for all three. Avoid a duplicate String and position set or lossy conversion. Keep the observation str API and add an explicit ByteText handler entry point. Reject raw input where the implementation cannot handle it instead of silently converting to str. Verify raw bytes through implemented rv-ex option arguments and continuations, plus 56 terminal conditions, before enabling raw current-value candidates. Other unsupported arguments and full input-origin coverage remain open.
 
-一方、通常CtrlRによるregister貼付けはNativeで原FF→C3BF、C0AF→2Fと実測したため、原byteを保持する補完と同じ規則にはしない。元registerは保ち、command行への挿入時だけ文字値へ変換する。当初のregister貼付けもbyte保持する仮説は事前観測で棄却した。見直す条件はliteral CtrlR/全入力由来や追加の非正規列のNative観測で入口の契約を広げる場合であり、新たな意図的差異は設けない。
+Native observations for ordinary CtrlR register paste showed original FF→C3BF and C0AF→2F, so its rule differs from raw-preserving completion. Keep the original register and convert to character values only on command-line insertion. Preliminary observations disproved the hypothesis that register paste also preserves bytes. Revisit with Native observations for literal CtrlR, all input origins, or additional noncanonical sequences when expanding the entry-point contract. Add no new intentional differences.
 
-### 不正byte直後の結合文字の描画区間
+### Rendering segments for combining marks immediately after invalid bytes
 
-- 決定: ByteTextから不正byteの変換区間を分け、表示の進行位置とcommand cursorを別に計算する。原byteや結合文字を正規化せず、Nativeの初回描画を再現する。
-- 根拠: Big/X11 Vim 8.2.3995のex_getln.c/message.c/screen.c/mbyte.cと単発timer前後の17観測。FF+acuteの初回は<ff>の>にacuteが付きcursor14、後続Yは末尾clearで消えてcursor15となる。通常UTF-8とoverlong /ではこの分離がない。旧timer20msの反復acuteは観測境界として保存する。
-- 見直す条件: 反復timer/途中編集/silent/折返し等の全交差で別の規則が必要と判明した場合。初回17だけでは受け入れず、後続の56端末条件による接続検証を別に行った。証跡/tmp/rust-vim-raw-composing-e465f24。
+- Split invalid-byte conversion spans from ByteText and calculate display advance and command cursor separately. Preserve original bytes and combining marks and reproduce Native's initial redraw.
+- Based on Big/X11 Vim 8.2.3995 ex_getln.c/message.c/screen.c/mbyte.c and 17 observations around a one-shot timer. On the first redraw for FF+acute, acute attaches to the > in <ff> and the cursor is at 14. Following Y disappears on clearing the end, leaving cursor 15. Ordinary UTF-8 and overlong / do not split this way. Preserve the old repeated acute with a 20ms timer as an observation boundary.
+- Revisit when combinations of repeated timers, mid-line editing, silent, or wrapping require different rules. The first 17 alone were insufficient for acceptance. Integration was checked separately through 56 later terminal conditions. Evidence is in /tmp/rust-vim-raw-composing-e465f24.
 
-### raw補完の論理cacheと物理cursor
+### Logical cache and physical cursor for raw completion
 
-- 決定: NativeScreenで論理cell/cache cursor/物理cursorを分離し、補完の一時...と部分再描画も共有する。末尾の列数だけを補正する案と結合文字専用の再出力リストは採らない。
-- 根拠: 固定Nativeのscreen.c/mbyte.cと独立参照10。5/6byteは物理前進せず、曖昧幅/emojiはcacheを失効する。clearは論理空白を飛ばして無条件の端末移動とcache失効を行う。元42と追加条件の計56（unique55）で全phase/元file/保存/exit/TTYが一致した。
-- SHELL空白差はNativeの初期値escapeに由来したため、Rootの初期化を合わせる。候補へ一律3backslashを追加する案は棄却した。照会の結合文字後の空白は表示だけに保持し報告byteを変えない。
-- 見直す条件: 他TERM/幅/属性、silent/全入力由来の追加観測で異なるcache契約が判明した場合。親項目の完了や意図的差異は追加しない。証跡/tmp/rust-vim-raw-completion-8df3f5a。
+- Separate logical cells, cache cursor, and physical cursor in NativeScreen, sharing transient ... and partial redraw support for completion. Avoid correcting only final columns or adding a list dedicated to replaying combining marks.
+- Based on pinned Native screen.c/mbyte.c and 10 independent reference cases. 5/6-byte units do not advance physically, and ambiguous width and emoji invalidate the cache. Clear skips logical blanks and moves the terminal unconditionally while invalidating the cache. All phases, original files, saves, exit, and TTY matched across the original 42 and additions totaling 56 (55 unique).
+- Native initial-value escaping caused the SHELL whitespace difference, so align Root initialization. Reject adding 3 backslashes to every candidate. Preserve spaces after combining marks in query display only and keep report bytes.
+- Revisit if other TERM, widths, attributes, silent, or input origins reveal a different cache contract. Parent completion remains open and no new intentional differences are added. Evidence is in /tmp/rust-vim-raw-completion-8df3f5a.
 
-### input termcode補完とEx構文の引用解除
+### Input termcode completion and Ex syntax unquoting
 
-- 決定: input termcode現在値を既存端末キー表から参照してByteText候補へ接続し、実行にも原byteを渡す。通常optionと同じescape関数を共有するが、termcodeの格納では通常optionの引用解除を流用しない。
-- 根拠: Big Vim 8.2.3995のoption.c6200-6370/6570-6688、Native参照12とraw3の全状態、実PTY36。元18中bar/quote2差は候補escapeの誤りでなく、Ex構文が先にbackslash1個を消費する処理の欠落だった。
-- set系だけEx構文のbar/quote/newline境界を直前backslashで判断し、CtrlV消費と通常optionの語分割を分ける。Native-only70のslash0-5/各delimiter/2種類の値を固定し、環境展開後の後続は元入力位置から再解析する。候補へ条件付きでescapeを減らす案は、格納値と他の呼出し元の差を隠すため採らない。
-- 見直す条件: output capability、wildchar/pastetoggle、未実装option、別profileや全入力由来の追加観測で契約を広げる場合。新たな意図的差異/人の判断待ちは追加しない。証跡/tmp/rust-vim-term-completion-f611169。新旧379状態/365端末条件・保護24/marker7、照会1122と監査24254が成功した。
+- Look up current input termcode values in the existing terminal key table and use them as ByteText candidates. Pass original bytes to execution too. Share ordinary option escaping while using termcode-specific unquoting for storage.
+- Based on Big Vim 8.2.3995 option.c6200-6370/6570-6688, full states for 12 Native reference cases and 3 raw cases, and 36 real PTY cases. The 2 bar/quote differences in the original 18 came from missing Ex syntax consumption of one backslash before option processing, rather than candidate escaping.
+- Only set-family commands use the immediate preceding backslash for Ex bar/quote/newline boundaries. Keep CtrlV consumption separate from ordinary option word splitting. Pin 70 Native-only cases for slash counts 0–5, each delimiter, and 2 value types. After environment expansion, reparse continuations from the original input offset. Reducing candidate escaping conditionally would hide discrepancies in stored values and other callers.
+- Revisit when expanding to output capabilities, wildchar/pastetoggle, unimplemented options, other profiles, or additional input origins. Add no intentional differences or items awaiting human verification. Evidence is in /tmp/rust-vim-term-completion-f611169. The combined 379 states and 365 terminal conditions, protection24/marker7, 1122 queries, and audit24254 passed.
 
-### 補完中の診断とliteral入力の所有
+### Ownership of diagnostics and literal input during completion
 
-- 決定: 純粋Ex callbackへLiteralWithDiagnosticを追加し、Coreが診断を表示してから同じtriggerを通常入力へ戻す。表示済みの補完診断はcommand_completion_outputが所有し、Enter/Moreの入力を受け取るhistory_outputとは別にする。Viewでは既存HistoryOutputのレイアウトを静的renderとstateful Rendererの両方から再利用する。
-- 根拠: 固定Nativeのcmdexpand.c236/c2091とregex-boundary3。逆範囲でE944とTabの両方が残り、command入力は続行するため、Unavailableで消費したり通常のACK待機を作ったりすると一致しない。先行Ex unitとstateful View unitはそれぞれ実装前の失敗を確認し、修正後に成功。固定regex-fixed3の実Main/Native3全phase/source/save/exit/TTYも一致した。
-- 見直す条件: 長い/raw prefix、反復診断、resize/pager/全入力由来の追加比較で出力所有を一般化する必要が生じた場合。これらはUNVERIFIED markerに保持し、親の完了や意図的な差異へ変えない。証跡/tmp/rust-vim-mapping-completion-13f07b8。修正後の最新全gate/38PTY/旧全回帰は別途必要。
+- Add LiteralWithDiagnostic to the pure Ex callback so Core displays the diagnostic and returns the same trigger to ordinary input. command_completion_output owns visible completion diagnostics separately from history_output, which takes Enter/More input. View reuses existing HistoryOutput layout from both static render and stateful Renderer.
+- Based on pinned Native cmdexpand.c236/c2091 and 3 regex-boundary cases. A reversed range leaves both E944 and Tab, and command input continues. Consuming it as Unavailable or creating ordinary ACK waiting would differ. The preliminary Ex unit and stateful View unit each failed before implementation and passed after the fix. All phases, source, save, exit, and TTY also matched in 3 pinned regex-fixed real Main/Native pairs.
+- Revisit if long/raw prefixes, repeated diagnostics, resize, pager, or additional input origins require generalizing output ownership. Keep those in UNVERIFIED markers, with the parent still open and no intentional differences. Evidence is in /tmp/rust-vim-mapping-completion-13f07b8. The latest full gates, 38 PTY cases, and all old regressions after the fix are still required.
 
-### ファイル名補完の変数評価と修飾子の境界
+### Variable evaluation and modifier boundaries in filename completion
 
-- 決定: Exは先頭の変数をI/Oなしで解決し、元byteの値・消費位置・無名状態・修飾子の可否を要求へ所有させる。Rootはaddstar後のpatternに対して既存のfilename修飾子を再利用し、パス操作だけを要求時cwd/HOMEと期限付きcallbackで解決する。文字列置換の既存処理はcase設定を明示的に受け取る純粋な入口へ共有し、通常のEx実行は従来のEditor wrapperを使う。
-- 根拠: 固定Nativeのfilepath.c expand_wildcards_evalはaddstar後に先頭変数だけを評価する。名前中のglobは候補列挙時に有効になり、失敗した変数評価は元patternへ戻る。Native196条件でrelative/special/raw/unnamed、buffer番号、cursor token、修飾子の順序・置換・診断抑制を採取し、所有descriptorを与えたRootの全候補byteが一致した。実入力からのEx側の解決と設定snapshotは別3testで確認する。source中の変数など、descriptor取得まで未接続のものも区別する。
-- HOME表記の短縮は元patternが~/で始まる場合だけに適用し、%:~が挿入した~へは適用しない。元patternがbackslash+tildeで始まる場合は候補にもその引用を加える。Native API14条件とNative-only実入力4条件で、HOMEと$HOMEの差、引用された~が次Tabでもliteralのままdirectoryを辿ることを確認した。環境のHOMEは書き換えず、Rootの所有値と一時fixtureで検証する。
-- 見直す条件: active source/argument-list/oldfiles、動的な文字クラス、残るquote/context/pendingの追加観測で所有descriptorや失敗経路を広げる必要が生じた場合。これらはUNVERIFIED markerに保持する。候補APIとNative単独端末をMain比較対へ加算せず、補完親/M3全体の完了とはしない。証跡/tmp/rust-vim-filename-completion-df7f669。
+- Ex resolves the leading variable without I/O and gives the request ownership of original-byte value, consumed position, unnamed state, and modifier eligibility. Root reuses existing filename modifiers on the post-addstar pattern and resolves only path operations with request-time cwd/HOME and a deadline-bound callback. Share existing string substitution through a pure entry point taking explicit case settings, and use the existing Editor wrapper for ordinary Ex execution.
+- Pinned Native filepath.c expand_wildcards_eval evaluates only the leading variable after addstar. Globs in values become active during enumeration, and failed variable evaluation falls back to the original pattern. Native's 196 conditions capture relative/special/raw/unnamed forms, buffer numbers, cursor tokens, modifier order, substitution, and diagnostic suppression. All Root candidate bytes matched when given the owned descriptor. Verify Ex resolution from actual input and setting snapshots in 3 separate tests. Distinguish cases where descriptor acquisition remains unconnected, such as source variables.
+- Shorten HOME only when the original pattern starts with ~/, skipping ~ inserted by %:~. If the original starts with backslash plus tilde, quote candidates the same way. Four Native-only physical-input cases and 14 Native API cases confirmed the distinction between HOME and $HOME and that quoted ~ stays literal while traversing directories on the next Tab. Keep environment HOME and verify with Root-owned values and a temporary fixture.
+- Revisit if active source/argument-list/oldfiles, dynamic character classes, or remaining quote/context/pending observations require broader descriptors or failure handling. Keep these in UNVERIFIED markers. Count candidate APIs and Native-only terminal checks separately from Main pairs. Overall completion and M3 remain open. Evidence is in /tmp/rust-vim-filename-completion-df7f669.
 
 
-### wildignoreの評価順とliteral/rawの比較
+### wildignore evaluation order and literal/raw comparisons
 
-- 決定: ignore patternはNativeのfile_pat_to_reg_patに従って既存rv-regexで照合し、候補ごとに必要になるまで後続patternをcompileしない。cached compile結果だけを共有し、元byteの名前とfull/short/tailの選択は保持する。
-- 根拠: Native594条件では、候補ゼロや先行*が除外済みの場合に後続の壊れたpatternは診断を出さず、それ以外ではE219/E220/E944/E54/E55を返した。別25条件で未知POSIX名のliteral解釈と余分な閉じ括弧のNative診断を確認した。glob-onlyで照合した段階の337差を元logに残し、実Nativeの例外112もfixtureへ保持した。
-- literalのパスは元byteで比較し、wildcard/case-insensitiveの成分と並び順はNative文字を使う。追加14条件から、raw FF/Unicodeÿはliteralでは別名だがwildcardでは同じ文字として一致すると分かった。名前の候補byteは変換せず、古いpublic raw区別testは維持する。未知POSIX名をInvalidとした古い期待は、元入力を残してNativeと同じvalidへ訂正する。
-- 見直す条件: 非scalar/control-byteの追加regexp、動的fileignorecase/文字クラス、残るglob文脈や端末診断で追加契約が判明した場合。これらは未検証として保持し、Main/Native28や全回帰・最終監査を省略しない。新規の意図的差異/人の判断待ちは追加しない。証跡/tmp/rust-vim-filename-completion-df7f669。
+- Match ignore patterns with existing rv-regex using Native file_pat_to_reg_pat, compiling later patterns only when needed for a candidate. Share only cached compilation results and preserve original-byte names and full/short/tail selection.
+- In 594 Native cases, malformed later patterns produced no diagnostic if there were no candidates or an earlier * had excluded them, and returned E219/E220/E944/E54/E55 otherwise. Another 25 confirmed literal interpretation of unknown POSIX names and the Native diagnostic for extra closing brackets. Preserve the 337 differences from glob-only matching in the original log and all 112 actual Native exceptions in fixtures.
+- Compare literal paths by original bytes and use Native characters for wildcard and case-insensitive components and sorting. In 14 additional conditions, raw FF and Unicode ÿ were distinct literal names but matched as the same wildcard character. Preserve candidate name bytes and the old public raw distinction test. Keep old inputs for unknown POSIX names and correct Invalid expectations to valid as in Native.
+- Revisit if additional non-scalar or control-byte regular expressions, dynamic fileignorecase or character classes, remaining glob contexts, or terminal diagnostics reveal further requirements. Keep them unverified and retain Main/Native28, full regressions, and final audit requirements. Add no intentional differences or items awaiting human verification. Evidence is in /tmp/rust-vim-filename-completion-df7f669.
 
 
-### 候補APIの例外と対話補完の診断
+### Candidate API exceptions and interactive completion diagnostics
 
-- 決定: Rootの詳細結果は候補とdiagnosticsを同時に返し、app/ex-driverはFilenameCompletionWarnedへ渡す。従来query wrapperは最初の診断をErrへする既存公開契約を保つ。I/O/取消は硬いErrのままとし、部分成功を返さない。CoreはID/元command/cursorを照合してから、既存HistoryOutputの所有/layoutへcommand...を一度だけ付けた診断列を渡し、ACKなしで候補を適用・typeaheadを再開する。
-- 根拠: 2232/8gate後のMain比較は、cwd整合後にもignoreエラー2条件で差が出た。Native getcompletionは例外となるが、物理Tabは候補ごとにE220/E944を出し候補を保持する。別Native5と全33Main/Nativeで、変換失敗はlist停止・regex失敗は続行、候補ゼロでも診断保持、cache巡回で再診断しないことを確認した。候補APIの例外だけから対話時の候補消失を推定しない。
-- 比較setupは両childの起動cwdを同じfixtureへ揃え、observerの既存callerはNoneのままにする。元28入力/全7field/250ms/10秒を維持し、setup変更前後のNative全28結果が一致することも確認する。:cd未実装を完了扱いにはせず、比較の検索環境を等しくする。原失敗23差/2差は出所付きで保持する。
-- 見直す条件: raw/長いprefix、反復要求/resize/pager、その他のcontext/入力源で診断所有を広げる必要が判明した場合。最新2235Rust/8gateと33条件は成功したが、旧全回帰/最終監査/commitと親項目の完了は別途必要。新規人待ち/意図的差異は追加しない。証跡/tmp/rust-vim-filename-completion-df7f669。
+- Return candidates and diagnostics together from Root's detailed result, and pass them from app/ex-driver to FilenameCompletionWarned. Preserve the original query wrapper contract of returning the first diagnostic as Err. I/O and cancellation remain hard Err without partial success. After checking ID, original command, and cursor, Core passes diagnostic rows with command... exactly once through existing HistoryOutput ownership and layout, applies candidates, and resumes typeahead without ACK.
+- The Main comparison after 2232/8gate still differed on 2 ignore errors after aligning cwd. Native getcompletion throws, while physical Tab emits E220/E944 per candidate and retains candidates. In 5 separate Native cases and all 33 Main/Native cases, conversion failures stopped listing, regex failures continued, diagnostics survived zero candidates, and cycling the cache did not repeat diagnostics. Keep candidate API exceptions distinct from interactive candidate retention.
+- Start both children in the same fixture cwd, with existing observer callers retaining None. Preserve the original 28 inputs, all 7 fields, 250ms, and 10-second deadline. Verify all 28 Native results before and after the setup change match. Equal search environments leave :cd unimplemented. Preserve the original failures with 23 and 2 differences, recording their origins.
+- Revisit when raw or long prefixes, repeated requests, resize, pager, or other contexts/input sources require broader diagnostic ownership. The latest 2235 Rust tests, 8 gates, and 33 conditions passed. Old full regressions, final audit, commit, and parent completion remain separate requirements. Add no items awaiting human verification or intentional differences. Evidence is in /tmp/rust-vim-filename-completion-df7f669.
 
 
-### isfnameの分類と++optionの空白判定
+### isfname classification and whitespace for ++ options
 
-- isfnameはEditorのGlobal文字列として検証し、Exは同じ純粋分類表を使う。OS/filesystem/locale参照をEngine/Exへ持ち込まず、固定Native UTF8の初期表と既存rv-regex case equivalenceを共有する。根拠は設定364条件と文脈532条件、Native実入力18条件である（修正後Main/Native18は全field一致、全回帰413状態/514端末と監査36274も成功）。
-- RustのASCII空白はNative vim_isspaceと垂直Tabで異なるため、++optionの境界は9..13とspaceを明示する。Native API12/実入力6と修正前Main6の4following差、元532の先行red/greenを保存した。元520/12条件と修正前の全508成功も保持し、過去の実行物を修正後の証拠へ読み替えない。固定Native/profileまたは文字表仕様を変更するときに再確認する。
+- Validate isfname as an Editor Global string and use the same pure classification table in Ex. Share the pinned Native UTF8 initial table and existing rv-regex case equivalence without OS, filesystem, or locale reads in Engine/Ex. Evidence comes from 364 setting conditions, 532 context conditions, and 18 Native physical-input conditions. After fixing, all fields in the 18 Main/Native cases matched and full regressions of 413 states and 514 terminal cases plus audit36274 passed.
+- Rust ASCII whitespace differs from Native vim_isspace for vertical Tab, so explicitly use 9..13 and space for ++ option boundaries. Preserve Native API12 and real-input6 observations, 4 following differences in the 6 pre-fix Main cases, and the preliminary red/green for all 532. Also keep the original 520/12 conditions and all 508 pre-fix passes as evidence for that executable. Recheck if the Native pin/profile or character table specification changes.
 
 
-### +commandの再解析と候補APIの適用範囲
+### Reparsing +command and candidate API scope
 
-- 決定: editの未完+wordは既存Ex補完ループへ元ByteTextのoffsetで戻す。内部ContextにCommand(offset)/Completionを用い、publicなEngine結果型やI/Oは増やさない。通常file commandはgeneric terminatorを先に処理し、+commandがある場合だけ順序を変える。
-- 根拠: 固定Vim8.2 Bigのskip_cmd_argはbackslashと次の文字を飛ばし、9..13/spaceで+wordを終える。EX_CMDARGはMVPのfile commandではeditだけに付く。getcompletionのcmdlineは単回、物理Tabのset_cmd_contextはループするため、outer API108の空候補だけから対話期待を作れない。明示inner45候補/offsetと実入力14全fieldが一致した。引用space後のliteral Tabを次Tabのfile境界として扱い、+word内quoteやbarを先に打ち切らない。
-- 見直す条件: 他のEX_CMDARG command、未実装producerやさらに入れ子の文脈、raw/control/入力源交差で追加契約が判明した場合。outer108全件のMain一致とは主張せず、親項目とM3-M5の未達を維持する。証跡/tmp/rust-vim-plus-completion-bbac2b3。全回帰/受入監査は別途必要であり、新規人待ちや意図的差異は追加しない。
+- Return an unfinished edit +word to the existing Ex completion loop using its original ByteText offset. Use internal Context Command(offset)/Completion and keep the public Engine result type and I/O surface unchanged. Ordinary file commands handle the generic terminator first, reversing order only with +command.
+- Pinned Vim8.2 Big skip_cmd_arg skips a backslash and its following character and ends +word at 9..13 or space. EX_CMDARG applies only to edit among MVP file commands. getcompletion cmdline runs once while physical Tab set_cmd_context loops, so empty outer API108 candidates alone cannot establish interactive expectations. Explicit inner candidates/offsets in 45 cases and all fields of 14 physical-input cases matched. Treat a literal Tab after a quoted space as the file boundary on the next Tab and keep quotes or bars inside +word.
+- Revisit if other EX_CMDARG commands, unimplemented producers, deeper nesting, or combinations of raw/control/input origins reveal additional requirements. Outer108 does not establish full Main parity. The parent and M3–M5 remain open. Evidence is in /tmp/rust-vim-plus-completion-bbac2b3. Full regressions and acceptance audit are separately required. Add no items awaiting human verification or intentional differences.
 
 
-### shell補完のPATH順と既存pendingの共有
+### PATH order for shell completion and reuse of pending requests
 
-- 決定: ShellFilesの純粋descriptorを既存のFilenameCompletionContext/Effectへ接続し、Files/ShellCommand/ShellArgumentの型付きkindでRootの候補生成と引用を切り替える。独立したshell補完pendingや取消IDは作らず、既存command/cursor/ID照合とdiagnostics付き候補を共有する。
-- 根拠: 固定Native408×2候補/診断では、各PATH directoryの候補順とsuffix処理が全体sortと異なり、明示.と空要素/空PATHもlocal実行fileの扱いが違った。Native単独20入力に診断4を加え、先行ignoreが後続構文診断を抑制する順序も確認した。候補816結果と実Renderer24画面/後続3stepが一致し、query例外を物理候補消失とは扱わない。
-- 見直す条件: 追加PATH長/permission race、環境・raw/control/引用の全入力交差で契約の追加が必要になった場合。既存同様にRootがI/Oと期限/取消を所有する。実Main/Native24と旧全回帰・全標準check/最終監査が済むまで受入とはしない。全shell補完/一般wildmode・補完親/M3-M5/clone全CI/性能/fuzzは未達を保持。証跡/tmp/rust-vim-shell-completion-ed700fd。
+- Connect the pure ShellFiles descriptor to existing FilenameCompletionContext/Effect and use typed Files/ShellCommand/ShellArgument kinds to choose Root candidate generation and quoting. Share existing command/cursor/ID checks and candidates with diagnostics, without separate shell completion pending state or cancellation IDs.
+- In 408×2 pinned Native candidate and diagnostic cases, order within each PATH directory and suffix handling differed from a global sort. Explicit . and empty entries or empty PATH also treated local executables differently. Add 4 diagnostic cases to 20 Native-only inputs and verify that earlier ignore patterns can suppress later syntax diagnostics. All 816 candidate results and 24 actual Renderer screens with 3 follow-up steps matched. Query exceptions do not imply disappearance of physical-input candidates.
+- Revisit if more PATH lengths, permission races, or combinations of environment, raw/control input, and quoting need further rules. Root retains I/O, deadlines, and cancellation. Acceptance requires 24 real Main/Native cases, all old regressions, all standard checks, and the final audit. Full shell completion, general wildmode, the completion parent, M3–M5, clone full CI, performance, and fuzz remain open. Evidence is in /tmp/rust-vim-shell-completion-ed700fd.
 
-### 環境名補完の要求共有とUTF-8参照条件
+### Shared environment-name completion requests and UTF-8 reference conditions
 
-- 決定: EnvironmentNamesの純粋なspanとEnvironment kindを既存filename pendingへ渡し、Rootだけで名前を列挙する。環境値は候補へ取り込まない。候補は99byte切詰め後の重複を保持し、Native文字decodeとforced case照合、環境名用escapeを使う。path sort keyは文字値を変換するため照合単位には使わない。
-- 根拠: 固定Nativeの324条件と追加25識別byte条件は、$の除外span・空値名・非ID記号名・長名の重複・µとギリシャΜ/μのcase同値を示した。先行redの28画面差、brace27候補差/4後続差、µ5差とsort key誤用5差を保持し、期待不変で修正した。未完${NAMEの補完だけshell失敗を空候補へ戻すため、既存silent boolをStrict/Ex/Completionへ分ける。実行用途のshell失敗処理は変えない。
-- 比較条件: 子環境を専用変数と固定PATH/TERM/LC_ALL=C.UTF-8に限定する。µの最初の物理2差はNativeだけlatin1となるsetup差だった。省略locale/明示localeのencodingを直接確認し、失敗参照を保持した上で双方UTF-8の全26実入力が一致した。元ASCII24のNative全fieldも不変。単回getcompletionの候補と実入力を同一の証拠とは扱わない。
-- 見直す条件: isident設定、追加raw/control、切詰めUTF8境界、全入力由来の観測で契約が不足すると判明した場合。2250Rust/標準8gate、新26と旧全回帰（413状態/578端末）、最終監査38057/errors=[]とCI接続を確認した。補完親/M3-M5/最新clone全CI/性能/fuzzは未達を保持する。証跡/tmp/rust-vim-env-completion-2a71f3f。
+- Pass the pure EnvironmentNames span and Environment kind to existing filename pending state and enumerate names only in Root. Keep values outside candidates. Preserve duplicates after truncation to 99 bytes and use Native character decoding, forced-case matching, and environment-name escaping. Path sort keys transform character values and are unsuitable as match units.
+- 324 pinned Native conditions and 25 additional distinguishing-byte cases established the span excluding $, names with empty values, non-identifier punctuation, long-name duplicates, and case equivalence of µ with Greek Μ/μ. Preserve the preliminary 28 screen differences, 27 brace candidate differences and 4 following differences, 5 µ differences, and 5 from sort-key misuse. Fix with unchanged expectations. Only incomplete ${NAME completion turns shell failure into empty candidates, so replace the existing silent bool with Strict/Ex/Completion. Keep shell failure handling for execution.
+- Limit child environments to dedicated variables and fixed PATH/TERM/LC_ALL=C.UTF-8. The first 2 physical µ differences came from only Native using latin1. Directly check encoding with omitted and explicit locale and retain the failing reference. All 26 physical inputs matched with UTF-8 on both sides. All Native fields for the original 24 ASCII cases stayed the same. Single-call getcompletion candidates and actual input are separate evidence.
+- Revisit if isident settings, more raw/control cases, truncated UTF8 boundaries, or other input origins reveal missing behavior. Verified 2250 Rust tests, 8 standard gates, the new 26 and all old regressions (413 states/578 terminal cases), final audit38057/errors=[], and CI integration. The completion parent, M3–M5, latest clone full CI, performance, and fuzz remain open. Evidence is in /tmp/rust-vim-env-completion-2a71f3f.
 
-### isidentとisfnameの文法共有・分類の分離
+### Shared grammar and separate classification for isident and isfname
 
-- 決定: 既存FilenameCharactersのparserへ初期表を選ぶprivate入口を追加し、IdentifierCharactersはそのparserを共有する別型にする。isfnameのpublic APIと既定分類は維持する。global optionとset list演算、補完時のbyte分類を接続し、I/Oや新たなpendingは追加しない。
-- 根拠: 固定Native charset.cの同一文法loopと、設定368条件（例外66）、各値の1..255と高文字の分類を実測した。identifierは初期全false/256以上false、filenameは初期160..255true/256以上trueという違いがあるため、設定名だけ置換して同じcontainsを使う案は採らない。直接letの不正更新は例外が空のまま旧値へ戻るため、既存isfnameの直接値検証と同じく原入力と返却値のbyteで成否を照合する。set系の例外は別に保持する。
-- 比較setup: 裸$が列挙する名前へテスト識別markerを混ぜないよう、controlled Rust childの識別をlibtest skip引数へ移す。Nativeが自動設定するVIM/VIMRUNTIME名はRoot childへ固定ダミー値を明示して名前集合を揃える。初回480中48差は全件このmarker1名/Native2名だけと診断し、原結果を保存した。候補filterや期待値修正では解消しない。共有環境のunsafeな更新は行わない。
-- 見直す条件: raw/control文法・追加Native分類・全入力由来の観測で既存文法共有が成立しなくなる場合。正規表現クラス/環境値展開/eval等への設定伝播、補完親/M3-M5/最新clone全CI/性能/fuzzは未達に保持する。2256Rust/標準8gate、新14と旧全回帰（413状態/592端末）、最終監査39718/errors=[]とCI接続を確認した。証跡/tmp/rust-vim-isident-94de37e。
+- Add a private entry point to the existing FilenameCharacters parser to choose the initial table, and use the shared parser in a separate IdentifierCharacters type. Preserve isfname's public API and default classification. Connect the global option, set list operations, and completion-time byte classification without I/O or new pending state.
+- Observed pinned Native charset.c's shared grammar loop, 368 setting conditions (66 exceptions), and classification of 1..255 and higher characters for each value. Identifier starts all false and remains false at or above 256. Filename starts true at 160..255 and remains true at or above 256, so it requires separate contains rules. An invalid direct let update restores its old value with an empty exception. As in direct isfname validation, compare original input and returned bytes to determine success. Preserve set-family exceptions separately.
+- To keep test marker names out of bare $ completion, identify the controlled Rust child with a libtest skip argument. Set explicit dummy VIM/VIMRUNTIME values in Root child to match the names Native creates automatically. Diagnose all 48 differences among the initial 480 as only the 1 marker name and 2 Native names, and preserve original results. Align environments directly and avoid candidate filtering, expectation changes, or unsafe shared environment mutation.
+- Revisit if raw/control syntax, additional Native classifications, or other input origins break shared parsing. Propagation to regex classes, environment expansion, and eval, plus the completion parent, M3–M5, latest clone full CI, performance, and fuzz remain open. Verified 2256 Rust tests, 8 standard gates, 14 new and all old regressions (413 states/592 terminal cases), final audit39718/errors=[], and CI integration. Evidence is in /tmp/rust-vim-isident-94de37e.
 
-### 置換件数のLinux longと固定基準の範囲加算
+### Linux long substitution counts and range addition in the pinned reference
 
-- 固定Big8.2.3995の元112条件で、桁あふれの件数はatolによりLONG_MAXへ飽和し、範囲加算が負になった場合も検索・置換履歴を更新して行を訪問しないことを確認した。Ubuntu security patch版だけのINT_MAX拒否は採用しない。
-- Linuxのlong相当としてisizeへ飽和させ、固定実行物で観測した加算結果をRustのwrapping_addで定義する。Cのsigned overflowを一般に保証された仕様とは扱わず、未初期化メモリの模倣へ広げない。通常substitute APIの範囲検査は保持し、訪問行なしだけを専用入口へ渡す。
-- 基準実行物/対象アーキテクチャを変える場合、元112入力・全state/sourceと実端末の診断/保存を再観測して見直す。現時点では単体/影響crate成功までであり、最新実driver/実端末・全受入監査は継続中。
+- In the original 112 pinned Big 8.2.3995 conditions, overflowing counts saturated to LONG_MAX through atol, and a negative range sum updated search and substitution history without visiting lines. Do not use the INT_MAX rejection specific to the Ubuntu security-patched build.
+- Saturate to isize as the Linux long equivalent and define the addition observed in the pinned executable with Rust wrapping_add. C signed overflow has no general guarantee, and uninitialized memory behavior remains outside scope. Keep normal substitute API range checks and use a dedicated entry point only when no lines are visited.
+- If the reference executable or target architecture changes, reobserve all 112 original inputs, full state/source, and real terminal diagnostics and saves. Unit and affected crate tests have passed. The latest real driver, real terminal, and full acceptance audit remain in progress.
 
-- 置換診断の残51は固定Bigの元112実PTYから単独message/本文cursorの51条件を恒久化し、E939/E488/E146/E486・count-only単複・print位置を既存text-cursorへ接続する。print formatterの公開範囲は広げず、同moduleに置換専用wrapperを置く。通常/複数行の同原因を共有し、確認中の非同期処理は今回無断変更しない。
-- 成功報告に後続する置換errorの3条件は、Engine発行の報告だけをtakeできるslotから既存Ex messagesへ渡し、既存の複数行/Enter所有を使う。message文字列の前後比較は同一報告の連続発行や古い別commandとの区別ができないため採用しない。errorは結合済みmessageを返し、EngineのErr設定でtext-cursor markerを失わない。元112全state/実PTY・旧3003状態・既存14群と関連端末を全一致させ、最終監査89492/errors=[]で受入。任意の未検証交差とM3親の完了を主張しない。
+- Make the remaining 51 substitution diagnostic cases from the original 112 pinned Big real PTY cases permanent for single messages and text cursor. Connect E939/E488/E146/E486, singular/plural count-only forms, and print position to existing text-cursor reporting. Add a substitution wrapper in the same module without increasing the print formatter's visibility. Share the same cause across ordinary and multiline cases, preserving asynchronous confirmation behavior.
+- For 3 cases with a substitution error after a success report, transfer only Engine-issued reports from a takeable slot to existing Ex messages and reuse existing multiline/Enter ownership. Comparing message text before and after cannot distinguish identical consecutive reports or stale output from another command. Return the combined message on error and preserve the text-cursor marker through Engine Err handling. Accepted with full parity for the original 112 full-state/real PTY cases, 3003 old states, 14 existing groups and related terminal cases, and final audit89492/errors=[]. Unverified combinations and the M3 parent remain open.
 
-- 2026-11-14、clean clone507aaf0の全CIでPTY待機testの2失敗/66errorを検出。抽出テストへ外側の診断名とreceive→0.02秒pumpを明示注入し、予期しない終了/期限切れのassertを維持する。11関数の終了競合は既存正例と同じpoll後predicate再確認で解消し、57関数399scenarioと元201実PTY・標準2273を確認。成功条件がプロセス終了自体なら終了0/7でもwaitは戻るが、呼出側の独立exit0/保存/TTY検査はそのまま残す。
-- 同追加監査の初期置換質問4差は今回のwait変更外の既存製品欠陥。元audit.py/原画面/redを保持し、元契約だけを検証するaudit-harnessと区別する。通常の確認questionが日本語で起動時の英語と異なる点を次の修正対象とし、M3親や全CI成功へ読み替えない。任意の全交差を新しいMVP条件へ自動追加しない。
+- On 2026-11-14, full CI for clean clone507aaf0 found 2 PTY wait test failures and 66 errors. Explicitly inject the outer diagnostic name and receive→0.02-second pump into extracted tests, and retain assertions for unexpected exit and deadline expiry. Fix the exit race in 11 functions with the same post-poll predicate recheck as existing passing examples. Verified 57 functions and 399 scenarios, the original 201 real PTY cases, and standard2273. When process exit itself is the success condition, wait returns on exit 0/7, while caller checks for exit 0, saves, and TTY stay independent.
+- The 4 initial substitution prompt differences from the additional audit are existing product defects outside the wait change. Retain the original audit.py, screens, and red results separately from audit-harness, which verifies only the original contract. Next fix ordinary confirmation questions being in Japanese while startup uses English. The M3 parent and full CI stay open. Arbitrary combinations are not automatically new MVP criteria.
 
-- 2026-11-14、通常の置換確認質問は起動時と同じNative英語文面を使う。前監査の4差をexact文面unitと元4初期question全frameの追加assertで先行redにし、確認状態/キュー/undoは変えずliteral1箇所で修正した。元480全状態・145確認保存/readonly30/報告180、2274Rust/標準8gate/実8runtime・最終監査41219/errors=[]で受入。145保存やreadonlyの既存status行投影を全24行比較へ拡大解釈せず、任意のraw/幅/全入力交差とM3親は引き続き未達とする。
+- On 2026-11-14, use the same Native English wording for ordinary substitution confirmation as at startup. Make the previous audit's 4 differences fail first with an exact-text unit test and extra assertions on all frames for the original 4 initial questions. Fix one literal with confirmation state, queue, and undo unchanged. Accepted with the original 480 full states, 145 confirmation saves/readonly30/report180, 2274 Rust tests, 8 standard gates, 8 real runtime groups, and final audit41219/errors=[]. Existing status-line projections for the 145 saves and readonly are narrower than all-24-line comparisons. Arbitrary raw/width/input combinations and the M3 parent remain open.
 
-- 2026-11-14、fresh clone fb60515の全CIでpty-loadの終了待ちが5秒timeoutした。raw準備後でも約23KBの未読出力を残すとappがstdoutで停止し、追加入力なしのdrainだけで正常終了するため、期限を延ばさずPTY出力を受けながら終了を待つ。callerのexit0/file bytes/termios assertとfinallyの所有は維持し、helperはtimeoutを子の終了扱いにせず終了7もそのまま返す。1MiB出力・無出力期限・非0終了の実プロセス3testをCIへ追加、元2codec/未変更save4/57wait399・標準2274と監査605で受入。アプリを変えた修正や全CI成功には読み替えない。
+- On 2026-11-14, full CI for fresh clone fb60515 hit the 5-second pty-load exit timeout. Even after raw setup, about 23KB of unread output blocks the app on stdout, and draining without further input exits normally. Keep the deadline and read PTY output while waiting for exit. Preserve caller exit0/file bytes/termios assertions and finally ownership. The helper keeps timeouts distinct from child exit and returns exit 7 unchanged. Add 3 real-process tests to CI for 1MiB output, silent timeout, and nonzero exit. Accepted with the original 2 codecs, 4 unchanged save cases, 57 waits/399 scenarios, standard2274, and audit605. The app is unchanged and full CI completion remains open.
 
 
-## Buffer.apply集約の具体署名と内部履歴指定（改訂2）
+## Concrete Buffer.apply consolidation signature and internal history selection (revision 2)
 
-原案のgeneric Into<ApplyRequest>は最小コンパイル例でapply(tx.into())をE0283にしたため不採用とする。設計書のapply(Transaction)を保ち、公開UndoSaveへ外部生成できないopaqueトークン付き内部variantを足す案を選ぶ。旧3値の意味は維持する。公開enumの網羅matchには追加対応が必要となるAPIコストがあり、全API互換とは主張しない。既知workspaceの全buildと実crateの外部生成拒否・内部private境界を通すまで未実装扱いとする。公開済み外部consumerが判明した場合、または実Coreの境界/履歴/通知/goldenが失敗した場合に見直す。原案・旧snapshotと10コンパイル例の原logは/tmp/rust-vim-buffer-apply-f5c8aecへ保持する。
+Reject the original generic Into<ApplyRequest> because apply(tx.into()) produced E0283 in a minimal compilation example. Preserve the designed apply(Transaction) and add an internal variant to public UndoSave with an opaque token that external callers cannot construct. Keep existing semantics for the 3 values. Exhaustive matches on the public enum need updating, so API compatibility is limited. Treat it as unimplemented until all known workspace builds and actual crate checks for external construction rejection and internal privacy pass. Revisit if a published external consumer is found or actual Core boundary/history/notification/golden checks fail. Keep the original proposal, earlier snapshot, and raw logs from 10 compilation examples in /tmp/rust-vim-buffer-apply-f5c8aec.
 
 
-## 冷却時の正規表現compileからCPU照会のI/Oを除く
+## Remove CPU-query I/O from cold regex compilation
 
-2026-11-14、冷えた後方参照検索を独立regex-driverと実Editorのex-driverで追跡し、fancy-regex→regex-automataの既定pool容量取得が`/proc/self/cgroup`と`cpu.max`を読むと確認した。直接I/Oのgrepでなく、実syscallとELF offset補正後の`Config::get_pool_capacity` stack、ガードなし6条件成功/guardあり線形1成功・後方参照/前後assertion/置換5失敗で因果を確認した。
+On 2026-11-14, traced a cold backreference search using independent regex-driver and actual Editor ex-driver, confirming that fancy-regex→regex-automata's default pool capacity reads `/proc/self/cgroup` and `cpu.max`. Confirmed causality through actual syscalls and the `Config::get_pool_capacity` stack corrected for ELF offset, plus 6 passes unguarded and 1 linear pass and 5 backreference/lookaround/substitution failures under guard.
 
-固定0.20.0のchecksum付き配布archiveから全62原典fileを保持し、`options_to_raconfig`の`RaConfig::new()`を`.pool_capacity(1)`付きへする。public builderにpool設定APIがないためlocal path patchを使う。費用は元package約1.4MBの保持と更新時の差分管理で、唯一の実処理差はこの1行。APIを持つregex-automata0.4.18をvendorの最低依存版とし、vendor単体test用lockの当該packageだけを0.4.16から0.4.18へ合わせる。Rootの解決版0.4.18と他のlock entryは変えない。license/provenanceと各原典fileのSHAはvendorに残し、他のlock entryは変えない。poolのキャッシュライン容量1は複数thread時の競合に影響し得るため、検索/置換互換性と性能を検証する。
+Retain all 62 original files from the checksum-verified 0.20.0 distribution archive and add `.pool_capacity(1)` to `RaConfig::new()` in `options_to_raconfig`. The public builder lacks a pool setting API, so use a local path patch. The cost is retaining about 1.4MB of the original package and maintaining a diff on update. This single line is the only behavior change. Set the vendor minimum to regex-automata0.4.18, which has the API, and update only that package in the vendor standalone-test lock from 0.4.16 to 0.4.18. Keep Root's resolved 0.4.18 and other lock entries. Retain license/provenance and SHA for each original file in vendor, and preserve other lock entries. Pool cache-line capacity 1 can affect multithreaded contention, so verify search/substitution compatibility and performance.
 
-Rootのglobal warm-upは独立Editorの純粋性を保証せず、順序への隠れた依存となるため使わない。fancyだけstdを外してもregex-cursor等とのfeature統合で同じ照会が残る。backend入替/パターン書換えや全regex-automata既定値の変更より、実際に使うdelegate設定1箇所の修正を選ぶ。未使用のRegexSetは別のconfig経路なので、今回のpatchでpackage全体がI/Oなしとは主張しない。見直し条件は上流に設定APIが追加されたとき、依存更新時、RegexSetを新たに採用するとき。全handleのcallback/log/依存の監査は別途完了させ、横断ルールのcheckboxをこの単独回帰だけで閉じない。
+Root global warm-up adds hidden ordering dependence and cannot guarantee purity for an independent Editor. Removing std from fancy alone leaves the query through feature unification with regex-cursor and similar dependencies. Change the one delegate setting actually used rather than replacing the backend, rewriting patterns, or changing all regex-automata defaults. Unused RegexSet uses a separate config path, so the patch covers only the active path. Revisit when upstream adds a setting API, dependencies update, or RegexSet is adopted. Complete the callback/log/dependency audit for all handles separately and keep the cross-cutting rule open beyond this regression.
 
 
-## 固定Nativeの配置と参照消失の検出
+## Pinned Native location and detection of a missing reference
 
-2026-11-14、長時間比較中に旧/tmp配下の固定8.2.3995 Bigの配置が消え、PATH探索がDebian追加patch版へfallbackした。消失主体/原因は未確定。退避済み実行物のSHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2feとmodeの一致を検証し、同じbyteをGit管理外のtarget/reference-vim-8.2.3995-bigへ保持する。別build/別versionへ替えず、失敗cohortは受入れず全入力を再検証する。
+On 2026-11-14, the pinned 8.2.3995 Big installation under the old /tmp location disappeared during a long comparison and PATH search fell back to a Debian-patched build. The cause and actor remain unknown. Verify the backed-up binary's SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe and mode and retain the same bytes in Git-untracked target/reference-vim-8.2.3995-big. Use the same build and version, reject the failed cohort, and reverify all inputs.
 
-PATH入口は固定absolute pathへexecvするlauncherにし、参照targetが消えた場合は127で失敗する。shell起動によるPWD/SHLVL等の書換えを避け、引数と環境の同等性をcontrolで確認する。launcherと実Vimのdigestを別に記録し、各比較jobの前後にも双方を検査する。終了監査の読込エラーは明示的な参照不変検査の失敗として保存し、成功やstale監査中のままにしない。Vim自体のRoot内変更はなく、Dockerの固定tag/patch/Big方針も維持する。
+Use a PATH launcher that execv's a fixed absolute path and fails with 127 if the reference target is absent. Avoid shell startup changes to PWD/SHLVL and verify argument and environment equivalence in controls. Record launcher and actual Vim digests separately and check both before and after each comparison job. Preserve final-audit read errors as explicit failures of reference invariance, without counting them as successes or leaving audit status stale. Vim itself has no Root changes, and Docker keeps the pinned tag/patch/Big policy.
 
 
-## 保存障害テストの前にビルド成果物の書戻しを完了させる
+## Complete build artifact writeback before save fault tests
 
-2026-11-14、隔離全CIの保存stage待ちTimeoutを新規targetのRust workspace testで再現した。実traceではbackup同期4回が合計4.155202秒、続くready仮markerのfsyncが未完了のまま5秒の監視により子がkillされていた。保存stageにはまだ届いておらず、到達通知の欠落ではない。I/O pressureと約5.5GBのDirtyも同時観測したが、特定の外部processを書込主体と断定しない。
+On 2026-11-14, reproduced an isolated full CI save-stage Timeout in a Rust workspace test with a fresh target. In the actual trace, 4 backup syncs took 4.155202 seconds total, and the 5-second monitor killed the child while fsync of the temporary ready marker was still pending. The save stage had not been reached, so this was not a missing notification. I/O pressure and about 5.5GB of Dirty were also observed, without identifying an external writer.
 
-同じsource1137・同じ実test binaryで、Cargo成果物3317file/584dir・20,722,844,298byteだけを同期した後、再compileなしの元workspace2292testが全成功した。追跡した193回のfsyncの最大は0.012962秒。保存fixtureは各testが従来どおり作り、保存code・5秒・22条件・kill/wait・全byte/link/recovery assertは変更しない。
+With the same source1137 and actual test binary, sync only the Cargo artifacts, 3317 files and 584 directories totaling 20,722,844,298 bytes. Then all original 2292 workspace tests passed without recompilation. The longest of 193 traced fsyncs took 0.012962 seconds. Each test still creates its own fixture, and save code, 5-second deadline, 22 conditions, kill/wait, and all byte/link/recovery assertions stay intact.
 
-CIはcargo test --no-runでcompileを終え、Cargo metadataのtarget_directory内の通常fileとdirectoryを同期してから、元cargo testを実行する。同期はread-only FDで行い、hardlinkのinodeを重複同期せず、symlinkを辿らず、I/O失敗を隠さない。global sync、固定時間のsleep、profile変更や保存側fsync削除は使わない。費用はビルド終了後の同期時間であり、ビルドの書戻しと故障注入の到達監視を分離する。Cargo targetの配置/ファイル種別・filesystemが変わる場合、または準備後も同じ遅延が再発した場合は、同じ期限と入力を保って再診断する。
+CI finishes compilation with cargo test --no-run, syncs regular files and directories within Cargo metadata's target_directory, then runs the original cargo test. Use read-only FDs, sync each hard-link inode once, avoid following symlinks, and surface I/O failures. Avoid global sync, fixed sleeps, profile changes, or removal of save-side fsync. The cost is post-build synchronization time and it separates build writeback from monitoring arrival at fault injection. Rediagnose with the same deadline and input if the Cargo target location, file types, or filesystem change, or the delay recurs after preparation.
 
 
-### named-input期限切れ比較の開始点
+### Start point for named-input expiry comparisons
 
-Nativeへprefixを送ってから1.2秒待つ方法は、Nativeがそのprefixを読む前の待ち時間も数える。固定NativeをSIGSTOPで停止確認し、送信後1.05秒で再開する対照で、元CIと同じmodifier付き1event対literal7eventの不一致を再現した。読込時刻を含む元CI traceはないため、原失敗のscheduler原因を確定したとはしない。
+Waiting 1.2 seconds after sending a prefix to Native includes time before Native reads it. An independent control confirmed Native was stopped by SIGSTOP, then resumed it 1.05 seconds after sending. It reproduced the same difference as CI, one modified event versus 7 literal events. The original CI trace lacks read timing, so its scheduling cause remains unknown.
 
-Linux PTYのslave側FIONREADでprefixの未読queueがなくなることを確認してから、元の1.2秒の期限切れ待機を始める。読込待ちは既存のprocess生存確認と10秒上限で失敗させる。元88case・byte列・2分割方法・Native観測・全assert・decoderのexpire規則は変えない。強制遅延対照はこの同期だけで成功し、元88caseも全一致した。queueが空になることはNative内部で全解析が完了した保証ではないため、さらに解析途中で長く停止する条件が再発した場合は、その時刻と入力到達を観測して再診断する。
+Check Linux PTY slave FIONREAD until the unread prefix queue is empty before beginning the original 1.2-second expiry wait. Use existing process-liveness checks and the 10-second limit for read waiting. Preserve the original 88 cases, byte sequences, two-part splits, Native observations, all assertions, and decoder expiry rules. This synchronization alone fixed the forced-delay control, and all original 88 matched. An empty queue does not guarantee parsing has finished internally. If a long pause during parsing recurs, observe its timing and input arrival before rediagnosing.
 
 
-### readonly保存PTYの応答を観測してから判定する
+### Observe the readonly save PTY response before evaluating it
 
-2e26196の全CIは0644/明示readonly/強制writeのquery範囲が空のまま、送信後0.2秒の判定へ達して失敗した。元8条件を同じ凍結実行物で一度単独実行すると成功したが、元CIのsyscall時刻はなく、その遅延源は未確定である。
+Full CI for 2e26196 failed in the 0644/explicit readonly/forced write case because the query span was empty at the 0.2-second check after sending. All 8 original conditions passed in an isolated run of the same frozen executable, but the original CI has no syscall timestamps and its specific delay remains unknown.
 
-同じ実行物のfsyncだけをstraceで600msずつ遅らせる対照では、元の0.3秒後のquery送信と0.2秒後の判定を保って同じ空応答の失敗を再現した。queryを送る時刻を変えず、既存10秒上限のwaitでreadonly/noreadonlyのどちらかの応答を待つと、最後のfsync後に正しいnoreadonlyを観測し成功した。応答は送信から1.55秒後、3回のfsyncはいずれも実際に成功している。元8条件全体も同じ遅延下で成功し、Native/Rootの全結果辞書は通常実行と同一だった。これは観測開始点の欠陥の対照で、元CIが同じfsync遅延だったという証明ではない。
+On the same binary, strace delays of 600ms per fsync reproduced the empty-response failure with the original send at 0.3 seconds and evaluation 0.2 seconds later. Keep the send time, then wait for either readonly/noreadonly within the existing 10-second limit. The right noreadonly response arrived after the final fsync, 1.55 seconds after sending, and all 3 fsyncs succeeded. All 8 original conditions passed under the same delay, with identical Native/Root result dictionaries to ordinary execution. This isolates the observation timing defect without establishing that CI had the same fsync delay.
 
-PTY testはquery送信の0.3秒を保持し、期待するBoolとは独立に実際のoption名応答を待つ。誤ったreadonlyが返れば従来の期待assertで失敗するため、保存中入力の順序違反も隠さない。単語境界でE45中の`'readonly'`やpath内の部分文字列を応答と混同せず、E45判定はwrite開始からquery応答までの全出力を使う。8入力・全assertの条件式・readonly期待式・物理byte/exit/TTYと既存10秒上限は変更しない。保存codeや既存10秒期限は変えず、固定sleepの追加やretryは行わない。
+Keep the 0.3-second query send and wait for the actual option-name response independently of the expected Bool. An incorrect readonly still fails the original assertion, exposing violations in handling input during save. Use word boundaries to distinguish the response from `'readonly'` in E45 and path substrings, and use all output from write start through query response to evaluate E45. Keep the 8 inputs, all assertion conditions, readonly expectation, physical bytes/exit/TTY, and existing 10-second limit. Keep save code and the deadline, with no fixed sleep or retry added.
 
 
-### メッセージ背景にコマンド入力のoverlayを保存しない
+### Exclude the command-entry overlay from message backgrounds
 
-c5082c1の全CIで、長いset診断のEnter待ちをresizeする元13条件のうち5条件に旧コマンド行が残った。原実行物の単独再現でも同じ5差があり、Nativeの全画面/cursor・保存元/独立保存・終了/TTYは同一だった。構造化MessageLineからretains_visible_bodyになる経路で、Backgroundが直前のcommand overlayを含むFrameを保存していた。
+In full CI for c5082c1, an old command line persisted in 5 of the original 13 resize cases at Enter for long set diagnostics. The standalone original executable reproduced the same 5 differences, with matching Native full screens/cursor, source and independent saves, exit, and TTY. On the structured MessageLine path to retains_visible_body, Background stored a Frame containing the preceding command overlay.
 
-Rendererはbuffer/screen cacheを描いた後、command overlayより前のFrameを背景として記憶する。通常時は従来どおり完成Frameを記憶する。入力中の記憶を単に省略すると、最初の描画がコマンド中の場合に背景が未初期化となり、既存option-output testでnumber変更前の本文を失うため、この案は採用しない。
+After drawing the buffer and screen cache, Renderer stores the pre-overlay Frame as the background. In ordinary operation, it still stores the finished Frame. Skipping capture entirely during input would leave the background uninitialized if the first draw occurs during command entry, losing pre-number text in the existing option-output test.
 
-新unitは構造化メッセージ経路に入ったことを明示し、ASCII/wide/combiningの入力を事前描画した場合としない場合、縮小/復帰/Enter後を比較する。実red→greenと関連26test、元13の56画面対・折返し7・option出力62の全field/保存/TTYが成功し、元13のNative全5fieldと3scriptのbyteは不変。既存の観測時刻や期待画面は変更しない。
+The new unit test asserts entry to the structured-message path and compares ASCII/wide/combining input with and without a prior render, after shrink, restoration, and Enter. Verified red→green, 26 related tests, 56 screen pairs for the original 13 cases, 7 wrap and 62 option-output cases with all fields/saves/TTY. All 5 Native fields for the original 13 and bytes of 3 scripts stayed the same. Preserve existing observation times and expected screens.
 
-実端末検証の最初の起動は、Root target内の固定参照が欠落していることをpreflightで検出し、比較0件で停止した。同一SHA/modeの保存済みNative ELFとC exec launcherを復元してから比較した。欠落の原因は未確定で、Cargoやcleanup等の主体を推定で記録しない。
+Preflight on the first real terminal verification launch detected that the pinned reference was missing from Root target, and stopped before any comparison. Restore and then compare using the saved Native ELF with identical SHA/mode and the C exec launcher. The cause is unknown, so do not attribute it to Cargo, cleanup, or any other actor without evidence.
 
-### シェル引数の原byteとfilename修飾子の境界
+### Original shell argument bytes and filename modifier boundaries
 
-シェル展開には元ByteTextを渡し、literal部分をOsStringへ組み立てる際に原byteを保持する。通常UTF-8のbyte走査と、原byteを表す内部文字の幅を分ける。既存のfilename変数・引用・履歴展開、RunShell/RunFilterの所有型とI/Oの実行場所は維持する。read/writeは有効なfile optionを除いた引数がshell形式の場合だけrawを受け付け、通常file引数へこの変更を広げない。
+Pass original ByteText to shell expansion and preserve literal original bytes when building OsString. Distinguish traversal of ordinary UTF-8 bytes from the widths of internal characters representing original bytes. Keep filename variables, quoting, history expansion, RunShell/RunFilter owning types, and the I/O execution site. read/write accept raw input only when the argument is a shell form after removing valid file options, keeping ordinary filename arguments outside this change.
 
-filenameの:p等でI/O待機する場合は、既存のByteText継続を利用する。修飾子で実際に消費した構文にrawが含まれる場合は、proxy文字の置換結果を実行しない。rawのfilename置換構文は別の未完了項目として残し、この拒否を意図的差異へ追加しない。
+Use the existing ByteText continuation for I/O waits such as filename :p. If raw bytes occur in syntax actually consumed by a modifier, avoid executing substitutions over proxy characters. Keep raw filename substitution syntax open and outside intentional differences.
 
-根拠は新Ex4testの要求byte・6実行形式・別ID/重複応答・未対応構文の拒否と、固定Big Nativeによる実shell I/O6件および補完由来のraw/Unicode/overlong/markerを含むPTY比較。直接物理入力したFFはNativeでもUnicodeへ変換されたため、原byteの実端末回帰は一意なファイル名をTab補完して生成する。元PTY17の入力・assert条件式・10秒期限を保持したまま4件を加える。見直す条件はraw filename修飾子や新しい入力由来を接続するとき。
+Evidence comes from 4 new Ex tests checking request bytes, 6 execution forms, different IDs and duplicate responses, and rejection of unsupported syntax, plus 6 actual shell I/O cases with pinned Big Native and PTY comparisons for completion-derived raw, Unicode, overlong, and marker data. Native also converts directly typed physical FF to Unicode, so generate original-byte terminal regression input by Tab-completing a unique filename. Add 4 cases while preserving all original 17 PTY inputs, assertion conditions, and the 10-second deadline. Revisit for raw filename modifiers or new input origins.
 
-### 通常ファイル名の原byte保持
+### Preserve original bytes in regular filenames
 
-通常のedit/read/write/wqも元ByteTextを受け、引用された文字を元の範囲から切り出してファイル名へ連結する。glob/環境展開へ渡す引用位置は内部UTF-8の位置として保ち、最終的に元byteでPathBufへ戻す。filename変数や修飾子の結果をString::from_utf8で拒否せず、同じByteText経路へ流す。既存の要求型・I/O実行場所・継続IDの照合は変えない。
+Ordinary edit/read/write/wq also take original ByteText, extract quoted characters from their original spans, and join them into filenames. Preserve quote positions in internal UTF-8 coordinates for glob/environment expansion and convert back to PathBuf from original bytes. Route filename-variable and modifier results through the same ByteText path without rejecting them via String::from_utf8. Keep request types, I/O execution site, and continuation ID checks.
 
-変数の追加テストで、%/#レジスタの生成時点にもto_string_lossyによるU+FFFD化があると確認した。ファイル名を文字列の表示値へ変換せず、OsStrのbyteからRegister.textを作る。番号付きbuffer名も同じbyte保持を使う。残るto_string_lossyはbuffer名のstr照合であり、この変更でrawの名前照合API全体を受入済みとはしない。
+Additional variable tests showed that %/# register construction also converted bytes to U+FFFD via to_string_lossy. Build Register.text from OsStr bytes without converting filenames to display strings. Preserve bytes for numbered buffer names the same way. Remaining to_string_lossy use is for str matching of buffer names. Overall raw name matching remains open.
 
-raw file option、editの+command、filename修飾子の検索/置換構文は別の未完了項目として拒否する。+commandはeditの構文なので、generic filename処理でwrite等の+開始ファイル名まで拒否しない。固定Nativeのwrite! +rawFF実保存と、その先行redを残す。見直す条件はこれらの未対応構文や新しい入力由来を接続するとき。
+Reject raw file options, edit +command, and raw filename modifier search/substitution as separate open items. +command is edit syntax, so generic filename processing still accepts +leading names for write and other commands. Keep pinned Native's actual write! +rawFF save and the preliminary red case. Revisit when connecting these unsupported forms or new input origins.
 
 
-### 原byte patternはcanonical Stringへの変換で代用しない
+### Preserve original-byte patterns without converting to canonical String
 
-Native32条件で、同じ文字値でも元幅と引用によりcomposing atomと消費範囲が変わることを確認した（cf6b47b基点）。ByteTextの元位置/列幅とNative文字値を別に持ち、既存NFAの値predicateへ接続する計画を採る。FF/UTF8ÿの結合文字差とC0 AAの未引用/引用差を保つ実装が必要で、型だけの追加やPUA/U+FFFDへの置換では受入としない。上流の固定参照と元32条件がこの区別を支持しなくなった場合に見直す。実装受入はまだ未達。
+32 Native conditions confirmed that original width and quoting can alter composing atoms and consumption ranges even for the same character value (baseline cf6b47b). Plan to keep ByteText original positions and widths separate from Native character values and wire them to existing NFA value predicates. Implementation must preserve the combining-mark difference between FF and UTF8ÿ and quoted/unquoted C0 AA. Adding only a type or substituting PUA/U+FFFD is insufficient. Revisit if the upstream pinned reference and original 32 cases stop supporting the distinction. Implementation acceptance remains open.
 
 
-## Native patternの元位置と文字値を別に所有する
+## Own Native pattern positions separately from character values
 
-565916dを基点とする実装では、ByteTextの元byte位置と格納位置の対応をPatternSourceが保持し、NativeCodepointをliteral/集合/範囲のASTへ通す。通常UTF8でraw由来がない入力は元のstr APIへ戻す。元byte列をcanonical Stringへ変換すると、FFとUTF8ÿ、C0 AAと通常の*の固定Native対照を壊すため採用しない。
+In the implementation based on 565916d, PatternSource keeps the mapping between ByteText original byte positions and storage positions and passes NativeCodepoint through literal, class, and range AST nodes. Ordinary UTF8 input without raw origins uses the original str API. Converting original bytes to canonical String would break pinned Native controls for FF versus UTF8ÿ and C0 AA versus ordinary *.
 
-非scalarの集合は既存2bit maskでexact/rangeを判別できないため、Atomに文字値predicateを持つ。scalarの部分は既存のclass/casefoldで判定し、non-scalarは値と範囲を検査する。Native patternが通常Unicode本文に使われる場合も、fancyの広い内部programだけで一致とせず既存coordinatorで判定する。依存追加やI/O追加はない。
+Existing 2-bit masks cannot distinguish exact values and ranges for non-scalar classes, so Atom owns a character-value predicate. Use existing class/casefold for scalars and check values and ranges for non-scalars. Even on ordinary Unicode text, send Native pattern matches through the existing coordinator instead of accepting only the broad internal fancy program. Add no dependency or I/O.
 
-Native実測により、非正規結合文字への否定先読みはdot/先頭のliteral *を含むatom全体へ結合する。raw文字クラスで復号した大文字もsmartcaseへ反映する。非正規NULの後でhint探索を再開するときは、空のthread列だけでなくepsilon訪問世代もclearする。Native searchposによる開始位置と新しいRust回帰で確認した。引用/結合幅は元位置から読むため、canonical文字幅だけを使ってsourceを進めない。
+Native observations show that negative lookahead for a noncanonical combining mark attaches to the whole atom, including a dot or a leading literal *. Uppercase decoded from a raw character class also affects smartcase. When restarting hint search after noncanonical NUL, clear both the empty thread list and the epsilon visitation generation. Confirmed start positions with Native searchpos and a new Rust regression. Read quoting and combining widths from original positions, so advance through the source using original widths.
 
-この決定はライブラリ入口の接続であり、Engine検索履歴/検索番地、Exのraw plus guard、元置換UB10の解消を意味しない。固定32条件と既存全corpus、最新sourceの標準検査・Native比較・各30分fuzzの受入が必要。見直し条件は同じ固定Vimに対して元byte/範囲/capture/構文結合の不一致が再現された場合。
+This integrates the library entry point. Engine search history and search addresses, Ex raw plus guard, and the original substitution UB10 remain open. Acceptance requires the fixed 32 conditions, all existing corpora, standard checks and Native comparisons on the latest source, and each 30-minute fuzz run. Revisit if original bytes, range, capture, or syntax binding differ against the same pinned Vim.
 
 
-## shell入力の未対応変換器をNativeの複数行診断へ戻す
+## Map unsupported shell input converters to Native's multiline diagnostic
 
-未対応のNamed encoderによる実変換失敗は、元input pathを付けたE213とE482の2行へ変換する。単一の汎用EncodeErrorではNativeが出すEnter待ちへ進まなかった。同期実行もprivate temp directoryを符号化前に所有し、非同期準備と同じ診断生成を使う。変換以外の範囲不正やI/Oエラーをこの診断へ置き換えず、割込の既存警告/取消経路も保持する。既存Engineの複数行history/ACKを使い、新しいACK状態やEffectは追加しない。
+Convert actual conversion failure from an unsupported Named encoder into two lines, E213 with the original input path and E482. A single generic EncodeError did not trigger Native's Enter prompt. Synchronous execution also owns the private temp directory before encoding and shares diagnostic generation with asynchronous preparation. Keep invalid ranges and non-conversion I/O errors on their own paths, and preserve existing interruption warnings and cancellation. Reuse Engine multiline history/ACK without a new ACK state or Effect.
 
-元64PTYのraw連続文字列待ちは、製品修正後もセル間のANSI列で実際のACKを検出できなかった。画面をcommand-screenで復元し、カーソルがある行のプロンプト全体を照合する。シェル中は通常画面、準備失敗ではエディタ画面にACKがあり、行番号の固定はしない。元64組の入力/10秒期限/子出力・保存・元file・終了・端末復元の検査を維持し、E213/E482とACKの一致を追加する。修正前binaryは同じ新検査でも元3番目の条件でACKなしを検出して拒否した。見直し条件は同じ固定Vimに対し、診断/表示/入力復帰または保存結果の不一致が再現された場合。
+The original 64 PTY cases waited for contiguous raw text, missing the actual ACK even after the product fix because ANSI occurs between cells. Reconstruct the screen with command-screen and match the complete prompt on the cursor row. ACK is on the ordinary screen during shell execution and the editor screen for preparation failure, so use the cursor rather than a fixed row. Keep inputs, 10-second deadlines, child output, saves, original file, exit, and restoration checks for all 64 pairs, and add E213/E482 and ACK parity. The pre-fix binary still failed the new check for missing ACK in the original third condition. Revisit if diagnostics, display, input restoration, or saved results differ against the same pinned Vim.
 
 
-## 検索状態・要求・保存入力のByteText所有
+## ByteText ownership of search state, requests, and saved input
 
-Engine検索の接続では、検索確定からcompile_textまで、highlight/previewのpatternとprevious_pattern、dotに保存した検索入力をByteTextで持つ。FF由来のpatternと通常UTF8のÿは格納表示が同じでも結合文字への一致が違うため、cache identityもByteTextの由来を比較する。表示Stringと元ByteTextの二重フィールドは作らない。str APIはwrapperとして残し、後方検索の引用除去は元sourceのsliceからByteTextを組み立てる。
+For Engine search integration, use ByteText from search confirmation to compile_text for highlight/preview patterns, previous_pattern, and search input saved for dot. FF-origin patterns and ordinary UTF8 ÿ can have the same storage display with different combining-mark matches. Compare ByteText provenance in cache identity too. Avoid parallel display String and original ByteText fields. Keep str APIs as wrappers and construct ByteText for backward search quote removal from the original source slice.
 
-Normalと検索dotはNative文字値を読む既存処理を共有する。Normalは従来のEscape/Enter変換、dotは従来のscalarキー分類をそれぞれ保持し、録画macroのK_SPECIAL復号とは混ぜない。Nativeのincsearch中getcurposはD800だけの行でcol4（その文字の終端）を返すと実TTY/timerで確認し、previewのcursorは既存の一致終端という規則を維持する。
+Normal mode and search dot share existing Native character-value reading. Normal keeps Escape/Enter conversion and dot keeps existing scalar key classification, separately from recorded-macro K_SPECIAL decoding. Real TTY/timer confirmed that Native incsearch getcurpos returns col4 at the end of D800 on a line containing only that character. The preview cursor keeps the existing match-end rule.
 
-新しい比較は既存ex-driverのbyte_registersとobserve_register_bytesを使い、register/Normal入力の12条件でcursor・元byte・型を照合する。Exの元byte番地sliceとpatternを含む診断、global/substitute等の残るEx producerは別に接続・監査し、raw plus guardやM3親の完了をこのEngine段階で宣言しない。見直し条件は固定Nativeの検索状態、表示、再生、取消/遅着との不一致が再現した場合。
+The new comparison uses existing ex-driver byte_registers and observe_register_bytes to compare cursor, original bytes, and type in 12 register/Normal input cases. Wire and audit Ex original-byte address slices, diagnostics containing patterns, and other Ex producers such as global/substitute separately. Raw plus guard and the M3 parent remain open at this Engine stage. Revisit if pinned Native search state, display, replay, cancellation, or late arrivals differ.
 
 
-追加した実端末の数値引用検索では、5/6byte値の残留promptにNativeとの表示差が再現した。検索cursorと編集/保存が一致しても、表示までの完了とはしない。全5対のassertと失敗を保持し、command_line_echoの元byte append経路を次の製品修正対象とする。元11群の成功の適用範囲は変更しない。
+Added real terminal numeric-quoted searches reproduced a Native display difference in the prompt left by 5/6-byte values. Search cursor and edit/save matched, with display still open. Keep all 5 pairs' assertions and failures. Next fix command_line_echo original-byte append. The original 11 successful groups retain their scope.
 
-## 数値引用したNative文字値の追記と物理cursor
+## Append numeric-quoted Native character values and track the physical cursor
 
-f379aa9の追加実PTYで5/6byteの検索後に残るpromptがNative '/^'、Root '/�'となる差を検出した。Nativeの入力途中も別採取し、110000は '/�'・cursor2、200000/7fffffffは '/^'・cursor1、その後のX入力は前者 '/�X'・cursor3、後者 '/X'・cursor2になることを確認した。5/6byte出力では端末上のcursorが進まなくてもNative側の表示cacheは進むため、論理位置だけから表示を作り直してはいけない。
+The added real PTY cases for f379aa9 found that after 5/6-byte search, the retained prompt was Native '/^' versus Root '/�'. Additional Native observations during input showed 110000 as '/�' at cursor 2 and 200000/7fffffff as '/^' at cursor 1. After X, those became '/�X' at cursor 3 and '/X' at cursor 2. For 5/6-byte output, Native's display cache advances even when the terminal cursor does not, so rebuilding from logical position alone gives the wrong display.
 
-literal markerのechoを既存NativeScreenで作り、数値引用の追記も元ByteTextからput_textへ渡す。5/6byte値で元caretを先に削除せず、既存NativeScreenの物理cursor/cache規則に任せる。raw追記後のcursorもその規則で更新する。初回のString投影除去だけではcaret削除経路が残り、次の修正では追加入力cursorが古いままになる点をテストで検出したため、入力途中のNative実測を含む新8対で再検証する。保存byte/文字値を端末表示に合わせて変えない。
+Render the literal marker echo with existing NativeScreen, and pass numeric-quoted appends from original ByteText to put_text. Leave the original caret in place before 5/6-byte output and let NativeScreen's physical cursor and cache rules handle it. Use those rules to update cursor after raw append too. Removing String projection alone still left the caret-removal path, and the next fix left additional input with a stale cursor. Tests caught both, so reverify with 8 new pairs including actual Native observations during input. Keep saved bytes and character values independent of terminal display.
 
-この修正でExの元byte番地、raw plus、置換や全M3の完了を宣言しない。見直し条件は固定Nativeで入力途中/確定後のcursor、残留セル、後続入力や保存byteの不一致が再現した場合。
+Ex original-byte addresses, raw plus, substitution, and M3 overall remain open. Revisit if pinned Native differs in cursor during or after input, remaining cells, subsequent input, or saved bytes.
 
-## Ex検索番地の元sourceと診断の解決済み値
+## Original source for Ex search addresses and resolved diagnostic values
 
-番地解析のRangeSpecは借用strのまま保ち、私有の解決関数と全呼出元へ所有sourceを渡す。text_partで元pattern sliceのByteTextを復元し、後方正規化とEngineのtext APIを使う。数字への番地確定、semicolonの現在行、Load/filename継続に渡す数値範囲は既存の規則を維持する。copy/move/tの宛先も元source内の位置で解決する。rawの許可はparse済み検索patternの範囲内に限定し、その外のraw mark/command名/未接続引数をproxy文字として実行しない。
+Keep RangeSpec as borrowed str and pass the owning source to the private resolver and all callers. Recover the original pattern slice as ByteText via text_part and use backward normalization and Engine text APIs. Preserve existing rules for resolving numeric addresses, semicolon current line, and numeric ranges passed to Load/filename continuations. Resolve copy/move/t destinations by offsets in the original source too. Allow raw bytes only within parsed search patterns and reject raw marks, command names, and unconnected arguments outside those patterns instead of executing proxy characters.
 
-E486は元入力ではなく実際に保存された検索registerからMessageLineを作る。後方の集合外の引用除去と空pattern再利用があるため。parseエラー前のquiet lookupでも不一致をE486へ変換し、bare/inheritedの再報告やcommand errorの先行メッセージ合成では元byte/displayを失わない。Errの文字列はtyped line.textと一致させる。Native6優先順位の観測に従い、未知command/bangの前に検索し、range不可では検索しない。
+Build E486 MessageLine from the actual saved search register because backward search unquotes outside character classes and empty patterns reuse prior ones. Convert mismatches to E486 even during quiet lookup before a parse error. Preserve original bytes/display in bare/inherited re-reporting and when assembling earlier messages for a command error. Match the Err string to typed line.text. Follow 6 Native precedence cases by searching before unknown command or bang errors and skipping search when the command disallows a range.
 
-新74比較は元50入力を保ち宛先24を加え、cursor/検索register/保存byte/失敗E486を検証する。成功printの出力や画面までの受入とは区別し、その元観測も保持する。原byte printやglobal/substitute、raw plus等の残るproducerは引き続き接続対象であり、M3親の完了にはしない。見直し条件は同じ固定Nativeに対し番地評価順・検索状態・診断byte・継続の保存結果が異なる場合。
+The new 74 comparisons keep the original 50 inputs and add 24 destination cases to verify cursor, search register, saved bytes, and E486 failures. Successful print output and screen acceptance are separate, and their original observations remain. Original-byte print, global/substitute, raw plus, and other producers still need integration. The M3 parent remains open. Revisit if address evaluation order, search state, diagnostic bytes, or saved results after continuations differ from the same pinned Native.
 
-## Raw interrupt境界の採取はCtrl-C完了後に行う
+## Capture the raw interrupt boundary after Ctrl-C completes
 
-全CIの元12条件中8191だけがpost/acknowledgedで、Nativeのquit helpとRootの古い':set noro'表示を比較していた。現在Rootではcleanupの:wqが未処理Ctrl-Cに捨てられる失敗も確認したが、後で正しいquit helpが出ていた。固定0.2秒後の採取では処理完了を保証できない。
+In the original 12 full-CI conditions, only 8191 compared Native quit help to Root's stale ':set noro' display at post/acknowledged. Current Root also reproduced cleanup :wq being discarded by a pending Ctrl-C, with correct quit help appearing later. Capturing after a fixed 0.2 seconds cannot ensure completion.
 
-元の入力/12条件/保存期待/全状態・終了・端末assert/既存10秒期限を保ち、各caseのCtrl-C完了footerが出るまでready条件で待ってから画面を採取しcleanupを送る。元assertのASTが不変であることも確認した。観測だけを変えた外部probeは現在RootとCIの旧固定a6cfde2実行物で元12条件全fieldが一致し、恒久scriptも全12条件で成功した。製品Rustはこの変更で触らない。元のCI終了1はそのまま履歴とartifactへ残し、全CI成功へ読み替えず、新しい固定checkoutで再実行する。
+Keep the original inputs, 12 conditions, save expectations, full-state, exit, and terminal assertions, and the existing 10-second deadline. Wait for each case's Ctrl-C completion footer before screen capture and cleanup. Confirmed that the original assertion AST is unchanged. An external observation-only probe matched all fields of the original 12 on current Root and CI's old pinned a6cfde2 executable. The permanent script passed all 12 too. Product Rust is unchanged. Keep the original CI exit 1 in history and artifacts and rerun full CI in a new pinned checkout.
 
-## 原byte診断の純粋formatterをEngineで共有
+## Share a pure formatter for original-byte diagnostics in Engine
 
-global/substituteのpatternをByteTextへ接続する前提として、ExにあったNative decoder・表示変換と1025byte上限のset error整形をEngineへ移す。format_native_messageはbytes、format_native_errorはByteTextを受け取り、OsStrの境界は元Ex wrapperに残す。既存関数本体へmodule名・signature/inputのadapterとrustfmtだけを適用したfileが移動先とbyte一致することを確認した。新たなI/Oや状態、表示仕様は追加しない。
+Before connecting global/substitute patterns to ByteText, move the Native decoder and display transformations from Ex to Engine together with set error formatting and its 1025-byte limit. format_native_message accepts bytes and format_native_error takes ByteText, while the old Ex wrapper retains the OsStr boundary. Confirmed byte equality with the destination after applying only module-name, signature/input adapter, and rustfmt changes to the old function bodies. No I/O, state, or display contract changes.
 
-pattern/replacementの所有型変更やraw guard解除は別変更にする。既存2351Rust/標準10commandと関連Native7群を維持し、最終比較は補助driverを含む全41runtimeを凍結した。元のDecoder/出力規則との不一致が再現した場合だけ見直す。
+Keep pattern/replacement ownership and raw guard removal for separate changes. Preserve existing 2351 Rust tests, 10 standard commands, and 7 related Native groups. Freeze all 41 runtimes including auxiliary drivers for final comparison. Revisit only if the original Decoder or output behavior diverges.
 
-## global/置換の検索式を共有するByteTextと診断（基点8fdf8f0）
+## Shared ByteText patterns and diagnostics for global/substitution (baseline 8fdf8f0)
 
-globalとsubstituteの共有pattern slot、空pattern再利用、実検索slot/直近検索値の選択をByteTextで保ち、既存str APIはwrapperにする。原sourceからparse済みpatternだけを切り出し、compile_textまで元byteを渡す。置換replacement/flags等のrawはこの段階では拒否を保ち、ASCIIの通常引数ではraw検査用の追加copyをしない。filename置換とraw plusは別のproducerとして未完了を残す。
+Preserve global/substitute's shared pattern slot, empty pattern reuse, and selection between actual search slot and last-used search value with ByteText. Keep existing str APIs as wrappers. Slice only the parsed pattern from the original source and pass its bytes to compile_text. Continue rejecting raw replacement/flags at this stage and avoid copying ordinary ASCII arguments just to check for raw bytes. Filename substitution and raw plus remain separate producers.
 
-globalの情報報告はNativeが出力したlogical byte、置換E486は元pattern byteをMessageLineへ持たせ、表示には共有Native formatterを使う。既存typed messageと同じエラーはStringから再報告せず、先行option報告との合成でも元byte/displayを保持する。Nativeのmissing/every-line/例外を混同しない。
+Use MessageLine to own Native's logical report bytes for global and original pattern bytes for substitution E486. Display uses the shared Native formatter. Keep existing typed messages in their original form without reissuing from String, and preserve bytes/display when combining with preceding option reports. Distinguish Native missing, every-line, and exception cases.
 
-新物理入力で判明したglobal削除後の残留echoは、ASCIIの直接deleteにもある既存の正常削除経路の不足だった。設定/yank/copy/moveではNativeもechoを残すので、global完了全般やline delta全般を変えず、正常Ex Deleteの既存mark記録分岐でcompleted echoを消す。readonly待機前は元の表示所有を保つ。見直し条件は同じ固定Nativeで他の削除文脈やslot/診断/実画面の不一致が再現した場合。最終17群の実行完了前にはM3親や関連MVP項目を閉じない。
+New physical input exposed lingering echo after global delete, which also affects direct ASCII delete. Native retains echo for settings/yank/copy/move, so clear completed echo at the existing mark-recording branch for successful Ex Delete while leaving global completion and line deltas generally unchanged. Before a readonly wait, retain current display ownership. Revisit if another delete context or slot, diagnostic, or real-screen difference reproduces against pinned Native. Keep the M3 parent and related MVP items open until the final 17 groups finish.
 
 
-## 2026-11-17: ++badの原byteと変換経路の区別
+## 2026-11-17: Original ++bad bytes and distinct conversion paths
 
-- 固定Big Vim 8.2.3995（SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe）の実入力128値ではraw80〜BF/FE/FFだけを1byte置換として受理し、C0〜FDの単独byteと複数byteのUnicode文字は拒否した。元byteとproxy strを分けるためfile option parserをByteText入力＋内部消費位置へ変更し、Raw encodingの既存未対応診断は独立のParseErrorで保持する。
-- UTF8/CP932/EUC-JPの不正byte置換では値をそのまま出すが、UTF16LEの不正surrogateは文字値へ置換する。共有append_badだけをByteText::push_bytesへ替え、Unicode側の既存処理は変更しない。Native8の内部本文byteと、元128を合わせた136の実read/write保存byteを別々に確認し、CIへ恒久比較を追加した。
-- 最初のcompile依存誤り、過去mtimeによるcandidate rlib再利用、U+0085での観測器splitlines失敗は製品の成功へ数えず保存した。Root受入は2405Rust/標準10commandと、136/104/36/36の4比較すべてのterminal0、source1239/runtime41/helper2差異0、io-runtime12-preservedの保存成功に限定する。raw encoding/filename modifierの残件とM3全体の完了とは区別する。
+- With 128 real input values, pinned Big Vim 8.2.3995 (SHA d9409827efd0cabea67f21ded8f95a510bdeb00e7096ba646bb5ac99e132d2fe) accepted only raw80–BF/FE/FF as single-byte replacements and rejected standalone C0–FD and multibyte Unicode characters. Change file option parsing to ByteText input and internal consumed positions to distinguish original bytes from proxy str, retaining the existing unsupported Raw encoding diagnostic as a separate ParseError.
+- Invalid UTF8/CP932/EUC-JP byte replacement emits the value directly, while invalid UTF16LE surrogates use character-value replacement. Change only shared append_bad to ByteText::push_bytes and keep existing Unicode processing. Check internal text bytes in 8 Native cases separately from actual read/write saved bytes for 136 cases including the original 128. Add permanent CI comparison.
+- Preserve the initial compile dependency error, candidate rlib reuse due to an older mtime, and observer splitlines failure on U+0085 without counting them as product successes. Root acceptance covers 2405 Rust tests, 10 standard commands, terminal0 for all four 136/104/36/36 comparisons, no differences in source1239/runtime41/helper2, and successful io-runtime12-preserved archival. Raw encoding, filename modifier work, and M3 overall remain open.
 
 
-## 2026-11-17: filename区切りの元byte消費と内部キー置換
+## 2026-11-17: Original-byte consumption of filename delimiters and internal key substitution
 
-- 固定Big Vim 8.2.3995の264入力では、区切り先頭byteの文字値をNative UTF8単位で検索し、終端から1byteだけを消費する。元byteのprivate parserで処理し、正規UTF8途中に残ったcontinuation byteを展開値へ戻すことで、既存file/補完/shellの消費位置契約を保つ。原FF区切りの旧拒否入力は同一入力をNativeで採取し、literal suffixを持つ実保存先への正しい要求と完了通知へ変更した。
-- 残片のraw80が検出した置換差は、Native literal16/引用4/capture12を根拠に、literalだけの固定3byte KeyCodeへ分ける。元replacement/tilde展開とcase状態を保持し、capture/引用の正規化とbufferの既存finishは変えない。Unicode途中のpacketを処理する位置表は一回だけ構築する。
-- 実I/O比較が検出したU+00ADの無限再帰は、共通Ambiwidthの幅0が原因だった。Native strwidth/strdisplaywidthのsingle1/double2へ合わせ、原byteと混在したNative command echoを回帰testにする。結合文字を落として再帰を回避する処理は採らない。
-- 受入は隔離の2411Rust/全7commandと265/136/2890/12/126の比較の成功に限定し、Root反映後は別に全標準gateと実Main比較を必要とする。M3親やraw encoding/+command、M4-M5、最終全CI/性能の完了とはしない。
+- In 264 inputs, pinned Big Vim 8.2.3995 searched for the character value of the delimiter's first byte in Native UTF8 units and consumed only 1 byte from the end position. Use a private original-byte parser and return any continuation byte left inside ordinary UTF8 to the expanded value, preserving existing file/completion/shell consumption positions. Observe the old rejected raw FF delimiter input unchanged in Native, then test the correct request for the actual save target with its literal suffix and the completion notification.
+- The substitution difference exposed by a raw80 fragment follows 16 Native literal, 4 quoted, and 12 capture cases. Give only literal values a fixed 3-byte KeyCode. Preserve original replacement/tilde expansion and case state, capture and quote normalization, and existing buffer finish behavior. Build the position table for packets inside Unicode once.
+- Actual I/O comparison found infinite recursion on U+00AD caused by shared Ambiwidth width 0. Match Native strwidth/strdisplaywidth single1/double2 and regress Native command echo mixed with original bytes. Preserve combining marks rather than dropping them to avoid recursion.
+- Isolated acceptance covers 2411 Rust tests, all 7 commands, and 265/136/2890/12/126 successful comparisons. Integration into Root requires separate full standard gates and actual Main comparison. The M3 parent, raw encoding/+command, M4–M5, final full CI, and performance remain open.
 
-Root受入では全10gate/2411Rustと固定runtime41の6比較群が成功した。曖昧幅の旧起動needleは保存済み旧Rootでも失敗したため、同じ期限内で復号した初期画面を待つ観測器へ修正し、Native/Root2条件を別に受入した。全証跡の保存と、両比較のruntime一致・source差分が観測器1fileだけであることを確認した。
+Root acceptance passed all 10 gates, 2411 Rust tests, and 6 comparison groups with pinned runtime41. The old ambiguous-width startup needle also failed with the saved old Root. Correct the observer to wait for the decoded initial screen within the same deadline, then accept 2 Native/Root conditions separately. Confirmed preservation of all evidence, matching runtimes in both comparisons, and a source diff of only one observer file.
 
 
-## 2026-11-17: 実PTY待機の終了競合と診断用模擬画面
+## 2026-11-17: Real PTY wait exit race and a mock diagnostic screen
 
-最新clone全CIで実待機関数を抽出するテストがscreen未定義で停止した。診断用screenを模擬namespaceへ加えると、述語評価とprocess.pollの間に終了する実際の競合が2件現れた。既存のPTY待機と同じく終了時に述語を再確認し、条件未成立なら失敗する。期限・予期しない終了・即時成立の契約を変えない。全5testと元20Native/Main条件の成功でPython2fileだけを受け入れ、全CI成功とはしない。
+Latest clone full CI stopped with screen undefined while extracting actual wait functions. Adding a mock diagnostic screen to the namespace exposed 2 actual races where the process exited between predicate evaluation and process.poll. Recheck the predicate on exit, as in existing PTY waits, and fail if unmet. Preserve deadline, unexpected exit, and already-satisfied contracts. Accept only the 2 Python files based on all 5 tests and the original 20 Native/Main conditions. Full CI remains open.
 
 
-## 2026-11-17: +commandのByteTextとレジスタの非スカラー正規化
+## 2026-11-17: ByteText for +command and register normalization of non-scalars
 
-+commandの引用解除と遅延実行は既にByteTextを所有していたため、原byteの一律拒否だけを除く。Native実PTY6条件で読込後の本文・内側診断・外側report・cursorを採取し、旧拒否入力のbarなし原形も同じNativeへ採取して、要求前拒否を読込/内側E492/完了のassertへ強化した。raw encodingの拒否は維持する。
++command unquoting and deferred execution already own ByteText, so remove only blanket rejection of original bytes. Capture post-load text, inner diagnostic, outer report, and cursor in 6 real Native PTY cases. Observe the original barless rejected input in the same Native and strengthen the pre-request rejection test into assertions for read, inner E492, and completion. Keep raw encoding rejection.
 
-追加のMain実入力が検出したサロゲート分割は、Ctrl-R%入力をNativeでも同じ条件で採取して入力面の差でないと確かめた。Stringへ投影する旧buffer_textでは、非スカラーの完全Native UTF8だけが各byteのLatin1文字へ分かれる。Native文字単位でByteTextへ正規化し、単独不正byteとscalar aliasの従来変換、LFとNUL、末尾LF除去、途中cursorの規則を保つ。設定fileの非UTF8行や未実装source/silent!/qaを使った観測器の失敗は実装成功へ数えない。
+The surrogate splitting found by additional physical Main input was also captured in Native with the same Ctrl-R% input to rule out fixture differences. Old buffer_text projects to String and splits only complete Native non-scalar UTF8 into per-byte Latin1 characters. Normalize Native units to ByteText, preserving existing conversions for invalid standalone bytes and scalar aliases, LF and NUL, trailing LF removal, and cursor behavior on partial characters. Exclude observer failures using non-UTF8 config lines or unimplemented source/silent!/qa from success counts.
 
-隔離では2414Rust/全7command、新Native/Main/driver6・旧14・旧MainPTY8が全成功し、source1247/runtime6/helper1を固定保存した。Rootは別に全標準gateと同じ3比較を受け入れるまで未達とする。M3親/残62と最終全CI・性能は閉じない。
+In isolation, all 2414 Rust tests and 7 commands passed, along with 6 new Native/Main/driver cases, 14 old cases, and 8 old Main PTY cases. Preserve pinned source1247/runtime6/helper1. Root remains open pending all standard gates and the same 3 comparisons. Keep the M3 parent and 62 remaining items, final full CI, and performance open.
 
-Root受入はgates14の全10command/2414Rustと同じ3比較すべてのexit0、source1247/runtime41/helper2の監査差異0、root-runtime1-preservedの保存完了で確認した。Raw encodingやM3親の残件を完了へ読み替えない。
+Root acceptance was verified by gates14's 10 commands and 2414 Rust tests, exit0 for all 3 comparisons, zero audit differences in source1247/runtime41/helper2, and completed root-runtime1-preserved archival. Raw encoding and the M3 parent remain open.
 
-fixtureの空errorは末尾tabでなく明示的な-を使う。6条件の全入力/期待保存/error byteが元表記と同一であることを監査し、最終gates15全10command/2414Rustとroot-runtime2の3比較・全保存で再受入した。
+Represent an empty fixture error by explicit - instead of a trailing tab. Audit all 6 conditions for identical inputs, expected saves, and error bytes to the original representation. Reaccept with final gates15's 10 commands and 2414 Rust tests, all 3 root-runtime2 comparisons, and completed archival.
 
 
-## 2026-11-17: 初期描画の観測を端末packetから分離
+## 2026-11-17: Separate initial rendering observations from terminal packets
 
-fcc06e4の全CIがsilent mappingの起動時に停止した。固定の物理escape列は同じ初期行を描く別のpacket分割に対応できないため、同型のsilent/macro/repeat/undoの4入口を共有の復号初期行待機へ移す。10秒、同じ入力/期待、ESC前後cursor、silentの全footer比較は維持する。待機5testと18/8/4/7条件、source1248/runtime41/helper1の固定監査・全保存でPython5fileだけを受入。製品Rustの変更とは分ける。
+Full CI for fcc06e4 hung during silent mapping startup. Fixed physical escape sequences miss alternative packet splits for the same initial row. Move the 4 analogous silent/macro/repeat/undo entry points to a shared wait for the decoded initial row. Preserve the 10-second deadline, inputs and expectations, cursor before and after ESC, and all silent footer comparisons. Accept only 5 Python files based on 5 wait tests, 18/8/4/7 conditions, pinned source1248/runtime41/helper1 audit, and complete archival. Product Rust is unchanged.
 
 
-### 原byteの文字コード名とthread locale
+### Original-byte encoding names and thread locale
 
-`Encoding::Named`はByteTextで名を保持し、既存ASCII正規化を元byte上へ適用する。文字列投影だけではlibcへ渡す名前が変わるため、変換器のCStringは元byteから構成する。Nativeは非ASCII名を常に未知扱いせず、libcの名前解決と環境localeに従う。Unicodeÿの名とascii//translitのNative直接観測を根拠に、newlocale/uselocaleのprivate guardを変換descriptorの終了まで維持し、threadの元選択を復元する。process全体のsetlocaleは変更しない。未知ASCII名の既存fallbackや通常/force保存の規則は変えない。証跡は/tmp/rust-vim-raw-encoding-fcc06e4、Linuxの固定Vim8.2.3995のC/C.UTF-8で受入。他OS/libcへ対象を広げる場合は実参照で再検証する。
+`Encoding::Named` stores names in ByteText and applies existing ASCII normalization to original bytes. String projection alone changes names passed to libc, so construct the converter CString from original bytes. Native follows libc name resolution and environment locale and can recognize non-ASCII names. Based on direct Native observations for Unicode ÿ and ascii//translit, retain a private newlocale/uselocale guard until the conversion descriptor closes, then restore the thread's original selection. Leave process-wide setlocale untouched. Preserve existing unknown ASCII fallback and ordinary/force save rules. Evidence is in /tmp/rust-vim-raw-encoding-fcc06e4. Accepted with Linux pinned Vim8.2.3995 in C/C.UTF-8. Reverify against actual references if expanding to other OSes or libc implementations.
 
 
-### シェル用Unicodeの短縮と変換失敗診断
+### Unicode truncation and conversion-failure diagnostics for shell input
 
-固定Vimの756条件により、シェル用tempfileではUCS2が下位16bit、UTF16が上限外でも20bitへ折り返したsurrogate pairを送ると確認した。shell_inputだけを専用writeへ接続し、通常fileは既存の表現不可拒否と保存先保護を維持する。これは以前のUCS2切捨て8条件の設計判断を変えない。Namedの非Unicode処理・locale guard・2pass/chunkの入力消費・割込判定は共有する。
+756 pinned Vim conditions confirmed that shell tempfiles send the low 16 bits for UCS2 and surrogate pairs with values wrapped to 20 bits for UTF16 even above the limit. Wire only shell_input to dedicated writes. Ordinary files retain rejection of unrepresentable characters and target protection. This preserves the previous design decision for the 8 UCS2 truncation cases. Share Named non-Unicode processing, locale guards, 2-pass/chunk input consumption, and interrupt checks.
 
-利用不能codecのtempfile入力は従来のE213/E482を維持し、利用可能codecで文字を変換できない場合はNativeのE513・warning・E482を全て返す。汎用日本語だけではMainの確認待ちもNativeと一致しなかったため、既存input_diagnosticへ揃える。新規Native28とMain4の実byte/確認後復帰/元file/TTY比較を根拠とする。対象locale/固定Vimを変える場合や追加Unicode形式・chunk境界・別入力由来の反例が出た場合に再検証する。
+Keep E213/E482 for unavailable-codec tempfile input. When an available codec cannot convert a character, return all of Native's E513, warning, and E482. A generic Japanese message also differed from Native's Main acknowledgment, so use existing input_diagnostic. Evidence comes from 28 new Native and 4 Main comparisons of real bytes, resumption after confirmation, original file, and TTY. Reverify if locale or pinned Vim changes, or additional Unicode formats, chunk boundaries, or other input origins provide counterexamples.
 
 
-### 空バッファへのfile readで仮の1行を置換する
+### Replace the dummy line when reading a file into an empty buffer
 
-Vim 8.2.3995の通常read/++edit・0番地は、空の未命名bufferと空fileでは仮の空行を残さず読み込んだ本文へ置換する。16条件の一次観測と、旧Rootでも余分な空行が出る再現から、既存read_as_editの空行保持期待を訂正した。caseやassertは削らず、独立したno-EOL本文・cursor・undo復元の回帰testも加える。空lineの置換をLinewise deleted=1として記録し、非空bufferへの前後挿入は従来どおり番地に従う。Rootの新Native12/旧1280/2420Rustで検証した。一次証跡は/tmp/rust-vim-set-file-options-9a55a31、完了範囲はこのread境界だけでありfile MVP/M3全体は閉じない。
+In Vim 8.2.3995, regular read/++edit and address 0 replace an unnamed empty buffer's dummy line with loaded text in the tested empty-buffer and empty-file cases. Correct the existing read_as_edit expectation that retained the blank line, based on 16 primary observations and reproduction of the extra line in old Root. Keep cases and assertions and add an independent regression for no-EOL text, cursor, and undo restoration. Record replacement of the empty line as Linewise deleted=1. Inserting before or after lines of nonempty buffers still follows the address. Verified with 12 new Native cases, 1280 old cases, and 2420 Rust tests in Root. Primary evidence is in /tmp/rust-vim-set-file-options-9a55a31. This covers only the read boundary. File MVP and M3 overall remain open.
 
 
-### 論理fileencoding名と既存の保存形式APIを分ける
+### Separate the logical fileencoding name from the existing save-format API
 
-未命名bufferのVimのfencは空だが、既存FileOptions/SaveFile APIの既定encodingはUtf8である。FileOptions全体の既定をInternalへ変える案はfile_bad_override/read_as_editの既存テストを壊したため採らない。論理名は既存buffer_optionsのOsString値で保持し、実I/OのFileOptionsは既存DTOを維持する。encoding名のcanonical化はCoreの共通constructorへ移し、Exの一時++encとRegistry setterで同じbyte規則を使う。現在の論理名/生formatと保存基準との差だけをmetadata由来のmodifiedとし、本文の履歴を増やさない。保存要求にはその時点の論理名を所有させ、応答時に現在の設定を上書きしない。Nativeの空ffはdosと別値ながらCRLFへ保存するため、FileFormat::Emptyとして識別する。一次観測はstate1–4の114trace、実装の受入はそのうち未実装option依存を分けた恒久336条件を含む各検証の結果で判断する。nomodified/nomodifiable自体とfencs/ffsはこの変更の完了に含めない。
+Vim fenc is empty for an unnamed buffer, while the existing FileOptions/SaveFile API defaults to Utf8. Switching the whole FileOptions default to Internal broke existing file_bad_override/read_as_edit tests. Store the logical name in existing buffer_options as OsString and keep the I/O FileOptions DTO. Move encoding-name canonicalization to a shared Core constructor so temporary Ex ++enc and Registry setters use the same byte rules. Compute metadata-derived modified only from differences between current logical name/raw format and the saved baseline, without adding text history. Let the save request own its logical name and preserve current settings at response time. Native empty ff differs from dos but saves CRLF, so distinguish it as FileFormat::Empty. Primary observations are 114 traces for state1–4. Implementation acceptance uses verification including 336 permanent conditions separated from cases depending on unimplemented options. nomodified/nomodifiable and fencs/ffs remain outside this change.
 
 
-### readで自動採用した設定のundo基準と空読込
+### Undo baselines for options adopted by read and empty reads
 
-read++editで自動採用したfenc/ffは、その読込のmetadata基準へ更新する。Nativeはundoで本文を戻しても自動採用した設定は戻さず、本文の保存状態に従ってmodifiedを戻す。明示setterの変更差をそのまま比較するだけでは、未命名UTF8採用やDOS採用後のundoに偽のmodifiedが残る。元が空bufferの空file readは変更済み状態を作るが、非空本文への空file readと空shell出力は作らない。通常の空bufferに限り既存undo headerへ空Transactionを記録し、未読込起動argumentの予約は専用処理へ任せる。新Native8trace/空shell3条件、先行redと関連Ex8testで根拠を確認し、拡張した370条件と全標準検証で受入を判断する。
+Update fenc/ff adopted automatically by read++edit to that read's metadata baseline. Native does not roll back adopted settings when undo restores text. It restores modified according to the text's saved state. Comparing them directly as if set explicitly leaves a false modified flag after undo for unnamed UTF8 adoption or Dos adoption. An empty file read into an originally empty buffer creates a modified state, while an empty file read into nonempty text or empty shell output does not. Record an empty Transaction in the existing undo header only for ordinary empty buffers, and leave unloaded startup argument reservations to dedicated handling. Evidence comes from 8 new Native traces, 3 empty-shell conditions, preliminary red and 8 related Ex tests. Judge acceptance with the expanded 370 conditions and all standard verification.
 
 
-### 空file readの変更済み判定を元bufferで分ける
+### Determine modification on empty file read from the original buffer
 
-追加Native21条件とnamed空file2条件により、空file/BOM-onlyのreadが本文version相当のtickとmodifiedを変えるのは元が空bufferのときだけと確認した。非空本文の空readではmetadata自動採用の基準だけを更新し、本文変更を記録しない。空bufferへの空readにだけ空Transactionを加え、起動時の未読込argument予約では既存の専用undo/遅延読込処理へ任せる。これで既存readの2つの非変更assertと起動設定のreport保持を維持し、新しいmetadata/undoの挙動も満たす。先の「空file readは常に変更済み」という一般化をこの条件へ訂正し、元370を残した442比較と全標準検証で受入を判断する。
+21 additional Native conditions and 2 named empty-file cases confirmed that empty file and BOM-only reads change the text-version tick and modified only when the original buffer is empty. An empty read into nonempty text updates only the automatic metadata baseline without recording a text change. Add an empty Transaction only for an empty read into an empty buffer, and use the existing dedicated undo and lazy loading for reserved unloaded startup arguments. This preserves the 2 existing no-change read assertions and startup report retention while meeting the new metadata and undo behavior. Correct the earlier generalization that empty file reads always mark modified to this condition, and judge acceptance with 442 comparisons retaining the original 370 and all standard verification.
 
 
-### fileencodingsを発行済み要求の所有値にする
+### Own fileencodings in issued requests
 
-fileencodings/fencsはGlobal Strへ宣言し、候補の表記や重複は格納時に変えない。I/O要求の作成時にCoreの既存encoding constructorで候補ごとに正規化し、FileIoOptions.encodingsへ固定長の所有Box sliceとして渡す。Noneは設計の静的な既定4候補とし、canonicalな列が同じならNoneへ畳んで既存LoadFileと既定の復号経路を保つ。VecのままではEffectの最大variantと次variantの差が201byteとなりclippyで停止したため、発行後に伸縮しない候補を16byteのBox sliceへ変更した。警告抑制やEffect全体のboxingはしない。
+Declare fileencodings/fencs as Global Str and preserve candidate spellings and duplicates in storage. When creating an I/O request, normalize each candidate using Core's existing encoding constructor and pass it in FileIoOptions.encodings as an owned fixed-length boxed slice. None denotes the design's 4 static defaults. Fold identical canonical lists to None to preserve existing LoadFile and default decoding. A Vec made Effect's largest variant exceed the next by 201 bytes, stopping clippy. Use a 16-byte boxed slice for candidates that never resize after issuance. Avoid suppressing the warning or boxing the whole Effect.
 
-空リスト文字列は現fencを試す一方、comma内の空要素はInternalを直ちに選ぶ。Native追加192/48/3に基づき、新しいfileではglobal、read/filter/同file reloadでは対象bufferのfencをsnapshotへ使う。既存find_named_bufferの先頭CurDir比較漏れはNativeとEngineの先行失敗で確認し、名前/alias/起動名を同じPath components比較へ揃えた。ParentDirやsymlinkを字句で潰さず、EngineへFS I/Oを加えない。
+An empty list string tries current fenc, while an empty comma-delimited element selects Internal immediately. Based on additional Native192/48/3, snapshot global fenc for new files and the target buffer's fenc for read/filter/reload of the same file. Native and preliminary Engine failures confirmed that existing find_named_buffer missed a leading CurDir comparison. Align names, aliases, and startup names using the same Path components comparison. Avoid lexical collapse of ParentDir or symlinks and keep FS I/O out of Engine.
 
-候補選択は新moduleから既存のUTF8 legacy/末尾処理・forced/named/unicode変換へ接続し、BOMや入力を候補間で消費しない。利用不能Namedのforced fallbackを候補成功と誤認しない。自動ucs-bomの除去が通常readのkeep_bomより優先することはNative8条件で確認した。元1251を残し、scope/reload/BOMと空変換/dropの条件を末尾追加した恒久1550と実Main5、既存codec回帰で受入を判断する。BOM-only自動Unicode読込のeol差を追加実測で確認したため、file regular/recoveryとtempfile採用ではDecoded.empty_bufferに従い既定eolを保持する。純粋なdecode APIと0行/空の1行の区別は保つ。設計上の既定列はstock Vimと異なるためknown-differencesへ理由を記録し、判定比較では両側へ同じリストを設定する。fileformatsとset/map/file MVP/M3全体は別の未達項目として維持する。
+Connect candidate selection in the new module to existing UTF8 legacy and tail processing and forced/named/unicode conversion, preserving BOM and input between candidates. Do not count the forced fallback for unavailable Named as candidate success. Eight Native cases confirmed that automatic ucs-bom removal takes precedence over ordinary read keep_bom. Judge acceptance with 1550 permanent cases keeping the original 1251 first and appending scope/reload/BOM and empty-conversion/drop cases, plus 5 real Main cases and existing codec regressions. Additional observations confirmed an eol difference on BOM-only automatic Unicode reads, so keep default eol for regular/recovery files and tempfile application based on Decoded.empty_buffer. Preserve the pure decode API and the distinction between 0 lines and one empty line. The designed default list differs from stock Vim, so record the reason in known-differences and use the same list on both sides of comparisons. Keep fileformats, set/map/file MVP, and M3 overall open separately.
 
 
-### endoflineを既存FileOptionsと保存基準へ接続する
+### Connect endofline to existing FileOptions and the saved baseline
 
-`endofline`/`eol`を既定trueのbuffer local Boolとして登録し、読込時のFileOptions.endoflineと設定値を同期する。明示setterはFileOptionsだけを変え、本文version/undoへTransactionを追加しない。既存のfenc/ffの保存基準にeolも加え、同名全体保存の成功時だけ要求時の値を基準にする。保存待機中の現在値は保存応答で戻さない。
+Register `endofline`/`eol` as a buffer-local Bool defaulting to true and synchronize it with FileOptions.endofline during load. The explicit setter changes only FileOptions and adds no Transaction to text version or undo. Include eol in the existing fenc/ff saved baseline and use the request-time value only after a successful full save to the same name. Keep changes made while saving when the response arrives.
 
-固定Vimの12系列108状態と空bufferの追加6状態で、setglobal noeolは現在のeolを変えず、enewはglobalがfalseでもtrueへ戻ることを確認した。setlocal eol<による明示コピーは既存set parserを使う。Vim既定のfixendoflineとの差は既存の末尾保持という設計判断を維持し、差分試験ではNativeへnofixeolを指定する。追加実装の受入は最終標準検証・Native比較が成功してからとする。
+In 12 pinned Vim sequences with 108 states and 6 additional empty-buffer states, setglobal noeol kept current eol and enew restored true even when global was false. Use the existing set parser for explicit copying via setlocal eol<. Keep the existing design to preserve the end of line despite Vim's default fixendofline and specify nofixeol in Native differential tests. Accept the addition only after final standard verification and Native comparison pass.
 
 
-### fileformatsの読込要求所有と初期変換範囲
+### Read-request ownership and initial conversion range for fileformats
 
-fileformats/ffsはglobal Str/default unix,dosとして宣言し、fileencodingsとは異なりリストの追加・先頭追加では重複を増やさない。設定済みの重複や末尾カンマは元の表記を保つ。不正な要素は値やメタデータの更新前に拒否する。空リストはread/filter/同file reloadでlocal ff、別file/enewでglobal ffを使い、raw ff空文字列もDosと区別して保つ。
+Declare fileformats/ffs as global Str with default unix,dos. Unlike fileencodings, append and prepend operations do not introduce duplicates. Preserve existing duplicates and trailing commas as written. Reject invalid elements before updating values or metadata. An empty list uses local ff for read/filter/reload of the same file and global ff for a different file or enew. Keep a raw empty ff distinct from Dos.
 
-要求は最初の候補と許可集合を値型で所有する。固定Vimの990系列4950途中状態、scope112/priority72/chunk80/boundary234/header30/BOM境界108/retry50に基づき、Macの選択は最初のCR/LFの位置と初期範囲の個数で判断する。Dos選択後に不揃いなLFがあればUnixへ戻し、Macへ再試行しない。binaryは物理Unixと候補先頭のmetadataを分け、++ffを最優先する。
+The request owns the first candidate and allowed set as value types. Based on 990 pinned Vim sequences and 4950 intermediate states, plus scope112/priority72/chunk80/boundary234/header30/BOM boundary108/retry50, select Mac based on the first CR/LF positions and counts in the initial range. If inconsistent LF occurs after selecting Dos, fall back to Unix without retrying Mac. Binary distinguishes physical Unix from first-candidate metadata, and ++ff has highest priority.
 
-初期範囲は元入力上のbyte数でUTF8 65536、Latin1 32768、CP932/EUC-JP 8192、builtin UTF16/UCS2 43690、UCS4 43688となる。ucs-bomを試した最初の読込は8192であり、BOMなしや利用不能codecのスキップでは後続候補へ引き継ぐが、実変換失敗の再試行では解除する。既存候補選択の成功条件やbad policyは変えず、内部の選択結果にこの読込状態を持たせる。本文の保存形式やlogical-emptyの扱いは既存処理へ渡す。
+The initial range in original input bytes is UTF8 65536, Latin1 32768, CP932/EUC-JP 8192, builtin UTF16/UCS2 43690, and UCS4 43688. The first read trying ucs-bom uses 8192 and carries that limit to later candidates when skipping for no BOM or unavailable codec, but clears it when retrying an actual conversion failure. Keep existing candidate success and bad policy and include this read state in the internal selection result. Pass text save format and logical emptiness to existing handling.
 
-恒久比較は元4950＋追加686＋reset6の5642条件で、実際のNativeと毎回比較する。隔離版の標準10/2464Rustと全9群の成功・証跡保存後にRootへ反映し、本体側でも標準10/2464Rustと全9群8692条件が成功した。source1276/runtime40/helperの全監査と保存・再読込を確認して子項目を受入する。set/map/file MVPとM3全体の完了とはしない。
+The 5642 permanent conditions comprise original 4950 + 686 additional + 6 reset and always compare with actual Native. The isolated version passed 10 standard commands, 2464 Rust tests, and all 9 groups, then archived evidence before integrating into Root. Root also passed 10 standard commands, 2464 Rust tests, and 8692 conditions across all 9 groups. Accept the sub-item after confirming the full source1276/runtime40/helper audit, archival, and reload. The set/map/file MVP and M3 overall remain open.
 
 
-## modified設定と保存応答の順序
+## Ordering of modified settings and save responses
 
-modified/modはBuffer Boolとして宣言し、local照会だけは本文・metadata・回復状態を合成した現在値を返す。global値は別に保持し、enewへtrueを継承しない。手動指定はCoreの既存undo nodeのforce_modified/unreported_stateを使い、本文版・undo sequence・保存回数を進めない。nomodified後の現在と元の保存状態は共に未変更となり、undo/redoで各nodeのflagを復元する。本文を実際に変えたnodeでは手動指定を失効させる。Engineに別の変更済み履歴を作らない。
+Declare modified/mod as Buffer Bool. Only local queries return the current value combining text, metadata, and recovery state. Store global separately and do not inherit true in enew. Manual settings use existing Core undo-node force_modified/unreported_state without advancing text version, undo sequence, or save count. After nomodified, both current and original saved states are clean, and undo/redo restore each node's flag. Invalidate manual settings on nodes that actually change text. Keep modification history in Core.
 
-Coreは手動指定ごとに単調な世代と対象のstate versionを記録する。保存要求はundo sequence、実際に保存するstate versionと世代を取得する。応答は要求より後の同じ本文状態への明示指定を保ち、解除nodeの未報告状態を実際の保存版へ対応付け直す。通常保存だけが保存回数を増やし、回復完了はflag確定を共有して回数を増やさない。保存済みのfenc/ff/eolにも最後の明示解除の世代を付け、要求後の解除基準を古い応答で上書きしない。同じ開いたundo groupが伸びても、保存版を応答時の現在nodeから推測しない。
+Core records a monotonic generation and target state version for each manual setting. A save request captures the undo sequence, actual saved state version, and generation. Its response preserves explicit settings for the same text state made after the request, and remaps the cleared node's unreported state to the actual saved version. Only regular saves increment the save count. Recovery completion shares flag finalization without increasing it. Tag saved fenc/ff/eol with the last explicit clear generation so an old response cannot overwrite a later clearing baseline. Even if the same open undo group grows, use the saved version from the request rather than inferring it from the current response-time node.
 
-回復した本文を含む既存履歴は変更済みとして初期化する。回復情報由来のORはCoreの手動世代0だけに適用し、明示指定後は各nodeのflagを使う。解除は回復descriptor・backup・変換警告・同名通常保存のguardを消さず、変更がなければquitを許す。一括all resetは通常のnomodified setterと分け、flagを解除しても形式の保存基準を更新しない。Nativeの一括既定化は個別setter/save_file_ffを経由しないためである（[Vim 8.2.3995 option.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/option.c)、[change.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/change.c)）。末尾改行を保持する設計に合わせ、比較ではall&後もNative nofixeolを維持する。元320観測が変わらないことを機械確認した。
+Initialize existing history containing recovered text as modified. Apply the recovery-derived OR only at Core manual generation 0, and use each node's flag after an explicit setting. Clearing preserves the recovery descriptor, backup, conversion warnings, and ordinary same-name save guard, and allows quit if there are no modifications. Separate bulk all reset from the ordinary nomodified setter, and leave the saved format baseline when clearing the flag. Native's bulk default reset bypasses individual setters and save_file_ff ([Vim 8.2.3995 option.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/option.c), [change.c](https://raw.githubusercontent.com/vim/vim/v8.2.3995/src/change.c)). To match the design that preserves trailing newlines, keep Native nofixeol after all& in comparisons. Mechanically confirmed that the original 320 observations stayed the same.
 
-基点032c5ebの作業treeでCore10/Engine12/Ex3の新25testを含む2489Rust・標準10commandが成功した。新392状態/実PTY7対と既存の改行・codec・read/edit・undo・保存の全15群が成功し、source1281/runtime40/helper2の前後監査、保存、再読込を確認した。先行30差、追加bulk6差、回復bulk解除の先行失敗と、OS標準Vimを参照した補助観測は元証跡に区別して保持する。証跡は/tmp/rust-vim-modified-032c5eb-auditと/tmp/rust-vim-modified-70ca9e0-audit。modifiable/ma、未実装option、set/map/file MVP/M3親とM4–M5・最終CI/性能は引き続き残件とする。
+At baseline 032c5eb, the working tree passed 2489 Rust tests including 25 new tests (Core10/Engine12/Ex3) and 10 standard commands. The new 392 states and 7 real PTY pairs passed, as did all 15 existing groups for newlines, codecs, read/edit, undo, and save. Confirmed pre/post audits of source1281/runtime40/helper2, archival, and reload. Keep the preliminary 30 differences, 6 additional bulk differences, preliminary recovery bulk-clear failure, and auxiliary observations using system Vim separate in the original evidence. Evidence is in /tmp/rust-vim-modified-032c5eb-audit and /tmp/rust-vim-modified-70ca9e0-audit. modifiable/ma, unimplemented options, set/map/file MVP and the M3 parent, M4–M5, and final CI/performance remain open.
 
-### 編集可否とundo番地
+### Edit eligibility and undo addresses
 
-編集可否の判定は編集操作を選ぶEngineとExの入口で行う。設定できる範囲と本文を書き換える範囲を区別し、許可される絶対履歴移動を維持する。通常のreadはViモードの実測に合わせ、空bufferの元の空行を残す。逆順undoの承認後は質問と報告を時刻整形まで保持する。基準と証跡は [modifiable-option-plan.md](modifiable-option-plan.md) を参照。
+Check edit eligibility where Engine chooses editing operations and at the Ex entry point. Distinguish the range that can be configured from the range that rewrites text, and preserve permitted absolute history movement. Ordinary read retains the original empty line in an empty buffer, matching observed Vi mode. After approval of a reversed undo range, preserve the question and report through time formatting. See [modifiable-option-plan.md](modifiable-option-plan.md) for the reference and evidence.
 
-## M3の既存ファイルへの追記
+## M3 appending to existing files
 
-`:w >>` は、既存ファイルに対してinodeを保つ直接書き込みと復元用のバックアップを共有する。バックアップを永続化した後に追記し、通常の書き込みエラー時は元の長さへ戻す。強制終了で追記が一部残った場合も元バイトは接頭部に残り、途中のバックアップから復元できる。リンク先も同じinodeへ追記される。強制作成は一時ファイルを同期して、作成競合時に既存の宛先を上書きしない方法で確定する。既存ファイルへの書き込みで全文のバックアップを確保するため、読込権限と対象の種類による差は引き続き検証する。
+`:w >>` shares inode-preserving direct writes and recovery backups for existing files. Make the backup durable before appending and restore the original length on ordinary write errors. If forced termination leaves a partial append, the original bytes remain as a prefix and can be restored from the backup created during the operation. A link's target is appended to on the same inode. Forced creation syncs a temporary file and commits it without overwriting a competing destination. Continue verifying read-permission and target-type differences to ensure a full backup when writing existing files.
 
-所有者が書き込み専用で開ける宛先は、そのinodeを排他ロックした上でバックアップに必要な所有者の読み込み権限を一時的に加える。保持した記述子から開き直して元のモードへ戻し、その後でバックアップと追記を行う。復元は検証済みバックアップから書き出すため、宛先の書き込み権限で実行できる。モード変更から復帰までの強制終了は権限が残る可能性があり、所有者以外で読み込み権限がない場合は全バイトのバックアップを確保できない。新規作成時のモードは、宛先の親ディレクトリに空ファイルを0666で作成して測る。プロセス全体のumaskを変えず、保存データは同期後にモードを適用して公開する。
+For a target the owner can open write-only, take an exclusive inode lock and temporarily add owner read permission for backup. Reopen through the retained descriptor and restore the original mode before backing up and appending. Restoration uses the verified backup and can proceed with target write permission. Forced termination between mode change and restoration can leave the added permission. If the process is not the owner and has no read permission, it cannot back up all bytes. Measure the new-file mode by creating an empty file with 0666 in the target's parent directory. Preserve the process-wide umask, and apply the mode and publish only after syncing saved data.
 
-## 2026-11-24 単一行置換で報告された一致の終端
+## 2026-11-24 Reported match endpoints in single-line substitution
 
-固定Vimの大小無視のリテラル探索は、入力の文字幅とパターンの文字幅が異なると、行外またはUTF-8文字途中の終端を返す。rust-vimの検索と件数集計は報告された終端を引き続き扱い、単一行置換は実際の行の範囲まで編集する。一致全体を置換文字列に挿入する場合は捕捉の境界を検証し、不正な終端をE43で報告する。通常の置換では準備中の編集を適用せず、確認付きではそれまでに受理した有効な編集を確定する。
+Pinned Vim case-insensitive literal search can report an endpoint outside the line or inside a UTF-8 character when input and pattern character widths differ. rust-vim search and counting continue to use the reported endpoint, while single-line substitution edits up to the actual line boundary. When inserting the entire match into replacement text, validate capture boundaries and report invalid endpoints with E43. Ordinary substitution discards prepared edits, while confirmation commits valid edits already accepted.
 
-基準Vimの保存値には、実際の入力範囲の外から読まれたバイトが混ざる場合がある。rust-vimの保存結果は対象バッファの実在するバイトと置換文字列から生成する。元の44件は同じ保存バイトの基準で保持し、残る不一致も記録する。[境界調査](native-substitute-boundary.md)
+Reference Vim's saved output can include bytes read outside actual input. rust-vim generates the saved result from bytes present in the target buffer and the replacement string. Keep the original 44 cases with the same saved-byte criteria and record the remaining mismatches. [Boundary investigation](native-substitute-boundary.md)
 
-## 2026-11-24 ファイル名参照の番号と未認識の接尾辞
+## 2026-11-24 Filename reference numbers and unrecognized suffixes
 
-番号付きバッファの参照は、固定Vimの符号付きlongからintへの変換と、入力の消費範囲をそれぞれ再現する。Vimでは正の長整数でも変換後に0や登録済みの番号を参照できる。従来の符号なし整数としての上限拒否を変更し、ファイル操作、シェル、補完、VimInfo参照で同じ数値解析を使う。認識した修飾子が終わった位置からは通常のファイル名解析に戻るため、未認識の接尾辞も元の名前に続ける。
+Numbered buffer references reproduce pinned Vim's signed long-to-int conversion and input consumption separately. In Vim, even a positive long can reference 0 or an enrolled number after conversion. Replace the previous unsigned upper-bound rejection and use the same numeric parsing for file operations, shell, completion, and VimInfo references. Ordinary filename parsing resumes where recognized modifiers end, so append unrecognized suffixes to the original name as well.
 
-## 2026-11-24 空の一時ファイル形式指定
+## 2026-11-24 Empty temporary file format specifications
 
-固定Vimは `++ff=` と `++fileformat=` の空値を受け入れ、内部の強制形式を0に戻す。rust-vimでは要求の `format` を未指定に戻し、通常の読込判定とバッファの保存形式を使う。空のバッファオプション `:set ff=` は設定値として従来どおり保持する。
+Pinned Vim accepts empty values for `++ff=` and `++fileformat=` and resets the internal forced format to 0. rust-vim clears request `format` and uses ordinary read detection and the buffer's save format. Keep the empty buffer option `:set ff=` as a setting value as before.
 
 
-## 2026-11-24 shiftwidthの負値とスコープ
+## 2026-11-24 Negative shiftwidth and scope
 
-固定Vim 8.2.3995の `set_num_option()` は数値設定後に現在のBufferの負のshiftwidthを補正する。`:setglobal sw=-2` で指定した新規用の値はそのまま保存され、別のBufferを開くと引き継がれる。従来の設計では両方のスコープに下限を適用していたため、固定Vimのスコープと診断順に合わせた。一括リセットでは個別の数値検証を適用しない。固定Vimは補正時に `tabstop` または最初の `vartabstop` を参照する。現在のタブ幅は8であり、これらの設定を導入するときに補正値も接続する。
+Pinned Vim 8.2.3995 `set_num_option()` corrects a negative shiftwidth in the current Buffer after setting a numeric option. The new-buffer value specified with `:setglobal sw=-2` is retained as-is and inherited when another Buffer opens. The previous design applied the lower bound in both scopes, so match pinned Vim's scope and diagnostic order. Bulk resets skip individual numeric validation. Pinned Vim consults `tabstop` or the first `vartabstop` when correcting the value. Current tab width is 8. Connect the correction when introducing those options.
 
-## 2026-11-24 追加行がないファイル読込の比較条件
+## 2026-11-24 Comparing file reads that add no lines
 
-通常の `:read` と `:read ++edit` の比較は、固定Vim 8.2.3995を `--not-a-term -S` で通常モードのまま実行する。従来の `-es` はExモードを有効にし、`ex_read` が空バッファのダミー行を削除していた。実際の端末と通常モードの比較結果に合わせ、追加行がないときはダミー行と変更フラグを保ち、読込前に予約したundoを残す。比較する442条件、観測項目、実保存バイトの照合は維持する。末尾改行の実保存は既定設定の差を扱う既存設計に従い、Vim側の `nofixeol` を対照とする。
+Compare ordinary `:read` and `:read ++edit` with pinned Vim 8.2.3995 running in Normal mode via `--not-a-term -S`. The prior `-es` enabled Ex mode, causing `ex_read` to delete the empty buffer's dummy line. Match actual terminal and Normal mode results by preserving the dummy line, modified flag, and pre-read undo reservation when no lines are added. Keep all 442 comparison conditions, observation fields, and actual saved-byte checks. Follow the existing design for default differences in trailing-newline writes and use `nofixeol` on the Vim side.
 
-## 2026-11-25 括弧付き端末コード補完での既定値読込
+## 2026-11-25 Load default values during bracketed termcode completion
 
-固定Vimの `set_context_in_set_cmd()` は `<t_xy>` を `get_special_key_code()` で解決し、値が空のときはtermcapから入力表に読み込む。TabやCtrl-Dの直後にEscapeで取り消しても、後続の裸名の照会で読み込んだ値が見える。候補生成だけを参照操作とする従来の設計を修正し、Exは候補と同時に登録するコードを返し、Engineは実際の対話補完で登録する。ライブラリの候補照会は従来の返り値を保つ。別の端末プロファイルや入力経路で違う結果が見つかったときに見直す。
+Pinned Vim's `set_context_in_set_cmd()` resolves `<t_xy>` with `get_special_key_code()` and loads it into the input table from termcap when empty. A later bare-name query sees the loaded value even if Escape cancels immediately after Tab or Ctrl-D. Revise the previous read-only candidate generation design so Ex returns codes to register along with candidates, then Engine registers them during actual interactive completion. Library candidate queries retain the previous return value. Revisit if another terminal profile or input path behaves differently.
 
-## 2026-11-25 キー名表記による端末コードの設定
+## 2026-11-25 Set terminal codes through key-name notation
 
-固定Vimの `find_key_option()` は裸名と単純な括弧付きの `t_xx` を特別扱いする。`<*t_xx>` などのキー名表記では `find_special_key()` がtermcapの文字列を入力コード表へ登録するため、同じ2バイト名の出力オプションがある場合でも入力コードを変更する。出力端末コードを入力表へ登録しない従来の規則を、通常の出力オプションの設定経路に限定した。プロファイルを追加するときは、入力コードとtermcap文字列と出力オプションの既定値が異なる名前も照合する。
+Pinned Vim `find_key_option()` treats bare and simply bracketed `t_xx` specially. For key notation such as `<*t_xx>`, `find_special_key()` registers the termcap string in the input code table, so the setting changes the input code even when an output option shares the 2-byte name. Restrict the previous rule against registering output termcodes in the input table to the ordinary output-option setter path. When adding profiles, also compare names with different input codes, termcap strings, and output-option defaults.
 
-## 2026-11-25 フィルタの空判定とシェル引用の順序
+## 2026-11-25 Order of empty-filter detection and shell quoting
 
-固定Vim 8.2.3995は `do_bang()` で履歴展開後のコマンドに `shellquote` を付けてから `do_filter()` の空判定へ渡し、`make_filter_cmd()` で一時ファイルのリダイレクトを追加する。従来の設計の空判定を、`shellquote` も空のときに限定した。引用を一時ファイルのグループ内に置き、履歴には引用を足す前の文字列を保存する。`shellxquote` だけを設定した場合は空コマンドの判定に影響しない。
+Pinned Vim 8.2.3995 applies `shellquote` to the history-expanded command in `do_bang()`, passes it to `do_filter()` for empty detection, then adds temporary-file redirection in `make_filter_cmd()`. Limit previous empty detection to cases where `shellquote` is also empty. Put the quotes inside the temporary-file group and save the pre-quote string in history. Setting `shellxquote` alone does not affect empty-command detection.
 
-## 2026-11-26 読み取り権限を確保できない既存ファイルへの追記
+## 2026-11-26 Appending to existing files without obtainable read permission
 
-固定Vim 8.2.3995は追記専用で開いた宛先へ直接書き込む。Linuxで実行ユーザー以外が所有するファイルに書き込み権限だけを与えると、追記用の記述子を開けても旧内容の読込とモード変更は拒否される。旧内容の全バイトを同期して同一inodeを復元する既存の保証を適用し、バックアップできない宛先では通常・強制とも書き込み前に保存エラーを返す。元の長さだけを記録すると外部プロセスが続けて追記した部分と区別できず、切り戻しで他の書き込みを失う可能性がある。
+Pinned Vim 8.2.3995 writes directly to a target opened for append only. On Linux, if a file owned by another user grants write permission alone, opening an append descriptor can succeed while reading old contents and changing mode are denied. Apply the existing guarantee of syncing every original byte and restoring the same inode by returning a save error before writing to an unbackable target, for both ordinary and forced append. Recording only original length cannot distinguish bytes appended later by an external process, and truncation during rollback could lose those writes.
 
-実行UID 1000、別所有者のUID 1001、モード0002の隔離ファイルで通常・強制を比較した。rust-vimは旧内容・inode・所有者・モードと元の編集対象を維持し、後続の `:set number` を止めた。固定Vimは同じinodeに追記して後続の設定を実行した。証跡は `write-only-acceptance-latest` の `permission/observations.json` と各条件のシステムコール記録。
+Compared ordinary and forced append on an isolated mode 0002 file with executing UID 1000 and owner UID 1001. rust-vim preserved old contents, inode, owner, mode, and original edit target and stopped subsequent `:set number`. Pinned Vim appended to the same inode and executed the subsequent setting. Evidence is in `permission/observations.json` under `write-only-acceptance-latest` and each condition's syscall trace.
 
 
-## M4の端末貼り付けのデータ型
+## M4 terminal paste data type
 
-貼り付けのイベントは `ByteText` を持つ。端末から受け取る未復号バイトを置換文字へ変えず、既存の編集・保存経路へ渡すため。端末入力をUTF-8に限定する仕様へ変更する場合に見直す。
+The paste event carries `ByteText` so undecoded terminal bytes reach existing editing and save paths without replacement characters. Revisit if the specification changes to require UTF-8 terminal input.
 
-## M4の描画スナップショット
+## M4 rendering snapshots
 
-設計のテスト戦略で指定された `insta` は、版指定がないため1.49.0を `rv-view` の開発依存だけに固定する。文字列スナップショットで足りるため既定featureを無効にする。製品ビルドへ依存を増やさない。見直す条件は、ツールチェーンとの互換性の変更または既存の表示形式では比較しにくいフレームの追加。
+The design's test strategy specifies `insta` without a version, so pin 1.49.0 as a development dependency of `rv-view` only. String snapshots suffice, so disable default features. Keep production dependencies unchanged. Revisit if toolchain compatibility changes or new frames are hard to compare in the existing representation.
 
-## M5のRust文法
+## M5 Rust grammar
 
-設計の `tree-sitter` 0.27.1を使い、文法の版指定がないためRustには公式の `tree-sitter-rust` 0.24.2を固定する。Rustの構文木を作り、増分解析を確認できる組み合わせを最初に接続する。見直す条件は文法ABIの更新や、Rust以外の文法を追加するときのファイル種別の扱い。
+Use the design's `tree-sitter` 0.27.1 and pin official `tree-sitter-rust` 0.24.2 because the design leaves the grammar version unspecified. Start with this combination to produce Rust syntax trees and verify incremental parsing. Revisit if the grammar ABI changes or when handling file types for grammars beyond Rust.
 
-## ゴールデンテストの観測範囲
+## Golden test observation scope
 
-編集用DSLは本文と論理カーソルを観測する。狭い端末で同じ本文と論理カーソルを保ったまま描画が崩れる場合や、実際の保存バイトに差が出る場合は、再現操作が到達する端末やファイルでも観測値を固定する。基準で一致を求める挙動の固定値はVim 8.2.3995から採取し、元の差分テストも実行する。基準Vimを更新するときは、固定値の変化も確認する。
+The editing DSL observes text and the logical cursor. If rendering breaks in a narrow terminal while both remain the same, or if actual saved bytes differ, also pin observations at the terminal or file reached by the reproduction. Capture expected values for reference-matched behavior from Vim 8.2.3995 and also run the original differential tests. Check how expected values change when updating the reference Vim.

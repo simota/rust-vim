@@ -1,91 +1,91 @@
-# 性能計測
+# Performance measurement
 
-`sh scripts/bench.sh` が正式な計測入口。release・全featureでビルドし、実ptyの個別所要時間100件以上によるゲートと、Criterionの傾向を両方記録する。どちらかが失敗すれば非ゼロで終了する。JSONとCriterionの出力はそれぞれ `target/performance/observations.json` と `target/criterion/` に置く。最終リリースの証拠は最新コミットの新規cloneで取り直す。
+`sh scripts/bench.sh` is the official measurement entry point. It builds in release mode with all features and records both gates based on at least 100 individual real PTY timings and trends from Criterion. It exits nonzero if either check fails. JSON and Criterion output go to `target/performance/observations.json` and `target/criterion/`, respectively. Collect final release evidence again in a fresh clone of the latest commit.
 
-`sh scripts/bench.sh --diagnostic` は各条件2件とCriterionの `--test` による配線確認。これは統計計測や性能ゲートの代わりにはならない。正式ゲートは、全条件と各100件以上がそろわない限り成功しない。
+`sh scripts/bench.sh --diagnostic` checks the wiring with 2 samples per condition and Criterion `--test`. Statistical measurement and performance gates require the official run, which passes only with every condition and at least 100 samples for each.
 
-## 測定範囲
+## Measurement scope
 
-- 端末は80列×24行。実行ファイルを実ptyで起動する。計測用の空ディレクトリを `HOME` と `XDG_CONFIG_HOME` に指定し、通常の起動経路で設定と履歴のない状態にする。
-- 起動は子プロセスの生成直前から、最初の画面の同期描画終了シーケンスをptyで受け取るまで。
-- ファイルを開く時間もプロセス生成から測り、ワーカーによるI/O・復号・Rope構築を経て、内容が画面に現れたフレームの出力完了までを含める。読み込み中の最初の空画面で止めない。
-- 入力遅延はロードと位置の準備を終えたInsertモードで、1キーをptyへ書く直前から、そのキーによる描画の出力完了まで。Xの挿入とBackspaceを交互に行い、挿入したXが画面出力に含まれることも検証する。
-- 各100,000,000バイト（十進100 MB）のASCII複数行、Unicode複数行、単一行を用意する。Unicodeには日本語・結合文字・絵文字・Tabを含む。ファイルの生成と同期は測定前に完了する。UTF-8の途中を切らない。ページキャッシュは温まった状態であり、コールドキャッシュの証拠にはしない。
-- 入力は各ファイルの先頭と末尾で測る。単一行の末尾は `$` で移動する。位置の準備は入力遅延の外だが、準備でも30秒を超えれば失敗する。
-- ホストの画面表示やGPUは測らず、端末出力をptyで受け取るところまで。Escape確定・`:q!`・termios復元は測定外で検証する。
+- Use an 80-column × 24-row terminal. Launch the executable in a real PTY. Set `HOME` and `XDG_CONFIG_HOME` to empty measurement directories so normal startup has no configuration or history.
+- Measure startup from immediately before child process creation until the PTY receives the first screen's synchronized rendering end sequence.
+- Measure file open time from process creation through worker I/O, decoding, Rope construction, and completion of output for the frame that first displays the content. Exclude the initial blank loading screen as an endpoint.
+- After loading and positioning, measure Insert mode input latency from immediately before writing 1 key to the PTY until its rendering output is complete. Alternate X insertion and Backspace and also verify that the inserted X appears in screen output.
+- Prepare multiline ASCII, multiline Unicode, and single-line files of 100,000,000 bytes each (decimal 100 MB). Unicode includes Japanese, combining characters, emoji, and Tab. Finish generating and syncing files before measurement. Keep UTF-8 sequences intact. The page cache is warm, so the results provide warm-cache evidence only.
+- Measure input at the start and end of each file. Move to the end of a single line with `$`. Positioning is outside input latency but still fails if it takes over 30 seconds.
+- Measurements end when the PTY receives terminal output and exclude host display and GPU time. Verify Escape acceptance, `:q!`, and termios restoration outside measurement.
 
-全10条件を `scripts/performance.py` のMETRICSに固定する。生の個別ナノ秒値とnearest-rankの中央値・p99・最大値をJSONに残す。入力はp99が16 ms未満、起動と開く時間は全サンプルがそれぞれ30 ms未満・1秒未満であることを要求する。平均値では判定しない。
+Pin all 10 conditions in METRICS in `scripts/performance.py`. Save raw individual nanosecond timings and nearest-rank median, p99, and maximum in JSON. Input p99 must be under 16 ms, and every startup and open sample must be under 30 ms and 1 second, respectively. The gate uses these limits independently of means.
 
-M4で同期描画を有効にしたため、計測器はDECモード2026の開始・終了で囲まれた描画を待つ。それ以前の以下の計測はカーソル表示シーケンスを終了の目印にしていた。
+M4 enabled synchronized rendering, so the harness waits for a frame bounded by DEC mode 2026 start and end. Earlier measurements below used the cursor-show sequence as the end marker.
 
-Criterionは同じPython計測器を `iter_custom` から呼び、各キーや起動の実測時間だけを合計して渡す。ファイル生成や位置準備・終了のコストをCriterionの測定値へ混ぜない。Criterionの推定平均は傾向を追うためのものであり、p99ゲートには用いない。
+Criterion calls the same Python harness from `iter_custom` and returns the sum of measured key or startup times only. Keep file generation, positioning, and exit costs out of Criterion timings. Use Criterion's estimated mean to track trends, separate from the p99 gate.
 
-## 最初の診断
+## Initial diagnosis
 
-[生データ](performance-baseline.json)は2026-11-06の各2件の診断であり、正式ゲート未達。CPUはAMD Ryzen 9 8945HS、Linux x86_64、rustc 1.92.0。ネイティブコードは6f0f610と同じ。取得バイナリのSHA-256も記録した。
+The [raw data](performance-baseline.json) comes from the 2026-11-06 diagnostic with 2 samples each. The formal gate was unmet. The host used AMD Ryzen 9 8945HS, Linux x86_64, and rustc 1.92.0. Native code matched 6f0f610. The measured binary's SHA-256 was also recorded.
 
-| 条件 | 最大値（各2件） |
+| Condition | Maximum (2 samples each) |
 | --- | ---: |
-| 起動 | 2.364 ms |
-| 開く: ASCII複数行 | 156.769 ms |
-| 開く: Unicode複数行 | 200.702 ms |
-| 開く: 単一行 | 284.654 ms |
-| 入力: ASCII先頭/末尾 | 0.244 / 0.214 ms |
-| 入力: Unicode先頭/末尾 | 0.197 / 0.269 ms |
-| 入力: 単一行先頭/末尾 | 333.976 / 11,052.218 ms |
+| Startup | 2.364 ms |
+| Open multiline ASCII | 156.769 ms |
+| Open multiline Unicode | 200.702 ms |
+| Open single line | 284.654 ms |
+| Input at ASCII start/end | 0.244 / 0.214 ms |
+| Input at Unicode start/end | 0.197 / 0.269 ms |
+| Input at single-line start/end | 333.976 / 11,052.218 ms |
 
-単一行の入力遅延は目標超過。この測定条件は残し、行全体のString化と、末尾へ至る幅・書記素走査を改善してから、100件以上の正式計測とCriterionの統計計測を実行する。この時点ではM1の性能関連チェックを未完了とした。
+Single-line input latency exceeded the target. Retain the condition, improve whole-line String conversion and width/grapheme scanning to the end, then run formal measurements with at least 100 samples and Criterion statistical measurements. M1 performance checks remained open at this point.
 
-夜間ワークフローは同じ正式コマンドをDocker内で実行し、失敗時にも生データを保存する。ローカルで正式計測を通過するまでは、夜間実行の代替検証が済んだ扱いにはしない。
+The nightly workflow runs the same official command in Docker and preserves raw data on failure. Substitute verification for the nightly run requires passing formal measurements locally.
 
-## 単一行の切り分け
+## Isolating single-line costs
 
-同じreleaseライブラリへ100,000,000文字の単一行を渡した一時的な計測プログラムで、処理を分離した（1回の診断。ptyの正式サンプルとは別）。
+A temporary measurement program passed a single line of 100,000,000 characters to the same release library to isolate operations (1 diagnostic measurement, separate from official PTY samples).
 
-| 処理 | 所要時間 |
+| Operation | Elapsed time |
 | --- | ---: |
-| 行全体のString化 | 51.472 ms |
-| 先頭でのInsert入口 / 1文字挿入 | 144.430 / 101.065 ms |
-| 先頭の表示位置計算 / 描画 | 51.793 / 49.647 ms |
-| `$` による末尾移動 | 2,824.569 ms |
-| 末尾でのInsert入口 / 1文字挿入 | 1,353.767 / 1,311.578 ms |
-| 末尾の表示位置計算 / 描画 | 3,517.807 / 3,419.055 ms |
+| Convert entire line to String | 51.472 ms |
+| Enter Insert / insert 1 character at start | 144.430 / 101.065 ms |
+| Calculate display position / render at start | 51.793 / 49.647 ms |
+| Move to end with `$` | 2,824.569 ms |
+| Enter Insert / insert 1 character at end | 1,353.767 / 1,311.578 ms |
+| Calculate display position / render at end | 3,517.807 / 3,419.055 ms |
 
-行全体のコピーだけで16 msを超え、末尾では書記素・表示幅の先頭からの走査が加わる。Bufferの位置変換、engineのカーソル補正、viewの表示位置計算と折り返しを対象に、全文String化を避けるアクセスと再利用できる行内位置情報が必要。
+Copying the full line alone exceeds 16 ms, and at the end there is additional grapheme and display width scanning from the start. Buffer position conversion, engine cursor correction, and view positioning and wrapping need access without whole-text String conversion and reusable in-line position data.
 
-この時点で残した行内表示位置索引と正式測定は、後述の「索引導入後の正式計測」で完了した。
+The in-line display position index and formal measurements left open here were completed in “Formal measurements after indexing” below.
 
-## 借用Lineへの切り替え後
+## After switching to borrowed Line
 
-[2件ずつの診断データ](performance-borrowed-lines.json)では、単一行先頭の入力の最大値が333.976 msから0.551 msへ短縮した。単一行末尾は8,671.064 msで、依然として16 ms目標を満たさない。その他の条件を含む10条件は維持している。各100件以上の正式ゲートとCriterionの統計測定は未実施。
+In the [diagnostic data with 2 samples each](performance-borrowed-lines.json), maximum input time at the start of a single line fell from 333.976 ms to 0.551 ms. The end still took 8,671.064 ms and missed the 16 ms target. All 10 conditions were retained. Formal gates with at least 100 samples each and Criterion statistical measurements were pending.
 
-処理分離の1回の診断では、借用行の取得0.003 ms、先頭のInsert入口0.015 ms・挿入0.021 ms、末尾への移動0.002 ms・Insert入口0.001 ms・挿入0.005 msとなった。先頭の表示位置計算0.003 ms・描画0.157 ms。一方、末尾の表示位置計算4,397.898 ms・描画4,165.223 msは先頭からの走査が残る。次はこの2つを行内表示位置の索引から処理する。描画の各文字を走査するコスト自体は増えているため、先頭の改善だけで最適化全体を完了としない。
+In 1 diagnostic isolating operations, borrowing the line took 0.003 ms, entering Insert and inserting at the start took 0.015 ms and 0.021 ms, and moving to the end, entering Insert, and inserting there took 0.002 ms, 0.001 ms, and 0.005 ms. Position calculation and rendering at the start took 0.003 ms and 0.157 ms. At the end, position calculation took 4,397.898 ms and rendering took 4,165.223 ms because both still scanned from the start. Next use an in-line display position index for those operations. Per-character rendering scan costs increased, so the overall optimization remains open despite the improvement at the start.
 
-## 索引導入後の正式計測
+## Formal measurements after indexing
 
-2026-11-06、`sh scripts/bench.sh` がexit 0。全10条件で各100件の実ptyゲートと、Criterionの全10条件の統計計測を実行した。[全サンプルとCriterionの平均・信頼区間](performance-indexed.json)を保存。実行バイナリのSHA-256とビルド元の基底コミット・未コミット差分の有無も含む。
+On 2026-11-06, `sh scripts/bench.sh` exited 0. The real PTY gate ran 100 samples for each of all 10 conditions, and Criterion ran statistical measurements for all 10. [All samples and Criterion means and confidence intervals](performance-indexed.json) were saved, including executable SHA-256, base build commit, and whether there were uncommitted changes.
 
-| 条件 | p99 (ms) | 最大 (ms) |
+| Condition | p99 (ms) | Maximum (ms) |
 | --- | ---: | ---: |
-| 起動 | 2.201445 | 2.993410 |
-| 開く: ASCII複数行 | 163.919174 | 166.304728 |
-| 開く: Unicode複数行 | 217.072218 | 219.109637 |
-| 開く: 単一行 | 193.703730 | 196.085116 |
-| 入力: ASCII先頭 | 0.248198 | 0.267495 |
-| 入力: ASCII末尾 | 0.186502 | 0.195570 |
-| 入力: Unicode先頭 | 0.229704 | 0.241316 |
-| 入力: Unicode末尾 | 0.190138 | 0.193926 |
-| 入力: 単一行先頭 | 0.714499 | 0.944603 |
-| 入力: 単一行末尾 | 0.354609 | 0.358687 |
+| Startup | 2.201445 | 2.993410 |
+| Open multiline ASCII | 163.919174 | 166.304728 |
+| Open multiline Unicode | 217.072218 | 219.109637 |
+| Open single line | 193.703730 | 196.085116 |
+| Input at ASCII start | 0.248198 | 0.267495 |
+| Input at ASCII end | 0.186502 | 0.195570 |
+| Input at Unicode start | 0.229704 | 0.241316 |
+| Input at Unicode end | 0.190138 | 0.193926 |
+| Input at single-line start | 0.714499 | 0.944603 |
+| Input at single-line end | 0.354609 | 0.358687 |
 
-Criterionの推定平均は起動1.726897 ms、開く時間はASCII167.979076 ms・Unicode209.725449 ms・単一行192.268515 ms。入力は0.171744〜0.556164 ms、単一行末尾0.318450 ms。これは傾向を追う統計値であり、上のp99ゲートとは分けて扱う。
+Criterion estimated means were 1.726897 ms for startup and 167.979076 ms for ASCII, 209.725449 ms for Unicode, and 192.268515 ms for single-line opens. Input ranged from 0.171744 to 0.556164 ms, with 0.318450 ms at the end of a single line. These statistics track trends separately from the p99 gate above.
 
-Rendererが行内checkpointから描画を再開し、既知の直前編集なら変更前の書記素より前を再利用する。短い行はキャッシュしない。古い文書・幅・追跡できない版では作り直す。既存の走査版と、Unicode・Tab・制御文字、編集・行挿入・幅1を含むリサイズ、文書切り替え・一括編集後の画面とviewportが一致することをテストした。
+Renderer resumes from in-line checkpoints and, for a known immediately preceding edit, reuses the prefix before the pre-edit grapheme. Short lines are uncached. Rebuild for stale documents, widths, or untracked revisions. Tests matched screens and viewport with the existing scanning version for Unicode, Tab, control characters, edits, line insertion, resizing including width 1, document switches, and bulk edits.
 
-最初に未索引の遠隔位置を問い合わせる場合や、幅変更・追跡できない編集で無効化した場合は構築の走査が必要。今回の入力ゲートは既存の測定定義どおり位置の準備後の入力を対象とし、その定義や条件を変更していない。全操作の初回応答時間を保証する証拠にはしない。最終リリースではM2〜M5の実装と最新cloneで同じゲートを取り直す。
+The first query at a distant unindexed position, or invalidation after a width change or untracked edit, requires an index-building scan. The input gate still measures input after positioning as defined previously, with unchanged definitions and conditions. It provides evidence only for measured operations after setup, without establishing first-response latency for all operations. For the final release, rerun the same gate with M2–M5 implemented in the latest clone.
 
-M1の性能計測と100 MB読み込みの通過条件は検証済み。夜間実行そのものはhuman-verificationへ記録し、保存の障害注入・復元とM2以降の実装は別の未完了項目として残す。
+M1 performance and 100 MB load exit criteria are verified. Nightly execution itself is recorded in human-verification, and save fault injection/recovery and implementation from M2 onward remain separate open items.
 
-## 保存バックアップの検出を追加した後
+## After adding save backup detection
 
-起動時読み込みにバックアップ探索を追加した2026-11-06の `sh scripts/bench.sh` もexit 0。[全10条件×100件とCriterionの再測定](performance-recovery.json)で、起動最大2.744832 ms、100 MB読み込み最大218.678406 ms、入力の最大p99 0.564538 ms、単一行末尾p99 0.314800 ms。元の条件と閾値を変えずM1の性能ゲートを再通過した。これはM1時点の証拠で、最終のM5後の新規cloneによる検証はまだ行っていない。
+The 2026-11-06 `sh scripts/bench.sh` run after adding backup discovery to startup loads also exited 0. [Remeasurement of all 10 conditions × 100 samples and Criterion](performance-recovery.json) showed startup max 2.744832 ms, 100 MB load max 218.678406 ms, maximum input p99 0.564538 ms, and single-line end p99 0.314800 ms. The M1 performance gate passed again with original conditions and thresholds. This is M1 evidence. Verification in a fresh clone after final M5 remains pending.
