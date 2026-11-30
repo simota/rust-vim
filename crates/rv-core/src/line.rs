@@ -156,6 +156,9 @@ impl Buffer {
 
 impl<'a> Line<'a> {
     pub fn raw_byte_at(self, byte: usize) -> Option<u8> {
+        if self.raw.is_empty() {
+            return None;
+        }
         self.raw
             .contains(&(self.start + byte))
             .then(|| self.slice.byte_slice(byte..).chars().next().unwrap() as u8)
@@ -193,6 +196,10 @@ impl<'a> Line<'a> {
     }
     /// 完全な原UTF8列の文字値（非スカラーも含む）と格納byte長。
     pub fn raw_utf8_at(self, byte: usize) -> Option<(u32, usize)> {
+        // Every raw UTF-8 form starts with a raw byte.
+        if self.raw.is_empty() {
+            return None;
+        }
         crate::byte_text::raw_utf8_at(byte, |at| {
             (at < self.len_bytes())
                 .then(|| self.raw_byte_at(at))
@@ -213,11 +220,12 @@ impl<'a> Line<'a> {
     /// 文字値の投影。元のbyte範囲は入力の書記素が保持する。
     pub fn decoded_grapheme<'text>(self, byte: usize, text: Cow<'text, str>) -> Cow<'text, str> {
         let end = byte + text.len();
-        if self
-            .raw
-            .range(self.start + byte..self.start + end)
-            .next()
-            .is_none()
+        if self.raw.is_empty()
+            || self
+                .raw
+                .range(self.start + byte..self.start + end)
+                .next()
+                .is_none()
         {
             return text;
         }

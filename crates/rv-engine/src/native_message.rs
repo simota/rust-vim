@@ -280,6 +280,18 @@ pub fn format_native_error(error: &str, argument: &ByteText, mac: bool) -> Messa
 
 /// 本文のArabic字形だけを投影する。元の文字境界やbyte列は変更しない。
 pub fn arabic_display(line: rv_core::Line<'_>, byte: usize, display: &str) -> Option<String> {
+    // Only these lead bytes decode to U+0600..=U+06FF, counting the overlong
+    // forms Native accepts; reject everything else before decoding.
+    if !matches!(
+        line.native_byte_at(byte)?,
+        0xd8..=0xdb | 0xe0 | 0xf0 | 0xf8 | 0xfc
+    ) {
+        return None;
+    }
+    arabic_display_decoded(line, byte, display)
+}
+
+fn arabic_display_decoded(line: rv_core::Line<'_>, byte: usize, display: &str) -> Option<String> {
     let (base, end) = line.native_character(byte)?;
     if !(0x600..=0x6ff).contains(&base) || char::from_u32(base).is_some_and(crate::is_composing) {
         return None;
@@ -530,4 +542,43 @@ pub fn truncate_native_message(value: &[u8], room: usize, ambiwidth: crate::Ambi
     bytes.extend_from_slice(b"...");
     bytes.extend_from_slice(&value[suffix..]);
     ByteText::from_bytes(&bytes)
+}
+
+#[cfg(test)]
+mod arabic_display_tests {
+    use super::*;
+
+    #[test]
+    fn lead_byte_precheck_matches_full_decoding() {
+        let sources: [&[u8]; 9] = [
+            "Aبلاب لا َب پچژ".as_bytes(),
+            "日本語 e\u{301} 😀\tx\u{85}".as_bytes(),
+            // Raw and overlong forms Native still decodes into U+0600..=U+06FF.
+            b"\xd8\xa8\xd9\x84\xd8\xa7",
+            b"\xe0\x98\xa8\xe0\x99\x84\xe0\x98\xa7",
+            b"\xf0\x80\x98\xa8 \xf8\x80\x80\x98\xa8 \xfc\x80\x80\x80\x98\xa8",
+            b"\xd8\xd8\xa8\xdb\xbf\xdc\x80\xdf\xbf",
+            b"\xe0\x98\xf0\x80\x98\xf8\xfc\x80",
+            b"\xd9\x84\xe0\x98\xa7\xd9\x84\xd8\xa2",
+            b"",
+        ];
+        let mut shaped = 0;
+        for source in sources {
+            let text = rv_core::ByteText::from_bytes(source);
+            let empty = text.is_empty();
+            let buffer = rv_core::Buffer::with_empty_buffer(text, empty);
+            let line = buffer.line_content(0).unwrap();
+            for byte in 0..=line.len_bytes() + 1 {
+                for display in ["", "x", "\u{64e}", "x\u{64e}\u{650}"] {
+                    shaped += usize::from(arabic_display(line, byte, display).is_some());
+                    assert_eq!(
+                        arabic_display(line, byte, display),
+                        arabic_display_decoded(line, byte, display),
+                        "{source:?} at {byte} with {display:?}"
+                    );
+                }
+            }
+        }
+        assert!(shaped > 0);
+    }
 }
