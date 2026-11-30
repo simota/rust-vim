@@ -23,8 +23,6 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
     source.write_text(initial)
     vim_source = directory / 'vim-input'
     vim_source.write_text(initial + ('\n' if initial else ''))
-    master, slave = pty.openpty()
-    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
     mark_commands = []
     for path in file_history or []:
         mark_commands.append(f"execute 'edit ' . fnameescape({vim_quote(path)})")
@@ -40,11 +38,6 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
                                 for c in 'normal! ' + script_input)
         mark_commands.append('execute ' + expression)
     mark_commands = ['-c', ' | '.join(mark_commands)] if mark_commands else []
-    process = subprocess.Popen(
-        ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE', '--cmd', 'set backspace=indent,eol,start',
-         '-c', 'set encoding=utf-8', *mark_commands, '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(vim_source)],
-        stdin=slave, stdout=slave, stderr=slave,
-        env={**os.environ, 'TERM': 'xterm-256color'})
 
     def wait_file(path, retry=None):
         deadline = time.monotonic() + 10
@@ -61,7 +54,15 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
                 os.write(master, retry)
                 last_sent = time.monotonic()
 
+    process = None
+    master, slave = pty.openpty()
     try:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        process = subprocess.Popen(
+            ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE', '--cmd', 'set backspace=indent,eol,start',
+             '-c', 'set encoding=utf-8', *mark_commands, '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(vim_source)],
+            stdin=slave, stdout=slave, stderr=slave,
+            env={**os.environ, 'TERM': 'xterm-256color'})
         wait_file(ready)
         for key in keys:
             # CPR is consumed as a terminal response, separating Escape from SS3 prefixes
@@ -103,11 +104,13 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
         assert process.returncode == 0
         return state
     finally:
-        if process.poll() is None:
-            process.kill()
-            process.wait()
-        os.close(master)
-        os.close(slave)
+        try:
+            if process is not None and process.poll() is None:
+                process.kill()
+                process.wait()
+        finally:
+            os.close(master)
+            os.close(slave)
 
 
 def compare(initial, keys, known_deletion=None, initial_marks=None, initial_registers=None, observed_registers="", file_history=None, source=None, observed_marks=""):

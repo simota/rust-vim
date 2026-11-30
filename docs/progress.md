@@ -1,5 +1,46 @@
 # Progress
 
+## 2026-11-30 継続改善：差分テストの PTY 資源解放
+
+**現在地：** `a73ee4ac6b39c08968fd117d6387125e3bd58577` の clean な作業ツリーから開始。
+参照 Vim の起動・観測失敗時にも取得済み PTY を解放する修正、回帰テスト、独立レビューが完了した。
+今回の範囲は45分以内・この1テーマ。[decisions.md](decisions.md) の先頭に現行方針と試行中ルールを保存した。
+全体のリリース品質条件を今回確認したとは扱わない。
+
+### 変更と成功条件
+
+- `scripts/differential.py`：PTY 取得直後から端末設定と起動を後始末の対象にし、子の kill/wait が例外でも両 FD を解放する。コマンド準備は取得前に完了する。
+- `scripts/test-differential.py`：起動失敗、端末設定失敗、観測失敗、子の後始末失敗（kill/wait）、正常終了を検証する5件を追加。既存の NativeKeyDelivery 3件は維持した。
+- 成功条件は、取得した FD が閉じ、失敗が例外として伝わり、生成済みの子の既存の停止・回収と入力・観測の契約を保つこと。実 FD の `os.fstat()` が `EBADF` になることを検査した。
+
+### 検証結果
+
+| 検証 | 結果 |
+| --- | --- |
+| Vim 未導入で同じ起動失敗を5回反復 | 変更前 FD 4→14（10本漏れ）、変更後 4→4（漏れ0本）。全5回で FileNotFoundError を維持 |
+| 新規回帰を元の HEAD 実装で実行 | 5件中3メソッドで漏れを検出（FD 別8 subtest failures）、exit 1 |
+| `python3 scripts/test-differential.py NativeResourceCleanup -v` | 修正後5件成功、exit 0 |
+| `python3 scripts/test-differential-sharding.py` | 12件成功。4,120ケースの corpus・全引数・分割時の網羅性を確認。Vim/Rust の4,120比較を実行したという意味ではない |
+| `python3 scripts/test-minimize.py` | 3件成功、exit 0 |
+| 変更した Python 2ファイルの構文解析・`git diff --check` | 成功 |
+| 独立レビュー | 入力配送、状態変換、ファイル副作用、待機時間の契約を保持。重大な指摘なし |
+
+上記は Linux / Python 3.12.14 で実行。変更前後の FD 計測とテストログはローカルの `target/verification/pty-resource-cleanup/` に保存した（Git 管理外。再現手順と回帰テストは追跡ファイルに残す）。
+
+**環境不足で未検証：** `NativeKeyDelivery` 3件は `vim` がなく起動時に FileNotFoundError、参照チェックも同理由で exit 1。
+`cargo fmt --all --check`、`cargo clippy --workspace --all-targets --all-features --locked -- -D warnings`、`cargo test --workspace --all-features --locked` は `cargo` がなく exit 127。
+固定 Vim 8.2.3995 との実比較、全 Rust 検証、Docker による全 CI は未実施。故障注入テストをそれらの代替完了とは扱わない。
+
+### 次回の開始点と保留事項
+
+1. `git status --short`、この記録と現在の差分、`decisions.md` 先頭を照合する。今回の修正を最初から調査し直さない。
+2. Rust 1.92.0・固定 Vim 8.2.3995 のある環境で `python3 scripts/check-vim-reference.py`、`python3 scripts/test-differential.py`、`sh scripts/ci.sh` を実行する。今回未実施の品質条件を確認する。
+3. 次の有力候補は `scripts/pty_wait.py:wait_for_exit()` の終了直前の出力取りこぼし。実 PTY へ Python 子プロセスが `b'\x1b[?1004l'` を出力して終了し、先に `process.wait()` してから同関数を呼ぶと採取結果は空で、その後の `os.read(master, 65536)` では同じバイトを読めた。slave を保持・閉鎖した両条件で再現済み。今回は1テーマの上限に従い未修正。まず実 PTY の回帰テストを追加し、終了後の読み取りと EOF/EIO、slave 保持時の非ブロッキング性、非ゼロ終了コードを検証する。
+4. README/`docs/ci.md` と現在の workflow の乖離も確認済み。`a73ee4a` は CI を build-only に変更し、performance/fuzz は手動起動のみ。今回これを覆す変更は行っていない。文書整合は別テーマとする。
+
+停止理由は選定した漏れの解消と対象検証・記録の完了、および残る実機検証環境の不足。
+初回の改善作業では `docs/codex-goal.md` の外部公開禁止に従い、ローカル保存までに留めた。その後のユーザーによる明示的な PR 作成依頼に基づき、変更ブランチを公開して英語の PR を作成する。必須品質条件は変更しない。
+
 ## Current status
 
 The exit criteria for M0–M5 have been met. Of the 336 checklist items, 330 are complete, and the remaining 6 are recorded as [awaiting human verification](human-verification.md). In a fresh clone of `a88eaf5`, builds with and without extensions, 5 PTY editing and saving cases, and all 10 Criterion cases passed. Performance measurements with a 100 MB file ran each of the 10 cases 100 times. Startup took at most 4.023 ms, loading took at most 524.295 ms, and the highest input-to-render p99 was 2.484 ms. The all-feature Rust tests passed in both a fresh clone and Docker without a controlling terminal, with 2,995 tests across 457 harnesses launched by Cargo. Test summary lines printed by child processes were excluded from the count. `sh scripts/ci.sh` ran to completion with exit code 0. The 4,118 handwritten editing cases and 10,000 edits generated with a fixed seed matched pinned Vim 8.2.3995. The 2 grapheme cluster cases listed as known differences also behaved as specified. Fault injection for normal saves, direct writes, appends, and recovery also succeeded. [Verification record](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/)
