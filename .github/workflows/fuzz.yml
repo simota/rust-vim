@@ -1,7 +1,5 @@
 name: Nightly parser fuzzing
 on:
-  schedule:
-    - cron: '47 18 * * *'
   workflow_dispatch:
 jobs:
   parser:

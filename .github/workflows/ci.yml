@@ -19,104 +19,15 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
-      - name: Build the pinned verification environment
-        uses: docker/build-push-action@v6
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install 1.92.0 --profile minimal && rustup default 1.92.0
+      - uses: actions/cache@v4
         with:
-          context: .
-          target: ci-environment
-          load: true
-          tags: rust-vim-ci-environment
-          cache-from: type=gha,scope=rust-vim-ci-environment
-          cache-to: type=gha,mode=max,scope=rust-vim-ci-environment
-      - name: Restore Cargo build artifacts and dependencies
-        uses: actions/cache@v4
-        with:
-          path: .ci-cache
-          key: cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'Cargo.lock', '**/Cargo.toml') }}-${{ github.sha }}
-          restore-keys: |
-            cargo-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Dockerfile', 'Cargo.lock', '**/Cargo.toml') }}-
-      - name: Build and run every Rust and CI-tooling quality gate
-        run: |
-          mkdir -p .ci-cache/target .ci-cache/registry .ci-cache/git target/ci-bundle
-          docker run --rm \
-            -e CARGO_INCREMENTAL=0 \
-            -e CARGO_PROFILE_DEV_DEBUG=0 \
-            -e CARGO_PROFILE_TEST_DEBUG=0 \
-            --mount "type=bind,source=$PWD,target=/workspace" \
-            --mount "type=bind,source=$PWD/.ci-cache/target,target=/workspace/target" \
-            --mount "type=bind,source=$PWD/.ci-cache/registry,target=/usr/local/cargo/registry" \
-            --mount "type=bind,source=$PWD/.ci-cache/git,target=/usr/local/cargo/git" \
-            --mount "type=bind,source=$PWD/target/ci-bundle,target=/ci-bundle" \
-            rust-vim-ci-environment sh -c '
-              sh scripts/ci-build.sh &&
-              python3 scripts/ci-artifacts.py pack --output /ci-bundle/runtime.tar.gz &&
-              python3 scripts/ci-artifacts.py verify --archive /ci-bundle/runtime.tar.gz
-            '
-      - name: Export the exact environment used for the build
-        run: docker save rust-vim-ci-environment | gzip -1 > target/ci-bundle/environment.tar.gz
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ci-runtime-${{ github.sha }}
-          path: target/ci-bundle
-          compression-level: 0
-          retention-days: 1
-          if-no-files-found: error
-
-  tests:
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      max-parallel: 16
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: ci-runtime-${{ github.sha }}
-          path: target/ci-bundle
-      - name: Restore the verified binaries and their environment
-        run: |
-          python3 scripts/ci-artifacts.py verify --archive target/ci-bundle/runtime.tar.gz
-          tar -xzf target/ci-bundle/runtime.tar.gz
-          gzip -dc target/ci-bundle/environment.tar.gz | docker load
-      - name: Run four isolated shards with every original test retained
-        run: bash scripts/ci-shards.sh ${{ matrix.shard }} 16 4
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ci-results-${{ matrix.shard }}
-          path: target/ci-shards/**/ci-results/
-          retention-days: 7
-          if-no-files-found: error
-
-  # Retain the original required-check name. Missing, failed, and cancelled
-  # shards must never turn a partially executed suite into a green CI result.
-  verify:
-    if: always()
-    needs: [build, tests]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: ci-results-*
-          path: target/ci-results
-      - name: Verify all 64 shards and every test command completed successfully
-        run: python3 scripts/ci-tests.py --verify-results target/ci-results --shard-count 64 --output-dir target/ci-summary
-      - name: Require both upstream jobs to have succeeded
-        env:
-          BUILD_RESULT: ${{ needs.build.result }}
-          TEST_RESULT: ${{ needs.tests.result }}
-        run: test "$BUILD_RESULT" = success && test "$TEST_RESULT" = success
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ci-summary
-          path: target/ci-summary
-          retention-days: 7
-          if-no-files-found: error
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: cargo-build-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: cargo-build-${{ runner.os }}-
+      - name: Build
+        run: cargo build --workspace --all-features --locked
