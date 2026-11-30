@@ -8,6 +8,7 @@ python3 scripts/test-pty-ex-sharding.py
 python3 scripts/test-differential-sharding.py
 python3 scripts/check-vim-reference.py
 cargo build --workspace --all-features --locked
+cargo build -p rust-vim --no-default-features --locked
 cargo build -p rv-engine --example diff-driver --example mark-driver --example byte-motion-driver --locked
 cargo build -p rust-vim --example codec-driver --example byte-view-driver --example byte-regex-driver --locked
 cargo build -p rust-vim --example filename-substitution-driver --locked

@@ -2532,3 +2532,7 @@ The editing DSL observes text and the logical cursor. If rendering breaks in a n
 ## 2026-12-01 More grammars
 
 Add the official tree-sitter grammars for Python 0.25.0, JavaScript 0.25.0, TypeScript 0.23.2, Go 0.25.0 and Markdown (`tree-sitter-md`) 0.5.4, pinned like the Rust grammar and chosen by file extension. TypeScript and TSX use the TypeScript query followed by the JavaScript one, which the TypeScript grammar extends; JavaScript and TSX add the JSX query. Markdown parses only the block grammar: headings, code blocks and link destinations are highlighted, while inline emphasis and code spans, which need the separate inline grammar over each inline range, are not. Its `text.*` captures map to the existing kinds (title to keyword, literal to string, URI and reference to constant), so no new highlight groups are needed. A buffer whose extension changes to another language gets a new parser.
+
+## 2026-12-01 Extensions on by default
+
+The `rust-vim` crate enables `syntax`, `lsp` and `lua` by default, so a plain `cargo install` gives the full editor. `--no-default-features` still builds without them, and `scripts/ci-build.sh` builds that configuration so the M5 requirement that the project builds with extensions disabled keeps a check.

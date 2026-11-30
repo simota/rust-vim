@@ -33,11 +33,11 @@ cargo build -p rust-vim --locked
 # Release build (target/release/rust-vim)
 cargo build --release -p rust-vim --locked
 
-# Include syntax highlighting, LSP, and Lua
-cargo build --release -p rust-vim --features syntax,lsp,lua --locked
+# Leave out syntax highlighting, LSP, and Lua
+cargo build --release -p rust-vim --no-default-features --locked
 ```
 
-The default build includes no extensions. Select any combination of `syntax`, `lsp`, and `lua` with `--features`.
+The default build includes all extensions: `syntax`, `lsp`, and `lua`. To pick a subset, add `--no-default-features --features <list>`.
 
 ## Install
 
@@ -45,8 +45,8 @@ The default build includes no extensions. Select any combination of `syntax`, `l
 # Install to ~/.cargo/bin/rust-vim
 cargo install --path crates/rust-vim --locked
 
-# Install with extensions
-cargo install --path crates/rust-vim --locked --features syntax,lsp,lua
+# Install without extensions
+cargo install --path crates/rust-vim --locked --no-default-features
 
 # Uninstall
 cargo uninstall rust-vim

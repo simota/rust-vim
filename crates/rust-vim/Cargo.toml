@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 
 [features]
+default = ["syntax", "lsp", "lua"]
 syntax = ["dep:rv-syntax"]
 lsp = ["dep:rv-lsp", "dep:serde_json"]
 lua = ["dep:rv-script"]
