@@ -86,6 +86,7 @@ class RuntimeArtifacts(unittest.TestCase):
             expected |= {'target/debug/deps/libruntime.so', self.module.MANIFEST}
             self.assertEqual(set(archive.getnames()), expected)
             self.assertTrue(all(member.isfile() for member in archive))
+            self.assertEqual(stat.S_IMODE(self.archive.stat().st_mode), 0o644)
             restored = self.root / 'restored'
             # This fixture was created and verified above; all members are regular
             # files at checked relative paths. Python 3.11.2 (bookworm) has no

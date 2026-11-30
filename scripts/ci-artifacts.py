@@ -140,6 +140,9 @@ def pack(root, output):
                     member.size = len(payload)
                     member.mode = 0o644
                     archive.addfile(member, io.BytesIO(payload))
+            # Docker builds run as root, while Actions uploads as the runner
+            # user. NamedTemporaryFile starts at 0600; publish a readable bundle.
+            os.fchmod(raw.fileno(), 0o644)
             raw.flush()
             os.fsync(raw.fileno())
         os.replace(temporary, output)
