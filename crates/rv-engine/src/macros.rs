@@ -24,7 +24,9 @@ impl Editor {
     }
     pub(super) fn record_typed_key(&mut self, key: Key) {
         let key = match key {
-            Key::Alt(c) if c.is_ascii() => Key::Char(char::from(c as u8 | 0x80)),
+            Key::Alt(c) if c.is_ascii() && !self.emacs_keeps_meta(key) => {
+                Key::Char(char::from(c as u8 | 0x80))
+            }
             key => key,
         };
         let Some(recording) = self.recording.as_mut() else {
