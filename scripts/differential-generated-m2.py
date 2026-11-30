@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """固定シードで生成したM2編集10,000入力をVim 8.2と比較する。"""
 from concurrent.futures import ThreadPoolExecutor
+import argparse
 import hashlib
 import json
 import os
@@ -113,18 +114,43 @@ def report_failure(index, case, error, directory=Path('target/differential-gener
     print(f'generated M2 mismatch: {source}; full-state minimized report: {report}', flush=True)
 
 
-if __name__ == '__main__':
+def selected_cases(fixtures, shard_index, shard_count):
+    if not 1 <= shard_count <= len(fixtures):
+        raise ValueError(f'case shard count must be between 1 and {len(fixtures)}')
+    if not 0 <= shard_index < shard_count:
+        raise ValueError('case shard index must be >= 0 and < case shard count')
+    return [(index, case) for index, case in enumerate(fixtures) if index % shard_count == shard_index]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--case-shard-index', type=int, default=0)
+    parser.add_argument('--case-shard-count', type=int, default=1)
+    parser.add_argument('--workers', type=int, default=4)
+    parser.add_argument('--list-cases', action='store_true', help='選択されたcase IDをJSONで出力する')
+    args = parser.parse_args()
+    if args.workers < 1:
+        parser.error('workers must be positive')
+    # Always generate the complete corpus first: slicing must never change the
+    # random stream, CASE_ATOMS indexes, or the reproducible corpus digest.
     fixtures = cases()
     assert len(fixtures) == COUNT
+    try:
+        selected = selected_cases(fixtures, args.case_shard_index, args.case_shard_count)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.list_cases:
+        print(json.dumps([index for index, _ in selected]))
+        return
     digest = hashlib.sha256(json.dumps(fixtures, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     print(f'generated M2: seed={SEED}, cases={COUNT}, sha256={digest}', flush=True)
     failure = None
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=args.workers) as executor:
         futures = [executor.submit(compare, case['initial'], case['keys'],
                                    initial_registers=case['initial_registers'],
                                    observed_registers='.:/', observed_marks=MARKS)
-                   for case in fixtures]
-        for index, (case, future) in enumerate(zip(fixtures, futures)):
+                   for _, case in selected]
+        for position, ((index, case), future) in enumerate(zip(selected, futures), 1):
             try:
                 future.result()
             except Exception as error:
@@ -132,9 +158,15 @@ if __name__ == '__main__':
                 for pending in futures:
                     pending.cancel()
                 break
-            if (index + 1) % 100 == 0:
-                print(f'generated M2: {index+1}/{COUNT} full states matched', flush=True)
+            if position % 100 == 0:
+                print(f'generated M2: {position}/{len(selected)} full states matched (case {index})', flush=True)
     if failure is not None:
         index, case, error = failure
         report_failure(index, case, error)
         raise error
+    print(f'generated M2: {len(selected)}/{COUNT} full states matched; '
+          f'case shard {args.case_shard_index + 1}/{args.case_shard_count}', flush=True)
+
+
+if __name__ == '__main__':
+    main()

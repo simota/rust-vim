@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Vim 8.2をptyで打鍵し、同期エンジンと状態を比較する。"""
+import argparse
 import fcntl
 import json
 import os
@@ -206,9 +207,13 @@ def readonly_cases():
     return cases
 
 
-if __name__ == '__main__':
-    version = subprocess.check_output(['vim', '--version'], text=True).splitlines()[0]
-    assert version.startswith('VIM - Vi IMproved 8.2 '), version
+def case_runs():
+    """main専用の全差分条件を、元の順序と呼び出し引数で列挙する。"""
+    runs = []
+
+    def add(*args, **kwargs):
+        runs.append((args, kwargs))
+
     cases = [('', '\x1b'), ('hello world', '\x1b'), ('日本語\nsecond line', '\x1b'), ('', 'ihello\x1b'), ('tail', 'i日本語\x1b'), ('', 'ia\nb\x1b'), ('', 'iab\x7fc\x1b')]
     cases += [(initial, entry + 'X\x1b')
               for initial in ['', 'tail', '  tail', '日本語', 'one\ntwo', '  ']
@@ -261,36 +266,72 @@ if __name__ == '__main__':
               ('x (a(b)c) y', '5l3di(')]
     cases += text_object_cases()
     for initial, keys in cases:
-        compare(initial, keys)
+        add(initial, keys)
     for keys in ['iX\x1b', 'liX\x1b', 'x', 'lx', 'Onew\x1b', 'onew\x1b', 'i\n\x1b', 'ji\n\x1b']:
-        compare('abc\ndef', keys, initial_marks=[['a', 0, 1], ['b', 1, 1]])
+        add('abc\ndef', keys, initial_marks=[['a', 0, 1], ['b', 1, 1]])
     for initial in ['', 'abc\n', 'abc\n\n']:
         for keys in ['oX\x1b', 'OX\x1b', 'GoX\x1b', 'GOX\x1b']:
-            compare(initial, keys, initial_marks=[['a', 0, 0], ['b', initial.count('\n'), 0]])
+            add(initial, keys, initial_marks=[['a', 0, 0], ['b', initial.count('\n'), 0]])
     for keys in ['dd', '2dd', 'Gdd', 'cc\x1b', '2ccX\x1b', 'GccX\x1b',
                  'yyp', 'yyP', '2yyG2p', '\"ayyj\"Add', '\"ax\"Ax', '\"_dd', '99dd', 'ddp']:
-        compare('abc\ndef\nghi', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 1]])
+        add('abc\ndef\nghi', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 1]])
     for keys in ['dw', 'd2w', 'de', 'd2e', 'cwX\x1b', 'c2wX\x1b',
                  'jdb', '$d0', 'Gdgg', 'Gyk', 'jlygg', 'dj', 'dk', 'l2d3w', '\"adw', '\"A2dw']:
-        compare('abc def\nghi jkl\n日本語', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 3]])
+        add('abc def\nghi jkl\n日本語', keys, initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 2, 3]])
     for keys in ['diw', 'daw', 'ciwX\x1b', 'y2iw', 'di"', 'da"', 'ci"X\x1b', 'yi"',
                  'di(', 'da(', 'ci(X\x1b', 'ya(', '2di(', '5ldiw', '5lciwX\x1b', '$di"']:
-        compare('one "two" (abc\ndef) tail', keys,
+        add('one "two" (abc\ndef) tail', keys,
                 initial_marks=[['a', 0, 1], ['b', 1, 1], ['c', 0, 12]])
     for initial in ['', 'abc', '日本']:
         for text, kind in [('X', 'v'), ('X\nY', 'v'), ('\nX', 'v'), ('X\n', 'V')]:
             for keys in ['\"ap', '\"aP', '\"a2p']:
-                compare(initial, keys, initial_registers=[['a', text, kind]])
+                add(initial, keys, initial_registers=[['a', text, kind]])
     for initial, marks in [('abc\n\tx\n日z', [['a', 0, 1], ['b', 1, 1], ['c', 2, 3]]),
                            ('a' * 79 + '日x\nabc', [['a', 0, 79], ['b', 1, 1], ['c', 0, 82]])]:
         for keys in ['"ap', '"aP', 'l"a2p', '$"aP', 'G"aP', '"Ax"aP']:
-            compare(initial, keys, initial_marks=marks, initial_registers=[['a', 'X\nY\nZ\n', '\x162']])
+            add(initial, keys, initial_marks=marks, initial_registers=[['a', 'X\nY\nZ\n', '\x162']])
     block_fixtures = block_cases()
     for initial, keys, registers in block_fixtures:
-        compare(initial, keys, initial_registers=registers)
+        add(initial, keys, initial_registers=registers)
     readonly_fixtures = readonly_cases()
     for initial, keys, observed, registers, history in readonly_fixtures:
-        compare(initial, keys, initial_registers=registers, observed_registers=observed, file_history=history)
-    compare('🇯🇵x', 'x', ('🇯', '🇯🇵'))
-    compare('👨‍👩x', 'x', ('👨', '👨‍👩'))
-    print(f'differential: {len(cases)} matching cases + 78 mark fixtures + 36 prepared-register fixtures + {len(block_fixtures)} block/register fixtures + {len(readonly_fixtures)} special-register fixtures + 2 specified grapheme differences passed ({version})')
+        add(initial, keys, initial_registers=registers, observed_registers=observed, file_history=history)
+    add('🇯🇵x', 'x', ('🇯', '🇯🇵'))
+    add('👨‍👩x', 'x', ('👨', '👨‍👩'))
+    return runs
+
+
+def selected_cases(cases, shard_index, shard_count):
+    if not 1 <= shard_count <= len(cases):
+        raise ValueError(f'case shard count must be between 1 and {len(cases)}')
+    if not 0 <= shard_index < shard_count:
+        raise ValueError('case shard index must be >= 0 and < case shard count')
+    return [(index, case) for index, case in enumerate(cases) if index % shard_count == shard_index]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--case-shard-index', type=int, default=0)
+    parser.add_argument('--case-shard-count', type=int, default=1)
+    parser.add_argument('--list-cases', action='store_true', help='選択されたcase IDをJSONで出力する')
+    args = parser.parse_args()
+    cases = case_runs()
+    try:
+        selected = selected_cases(cases, args.case_shard_index, args.case_shard_count)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.list_cases:
+        print(json.dumps([index for index, _ in selected]))
+        return
+    version = subprocess.check_output(['vim', '--version'], text=True).splitlines()[0]
+    assert version.startswith('VIM - Vi IMproved 8.2 '), version
+    for position, (index, (arguments, options)) in enumerate(selected, 1):
+        compare(*arguments, **options)
+        if position % 100 == 0:
+            print(f'differential: {position}/{len(selected)} matched (case {index})', flush=True)
+    print(f'differential: {len(selected)}/{len(cases)} cases matched; '
+          f'case shard {args.case_shard_index + 1}/{args.case_shard_count} ({version})')
+
+
+if __name__ == '__main__':
+    main()
