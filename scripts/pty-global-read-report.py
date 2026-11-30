@@ -56,7 +56,7 @@ def observe(case, signal_byte, native, following=(), ready=None, startup_ready=N
             assert os.tcgetpgrp(0) == os.getpgrp()
 
         config = str(startup_config) if startup_config is not None else 'NONE'
-        args = [VIM, '-Nu', config, '-N', '-n', '-i', 'NONE'] if native else [BINARY]
+        args = [VIM, '--cmd', 'set backspace=indent,eol,start', '-Nu', config, '-N', '-n', '-i', 'NONE'] if native else [BINARY]
         if not native and startup_config is not None:
             args += ['-u', config]
         if not native and disable_viminfo:

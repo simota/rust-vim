@@ -130,9 +130,25 @@ fn a_meta_character_after_an_arrow_starts_a_new_undo_and_redo_segment() {
 }
 
 #[test]
+fn backspace_after_an_arrow_starts_a_new_insert_by_default() {
+    for key in [Key::Char('\x08'), Key::Backspace] {
+        let mut e = Editor::with_text("abcdef".into());
+        keys(&mut e, "iX");
+        e.handle(Event::Key(Key::Right));
+        e.handle(Event::Key(key));
+        keys(&mut e, "\x1b");
+        assert_eq!(e.buffer().text(), "Xbcdef", "{key:?}");
+        keys(&mut e, ".");
+        assert_eq!(e.buffer().text(), "Xbcdef", "{key:?}");
+    }
+}
+
+#[test]
 fn rejected_backspace_after_an_arrow_keeps_the_previous_insert_for_dot() {
     for key in [Key::Char('\x08'), Key::Backspace] {
         let mut e = Editor::with_text("abcdef".into());
+        e.set_option("backspace", rv_engine::OptionValue::Str("".into()))
+            .unwrap();
         keys(&mut e, "iX");
         e.handle(Event::Key(Key::Right));
         e.handle(Event::Key(key));

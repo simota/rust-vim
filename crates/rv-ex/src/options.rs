@@ -573,6 +573,7 @@ fn execute_set_words(
                 "ambiwidth"
                     | "autowrite"
                     | "autowriteall"
+                    | "backspace"
                     | "binary"
                     | "cpoptions"
                     | "edcompatible"
@@ -680,7 +681,7 @@ fn execute_set_words(
                 ("wildchar", "&vi") => Some(OptionValue::Int(5)),
                 ("history", "&vi") => Some(OptionValue::Int(0)),
                 ("more" | "modeline" | "esckeys", "&vi") => Some(OptionValue::Bool(false)),
-                ("fileformats", "&vi") => Some(OptionValue::Str("".into())),
+                ("backspace" | "fileformats", "&vi") => Some(OptionValue::Str("".into())),
                 ("viminfo", "&vi") => Some(OptionValue::Str("".into())),
                 ("shortmess", "&vi") => Some(OptionValue::Str("S".into())),
                 ("cpoptions", "&vi") => Some(OptionValue::Str(
@@ -768,6 +769,7 @@ fn execute_set_words(
         let mut value = if matches!(
             def.name,
             "suffixes"
+                | "backspace"
                 | "wildignore"
                 | "isfname"
                 | "isident"

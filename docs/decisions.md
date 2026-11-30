@@ -30,7 +30,7 @@ Pos自体はInsertの行末挿入位置も表す。Normalのカーソルを行�
 
 ## M1 Insert既定値の実測
 
-`vim -u NONE -N -n -i NONE` の既定backspaceに合わせ、Insert開始位置と行頭を越える削除は行わない。pty実測で `tail` に `A<BS>X<Esc>` は `tailX`、空に `ia<CR><BS>b<Esc>` は `a\nb` だった。前回の「改行を結合する」単体期待値は未検証の仮定だったため、実測をオラクルとして期待値を修正した。削除操作自体の検証は既存の行内・書記素テストを維持し、差分ケースを追加した。backspaceオプションの変更を実装する際は設定に従うよう拡張する。
+`vim -u NONE -N -n -i NONE` の既定backspaceに合わせ、Insert開始位置と行頭を越える削除は行わない。pty実測で `tail` に `A<BS>X<Esc>` は `tailX`、空に `ia<CR><BS>b<Esc>` は `a\nb` だった。前回の「改行を結合する」単体期待値は未検証の仮定だったため、実測をオラクルとして期待値を修正した。削除操作自体の検証は既存の行内・書記素テストを維持し、差分ケースを追加した。backspaceオプションの変更を実装する際は設定に従うよう拡張する。（2026-11-30 改訂: `backspace`/`bs` を実装し、既定値をVim 9.1と同じ `indent,eol,start` にした。行頭のBackspaceと行末の`<Del>`で行を結合し、Insert開始位置や矢印移動の後でも削除できる。`:set bs=`（`&vi`）で上記の固定Vim 8.2の挙動に戻る。数値0〜3と`nostop`はVim 9.1の受理範囲とcan_bs()の判定に合わせた。autoindentが未実装のため`indent`は現状効果がない）
 
 空白だけの行でIは空白の後ろに挿入する（pty差分で確認）。Tabは既定expandtab無効としてリテラルで挿入する。描画のtabstop展開はビューポート実装の残件。
 

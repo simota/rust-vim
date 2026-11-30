@@ -51,8 +51,8 @@ cases.append(('command-wide', TEXT, b':set noro\r', ":set report=界e\u0301X".en
 cases.append(('alt-atom-after-arrow', TEXT, b':set noro\r', b'iX' + RIGHT + b'\x1ba\x1bu', b'Xabcdef\nnext\nlast\n', []))
 cases.append(('alt-atom-dot', TEXT, b':set noro\r', b'iX' + RIGHT + b'\x1ba\x1bu', 'Xaábcdef\nnext\nlast\n'.encode(), [b'.']))
 for bs in [b'\x08', b'\x7f']:
-    cases.append(('arrow-bs-' + bs.hex(), TEXT, b':set noro\r', b'iX' + RIGHT + bs + b'\x1b', b'Xabcdef\nnext\nlast\n', []))
-    cases.append(('arrow-bs-dot-' + bs.hex(), TEXT, b':set noro\r', b'iX' + RIGHT + bs + b'\x1b', b'XXabcdef\nnext\nlast\n', [b'.']))
+    cases.append(('arrow-bs-' + bs.hex(), TEXT, b':set noro bs=\r', b'iX' + RIGHT + bs + b'\x1b', b'Xabcdef\nnext\nlast\n', []))
+    cases.append(('arrow-bs-dot-' + bs.hex(), TEXT, b':set noro bs=\r', b'iX' + RIGHT + bs + b'\x1b', b'XXabcdef\nnext\nlast\n', [b'.']))
 observations = []
 for label, original, prelude, command, expected, following in cases:
     case = (label, original, prelude, command, False)

@@ -352,9 +352,10 @@ fn current_numeric_values_complete_after_assignment_operators_and_use_the_reques
 
 #[test]
 fn every_declared_typed_option_completes_its_default_value() {
-    // Captured with Vim 8.2.3995 at 80×24. fileencodings uses our documented default.
+    // Captured with Vim 8.2.3995 at 80×24. fileencodings and backspace use our documented defaults.
     let defaults = [
         ("ambiwidth", "single"),
+        ("backspace", "indent,eol,start"),
         ("cpoptions", "aABceFs"),
         ("fileencoding", ""),
         ("fileencodings", "utf-8,cp932,euc-jp,latin1"),

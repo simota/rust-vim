@@ -62,7 +62,7 @@ def native_state(initial,setup,keys,directory,expected_exit=0,time_steps=None,ob
     expression=' . '.join('nr2char('+str(ord(c))+')' if ord(c)<32 else quote(c) for c in 'normal! :'+setup+'\r')
     master,slave=pty.openpty();fcntl.ioctl(slave,termios.TIOCSWINSZ,struct.pack('HHHH',24,80,0,0))
     initial_clock = ['-c', f'call test_settime({time_steps[0]})'] if observe_after_filter and time_steps is not None else []
-    args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,*initial_clock,*(['-c','redir => g:observer_captured'] if capture_messages else []),'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
+    args=[shutil.which('vim'),'-Nu','NONE','-N','-n','-i','NONE','--cmd','set backspace=indent,eol,start','-c','set encoding=utf-8','-S',str(script),'-c','execute '+expression,*initial_clock,*(['-c','redir => g:observer_captured'] if capture_messages else []),'-c',f'call writefile(["ready"],{quote(ready)})',str(source)]
     original_termios = termios.tcgetattr(slave)
     env = {**os.environ, 'TERM': 'xterm-256color'}
     if isolated_home:

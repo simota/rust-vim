@@ -10,6 +10,65 @@ impl Editor {
         Some(Pos { byte, ..pos })
     }
 
+    fn backspace_allows(&self, flag: u8) -> bool {
+        let Some(crate::OptionValue::Str(value)) = self.option("backspace") else {
+            unreachable!("backspace option")
+        };
+        // Vim's can_bs() reads a level digit, otherwise searches the flag byte.
+        match value.as_encoded_bytes() {
+            b"3" => true,
+            b"2" => flag != b'p',
+            b"1" => flag != b's',
+            b"0" => false,
+            value => value.contains(&flag),
+        }
+    }
+
+    fn insert_deletion(&self, key: Key, pos: Pos) -> Option<std::ops::Range<rv_core::NativePos>> {
+        let native = |pos| {
+            self.buffer()
+                .native_position(pos)
+                .expect("deletion position")
+        };
+        let here = native(pos);
+        if is_insert_delete(key) {
+            let line = self.buffer().line_content(pos.line).expect("cursor line");
+            let end = if let Some(byte) = line.editing_next_boundary(pos.byte) {
+                Pos { byte, ..pos }
+            } else if self.backspace_allows(b'o') && pos.line + 1 < self.buffer().line_count() {
+                Pos {
+                    line: pos.line + 1,
+                    byte: 0,
+                }
+            } else {
+                return None;
+            };
+            return Some(here..native(end));
+        }
+        if !self.backspace_allows(b's')
+            && (self.insert_arrow_used
+                || (here.line, here.column) <= (self.insert_start.line, self.insert_start.column))
+        {
+            return None;
+        }
+        let start = if pos.byte > 0 {
+            self.previous_pos(pos)?
+        } else if pos.line > 0 && self.backspace_allows(b'o') {
+            let line = pos.line - 1;
+            Pos {
+                line,
+                byte: self
+                    .buffer()
+                    .line_content(line)
+                    .expect("previous line")
+                    .len_bytes(),
+            }
+        } else {
+            return None;
+        };
+        Some(native(start)..here)
+    }
+
     pub(super) fn enter_insert(&mut self, entry: char) {
         if self.reject_unmodifiable() {
             self.cancel_change();
@@ -273,11 +332,17 @@ impl Editor {
         {
             return;
         }
-        if self.insert_arrow_used && matches!(key, Key::Backspace | Key::Char('\x08')) {
+        let deletes = matches!(key, Key::Backspace | Key::Char('\x08')) || is_insert_delete(key);
+        if deletes
+            && self
+                .insert_deletion(key, self.windows[self.active_window].cursor)
+                .is_none()
+        {
             return;
         }
         if self.insert_arrow_used
-            && (matches!(key, Key::Enter)
+            && (deletes
+                || matches!(key, Key::Enter)
                 || matches!(key, Key::Native(_))
                 || matches!(key, Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c')))
         {
@@ -398,21 +463,16 @@ impl Editor {
                 }
                 return;
             }
-            Key::Backspace | Key::Char('\x08') => {
-                if (native.line, native.column)
-                    <= (self.insert_start.line, self.insert_start.column)
-                    || pos.byte == 0
-                {
-                    return;
-                }
-                let start = if let Some(previous) = self.previous_pos(pos) {
-                    self.buffer()
-                        .native_position(previous)
-                        .expect("previous position")
-                } else {
+            Key::Backspace
+            | Key::Char('\x08')
+            | Key::Special {
+                name: [b'k', b'D'],
+                modifiers: 0,
+            } => {
+                let Some(range) = self.insert_deletion(key, pos) else {
                     return;
                 };
-                (start..native, rv_core::ByteText::default())
+                (range, rv_core::ByteText::default())
             }
             Key::Enter => (native..native, "\n".into()),
             Key::Native(value) => (
@@ -452,6 +512,13 @@ impl Editor {
             return;
         }
         let start = range.start;
+        // Vim leaves '.' at the start of the line a deletion joined away, and
+        // moves the insert start only when that line held it.
+        let joined_line =
+            (text.is_empty() && range.end.line > start.line).then_some(range.end.line);
+        if joined_line.is_some() && range.end.line <= self.insert_start.line {
+            self.insert_start = start;
+        }
         let after = if text.contains('\n') {
             rv_core::NativePos {
                 line: start.line + 1,
@@ -527,7 +594,17 @@ impl Editor {
             };
             self.buffers[id].set_change_mark(start);
         }
+        if let Some(line) = joined_line {
+            self.buffers[id].set_change_mark(Pos { line, byte: 0 });
+        }
         self.set_cursor(after);
+    }
+}
+
+fn is_insert_delete(key: Key) -> bool {
+    key == Key::Special {
+        name: *b"kD",
+        modifiers: 0,
     }
 }
 

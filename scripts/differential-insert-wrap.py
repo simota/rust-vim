@@ -89,7 +89,7 @@ def cases():
 def observe(case, commands):
     encoded = [cmd.encode() for cmd in commands]
     (case / 'commands').write_bytes(b'\n'.join(encoded))
-    subprocess.run([str(REFERENCE), '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term', '-S', 'probe'],
+    subprocess.run([str(REFERENCE), '--cmd', 'set backspace=indent,eol,start', '-Nu', 'NONE', '-N', '-n', '-i', 'NONE', '--not-a-term', '-S', 'probe'],
                    cwd=case, env=dict(os.environ, HOME=str(case)), stdin=subprocess.DEVNULL,
                    capture_output=True, timeout=15, check=True)
     expected = json.loads((case / 'state').read_bytes())

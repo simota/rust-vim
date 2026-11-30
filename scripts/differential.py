@@ -40,7 +40,7 @@ def vim_state(initial, keys, directory, initial_marks=None, initial_registers=No
         mark_commands.append('execute ' + expression)
     mark_commands = ['-c', ' | '.join(mark_commands)] if mark_commands else []
     process = subprocess.Popen(
-        ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE',
+        ['vim', '-u', 'NONE', '-N', '-n', '-i', 'NONE', '--cmd', 'set backspace=indent,eol,start',
          '-c', 'set encoding=utf-8', *mark_commands, '-c', f'call writefile(["ready"], {vim_quote(ready)})', str(vim_source)],
         stdin=slave, stdout=slave, stderr=slave,
         env={**os.environ, 'TERM': 'xterm-256color'})
