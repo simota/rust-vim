@@ -1,4 +1,4 @@
-use rv_engine::{Editor, Effect, Event, Key, QueuedKey};
+use rv_engine::{Editor, Effect, Event, Key, Mode, QueuedKey};
 use std::rc::Rc;
 
 fn editor(text: &str) -> Editor {
@@ -113,6 +113,18 @@ fn ctrl_k_acts_as_del_to_the_end_of_the_line() {
 }
 
 #[test]
+fn ctrl_d_repeat_does_not_depend_on_emacskeys() {
+    let mut e = editor("abc def\nabc def");
+    e.execute_ex("set emacskeys");
+    input(&mut e, "0i");
+    keys(&mut e, vec![Key::Char('\x04')]);
+    input(&mut e, "X\x1b");
+    e.execute_ex("set noemacskeys");
+    input(&mut e, "j0.");
+    assert_eq!(e.buffer().text(), "Xbc def\nXbc def");
+}
+
+#[test]
 fn meta_f_acts_as_shift_right() {
     check(
         "日本 語テ ab",
@@ -149,6 +161,16 @@ fn ctrl_k_deletes_whole_graphemes() {
 }
 
 #[test]
+fn ctrl_k_repeat_replays_one_del_per_grapheme() {
+    let mut e = editor("e\u{301}xy\nabcdef");
+    e.execute_ex("set emacskeys");
+    input(&mut e, "0i");
+    keys(&mut e, vec![Key::Char('\x0b'), Key::Escape]);
+    input(&mut e, "j0.");
+    assert_eq!(e.buffer().text(), "\ndef");
+}
+
+#[test]
 fn ctrl_k_at_the_end_of_a_line_does_not_join() {
     assert_eq!(kill_line("ab\ncd", "A"), "ab\ncd");
 }
@@ -156,9 +178,11 @@ fn ctrl_k_at_the_end_of_a_line_does_not_join() {
 #[test]
 fn ctrl_k_stops_when_the_buffer_is_not_modifiable() {
     let mut e = editor("abc def");
-    e.execute_ex("set emacskeys nomodifiable");
+    e.execute_ex("set emacskeys");
     input(&mut e, "0i");
-    keys(&mut e, vec![Key::Char('\x0b'), Key::Escape]);
+    e.execute_ex("set nomodifiable");
+    assert_eq!(e.mode(), Mode::Insert);
+    keys(&mut e, vec![Key::Char('\x0b')]);
     assert_eq!(e.buffer().text(), "abc def");
 }
 
