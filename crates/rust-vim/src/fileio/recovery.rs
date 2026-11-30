@@ -4,15 +4,39 @@ use rv_core::{IoError, RecoveryInfo, SavedMeta};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
-    os::{
-        fd::AsRawFd,
-        unix::{
-            ffi::OsStrExt,
-            fs::{MetadataExt, PermissionsExt},
-        },
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, PermissionsExt},
     },
     path::{Path, PathBuf},
 };
+pub(super) fn effective_uid() -> io::Result<u32> {
+    #[cfg(target_os = "linux")]
+    {
+        Ok(fs::metadata("/proc/self")?.uid())
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        Ok(unsafe { libc::geteuid() })
+    }
+}
+pub(super) fn reopen(file: &File, path: &Path, options: &OpenOptions) -> io::Result<File> {
+    #[cfg(target_os = "linux")]
+    {
+        let _ = path;
+        use std::os::fd::AsRawFd;
+        options.open(format!("/proc/self/fd/{}", file.as_raw_fd()))
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let reopened = options.open(path)?;
+        let (held, named) = (file.metadata()?, reopened.metadata()?);
+        if held.dev() != named.dev() || held.ino() != named.ino() {
+            return Err(io::Error::other("ファイルが置き換えられました"));
+        }
+        Ok(reopened)
+    }
+}
 const MAGIC: &[u8; 8] = b"RVBACK01";
 const HASH_START: u64 = 0xcbf29ce484222325;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -113,7 +137,7 @@ fn read_backup(directory: &Path, target: &Path) -> io::Result<Backup> {
     let meta = fs::symlink_metadata(directory)?;
     if !meta.is_dir()
         || meta.permissions().mode() & 0o777 != 0o700
-        || meta.uid() != fs::metadata("/proc/self")?.uid()
+        || meta.uid() != effective_uid()?
     {
         return Err(io::Error::other("バックアップの所有者または権限が不正です"));
     }
@@ -180,7 +204,7 @@ fn visit_candidates(
     if !roots.contains(&temp) {
         roots.push(temp);
     }
-    let owner = fs::metadata("/proc/self")?.uid();
+    let owner = effective_uid()?;
     for root in roots {
         let entries = match fs::read_dir(root) {
             Ok(entries) => entries,
@@ -325,7 +349,7 @@ fn open_recovery_target(
     if writable && pending.is_none() {
         return Ok((opened, None));
     }
-    if current.uid() != fs::metadata("/proc/self")?.uid() {
+    if current.uid() != effective_uid()? {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
 
@@ -340,11 +364,10 @@ fn open_recovery_target(
             persist_record(&recovery.backup, "restore-mode", &original.to_le_bytes())?;
         }
         opened.set_permissions(fs::Permissions::from_mode(original | 0o200))?;
-        Some(hook(RecoveryStage::PermissionsRaised).and_then(|()| {
-            OpenOptions::new()
-                .write(true)
-                .open(format!("/proc/self/fd/{}", opened.as_raw_fd()))
-        }))
+        Some(
+            hook(RecoveryStage::PermissionsRaised)
+                .and_then(|()| reopen(&opened, target, OpenOptions::new().write(true))),
+        )
     };
     // Keep the original inode locked and restore its mode before writing data.
     let mode = opened.metadata()?.mode() & 0o7777;

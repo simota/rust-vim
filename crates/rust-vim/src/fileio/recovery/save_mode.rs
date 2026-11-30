@@ -1,4 +1,4 @@
-use super::{lock, persist_record, regular, small};
+use super::{effective_uid, lock, persist_record, regular, small};
 use crate::fileio::SaveStage;
 use std::{
     fs::{self, File, OpenOptions},
@@ -54,7 +54,7 @@ impl Mode {
     fn restore(&self, file: &File) -> io::Result<()> {
         let meta = file.metadata()?;
         if !meta.is_file()
-            || meta.uid() != fs::metadata("/proc/self")?.uid()
+            || meta.uid() != effective_uid()?
             || meta.dev() != self.device
             || meta.ino() != self.inode
         {
@@ -88,7 +88,7 @@ pub(in crate::fileio) fn with_access(
         original: meta.mode() & 0o7777,
         added,
     };
-    if meta.uid() != fs::metadata("/proc/self")?.uid() || mode.original & added != 0 {
+    if meta.uid() != effective_uid()? || mode.original & added != 0 {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     let guard = File::create(journal.path().join("lock"))?;

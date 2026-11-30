@@ -4,12 +4,9 @@ use rv_core::{SavedMeta, WriteOptions};
 use std::{
     fs::{self, File, OpenOptions},
     io::{self, Seek, SeekFrom, Write},
-    os::{
-        fd::AsRawFd,
-        unix::{
-            ffi::OsStrExt,
-            fs::{FileExt, MetadataExt, PermissionsExt},
-        },
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{FileExt, MetadataExt, PermissionsExt},
     },
     path::Path,
 };
@@ -66,7 +63,7 @@ fn open_locked(
                 &before,
                 owner_access,
                 hook,
-                || access.open(format!("/proc/self/fd/{}", existing.as_raw_fd())),
+                || recovery::reopen(&existing, target, &access),
             )?;
             Ok((writable, Some(existing)))
         }
