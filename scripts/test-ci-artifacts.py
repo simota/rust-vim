@@ -87,8 +87,11 @@ class RuntimeArtifacts(unittest.TestCase):
             self.assertEqual(set(archive.getnames()), expected)
             self.assertTrue(all(member.isfile() for member in archive))
             restored = self.root / 'restored'
-            # Only the just-created, verified fixture archive is extracted here.
-            archive.extractall(restored, filter='data')
+            # This fixture was created and verified above; all members are regular
+            # files at checked relative paths. Python 3.11.2 (bookworm) has no
+            # extractall(filter=...) parameter. Production verification still
+            # rejects links, absolute paths, traversal and duplicate members.
+            archive.extractall(restored)
         executable = restored / 'target/debug/rust-vim'
         self.assertEqual(stat.S_IMODE(executable.stat().st_mode), 0o751)
         self.assertEqual(subprocess.run([str(executable)], check=False).returncode, 0)
