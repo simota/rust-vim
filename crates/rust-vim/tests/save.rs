@@ -264,3 +264,80 @@ fn saved_metadata_distinguishes_creation_from_replacement_and_direct_write() {
     assert!(!direct.new_file);
     assert_eq!(std::fs::read(&linked).unwrap(), b"new\n");
 }
+
+#[test]
+fn new_files_take_their_mode_from_the_umask() {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let directory = tempfile::tempdir().unwrap();
+    // The mode an ordinary 0666 creation gets here, without touching the
+    // process-wide umask that other tests share.
+    let probe = directory.path().join("probe");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o666)
+        .open(&probe)
+        .unwrap();
+    let expected = std::fs::metadata(&probe).unwrap().permissions().mode() & 0o7777;
+    for append in [false, true] {
+        let path = directory.path().join(format!("new-{append}"));
+        let options = WriteOptions {
+            append,
+            force: append,
+            ..options(&path)
+        };
+        let saved = save_file(&path, &Buffer::new("text".into()).snapshot(), &options).unwrap();
+        assert!(saved.new_file);
+        assert_eq!(
+            std::fs::metadata(&path).unwrap().permissions().mode() & 0o7777,
+            expected,
+            "append={append}"
+        );
+    }
+}
+
+#[test]
+fn replacing_a_file_keeps_its_owner_and_group() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("shared");
+    std::fs::write(&path, b"old\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660)).unwrap();
+    let mine = std::fs::metadata(&path).unwrap();
+    // Without privileges no other owner can be given, so this only checks
+    // that an ordinary save keeps ours.
+    let (uid, gid) = if mine.uid() == 0 {
+        (12345, 23456)
+    } else {
+        (mine.uid(), mine.gid())
+    };
+    std::os::unix::fs::chown(&path, Some(uid), Some(gid)).unwrap();
+    save_file(
+        &path,
+        &Buffer::new("new".into()).snapshot(),
+        &options(&path),
+    )
+    .unwrap();
+    let saved = std::fs::metadata(&path).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"new\n");
+    assert_eq!((saved.uid(), saved.gid()), (uid, gid));
+    assert_eq!(saved.mode() & 0o7777, 0o660);
+}
+
+#[test]
+fn the_root_directory_is_reported_instead_of_panicking() {
+    let root = std::path::Path::new("/");
+    assert!(load_file(root).is_err());
+    for append in [false, true] {
+        let options = WriteOptions {
+            append,
+            binary: false,
+            format: Default::default(),
+            expected: None,
+            force: true,
+            roundtrip_warning: false,
+        };
+        let error = save_file(root, &Buffer::new("x".into()).snapshot(), &options).unwrap_err();
+        assert!(!error.0.is_empty(), "append={append}");
+    }
+}

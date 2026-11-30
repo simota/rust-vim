@@ -281,6 +281,28 @@ fn write_report(
     }
 }
 
+/// Give the replacement file the original owner and group. Returns false when
+/// the process may not, so replacing the file would change its ownership.
+fn keep_owner(file: &File, original: &fs::Metadata) -> io::Result<bool> {
+    let current = file.metadata()?;
+    if (current.uid(), current.gid()) == (original.uid(), original.gid()) {
+        return Ok(true);
+    }
+    match std::os::unix::fs::fchown(file, Some(original.uid()), Some(original.gid())) {
+        Ok(()) => Ok(true),
+        Err(error) if direct::permission_error(&error) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn writable(path: &Path) -> bool {
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    // SAFETY: the path remains live and NUL-terminated during the call.
+    unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), libc::W_OK, libc::AT_EACCESS) == 0 }
+}
+
 /// 各段階のフックはエラー注入と、子プロセス強制終了の検証に使う。
 pub fn save_file_with_hook(
     path: &Path,
@@ -367,6 +389,22 @@ pub fn save_file_with_hook(
             }
             Err(error) => return Err(opening_error(path, error)),
         };
+        if let Some(original) = &original
+            && !keep_owner(temp.as_file(), original)?
+            && writable(&target)
+        {
+            // Like Vim's 'backupcopy' auto, write in place rather than hand
+            // the file to a different owner or group.
+            drop(temp);
+            return direct::save(
+                &target,
+                &bytes,
+                snapshot.version(),
+                options,
+                original,
+                &mut hook,
+            );
+        }
         let directory = File::open(parent)?;
         hook(SaveStage::TempCreated)?;
         temp.write_all(&bytes)?;
@@ -375,7 +413,7 @@ pub fn save_file_with_hook(
         hook(SaveStage::DataSynced)?;
         if let Some(original) = original {
             temp.as_file().set_permissions(original.permissions())?;
-        } else if options.append {
+        } else {
             // Let the destination directory and process umask determine the
             // new file mode without changing the umask or exposing data early.
             let probe = tempfile::Builder::new()
