@@ -460,6 +460,8 @@ Apply these rules at every milestone.
 - [x] `rust-vim`: Communicate with the server process
 - [x] Prefer UTF-8 during initialization negotiation and convert to UTF-16 if it cannot be agreed
 - [x] Record `version` at request time and discard stale responses
+- [x] Show published diagnostics, list and step through them (`:lspdiagnostics`, `:lspdiagnext`, `:lspdiagprev`), and carry them across edits ([plan](lsp-feedback-loop-plan.md))
+- [x] Jump to definitions in the same or another file with `:lspdefinition`; `Ctrl-O` returns
 
 ### Lua Plugins
 

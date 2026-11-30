@@ -20,7 +20,63 @@ pub enum LspRequest {
         request: u64,
         position: Pos,
     },
+    Definition {
+        document: LspDocument,
+        request: u64,
+        position: Pos,
+    },
+    /// The editor wrote the whole document to its file. `written` is the
+    /// text written, which later edits may already have changed.
+    Saved {
+        uri: String,
+        written: Snapshot,
+    },
     Shutdown,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DiagnosticSeverity {
+    Error,
+    Warning,
+    Information,
+    Hint,
+}
+
+impl DiagnosticSeverity {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+            Self::Information => "info",
+            Self::Hint => "hint",
+        }
+    }
+}
+
+/// A server diagnostic in internal line and UTF-8 byte coordinates.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspDiagnostic {
+    pub range: Range<Pos>,
+    pub severity: DiagnosticSeverity,
+    pub message: String,
+    pub source: Option<String>,
+    /// The same diagnostic as first published for an earlier version, with
+    /// its range in that version. Servers may re-send a diagnostic computed
+    /// for older text under a newer version; the earlier range is preferred
+    /// when the edits since then can carry it.
+    pub earlier: Option<(u64, Range<Pos>)>,
+}
+
+/// A location in a document the client may not have tracked.
+///
+/// `character` uses the negotiated position unit, so it can be decoded only
+/// against the target text (see [`decode_lsp_column`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspLocation {
+    pub uri: String,
+    pub line: u32,
+    pub character: u32,
+    pub utf16: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,9 +88,46 @@ pub enum LspMessage {
         text: Option<String>,
         range: Option<Range<Pos>>,
     },
+    /// The complete diagnostic set for `uri`, positioned against document
+    /// `version`. `version` is `None` only for an empty set that clears a
+    /// document the client no longer tracks.
+    Diagnostics {
+        uri: String,
+        version: Option<u64>,
+        diagnostics: Vec<LspDiagnostic>,
+    },
+    Definition {
+        request: u64,
+        uri: String,
+        version: u64,
+        locations: Vec<LspLocation>,
+    },
     Error {
         message: String,
     },
+}
+
+/// Convert an LSP character offset on `line` to a UTF-8 byte offset.
+///
+/// Offsets past the end clamp to the line end, and an offset inside a scalar
+/// value rounds down to its start, as LSP requires of clients.
+pub fn decode_lsp_column(line: &str, character: u32, utf16: bool) -> usize {
+    let character = character as usize;
+    if !utf16 {
+        let mut byte = character.min(line.len());
+        while !line.is_char_boundary(byte) {
+            byte -= 1;
+        }
+        return byte;
+    }
+    let mut units = 0;
+    for (byte, scalar) in line.char_indices() {
+        units += scalar.len_utf16();
+        if units > character {
+            return byte;
+        }
+    }
+    line.len()
 }
 
 /// A byte-preserving file URI for an absolute Linux path.
@@ -53,4 +146,30 @@ pub fn file_uri(path: &std::path::Path) -> Option<String> {
         }
     }
     Some(uri)
+}
+
+/// Decode a `file://` URI produced by a server into a path, or `None` for
+/// other schemes and malformed escapes.
+pub fn file_path_from_uri(uri: &str) -> Option<std::path::PathBuf> {
+    use std::os::unix::ffi::OsStringExt;
+
+    let rest = uri.strip_prefix("file://")?;
+    let rest = rest.strip_prefix("localhost").unwrap_or(rest);
+    if !rest.starts_with('/') {
+        return None;
+    }
+    let bytes = rest.as_bytes();
+    let mut path = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] == b'%' {
+            let hex = std::str::from_utf8(bytes.get(at + 1..at + 3)?).ok()?;
+            path.push(u8::from_str_radix(hex, 16).ok()?);
+            at += 3;
+        } else {
+            path.push(bytes[at]);
+            at += 1;
+        }
+    }
+    Some(std::ffi::OsString::from_vec(path).into())
 }

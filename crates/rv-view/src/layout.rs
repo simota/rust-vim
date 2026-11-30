@@ -41,8 +41,10 @@ struct LinePaint<'a> {
     matches: Option<&'a HighlightMap>,
     current: Option<&'a SearchPreviewMatch>,
     offset: usize,
+    line: usize,
     base_style: Style,
     syntax: Option<&'a rv_core::Highlights>,
+    diagnostics: Option<&'a [rv_engine::DiagnosticSpan]>,
 }
 impl LinePaint<'_> {
     fn style(self, bytes: std::ops::Range<usize>, text: bool) -> Style {
@@ -53,6 +55,12 @@ impl LinePaint<'_> {
             .is_some_and(|map| map.intersects(self.offset + bytes.start..self.offset + bytes.end))
         {
             Style::Search
+        } else if let Some(severity) = self
+            .diagnostics
+            .filter(|_| text)
+            .and_then(|spans| rv_engine::diagnostic_at(spans, self.line, bytes.clone()))
+        {
+            Style::Diagnostic(severity)
         } else if self.base_style != Style::Normal || !text {
             self.base_style
         } else {
@@ -494,6 +502,10 @@ fn render_buffer_at(
         editor.window(window_id).expect("layout window").buffer_id(),
         buffer,
     );
+    let diagnostics = editor.diagnostic_spans(
+        editor.window(window_id).expect("layout window").buffer_id(),
+        buffer,
+    );
     let has_ruler = active && editor.ruler_enabled();
     if left >= cols {
         render_number_label(
@@ -633,12 +645,15 @@ fn render_buffer_at(
             (highlights.is_some()
                 || preview.is_some()
                 || base_style != Style::Normal
-                || syntax.is_some())
+                || syntax.is_some()
+                || diagnostics.is_some())
             .then(|| LinePaint {
                 matches: highlights,
                 current: preview.filter(|_| editor.visual_selection().is_none()),
                 base_style,
                 syntax,
+                diagnostics,
+                line,
                 offset: buffer
                     .pos_to_byte(rv_core::Pos { line, byte: 0 })
                     .expect("painted line"),

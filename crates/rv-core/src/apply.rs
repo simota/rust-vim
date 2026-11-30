@@ -71,6 +71,8 @@ impl Buffer {
         });
         self.last_change = None;
         self.line_changes = None;
+        self.anchor.lines = None;
+        self.anchor.reset = true;
     }
 
     /// 不正なUTF-8境界や範囲は内部の呼び出し側のバグとしてpanicする。
@@ -595,6 +597,7 @@ impl Buffer {
             } else {
                 self.line_changes = Some(later);
             }
+            self.anchor.record(later);
         }
         self.last_change = last_change;
         self.marks = marks;
@@ -717,5 +720,84 @@ mod tests {
         assert_eq!(buffer.undo_sequence(), 1);
         assert_eq!(buffer.state_version(), state);
         assert_eq!(buffer.version(), 2);
+    }
+
+    fn insert(at: usize, text: &str) -> Transaction {
+        Transaction {
+            edits: vec![Edit {
+                range: at..at,
+                text: text.into(),
+            }],
+            mark_policy: MarkPolicy::Text,
+            undo_save: UndoSave::Save,
+            cursor_before: Pos::default(),
+            cursor_after: Pos::default(),
+        }
+    }
+
+    #[test]
+    fn anchor_changes_accumulate_line_edits_independently_of_rendering() {
+        let mut buffer = Buffer::new("a\nb\nc\n".into());
+        let start = buffer.take_anchor_changes();
+        assert_eq!(
+            (start.from, start.to, start.lines, start.reset),
+            (0, 0, None, false)
+        );
+        buffer.apply(insert(0, "new\n"));
+        buffer.close_undo_group();
+        // Rendering consumes its own record without disturbing this one.
+        assert!(buffer.take_line_changes().is_some());
+        let changes = buffer.take_anchor_changes();
+        assert_eq!(
+            (changes.instance, changes.from, changes.to),
+            (start.instance, 0, 1)
+        );
+        let lines = changes.lines.expect("line edit");
+        // Old lines 1 and 2 moved down; line 0 counts as edited because the
+        // insertion touched it.
+        assert_eq!(lines.map_unchanged(1, 2), Some((2, 3)));
+        assert_eq!(lines.map_unchanged(0, 0), None);
+
+        buffer.undo().expect("undo");
+        let undone = buffer.take_anchor_changes();
+        assert_eq!(undone.from, 1);
+        assert_eq!(
+            undone.lines.and_then(|lines| lines.map_unchanged(3, 3)),
+            Some((2, 2))
+        );
+        assert!(!undone.reset);
+
+        buffer.unload_text();
+        assert!(buffer.take_anchor_changes().reset);
+        assert!(!buffer.take_anchor_changes().reset, "reported once");
+        assert_ne!(
+            Buffer::from_snapshot(buffer.snapshot())
+                .take_anchor_changes()
+                .instance,
+            start.instance,
+            "a buffer built from a snapshot has its own history"
+        );
+    }
+
+    #[test]
+    fn edited_lines_cannot_be_carried() {
+        // Line 1 was replaced by two lines.
+        let changes = LineChanges {
+            first: 1,
+            end: 3,
+            line_delta: 1,
+        };
+        assert_eq!(changes.map_unchanged(0, 0), Some((0, 0)));
+        assert_eq!(changes.map_unchanged(1, 1), None);
+        assert_eq!(changes.map_unchanged(0, 1), None, "a span into the edit");
+        assert_eq!(changes.map_unchanged(2, 4), Some((3, 5)));
+        // Two lines were deleted at line 1.
+        let deleted = LineChanges {
+            first: 1,
+            end: 1,
+            line_delta: -2,
+        };
+        assert_eq!(deleted.map_unchanged(2, 2), None);
+        assert_eq!(deleted.map_unchanged(3, 3), Some((1, 1)));
     }
 }

@@ -119,6 +119,8 @@ pub(super) struct PendingSave {
     adopt_name: bool,
     deferred_mark_start: Option<usize>,
     whole: bool,
+    /// The text written by a whole-buffer save, reported to the LSP server.
+    written: Option<rv_core::Snapshot>,
     force: bool,
     silence: crate::ExSilence,
     prior_output: Option<crate::ex::FileContinuationOutput>,
@@ -734,6 +736,7 @@ impl Editor {
             state_version: self.buffers[id].state_version(),
             undo_sequence: self.buffers[id].undo_position(),
             manual_epoch: self.buffers[id].manual_modified_epoch(),
+            written: Some(snapshot.clone()),
             version: snapshot.version(),
             path: path.clone(),
             fileencoding: self.file_option_state(id).0,
@@ -787,6 +790,7 @@ impl Editor {
             written_lines: self.buffer().line_count(),
             request,
             buffer: self.windows[self.active_window].buffer,
+            written: None,
             version: 0,
             state_version: 0,
             undo_sequence: 0,
@@ -978,6 +982,9 @@ impl Editor {
                         }
                         self.saved_versions
                             .insert(pending.buffer, pending.state_version);
+                        if let Some(written) = pending.written.clone() {
+                            self.note_lsp_save(pending.buffer, written);
+                        }
                         if self
                             .saved_file_options
                             .get(&pending.buffer)

@@ -7,7 +7,7 @@ pub use layout::{
     scroll_substitute_confirmation_with_metrics,
 };
 
-pub use rv_core::HighlightKind;
+pub use rv_core::{DiagnosticSeverity, HighlightKind};
 use rv_engine::{CommandLineEcho, Editor};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -21,6 +21,7 @@ pub enum Style {
     LineNumber,
     CursorLineNumber,
     Syntax(HighlightKind),
+    Diagnostic(rv_core::DiagnosticSeverity),
     Search,
     IncSearch,
     WildMenu,

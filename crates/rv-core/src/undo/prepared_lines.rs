@@ -114,6 +114,7 @@ impl Buffer {
         working.visual_linewise = self.visual_linewise;
         working.last_change = self.last_change.clone();
         working.line_changes = self.line_changes;
+        working.anchor = self.anchor;
         let record = self.journal_notices.is_some();
         working.set_journal_recording(record && disk_empty.is_none());
         let mut disk_baseline = None;

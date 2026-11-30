@@ -775,11 +775,20 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if name == "lsphover" {
+            if matches!(
+                name,
+                "lsphover" | "lspdefinition" | "lspdiagnostics" | "lspdiagnext" | "lspdiagprev"
+            ) {
                 if !command.arguments.is_empty() {
                     return Err("E488: Trailing characters".to_owned());
                 }
-                return editor.request_lsp_hover();
+                return match name {
+                    "lsphover" => editor.request_lsp_hover(),
+                    "lspdefinition" => editor.request_lsp_definition(),
+                    "lspdiagnostics" => editor.list_lsp_diagnostics(),
+                    "lspdiagnext" => editor.step_lsp_diagnostic(true),
+                    _ => editor.step_lsp_diagnostic(false),
+                };
             }
             if name == "redraw" {
                 if !command.arguments.is_empty() {

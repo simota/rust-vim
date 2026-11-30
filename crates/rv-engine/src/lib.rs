@@ -34,6 +34,7 @@ mod visual;
 pub use visual::VisualKind;
 mod clipboard;
 pub use clipboard::Clipboard;
+pub use lsp::{DiagnosticSpan, diagnostic_at};
 mod delete;
 mod ex;
 mod ex_global;
@@ -1147,10 +1148,7 @@ impl Editor {
                 self.finish_syntax(buffer, request, highlights);
                 Vec::new()
             }
-            Event::Lsp(message) => {
-                self.receive_lsp(message);
-                Vec::new()
-            }
+            Event::Lsp(message) => self.receive_lsp(message),
             Event::FocusGained => self.request_file_stats(),
             Event::FileStat { request, result } => {
                 self.finish_file_stat(request, result);
