@@ -36,6 +36,7 @@ mod clipboard;
 pub use clipboard::Clipboard;
 pub use lsp::{DiagnosticSpan, diagnostic_at};
 mod delete;
+mod emacs_keys;
 mod ex;
 mod ex_global;
 mod ex_normal;

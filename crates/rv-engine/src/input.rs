@@ -1,5 +1,10 @@
-use crate::{Command, Editor, Effect, Key, Mode, Parse, history_output::FileReportDisplay};
+use crate::{
+    Command, Editor, Effect, Key, Mode, Parse, emacs_keys::EmacsKey,
+    history_output::FileReportDisplay,
+};
 use unicode_segmentation::UnicodeSegmentation;
+
+mod command_line_emacs;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CommandLineRegisterPaste {
@@ -472,7 +477,15 @@ impl Editor {
                 self.input_buffer_event(InputBufferEvent::NormalizeTerminal { count, key });
                 continue;
             }
-            if !mapping_timed_out && !confirming && !reporting && !self.command_line_literal {
+            if !mapping_timed_out
+                && !confirming
+                && !reporting
+                && !self.command_line_literal
+                && !self
+                    .input
+                    .front_key()
+                    .is_some_and(|input| self.emacs_keeps_meta(input.key))
+            {
                 let remap = !matches!(self.option("remap"), Some(crate::OptionValue::Bool(false)));
                 if let Some((input, key)) = self.input.merge_modifier_front(remap) {
                     self.input_buffer_event(InputBufferEvent::MergeModifier { input, key });
@@ -895,6 +908,14 @@ impl Editor {
             }
             return Vec::new();
         }
+        let key = match self.command_line_emacs_key(key) {
+            Some(EmacsKey::LineStart) => Key::from_terminal_code(*b"kh", 0),
+            Some(EmacsKey::LineEnd) => Key::from_terminal_code(*b"@7", 0),
+            Some(EmacsKey::CharForward) => Key::Right,
+            Some(EmacsKey::CharBackward) => Key::Left,
+            Some(edit) => return self.edit_command_line_emacs(edit),
+            None => key,
+        };
         if self.mode == Mode::Normal && self.command_line.is_none() && key == Key::Char('\x0c') {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
             self.unreported_move = None;
@@ -943,7 +964,6 @@ impl Editor {
             && !self.command_line_literal
             && ((completion_code == wildchar && typed && !self.command_line_wild_escape)
                 || (completion_code == wildcharm && (wildcharm != 0 || direct_zero)));
-        self.command_line_wild_escape = false;
         let backtab_key = key == Key::from_terminal_code(*b"kB", 0)
             || matches!(key, Key::Modified { character: '\t', modifiers } if modifiers & 2 != 0);
         let key = if self.command_line.is_some() {
@@ -968,10 +988,7 @@ impl Editor {
         } else {
             key
         };
-        self.prepare_command_line_echo();
-        if self.command_line.is_some() && !self.command_line_literal {
-            self.command_history.edit(key);
-        }
+        self.begin_command_line_key(Some(key));
         let backtab = self.command_line.is_some()
             && !self.command_line_literal
             && backtab_key
@@ -1461,6 +1478,18 @@ impl Editor {
         }
         self.sync_command_line_cursor();
         Vec::new()
+    }
+    /// The per-key state every command-line key resets before it acts;
+    /// `history_key` is `None` for a key that leaves the text unchanged.
+    fn begin_command_line_key(&mut self, history_key: Option<Key>) {
+        self.command_line_wild_escape = false;
+        self.prepare_command_line_echo();
+        if let Some(key) = history_key
+            && self.command_line.is_some()
+            && !self.command_line_literal
+        {
+            self.command_history.edit(key);
+        }
     }
     fn start_ex_prompt(&mut self, range: &str) {
         self.search_input = None;
