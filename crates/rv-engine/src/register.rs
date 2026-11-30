@@ -67,6 +67,27 @@ pub(super) struct Registers {
     unnamed: char,
     special_keys: BTreeMap<char, std::collections::BTreeMap<usize, crate::Key>>,
 }
+/// Saved register contents, for commands that put a register's old value
+/// after an edit changed it (Visual `p`).
+pub(super) struct RegisterSnapshot {
+    values: BTreeMap<char, Register>,
+    unnamed: char,
+    special_keys: BTreeMap<char, std::collections::BTreeMap<usize, crate::Key>>,
+}
+impl Registers {
+    pub(super) fn snapshot(&self) -> RegisterSnapshot {
+        RegisterSnapshot {
+            values: self.values.clone(),
+            unnamed: self.unnamed,
+            special_keys: self.special_keys.clone(),
+        }
+    }
+    pub(super) fn restore(&mut self, snapshot: RegisterSnapshot) {
+        self.values = snapshot.values;
+        self.unnamed = snapshot.unnamed;
+        self.special_keys = snapshot.special_keys;
+    }
+}
 impl Default for Registers {
     fn default() -> Self {
         Self {

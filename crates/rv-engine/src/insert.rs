@@ -89,6 +89,7 @@ impl Editor {
         self.insert_undo_saved = false;
         self.insert_count = 1;
         self.insert_open_line = matches!(entry, 'o' | 'O');
+        self.replace_stack = (entry == 'R').then(Vec::new);
         let pos = self.windows[self.active_window].cursor;
         let content = self.buffer().line_content(pos.line).expect("cursor line");
         let byte = match entry {
@@ -386,6 +387,12 @@ impl Editor {
             self.begin_insert_change('i');
             self.insert_recording = Some(Vec::new());
         }
+        if self.replace_stack.is_some()
+            && matches!(key, Key::Backspace | Key::Char('\x08'))
+            && self.replace_backspace()
+        {
+            return;
+        }
         if key == Key::Escape {
             let arrow_used = self.insert_arrow_used;
             self.insert_arrow_used = false;
@@ -418,6 +425,7 @@ impl Editor {
                 return;
             }
             self.insert_count = 1;
+            self.replace_stack = None;
             let id = self.windows[self.active_window].buffer;
             let start = self.buffer().native_mark_position(self.insert_start);
             let end = self.windows[self.active_window].cursor;
@@ -539,6 +547,19 @@ impl Editor {
         };
         if self.reject_unmodifiable() {
             return;
+        }
+        let mut range = range;
+        if self.replace_stack.is_some() && range.start == range.end && !text.is_empty() {
+            let replaced = (text.as_str() != "\n")
+                .then(|| self.replaced_unit(pos))
+                .flatten();
+            if let Some((end, original)) = &replaced {
+                range.end = *end;
+                let _ = original;
+            }
+            if let Some(stack) = self.replace_stack.as_mut() {
+                stack.push(replaced.map(|(_, original)| original));
+            }
         }
         let start = range.start;
         // Vim leaves '.' at the start of the line a deletion joined away, and
@@ -807,5 +828,81 @@ impl Editor {
             .expect("paste start");
         self.buffers[id].set_change_mark(start);
         self.set_cursor(prepared.cursor_after);
+    }
+}
+
+impl Editor {
+    /// The native end and text of the character Replace mode overwrites at
+    /// `pos`, or `None` at the end of the line.
+    fn replaced_unit(&self, pos: Pos) -> Option<(rv_core::NativePos, ByteText)> {
+        let line = self.buffer().line_content(pos.line)?;
+        if pos.byte >= line.len_bytes() {
+            return None;
+        }
+        let end = line.editing_next_boundary(pos.byte)?;
+        let start_abs = self.buffer().pos_to_byte(pos)?;
+        let end_pos = Pos {
+            line: pos.line,
+            byte: end,
+        };
+        let end_abs = self.buffer().pos_to_byte(end_pos)?;
+        Some((
+            self.buffer().native_position(end_pos)?,
+            self.buffer().byte_text(start_abs..end_abs),
+        ))
+    }
+
+    /// Backspace in Replace mode: restores what the last typed character
+    /// replaced. Returns false when the ordinary deletion should run (the
+    /// character was appended or was a line break).
+    fn replace_backspace(&mut self) -> bool {
+        let Some(stack) = self.replace_stack.as_mut() else {
+            return false;
+        };
+        let pos = self.windows[self.active_window].cursor;
+        match stack.pop() {
+            None => {
+                // Before the start of the replacement only the cursor moves.
+                let line = self.buffer().line_content(pos.line).expect("cursor line");
+                if let Some(byte) = line.previous_boundary(pos.byte) {
+                    self.set_cursor(Pos { byte, ..pos });
+                }
+                true
+            }
+            Some(None) => false,
+            Some(Some(original)) => {
+                let line = self.buffer().line_content(pos.line).expect("cursor line");
+                let Some(previous) = line.previous_boundary(pos.byte) else {
+                    return true;
+                };
+                let start = Pos {
+                    byte: previous,
+                    ..pos
+                };
+                let (Some(start_abs), Some(end_abs)) = (
+                    self.buffer().pos_to_byte(start),
+                    self.buffer().pos_to_byte(pos),
+                ) else {
+                    return true;
+                };
+                self.with_context_marks(|buffer| {
+                    buffer.apply(Transaction {
+                        undo_save: rv_core::UndoSave::Continue,
+                        mark_policy: rv_core::MarkPolicy::Text,
+                        edits: vec![rv_core::Edit {
+                            range: start_abs..end_abs,
+                            text: original,
+                        }],
+                        cursor_before: pos,
+                        cursor_after: start,
+                    })
+                });
+                if let Some(record) = self.insert_recording.as_mut() {
+                    record.push(Key::Backspace);
+                }
+                self.set_cursor(start);
+                true
+            }
+        }
     }
 }

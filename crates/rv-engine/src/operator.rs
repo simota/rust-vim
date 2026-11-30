@@ -281,6 +281,23 @@ impl Editor {
             self.case_range(op, result);
             return;
         }
+        if op.is_shift() {
+            let mut last = result.range.end.line;
+            if result.kind == crate::MotionKind::Exclusive
+                && result.range.end.byte == 0
+                && last > result.range.start.line
+            {
+                last -= 1;
+            }
+            let amount = std::mem::replace(&mut self.shift_amount, 1);
+            self.shift_lines(
+                op == Operator::ShiftLeft,
+                result.range.start.line,
+                last,
+                amount,
+            );
+            return;
+        }
         self.operate_range_record(op, result, register, numbered, context);
     }
     pub(super) fn operate_range_record(
@@ -543,6 +560,11 @@ impl Editor {
         undo_start: Pos,
         context: OperatorContext,
     ) {
+        if op.is_shift() {
+            let amount = std::mem::replace(&mut self.shift_amount, 1);
+            self.shift_lines(op == Operator::ShiftLeft, first, end - 1, amount);
+            return;
+        }
         if op.is_case() {
             self.case_range(
                 op,

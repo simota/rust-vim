@@ -103,6 +103,10 @@ impl Editor {
         {
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].set_visual_marks(anchor, cursor, kind == VisualKind::Line);
+            self.gv_end_of_line = matches!(
+                self.windows[self.active_window].desired_column,
+                Some(crate::motion::Column::End)
+            );
         }
         self.mode = Mode::Normal;
         self.windows[self.active_window].desired_column = None;

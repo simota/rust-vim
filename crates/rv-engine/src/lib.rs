@@ -72,6 +72,7 @@ pub use shell::{
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
+mod everyday_edit;
 mod extra_motion;
 mod half_page;
 mod scroll;
@@ -747,6 +748,10 @@ pub struct Editor {
     search_no_smartcase: bool,
     search_start_override: Option<Pos>,
     viewport_sync: Option<fn(&mut Editor)>,
+    gv_end_of_line: bool,
+    /// Replace mode (`R`): the characters each typed key replaced, `None` for appended ones.
+    replace_stack: Option<Vec<Option<rv_core::ByteText>>>,
+    shift_amount: u32,
     search_input: Option<search::SearchInput>,
     search_offset: search::SearchOffset,
     next_request: u64,
@@ -961,6 +966,9 @@ impl Default for Editor {
             search_no_smartcase: false,
             search_start_override: None,
             viewport_sync: None,
+            gv_end_of_line: false,
+            replace_stack: None,
+            shift_amount: 1,
             search_input: None,
             search_offset: Default::default(),
             next_request: 0,
@@ -1037,6 +1045,10 @@ impl Editor {
     }
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+    /// Insert mode was entered with `R`.
+    pub fn replace_mode_active(&self) -> bool {
+        self.mode == Mode::Insert && self.replace_stack.is_some()
     }
     pub fn active_window_id(&self) -> WindowId {
         self.active_window

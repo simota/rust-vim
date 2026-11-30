@@ -67,8 +67,15 @@ pub enum Operator {
     Lowercase,
     Uppercase,
     SwapCase,
+    /// `>`
+    ShiftRight,
+    /// `<`
+    ShiftLeft,
 }
 impl Operator {
+    pub(super) fn is_shift(self) -> bool {
+        matches!(self, Self::ShiftRight | Self::ShiftLeft)
+    }
     pub(super) fn is_case(self) -> bool {
         matches!(self, Self::Lowercase | Self::Uppercase | Self::SwapCase)
     }
@@ -138,6 +145,8 @@ pub enum InsertEntry {
     End,
     OpenBelow,
     OpenAbove,
+    /// `R`
+    Replace,
 }
 impl InsertEntry {
     pub(crate) fn key(self) -> char {
@@ -148,6 +157,7 @@ impl InsertEntry {
             Self::End => 'A',
             Self::OpenBelow => 'o',
             Self::OpenAbove => 'O',
+            Self::Replace => 'R',
         }
     }
 }
@@ -277,6 +287,19 @@ pub enum Command {
         count: Option<u32>,
     },
     RepeatSubstituteAll,
+    /// `Ctrl-A` and `Ctrl-X`.
+    Increment {
+        subtract: bool,
+        count: Option<u32>,
+    },
+    /// `gv`.
+    Reselect,
+    /// `gi`.
+    InsertAtLastInsert {
+        count: Option<u32>,
+    },
+    /// Visual `o` and `O`.
+    VisualOtherEnd,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parse {
@@ -577,7 +600,13 @@ impl Parser {
                     } else {
                         Parse::Invalid
                     }
-                } else if c == 'J' && !visual && self.operator.is_none() {
+                } else if c == 'v' && self.operator.is_none() {
+                    Parse::Done(Command::Reselect)
+                } else if c == 'i' && !visual && self.operator.is_none() {
+                    Parse::Done(Command::InsertAtLastInsert {
+                        count: self.count(),
+                    })
+                } else if c == 'J' && self.operator.is_none() {
                     Parse::Done(Command::Join {
                         spaces: false,
                         count: self.count(),
@@ -647,7 +676,7 @@ impl Parser {
             self.prefix = Prefix::Mark(c == '\'');
             return Parse::NeedMore;
         }
-        if c == 'r' && !visual && self.operator.is_none() {
+        if c == 'r' && self.operator.is_none() {
             self.prefix = Prefix::Replace;
             return Parse::NeedMore;
         }
@@ -754,6 +783,10 @@ impl Parser {
             'x' if visual => Some(Operator::Delete),
             'c' => Some(Operator::Change),
             'y' => Some(Operator::Yank),
+            '>' => Some(Operator::ShiftRight),
+            '<' => Some(Operator::ShiftLeft),
+            '~' if visual => Some(Operator::SwapCase),
+            'U' if visual => Some(Operator::Uppercase),
             _ => None,
         } {
             if visual {
@@ -842,6 +875,23 @@ impl Parser {
             if c == 'u' {
                 return Parse::Done(Command::LowercaseVisual { count });
             }
+            match c {
+                'o' | 'O' => return Parse::Done(Command::VisualOtherEnd),
+                'J' => {
+                    return Parse::Done(Command::Join {
+                        spaces: true,
+                        count,
+                    });
+                }
+                'p' | 'P' => {
+                    return Parse::Done(Command::Put {
+                        before: c == 'P',
+                        register: self.register,
+                        count,
+                    });
+                }
+                _ => {}
+            }
             return if matches!(c, 'v' | 'V') {
                 Parse::Done(Command::EnterVisual {
                     linewise: c == 'V',
@@ -888,6 +938,14 @@ impl Parser {
                 count,
             },
             '.' => Command::Repeat { count },
+            '\x01' | '\x18' => Command::Increment {
+                subtract: c == '\x18',
+                count,
+            },
+            'R' => Command::EnterInsert {
+                entry: InsertEntry::Replace,
+                count,
+            },
             '&' => Command::RepeatSubstitute { count },
             'u' => Command::Undo { count },
             '\u{12}' => Command::Redo { count },

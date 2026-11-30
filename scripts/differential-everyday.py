@@ -107,6 +107,83 @@ def screen_cases():
     return cases
 
 
+def scroll_cases():
+    long = '\n'.join(('l%d' % i) + ('  x' * (i % 3)) for i in range(1, 101))
+    wrapped = '\n'.join(('w%d ' % i) + ('abcdefghij' * (12 if i % 7 == 0 else 1)) for i in range(1, 61))
+    short = 'a\n  b\nc'
+    cases = []
+    for text in [long, wrapped, short]:
+        for keys in ['\x06', '\x06\x06', '2\x06', '\x06\x02', 'G\x02', 'G\x02\x02', 'G3\x02', '\x02', '9\x06',
+                     '\x05', '5\x05', '30\x05', '\x05\x19', 'G\x19', 'G10\x19', '\x19', '50\x05\x19', '$\x05',
+                     '\x06H', '\x06L', '\x06M', '\x05H', '3\x05L', 'G\x02H', 'G\x02L', 'G5\x19L',
+                     '40Gzt', '40GztH', '40GztL', '40Gzz', '40GzzH', '40GzzL', '40Gzb', '40GzbH', '40GzbL',
+                     '40Gz\rH', '40Gz.L', '40Gz-H', '30zt', '30ztH', '30zzL', '30zbH', '$40Gz\r', 'lz.', 'zb',
+                     '\x06dd', '\x06\x06\x06\x06\x06\x06\x06', 'G\x06', '99\x06H', 'v\x06d', 'Vzz\x05d']:
+            cases.append((text, keys))
+    return cases
+
+
+def shift_cases():
+    cases = []
+    texts = ['a\nb\nc', '\tx\n  y\n\nz', '    four\n   three\n\t\tdeep', '', '日本\n  語', CODE]
+    for text in texts:
+        for keys in ['>>', '<<', '3>>', '2<<', '>j', '<j', '>G', 'G<gg', '>ip', '>}', '>2j', '>>.', '<<.', '>>u',
+                     '3>>u', 'Vj>', 'Vj<', 'Vj3>', 'V2>', 'vj>', 'Vj>.', 'jma>>', 'l>>', '$>>', '>>j.', '5>>',
+                     ':set sw=2\r>>', ':set sw=0 ts=4\r>>', ':set et\r>>', ':set et sw=3\r>j', ':set sr sw=4\r>>',
+                     ':set sr sw=4\r<<', ':set sr sw=3\rVj>', ':set sr sw=4\rVG<']:
+            cases.append((text, keys))
+    return cases
+
+
+def increment_cases():
+    cases = []
+    texts = ['x 5', 'x -5', 'abc', '0x0f', '0xFF', 'x 0x1f y', '007', '0b101', '9', '-1', 'a1b2', '99 apples',
+             '0', 'x-0x10', '18446744073709551615', '-9223372036854775808', '日本 12 語', '08', '0o17', '1.5']
+    for text in texts:
+        for keys in ['\x01', '\x18', '5\x01', '5\x18', '$\x01', '$\x18', '\x01.', '\x013.', '\x01u', 'l\x01', '100\x18',
+                     ':set nf=\r\x01', ':set nf=alpha\r\x01', ':set nf=alpha\r\x18', ':set nf=hex\r\x01', ':set nf=bin\r\x01',
+                     ':set nf+=unsigned\r\x18', '\x01ma\x01`a']:
+            cases.append((text, keys))
+    return cases
+
+
+def reselect_cases():
+    cases = []
+    texts = ['one two three\nfour five', 'abc\ndef\nghi', '日本語 テキスト']
+    for text in texts:
+        for keys in ['vlll\x1bgvd', 'vj\x1bgvd', 'Vj\x1bgvd', 'gvd', 'vl\x1bwvl\x1bgvd', 'vl\x1bwvlgvd', 'vl\x1bwvlgvgvd',
+                     'vllo\x1bgvd', 'v$\x1bgv\x1bjgvd', 'vlyjgvd', 'vjoldd', 'vlloh\x1bx', 'Vjokd', 'vjOd',
+                     'iX\x1bjgiY\x1b', 'AX\x1bjgiY\x1b', 'gix\x1b', 'iX\x1bjj2giY\x1b', 'iX\x1bggOn\x1bgiY\x1b',
+                     'iX\x1bjgiY\x1bj.', 'ea!\x1bjjgi?\x1b']:
+            cases.append((text, keys))
+    return cases
+
+
+def replace_cases():
+    cases = []
+    texts = ['abcdef', 'ab\ncd', '日本語テキスト', '', 'x\ty', 'e\u0301xe']
+    for text in texts:
+        for keys in ['RXY\x1b', 'lRXY\x1b', '$RXY\x1b', 'RXYZWVUTS\x1b', 'RXY\x7f\x1b', 'RXY\x7f\x7f\x7f\x1b',
+                     'lRX\x7f\x7f\x1b', 'RX\rY\x1b', 'RX\rY\x7f\x7f\x7f\x1b', '2RXY\x1b', 'RXY\x1bj.',
+                     'RXY\x1bu', 'R日本\x1b', 'R\tX\x1b', 'RXY\x1b0.', 'R\x1b']:
+            cases.append((text, keys))
+    return cases
+
+
+def visual_cases():
+    # Visual P is left out: Vim 9.1 keeps the register (patch 8.2.4242),
+    # pinned 8.2.3995 treats it like p. A unit test checks the 8.2 behavior.
+    cases = []
+    texts = ['one two three\nfour five\nsix', 'abc\n\ndef', '日本語 テキスト\nかな', '  a\n  b\n  c']
+    for text in texts:
+        for keys in ['vlJ', 'VjJ', 'VJ', 'vjgJ', 'VGJ', 'vjJ.', 'vlrX', 'VrX', 'vjrX', 'v$rX', 'vlr日', 'vlrXu', 'VjrX.',
+                     'vl~', 'vjU', 'VU', 'v$~', 'vlU.', 'vl~u', 'yiwwvep', 'yiwwvp', 'yyjVp', 'yiwjVp', 'yyjvlp',
+                     '"ayiwjviw"ap', 'yiwwviwp""p', 'yiwwviwpu', 'ddVp', 'yyGVp', 'yy2jvlp', 'yiw$vp',
+                     'yiwggVGp', 'yyggVGp', 'yiwwv2p', 'yyjV2p']:
+            cases.append((text, keys))
+    return cases
+
+
 def ident_cases():
     cases = []
     texts = ['foo bar foo', 'foo.bar foo.baz bar', 'a_b x a_b', '  ...  foo foo', 'x[1] x[2] x',
@@ -162,6 +239,12 @@ GROUPS = {
     'screen': screen_cases,
     'ident': ident_cases,
     'object': object_cases,
+    'scroll': scroll_cases,
+    'shift': shift_cases,
+    'increment': increment_cases,
+    'reselect': reselect_cases,
+    'replace': replace_cases,
+    'visual': visual_cases,
 }
 
 

@@ -505,6 +505,14 @@ impl Buffer {
         self.marks.insert('<', anchor);
         self.marks.insert('>', cursor);
     }
+    /// The last Visual area as stored: anchor, cursor end, and whether it was linewise.
+    pub fn visual_area(&self) -> Option<(Pos, Pos, bool)> {
+        Some((
+            *self.marks.get(&'<')?,
+            *self.marks.get(&'>')?,
+            self.visual_linewise,
+        ))
+    }
     pub fn set_change_mark(&mut self, pos: Pos) {
         self.marks.insert('.', pos);
     }

@@ -990,7 +990,13 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
 }
 
 fn insert_mode_label(editor: &Editor) -> &'static str {
-    if editor.paste_enabled() {
+    if editor.replace_mode_active() {
+        if editor.paste_enabled() {
+            "-- REPLACE (paste) --"
+        } else {
+            "-- REPLACE --"
+        }
+    } else if editor.paste_enabled() {
         "-- INSERT (paste) --"
     } else {
         "-- INSERT --"

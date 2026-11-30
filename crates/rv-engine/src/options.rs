@@ -442,6 +442,51 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(crate::cells::DEFAULT_TABSTOP.get() as i64),
         },
         OptionDef {
+            name: "autoindent",
+            short: Some("ai"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "shiftround",
+            short: Some("sr"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "softtabstop",
+            short: Some("sts"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Int(0),
+        },
+        OptionDef {
+            name: "smarttab",
+            short: Some("sta"),
+            scope: OptionScope::Global,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Bool(false),
+        },
+        OptionDef {
+            name: "nrformats",
+            short: Some("nf"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("bin,octal,hex".into()),
+        },
+        OptionDef {
             name: "shiftwidth",
             short: Some("sw"),
             scope: OptionScope::Buffer,
@@ -835,7 +880,17 @@ pub(super) fn update_options_for_binary(values: &mut OptionValues, was_binary: b
     }
 }
 
-const PASTE_BUFFER_OPTIONS: [(&str, &str, OptionValue); 3] = [
+const PASTE_BUFFER_OPTIONS: [(&str, &str, OptionValue); 5] = [
+    (
+        "autoindent",
+        "autoindent_before_paste",
+        OptionValue::Bool(false),
+    ),
+    (
+        "softtabstop",
+        "softtabstop_before_paste",
+        OptionValue::Int(0),
+    ),
     (
         "expandtab",
         "expandtab_before_paste",
@@ -1313,6 +1368,21 @@ impl super::Editor {
                     .split(|&byte| byte == b',')
                     .all(|item| matches!(item, b"" | b"indent" | b"eol" | b"start" | b"nostop")),
             };
+            if !valid {
+                return Err("E474: Invalid argument".into());
+            }
+        }
+        if def.name == "nrformats" {
+            use std::os::unix::ffi::OsStrExt;
+            let OptionValue::Str(value) = &value else {
+                unreachable!("nrformats type")
+            };
+            let valid = value.as_bytes().split(|&byte| byte == b',').all(|item| {
+                matches!(
+                    item,
+                    b"" | b"alpha" | b"octal" | b"hex" | b"bin" | b"unsigned"
+                )
+            });
             if !valid {
                 return Err("E474: Invalid argument".into());
             }

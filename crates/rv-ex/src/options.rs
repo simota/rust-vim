@@ -571,6 +571,11 @@ fn execute_set_words(
             && !matches!(
                 def.name,
                 "ambiwidth"
+                    | "autoindent"
+                    | "nrformats"
+                    | "shiftround"
+                    | "smarttab"
+                    | "softtabstop"
                     | "autowrite"
                     | "autowriteall"
                     | "backspace"
@@ -775,6 +780,7 @@ fn execute_set_words(
                 | "isident"
                 | "fileencodings"
                 | "fileformats"
+                | "nrformats"
                 | "viminfo"
                 | "viminfofile"
                 | "wildmode"

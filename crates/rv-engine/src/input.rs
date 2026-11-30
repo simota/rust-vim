@@ -1538,12 +1538,33 @@ impl Editor {
                 self.select_visual_object(object, count.unwrap_or(1))
             }
             Command::EnterVisual { linewise, count } => self.enter_visual(linewise, count),
-            Command::OperateVisual { op, register, .. } => self.operate_visual(op, register),
+            Command::OperateVisual {
+                op,
+                register,
+                count,
+            } => {
+                if op.is_shift() {
+                    self.shift_amount = count.unwrap_or(1).max(1);
+                }
+                self.operate_visual(op, register)
+            }
+            Command::Increment { subtract, count } => {
+                self.increment_number(subtract, count.unwrap_or(1))
+            }
+            Command::Reselect => self.reselect_previous_visual(),
+            Command::InsertAtLastInsert { count } => self.insert_at_last_insert(count),
+            Command::VisualOtherEnd => self.visual_other_end(),
             Command::SetMark { name } => {
                 self.set_mark(name, self.windows[self.active_window].cursor);
             }
             Command::SwapCase { count } => self.swap_case_chars(count.unwrap_or(1)),
+            Command::Join { spaces, .. } if matches!(self.mode, Mode::Visual { .. }) => {
+                self.visual_join(spaces)
+            }
             Command::Join { spaces, count } => self.join_normal(spaces, count),
+            Command::Replace { replacement, .. } if matches!(self.mode, Mode::Visual { .. }) => {
+                self.visual_replace(replacement)
+            }
             Command::Replace { replacement, count } => {
                 self.replace_char(replacement, count.unwrap_or(1))
             }
@@ -1605,6 +1626,11 @@ impl Editor {
                 target: crate::Target::RepeatSubstitute { force },
                 ..
             } => return self.start_substitute_operator(command, force),
+            Command::Put {
+                register, count, ..
+            } if matches!(self.mode, Mode::Visual { .. }) => {
+                self.visual_put(register, count.unwrap_or(1))
+            }
             Command::Put {
                 before,
                 register,

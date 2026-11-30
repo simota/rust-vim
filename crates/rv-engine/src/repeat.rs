@@ -68,9 +68,12 @@ impl Editor {
                     | Operator::Change
                     | Operator::Lowercase
                     | Operator::Uppercase
-                    | Operator::SwapCase,
+                    | Operator::SwapCase
+                    | Operator::ShiftRight
+                    | Operator::ShiftLeft,
                 ..
             }
+            | Command::Increment { .. }
             | Command::SearchIdent {
                 op:
                     Some(
@@ -106,7 +109,9 @@ impl Editor {
                     | Operator::Change
                     | Operator::Lowercase
                     | Operator::Uppercase
-                    | Operator::SwapCase,
+                    | Operator::SwapCase
+                    | Operator::ShiftRight
+                    | Operator::ShiftLeft,
                 ..
             } => Some(Change {
                 command,
@@ -169,6 +174,7 @@ impl Editor {
             'A' => InsertEntry::End,
             'o' => InsertEntry::OpenBelow,
             'O' => InsertEntry::OpenAbove,
+            'R' => InsertEntry::Replace,
             _ => InsertEntry::Insert,
         };
         self.begin_change(Command::EnterInsert { entry, count: None });
@@ -217,6 +223,7 @@ impl Editor {
             | Command::SwapCase { count: old }
             | Command::Operate { count: old, .. }
             | Command::Put { count: old, .. }
+            | Command::Increment { count: old, .. }
             | Command::SearchIdent { count: old, .. }
             | Command::StartSearch { count: old, .. } => {
                 if count.is_some() {
@@ -254,11 +261,21 @@ impl Editor {
                 Operator::Delete => 'd',
                 Operator::Change => 'c',
                 Operator::Yank => 'y',
-                Operator::Lowercase | Operator::Uppercase | Operator::SwapCase => {
-                    unreachable!("case operators use their prefix")
-                }
+                Operator::ShiftRight => '>',
+                Operator::ShiftLeft => '<',
+                Operator::Uppercase => 'U',
+                Operator::SwapCase => '~',
+                Operator::Lowercase => unreachable!("Visual u is LowercaseVisual"),
             }));
             keys
+        } else if let (Command::Join { spaces, .. }, Some(shape)) = (command, visual) {
+            // Visual J and gJ are repeated over an area of the same size.
+            self.replay_visual(shape);
+            if spaces {
+                vec![Key::Char('J')]
+            } else {
+                vec![Key::Char('g'), Key::Char('J')]
+            }
         } else {
             command_keys(command, search.as_ref())
         };
@@ -301,6 +318,8 @@ fn operator_prefix(op: Operator) -> &'static str {
         Operator::Lowercase => "gu",
         Operator::Uppercase => "gU",
         Operator::SwapCase => "g~",
+        Operator::ShiftRight => ">",
+        Operator::ShiftLeft => "<",
     }
 }
 fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key> {
@@ -319,6 +338,7 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
             register, count, ..
         } => (register, count),
         Command::EnterInsert { count, .. }
+        | Command::Increment { count, .. }
         | Command::Replace { count, .. }
         | Command::Join { count, .. }
         | Command::SwapCase { count } => (None, count),
@@ -351,6 +371,8 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                     Operator::Lowercase => "gu",
                     Operator::Uppercase => "gU",
                     Operator::SwapCase => "g~",
+                    Operator::ShiftRight => ">",
+                    Operator::ShiftLeft => "<",
                 });
             }
             text.push(if forward { '/' } else { '?' });
@@ -369,6 +391,7 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
             return keys;
         }
         Command::SwapCase { .. } => text.push('~'),
+        Command::Increment { subtract, .. } => text.push(if subtract { '\x18' } else { '\x01' }),
         Command::Join { spaces, .. } => text.push_str(if spaces { "J" } else { "gJ" }),
         Command::DeleteChar { .. } => text.push('x'),
         Command::Put { before, .. } => text.push(if before { 'P' } else { 'p' }),
@@ -381,6 +404,8 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                 Operator::Lowercase => ("gu", 'u'),
                 Operator::Uppercase => ("gU", 'U'),
                 Operator::SwapCase => ("g~", '~'),
+                Operator::ShiftRight => (">", '>'),
+                Operator::ShiftLeft => ("<", '<'),
             };
             text.push_str(prefix);
             match target {
