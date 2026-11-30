@@ -392,6 +392,7 @@ fn main() -> io::Result<()> {
     let mut key_delay = Duration::ZERO;
     let mut finish_wait = Duration::ZERO;
     let mut editor = Editor::default().with_ex_handler(Rc::new(rv_ex::Executor));
+    rust_vim::app::apply_process_option_defaults(&mut editor);
     editor
         .set_option_default(
             "shell",
