@@ -96,6 +96,8 @@ docker build -t rust-vim-ci .
 docker run --rm rust-vim-ci
 ```
 
+GitHub Actions builds once, then runs the complete compatibility suite in 64 isolated shards. The final `verify` check requires every original command and case partition to succeed. Build caches do not replace test execution. See [docs/ci.md](docs/ci.md) for coverage guarantees, logs, and performance measurement.
+
 To run it on a Linux host that already has the pinned Vim and the Dockerfile's packages installed:
 
 ```sh

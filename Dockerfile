@@ -1,4 +1,4 @@
-FROM rust:1.92.0-slim-bookworm
+FROM rust:1.92.0-slim-bookworm AS ci-environment
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates curl gcc make libncurses-dev libxt-dev libsm-dev libice-dev xvfb xclip python3 pkg-config \
     && rm -rf /var/lib/apt/lists/*
@@ -10,5 +10,7 @@ RUN curl -fL https://github.com/vim/vim/archive/refs/tags/v8.2.3995.tar.gz -o /t
     && rm -rf /tmp/vim /tmp/vim.tar.gz
 RUN rustup component add rustfmt clippy
 WORKDIR /workspace
+
+FROM ci-environment AS ci
 COPY . .
 CMD ["sh", "scripts/ci.sh"]

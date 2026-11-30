@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """実Ex入口の省略形・保存継続・filenameと失敗を、Vimと保存バイトで照合する。"""
+import argparse
 import errno
+import json
 import fcntl
 import os
 from pathlib import Path
@@ -14,11 +16,7 @@ import termios
 import time
 
 binary = Path('target/debug/rust-vim').resolve()
-reference = shutil.which('vim')
-assert reference
-assert subprocess.check_output([reference, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
-os.environ['RV_FILENAME_TEST'] = 'env-output'
-os.environ['RV_OPTION_SHELL'] = '/bin/sh'
+reference = None
 original = '日\n'.encode()
 edited = 'X日\n'.encode()
 fixtures = [
@@ -212,107 +210,149 @@ def run(command, expected, failure, native, relative=False, initial=None, ready=
             os.close(slave)
 
 
-for command, expected, failure in fixtures:
-    run(command, expected, failure, native=True)
-    run(command, expected, failure, native=False)
-for native in [True, False]:
-    run('w %:p | q', {'input': edited}, False, native=native, relative=True)
-print(f'pty Ex: {len(fixtures) + 1} full-name/abbreviation/save-chain/filename/failure cases matched Vim 8.2; terminal restored')
+def case_runs():
+    """全実行条件を副作用なしで列挙し、元の逐次実行順を維持する。"""
+    cases = []
 
-for native in [True, False]:
-    run('s/CODEC/CODEC_CHANGED/ | wq', {'input': b'XCODEC_CHANGED_SOURCE_\x80_END\n'}, False,
-        native=native, initial=b'CODEC_SOURCE_\x80_END\n')
-    run('s/¢/£/ | wq', {'input': b'XCODEC_SOURCE_\x80\xa1\xf2_END\n'}, False,
-        native=native, initial=b'CODEC_SOURCE_\x80\xa1\xf1_END\n')
-    run('s/CODEC/CODEC_CHANGED/ | wq', {'input': b'XCODEC_CHANGED_SOURCE_\x80\x8f\xa2\xf1_END\n'}, False,
-        native=native, initial=b'CODEC_SOURCE_\x80\x8f\xa2\xf1_END\n')
-    run('s/〜/−/ | wq', {'input': b'XCODEC_SOURCE_\x80\xa1\xdd_END\n'}, False,
-        native=native, initial=b'CODEC_SOURCE_\x80\xa1\xc1_END\n')
-    initial = b'CODEC_SOURCE_\xff_END\n'
-    expected = b'XCODEC_SOURCE_\xbf_END\n' if native else initial
-    run(r'%s/\(.\)/\U\1/g | wq!', {'input': expected}, not native, native=native, initial=initial)
-print('pty codec: 4 complete saves matched; 1 designed Latin1 refusal verified; terminal restored')
+    def add(command, expected, failure, native, relative=False, initial=None, ready=None, after=None):
+        cases.append(dict(command=command, expected=expected, failure=failure, native=native,
+                          relative=relative, initial=initial, ready=ready, after=after))
 
-
-overlong_fixtures = [
-    (b'A\xc0\x80B\n', b'<', b'XA\xc0\x80B\n', False),
-    (b'A\xc1\x80B\n', b'@', b'XA\xc1\x80B\n', False),
-    (b'A\xc0\x8aB\n', b'<', b'XA\xc0\x8aB\n', False),
-    (b'A\xc0\x8dB\n', b'<', b'XA\xc0\x8dB\n', False),
-    (b'\xef\xbb\xbfA\xc1\x80B\r\n', b'@', b'\xef\xbb\xbfXA\xc1\x80B\r\n', False),
-    (b'A\xc1\x80\xc0', b'@', b'A\xc1\x80\xc0', True),
-    (b'\xef\xbb\xbf', b'~', b'\xef\xbb\xbfX\n', False),
-]
-for initial, ready, expected, failure in overlong_fixtures:
+    for command, expected, failure in fixtures:
+        add(command, expected, failure, native=True)
+        add(command, expected, failure, native=False)
     for native in [True, False]:
-        run('wq', {'input': expected}, failure, native=native, initial=initial, ready=ready)
-print('pty overlong codec: 6 complete saves and 1 readonly preservation matched; terminal restored')
+        add('w %:p | q', {'input': edited}, False, native=native, relative=True)
 
-
-overlong_replacement_fixtures = [
-    (b'A\xc1\x80B\n', b'@', r's/\(.\)/[\1]/g | wq', b'[X][A][@][B]\n'),
-    (b'A\xc0\x8aB\n', b'<', r'%s/./[&]/g | wq', b'[X][A][\0][B]\n'),
-    (b'A\xc0\x8dB\n', b'<', r'%s/./[&]/g | wq', b'[X][A][\n][B]\n'),
-    (b'A\xc1\x9cB\n', b'\\', r'%s/./[&]/g | wq', b'[X][A][][B]\n'),
-    (b'A\xc1\x9cB\n', b'\\', r's/A\(.\)B/\u\1\r/ | wq', b'X\r\n'),
-    (b'A\xc1\x81B\n', b'A', r's/\(.*\)/\L&/ | wq', b'xaab\n'),
-    (b'A\xc0\x80B\n', b'<', r'%s/./[&]/g | wq', b'[X][A]\xc0\x80B\n'),
-]
-for initial, ready, command, expected in overlong_replacement_fixtures:
     for native in [True, False]:
-        run(command, {'input':expected}, False, native=native, initial=initial, ready=ready)
-print('pty overlong replacements: 7 complete saves matched; terminal restored')
+        add('s/CODEC/CODEC_CHANGED/ | wq', {'input': b'XCODEC_CHANGED_SOURCE_\x80_END\n'}, False,
+            native=native, initial=b'CODEC_SOURCE_\x80_END\n')
+        add('s/¢/£/ | wq', {'input': b'XCODEC_SOURCE_\x80\xa1\xf2_END\n'}, False,
+            native=native, initial=b'CODEC_SOURCE_\x80\xa1\xf1_END\n')
+        add('s/CODEC/CODEC_CHANGED/ | wq', {'input': b'XCODEC_CHANGED_SOURCE_\x80\x8f\xa2\xf1_END\n'}, False,
+            native=native, initial=b'CODEC_SOURCE_\x80\x8f\xa2\xf1_END\n')
+        add('s/〜/−/ | wq', {'input': b'XCODEC_SOURCE_\x80\xa1\xdd_END\n'}, False,
+            native=native, initial=b'CODEC_SOURCE_\x80\xa1\xc1_END\n')
+        initial = b'CODEC_SOURCE_\xff_END\n'
+        expected = b'XCODEC_SOURCE_\xbf_END\n' if native else initial
+        add(r'%s/\(.\)/\U\1/g | wq!', {'input': expected}, not native, native=native, initial=initial)
 
 
-normal_fixtures = [
-    ('normal! xx', b'\n'),
-    ('normal! i!', '!X日\n'.encode()),
-    ('normal A!', 'X日!\n'.encode()),
-    ('1normal! o!', 'X日\n!\n'.encode()),
-    ('%normal! dd', b''),
-    ('normal! i! |', '! |X日\n'.encode()),
-]
-for command, expected in normal_fixtures:
-    for native in [True,False]:
-        run(command, {'input':expected}, False, native=native, after='wq')
-print('pty Ex normal: 6 complete saves with queued following commands matched; terminal restored')
+    overlong_fixtures = [
+        (b'A\xc0\x80B\n', b'<', b'XA\xc0\x80B\n', False),
+        (b'A\xc1\x80B\n', b'@', b'XA\xc1\x80B\n', False),
+        (b'A\xc0\x8aB\n', b'<', b'XA\xc0\x8aB\n', False),
+        (b'A\xc0\x8dB\n', b'<', b'XA\xc0\x8dB\n', False),
+        (b'\xef\xbb\xbfA\xc1\x80B\r\n', b'@', b'\xef\xbb\xbfXA\xc1\x80B\r\n', False),
+        (b'A\xc1\x80\xc0', b'@', b'A\xc1\x80\xc0', True),
+        (b'\xef\xbb\xbf', b'~', b'\xef\xbb\xbfX\n', False),
+    ]
+    for initial, ready, expected, failure in overlong_fixtures:
+        for native in [True, False]:
+            add('wq', {'input': expected}, failure, native=native, initial=initial, ready=ready)
 
 
-counted_normal_fixtures = [
-    ('normal! 3i!', 'wq', '!!!X日\n'.encode()),
-    ('%normal! 2o!', 'wq', 'X日\n!\n!\n'.encode()),
-    ('%normal! 3i!', 'normal! u\r:wq', 'X日\n'.encode()),
-]
-for command, after, expected in counted_normal_fixtures:
-    for native in [True,False]:
-        run(command, {'input':expected}, False, native=native, after=after)
-print('pty counted Ex normal: 3 complete saves and a single undo matched; terminal restored')
+    overlong_replacement_fixtures = [
+        (b'A\xc1\x80B\n', b'@', r's/\(.\)/[\1]/g | wq', b'[X][A][@][B]\n'),
+        (b'A\xc0\x8aB\n', b'<', r'%s/./[&]/g | wq', b'[X][A][\0][B]\n'),
+        (b'A\xc0\x8dB\n', b'<', r'%s/./[&]/g | wq', b'[X][A][\n][B]\n'),
+        (b'A\xc1\x9cB\n', b'\\', r'%s/./[&]/g | wq', b'[X][A][][B]\n'),
+        (b'A\xc1\x9cB\n', b'\\', r's/A\(.\)B/\u\1\r/ | wq', b'X\r\n'),
+        (b'A\xc1\x81B\n', b'A', r's/\(.*\)/\L&/ | wq', b'xaab\n'),
+        (b'A\xc0\x80B\n', b'<', r'%s/./[&]/g | wq', b'[X][A]\xc0\x80B\n'),
+    ]
+    for initial, ready, command, expected in overlong_replacement_fixtures:
+        for native in [True, False]:
+            add(command, {'input':expected}, False, native=native, initial=initial, ready=ready)
 
 
-global_fixtures = [
-    ('g/日/d', 'wq', b'y\n'),
-    ('v/日/d', 'wq', 'X日1\n日2\n'.encode()),
-    ('g!/日/d', 'wq', 'X日1\n日2\n'.encode()),
-    ('g/日/normal! A!', 'wq', 'X日1!\ny\n日2!\n'.encode()),
-    ('g/日/t$', 'wq', 'X日1\ny\n日2\nX日1\n日2\n'.encode()),
-    ('g/日/m0', 'wq', '日2\nX日1\ny\n'.encode()),
-    ('g/日/v/2/d', 'wq', 'y\n日2\n'.encode()),
-    ('g/日/normal! 3i!', 'normal! u\r:wq', 'X日1\ny\n日2\n'.encode()),
-    ('g/日/w', 'wq', 'X日1\ny\n日2\n'.encode()),
-]
-for command, after, expected in global_fixtures:
-    for native in [True,False]:
-        run(command, {'input':expected}, False, native=native,
-            initial='日1\ny\n日2\n'.encode(), ready='日'.encode(), after=after)
-print('pty Ex global: 9 complete saves with following commands matched; terminal restored')
+    normal_fixtures = [
+        ('normal! xx', b'\n'),
+        ('normal! i!', '!X日\n'.encode()),
+        ('normal A!', 'X日!\n'.encode()),
+        ('1normal! o!', 'X日\n!\n'.encode()),
+        ('%normal! dd', b''),
+        ('normal! i! |', '! |X日\n'.encode()),
+    ]
+    for command, expected in normal_fixtures:
+        for native in [True,False]:
+            add(command, {'input':expected}, False, native=native, after='wq')
 
 
-raw_visual_case_fixtures = [
-    (b'A\xc1\x80B\n', b'xa\xc1\x80b\n'),
-    (b'A\xc1\x81B\n', b'xaa\x81B\n'),
-]
-for initial, expected in raw_visual_case_fixtures:
-    for native in [True,False]:
-        run('normal! Vu', {'input':expected}, False, native=native,
-            initial=initial, ready=b'A', after='wq')
-print('pty raw Visual lowercase: 2 complete saves matched; terminal restored')
+    counted_normal_fixtures = [
+        ('normal! 3i!', 'wq', '!!!X日\n'.encode()),
+        ('%normal! 2o!', 'wq', 'X日\n!\n!\n'.encode()),
+        ('%normal! 3i!', 'normal! u\r:wq', 'X日\n'.encode()),
+    ]
+    for command, after, expected in counted_normal_fixtures:
+        for native in [True,False]:
+            add(command, {'input':expected}, False, native=native, after=after)
+
+
+    global_fixtures = [
+        ('g/日/d', 'wq', b'y\n'),
+        ('v/日/d', 'wq', 'X日1\n日2\n'.encode()),
+        ('g!/日/d', 'wq', 'X日1\n日2\n'.encode()),
+        ('g/日/normal! A!', 'wq', 'X日1!\ny\n日2!\n'.encode()),
+        ('g/日/t$', 'wq', 'X日1\ny\n日2\nX日1\n日2\n'.encode()),
+        ('g/日/m0', 'wq', '日2\nX日1\ny\n'.encode()),
+        ('g/日/v/2/d', 'wq', 'y\n日2\n'.encode()),
+        ('g/日/normal! 3i!', 'normal! u\r:wq', 'X日1\ny\n日2\n'.encode()),
+        ('g/日/w', 'wq', 'X日1\ny\n日2\n'.encode()),
+    ]
+    for command, after, expected in global_fixtures:
+        for native in [True,False]:
+            add(command, {'input':expected}, False, native=native,
+                initial='日1\ny\n日2\n'.encode(), ready='日'.encode(), after=after)
+
+
+    raw_visual_case_fixtures = [
+        (b'A\xc1\x80B\n', b'xa\xc1\x80b\n'),
+        (b'A\xc1\x81B\n', b'xaa\x81B\n'),
+    ]
+    for initial, expected in raw_visual_case_fixtures:
+        for native in [True,False]:
+            add('normal! Vu', {'input':expected}, False, native=native,
+                initial=initial, ready=b'A', after='wq')
+    return cases
+
+
+def selected_cases(cases, shard_index, shard_count):
+    if not 1 <= shard_count <= len(cases):
+        raise ValueError(f'case shard count must be between 1 and {len(cases)}')
+    if not 0 <= shard_index < shard_count:
+        raise ValueError('case shard index must be >= 0 and < case shard count')
+    return [(index, case) for index, case in enumerate(cases) if index % shard_count == shard_index]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--case-shard-index', type=int, default=0)
+    parser.add_argument('--case-shard-count', type=int, default=1)
+    parser.add_argument('--list-cases', action='store_true', help='選択されたcase IDをJSONで出力する')
+    args = parser.parse_args()
+    cases = case_runs()
+    try:
+        selected = selected_cases(cases, args.case_shard_index, args.case_shard_count)
+    except ValueError as error:
+        parser.error(str(error))
+    if args.list_cases:
+        print(json.dumps([index for index, _ in selected]))
+        return
+
+    global reference
+    reference = shutil.which('vim')
+    assert reference
+    assert subprocess.check_output([reference, '--version'], text=True).startswith('VIM - Vi IMproved 8.2 ')
+    os.environ['RV_FILENAME_TEST'] = 'env-output'
+    os.environ['RV_OPTION_SHELL'] = '/bin/sh'
+    for index, case in selected:
+        run(**case)
+        print(f'pty Ex case {index + 1}/{len(cases)} ({"Vim" if case["native"] else "Rust"}) passed', flush=True)
+    print(f'pty Ex: {len(selected)}/{len(cases)} executions passed; '
+          f'case shard {args.case_shard_index + 1}/{args.case_shard_count}; '
+          'saved bytes and terminal restoration verified')
+
+
+if __name__ == '__main__':
+    main()
