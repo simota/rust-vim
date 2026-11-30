@@ -64,6 +64,28 @@ impl Runtime<'_> {
         {
             return Ok(found);
         }
+        // fancy's backreference compares exactly the capture's byte length at
+        // `at`. Settle every case without Unicode case folding directly, since
+        // compiling and running a pattern per check is linear in the line.
+        let reference = &self.text[range.clone()];
+        let end = at + reference.len();
+        let Some(candidate) = self.text.get(at..end) else {
+            return Ok(None);
+        };
+        if candidate == reference {
+            return Ok(Some(end));
+        }
+        if !ignore_case
+            || !candidate
+                .chars()
+                .map(crate::casefold::fold)
+                .eq(reference.chars().map(crate::casefold::fold))
+        {
+            return Ok(None);
+        }
+        if candidate.is_ascii() && reference.is_ascii() {
+            return Ok(candidate.eq_ignore_ascii_case(reference).then_some(end));
+        }
         let start = self.text[..range.start].chars().count();
         let length = self.text[range.clone()].chars().count();
         // Rehydrate the capture from the real line, including captures made by
