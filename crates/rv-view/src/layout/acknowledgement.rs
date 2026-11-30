@@ -353,6 +353,6 @@ impl Background {
         }
     }
     pub(super) fn remember(&mut self, frame: &Frame) {
-        self.previous = Some(frame.clone());
+        frame.store_in(&mut self.previous);
     }
 }

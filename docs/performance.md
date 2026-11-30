@@ -89,3 +89,40 @@ M1 performance and 100 MB load exit criteria are verified. Nightly execution its
 ## After adding save backup detection
 
 The 2026-11-06 `sh scripts/bench.sh` run after adding backup discovery to startup loads also exited 0. [Remeasurement of all 10 conditions × 100 samples and Criterion](performance-recovery.json) showed startup max 2.744832 ms, 100 MB load max 218.678406 ms, maximum input p99 0.564538 ms, and single-line end p99 0.314800 ms. The M1 performance gate passed again with original conditions and thresholds. This is M1 evidence. Verification in a fresh clone after final M5 remains pending.
+
+## Load and redraw efficiency pass
+
+Measured on 2026-11-30 on a shared 4-vCPU Linux VM with rustc 1.97.0. This host is roughly 3× slower than the earlier one, so compare only within this section. The base binary and the optimized binary ran alternately in each round of `scripts/performance.py` (same fixtures, same conditions) so that host drift affects both equally. Per-key instruction counts come from callgrind (`(Ir after 300 keys − Ir after 100 keys) / 200`, 2 MB fixtures), which is deterministic and unaffected by PTY noise.
+
+Changes:
+
+- `ByteText::split_count` / `split_ranges`: loading counted lines with `split('\n').count()`, copying every line into a new `ByteText`. Counting and slicing now borrow ranges; `split` itself is unchanged.
+- `ByteText::c1_controls`: byte scan for the `C2 80..=C2 9F` lead pair instead of decoding every character.
+- `arabic_display`: rejects lead bytes that cannot decode to U+0600..=U+06FF (including the overlong forms Native accepts) before decoding the character.
+- `Line::raw_byte_at` / `raw_utf8_at` / `decoded_grapheme`: return immediately when the buffer has no raw bytes.
+- `Frame` / `Cell`: `clone_from` reuses cell allocations, and the two per-redraw "remember previous frame" sites use `Frame::store_in`.
+
+| Condition (100 MB, PTY) | Base mean / p50 / p95 (ms) | Optimized mean / p50 / p95 (ms) |
+| --- | ---: | ---: |
+| Open ASCII lines (n=20) | 468.1 / 460.1 / 510.9 | 298.8 / 295.2 / 326.5 |
+| Open Unicode lines (n=20) | 636.3 / 624.0 / 668.0 | 394.5 / 394.9 / 420.1 |
+| Open single line (n=20) | 575.7 / 563.4 / 660.9 | 350.5 / 342.3 / 387.9 |
+| Input ASCII start (n=360) | 0.864 / 0.776 / 1.413 | 0.693 / 0.617 / 1.012 |
+| Input ASCII end (n=360) | 2.400 / 2.073 / 3.827 | 1.777 / 1.690 / 2.253 |
+| Input Unicode start (n=1100) | 0.718 / 0.638 / 1.081 | 0.645 / 0.568 / 1.062 |
+| Input Unicode end (n=1100) | 1.588 / 1.366 / 2.388 | 1.422 / 1.185 / 2.226 |
+| Input single-line start (n=360) | 1.380 / 1.277 / 1.876 | 1.317 / 1.181 / 1.809 |
+| Input single-line end (n=1100) | 1.582 / 1.405 / 3.057 | 1.532 / 1.318 / 2.942 |
+| Startup (n=100) | 3.809 / 3.452 / 5.765 | 3.671 / 3.438 / 4.921 |
+
+| Per-key instructions (callgrind) | Base | Optimized | Change |
+| --- | ---: | ---: | ---: |
+| ASCII lines | 22,633,312 | 17,781,545 | −21.4% |
+| Unicode lines | 11,958,560 | 9,118,317 | −23.8% |
+| Single line | 12,857,846 | 10,089,235 | −21.5% |
+
+Peak RSS when opening each 100 MB file and typing 200 keys stayed at 213–214 MB. User CPU time fell from 0.798 s to 0.607 s (ASCII) and from 0.785 s to 0.648 s (Unicode). Minor faults on the single-line file fell from 127,487 to 78,716.
+
+PTY p99 and maximum input latencies are not statistically distinguishable between the two binaries on this host. Across repeated runs the base binary's own p99 moved by about 1 ms, and single outliers above 8 ms appeared for both binaries. The deterministic instruction counts above are the evidence for the input improvement.
+
+Remaining known costs: the first `$` on the 100 MB single line still takes about 17 s here, because each grapheme goes through several random-access rope lookups (`RopeSlice::byte`) during the first index build. Opening a file still copies the decoded text once (`&str` to `String`) before building the rope.

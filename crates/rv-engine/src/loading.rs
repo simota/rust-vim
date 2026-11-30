@@ -269,7 +269,12 @@ impl Editor {
     ) -> Vec<Effect> {
         let target = pending.buffer;
         let modelines = self.file_modelines(&loaded.text);
-        let first_end = loaded.text.split('\n').next().expect("first line").len();
+        let first_end = loaded
+            .text
+            .split_ranges('\n')
+            .next()
+            .expect("first line")
+            .end;
         // 読込前の空bufferを最初の変更と同じundo履歴へ残す。
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
@@ -314,7 +319,7 @@ impl Editor {
         self.record_read_eol(
             target,
             (!loaded.is_empty_file() && !loaded.options.endofline)
-                .then_some(loaded.text.split('\n').count()),
+                .then_some(loaded.text.split_count('\n')),
         );
         self.buffer_names.insert(target, pending.path.clone());
         self.files.insert(
@@ -1442,7 +1447,7 @@ impl Editor {
                 let count = if empty_buffer.unwrap_or_else(|| loaded.is_empty_file()) {
                     0
                 } else {
-                    loaded.text.split('\n').count()
+                    loaded.text.split_count('\n')
                 };
                 if pending.silence != ExSilence::Inherit
                     && !has_tail
@@ -2016,8 +2021,7 @@ impl Editor {
                 let old_cursor = self.windows[pending.window].cursor;
                 self.record_read_eol(
                     target,
-                    (!empty && !loaded.options.endofline)
-                        .then_some(loaded.text.split('\n').count()),
+                    (!empty && !loaded.options.endofline).then_some(loaded.text.split_count('\n')),
                 );
                 let reload = pending.edit
                     && known.is_some()
@@ -2297,12 +2301,12 @@ impl Editor {
 
 // Vimのu_find_first_changed()は新しい本文の最終行を比較しない。
 fn reload_undo_cursor(buffer: &Buffer, text: &ByteText, cursor: Pos) -> Pos {
-    let lines: Vec<_> = text.split('\n').collect();
+    let lines: Vec<_> = text.split_ranges('\n').collect();
     let mut row = 0;
     while row + 1 < lines.len() && row < buffer.line_count() {
         let start = buffer.pos_to_byte(Pos { line: row, byte: 0 }).unwrap();
         let length = buffer.line_content(row).unwrap().len_bytes();
-        if buffer.byte_text(start..start + length) != lines[row] {
+        if buffer.byte_text(start..start + length) != text.slice(lines[row].clone()) {
             return Pos { line: row, byte: 0 };
         }
         row += 1;

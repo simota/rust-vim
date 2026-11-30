@@ -31,7 +31,7 @@ pub enum Style {
     SpecialKey,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Cell {
     pub text: String,
     pub native_codepoint: Option<u32>,
@@ -84,13 +84,43 @@ impl Cell {
     }
 }
 
+// `clone_from` reuses the text allocation; frames copy every cell per redraw.
+impl Clone for Cell {
+    fn clone(&self) -> Self {
+        let Self {
+            text,
+            native_codepoint,
+            width,
+            style,
+        } = self;
+        Self {
+            text: text.clone(),
+            native_codepoint: *native_codepoint,
+            width: *width,
+            style: *style,
+        }
+    }
+    fn clone_from(&mut self, source: &Self) {
+        let Self {
+            text,
+            native_codepoint,
+            width,
+            style,
+        } = self;
+        text.clone_from(&source.text);
+        *native_codepoint = source.native_codepoint;
+        *width = source.width;
+        *style = source.style;
+    }
+}
+
 impl Default for Cell {
     fn default() -> Self {
         Self::new(" ", 1)
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Frame {
     cols: u16,
     rows: u16,
@@ -109,7 +139,88 @@ pub struct Frame {
     syntax_viewports: Vec<(rv_engine::BufferId, std::ops::Range<usize>)>,
 }
 
+// `clone_from` reuses the cell allocations of a previously stored frame.
+impl Clone for Frame {
+    fn clone(&self) -> Self {
+        let Self {
+            cols,
+            rows,
+            cells,
+            cursor,
+            cursor_base_style,
+            cursor_pending_wrap,
+            preserve_on_resize,
+            terminal_scrolls,
+            startup_viewport,
+            overflow_rows,
+            wrapped_rows,
+            ruler_viewport,
+            ruler_virtual_column,
+            collect_syntax_viewports,
+            syntax_viewports,
+        } = self;
+        Self {
+            cols: *cols,
+            rows: *rows,
+            cells: cells.clone(),
+            cursor: *cursor,
+            cursor_base_style: *cursor_base_style,
+            cursor_pending_wrap: *cursor_pending_wrap,
+            preserve_on_resize: *preserve_on_resize,
+            terminal_scrolls: terminal_scrolls.clone(),
+            startup_viewport: *startup_viewport,
+            overflow_rows: overflow_rows.clone(),
+            wrapped_rows: wrapped_rows.clone(),
+            ruler_viewport: ruler_viewport.clone(),
+            ruler_virtual_column: *ruler_virtual_column,
+            collect_syntax_viewports: *collect_syntax_viewports,
+            syntax_viewports: syntax_viewports.clone(),
+        }
+    }
+    fn clone_from(&mut self, source: &Self) {
+        let Self {
+            cols,
+            rows,
+            cells,
+            cursor,
+            cursor_base_style,
+            cursor_pending_wrap,
+            preserve_on_resize,
+            terminal_scrolls,
+            startup_viewport,
+            overflow_rows,
+            wrapped_rows,
+            ruler_viewport,
+            ruler_virtual_column,
+            collect_syntax_viewports,
+            syntax_viewports,
+        } = self;
+        *cols = source.cols;
+        *rows = source.rows;
+        cells.clone_from(&source.cells);
+        *cursor = source.cursor;
+        *cursor_base_style = source.cursor_base_style;
+        *cursor_pending_wrap = source.cursor_pending_wrap;
+        *preserve_on_resize = source.preserve_on_resize;
+        terminal_scrolls.clone_from(&source.terminal_scrolls);
+        *startup_viewport = source.startup_viewport;
+        overflow_rows.clone_from(&source.overflow_rows);
+        wrapped_rows.clone_from(&source.wrapped_rows);
+        ruler_viewport.clone_from(&source.ruler_viewport);
+        *ruler_virtual_column = source.ruler_virtual_column;
+        *collect_syntax_viewports = source.collect_syntax_viewports;
+        syntax_viewports.clone_from(&source.syntax_viewports);
+    }
+}
+
 impl Frame {
+    /// Store a copy of this frame in `slot`, reusing the cells already there.
+    pub fn store_in(&self, slot: &mut Option<Frame>) {
+        match slot {
+            Some(stored) => stored.clone_from(self),
+            None => *slot = Some(self.clone()),
+        }
+    }
     pub fn new(cols: u16, rows: u16) -> Self {
         Self {
             cols,
@@ -1141,5 +1252,61 @@ fn render_command_line_echo_at(
         let column = column.min(capacity - 1);
         let row = start_row + column / usize::from(cols);
         frame.set_cursor(Some(((column % usize::from(cols)) as u16, row as u16)));
+    }
+}
+
+#[cfg(test)]
+mod frame_clone_tests {
+    use super::*;
+
+    fn sample(cols: u16, rows: u16, seed: u16) -> Frame {
+        let mut frame = Frame::new(cols, rows);
+        for row in 0..rows {
+            for col in 0..cols {
+                let text = match (col + row + seed) % 4 {
+                    0 => "あ".to_owned(),
+                    1 => String::new(),
+                    2 => "e\u{301}".repeat(usize::from(seed % 3 + 1)),
+                    _ => format!("{col}"),
+                };
+                let mut cell = Cell::new(text, (col + seed) % 3);
+                cell.native_codepoint = seed.is_multiple_of(2).then_some(u32::from(col));
+                cell.style = if row % 2 == 0 {
+                    Style::Visual
+                } else {
+                    Style::Search
+                };
+                frame.set_cell(col, row, cell);
+            }
+        }
+        frame.set_cursor(Some((seed % cols.max(1), 0)));
+        frame.set_cursor_base_style(Style::CursorLine);
+        frame.set_preserve_on_resize(seed % 2 == 1);
+        frame
+    }
+
+    #[test]
+    fn clone_from_and_store_in_match_clone() {
+        let frames = [
+            sample(80, 24, 0),
+            sample(80, 24, 1),
+            sample(10, 3, 2),
+            sample(120, 40, 3),
+            Frame::new(0, 0),
+        ];
+        for source in &frames {
+            assert_eq!(&source.clone(), source);
+            for target in &frames {
+                let mut reused = target.clone();
+                reused.clone_from(source);
+                assert_eq!(&reused, source);
+                let mut slot = Some(target.clone());
+                source.store_in(&mut slot);
+                assert_eq!(slot.as_ref(), Some(source));
+            }
+            let mut empty = None;
+            source.store_in(&mut empty);
+            assert_eq!(empty.as_ref(), Some(source));
+        }
     }
 }

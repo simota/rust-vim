@@ -904,7 +904,7 @@ impl Editor {
                     self.input.prepend_action(continuation);
                 }
                 if filter.mode != ShellIoMode::Write {
-                    let count = result.output.as_ref().map_or(0, |t| t.split('\n').count());
+                    let count = result.output.as_ref().map_or(0, |t| t.split_count('\n'));
                     let end = if filter.mode == ShellIoMode::Read {
                         filter.lines.end + count
                     } else {
@@ -958,7 +958,7 @@ impl Editor {
                 let inserted = result
                     .output
                     .as_ref()
-                    .map_or(0, |text| text.split('\n').count());
+                    .map_or(0, |text| text.split_count('\n'));
                 let mut text = result.output.unwrap_or_else(|| ByteText::from(""));
                 let mut start = self
                     .buffer()
@@ -1163,7 +1163,7 @@ impl Editor {
             self.set_cursor(pending.cursor);
             return;
         }
-        let count = output.as_ref().map_or(0, |text| text.split('\n').count());
+        let count = output.as_ref().map_or(0, |text| text.split_count('\n'));
         if let Some(mut text) = output {
             let buffer = self.buffer();
             let (at, text) = if after == buffer.line_count() {
