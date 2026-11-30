@@ -282,17 +282,15 @@ fn write_report(
 }
 
 /// Give the replacement file the original owner and group. Returns false when
-/// the process may not, so replacing the file would change its ownership.
+/// that fails, so replacing the file would change its ownership. Besides EPERM
+/// this covers ids unmapped in a user namespace (EINVAL) and filesystems
+/// without chown support, where the save used to proceed by rename.
 fn keep_owner(file: &File, original: &fs::Metadata) -> io::Result<bool> {
     let current = file.metadata()?;
     if (current.uid(), current.gid()) == (original.uid(), original.gid()) {
         return Ok(true);
     }
-    match std::os::unix::fs::fchown(file, Some(original.uid()), Some(original.gid())) {
-        Ok(()) => Ok(true),
-        Err(error) if direct::permission_error(&error) => Ok(false),
-        Err(error) => Err(error),
-    }
+    Ok(std::os::unix::fs::fchown(file, Some(original.uid()), Some(original.gid())).is_ok())
 }
 
 fn writable(path: &Path) -> bool {

@@ -304,14 +304,13 @@ fn replacing_a_file_keeps_its_owner_and_group() {
     std::fs::write(&path, b"old\n").unwrap();
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o660)).unwrap();
     let mine = std::fs::metadata(&path).unwrap();
-    // Without privileges no other owner can be given, so this only checks
-    // that an ordinary save keeps ours.
-    let (uid, gid) = if mine.uid() == 0 {
+    // Without privileges (or with the ids unmapped in a user namespace) no
+    // other owner can be given, so this then only checks that we keep ours.
+    let (uid, gid) = if std::os::unix::fs::chown(&path, Some(12345), Some(23456)).is_ok() {
         (12345, 23456)
     } else {
         (mine.uid(), mine.gid())
     };
-    std::os::unix::fs::chown(&path, Some(uid), Some(gid)).unwrap();
     save_file(
         &path,
         &Buffer::new("new".into()).snapshot(),
@@ -340,4 +339,55 @@ fn the_root_directory_is_reported_instead_of_panicking() {
         let error = save_file(root, &Buffer::new("x".into()).snapshot(), &options).unwrap_err();
         assert!(!error.0.is_empty(), "append={append}");
     }
+}
+
+const FALLBACK_TARGET: &str = "RUST_VIM_TEST_FOREIGN_OWNER_TARGET";
+
+/// Runs the save as an unprivileged child, which cannot hand the replacement
+/// back to root and so must write the writable file in place.
+#[test]
+fn a_file_whose_owner_cannot_be_kept_is_written_in_place() {
+    use std::os::unix::{fs::MetadataExt, fs::PermissionsExt, process::CommandExt};
+    if let Some(target) = std::env::var_os(FALLBACK_TARGET) {
+        let path = std::path::PathBuf::from(target);
+        save_file(
+            &path,
+            &Buffer::new("new".into()).snapshot(),
+            &options(&path),
+        )
+        .unwrap();
+        return;
+    }
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("foreign");
+    std::fs::write(&path, b"old\n").unwrap();
+    if std::fs::metadata(&path).unwrap().uid() != 0 {
+        return; // Needs root to create a file another user cannot own.
+    }
+    std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o777)).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o666)).unwrap();
+    let before = std::fs::metadata(&path).unwrap();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args([
+            "--exact",
+            "a_file_whose_owner_cannot_be_kept_is_written_in_place",
+            "--test-threads=1",
+        ])
+        .env(FALLBACK_TARGET, &path)
+        .uid(65534)
+        .gid(65534)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    let after = std::fs::metadata(&path).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"new\n");
+    assert_eq!((after.uid(), after.gid()), (before.uid(), before.gid()));
+    assert_eq!((after.dev(), after.ino()), (before.dev(), before.ino()));
+    assert_eq!(after.mode() & 0o7777, 0o666);
+    let leftovers: Vec<_> = std::fs::read_dir(directory.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name != "foreign")
+        .collect();
+    assert!(leftovers.is_empty(), "{leftovers:?}");
 }
