@@ -127,3 +127,42 @@ fn command_line_mappings_win() {
     keys(&mut e, vec![Key::Char(':'), Key::Alt('b')]);
     assert_eq!(e.command_line(), Some("z"));
 }
+
+#[test]
+fn wildchar_escape_completes_again_after_an_emacs_edit() {
+    for edit in [
+        Key::Char('\x04'),
+        Key::Char('\x0b'),
+        Key::Alt('b'),
+        Key::Alt('f'),
+    ] {
+        let mut e = editor("");
+        e.execute_ex("set wildchar=<Esc>");
+        keys(&mut e, chars(":wr\x1b"));
+        assert_eq!(e.command_line(), Some("write"), "{edit:?}");
+        keys(&mut e, vec![edit, Key::Escape]);
+        assert!(e.command_line().is_some(), "{edit:?} closed the prompt");
+    }
+}
+
+#[test]
+fn wildchar_escape_completes_the_text_ctrl_d_left() {
+    let mut e = editor("");
+    e.execute_ex("set wildchar=<Esc>");
+    keys(&mut e, chars(":wr\x1b"));
+    keys(&mut e, vec![Key::Char('\x04')]);
+    assert_eq!(e.command_line(), Some("writ"));
+    keys(&mut e, vec![Key::Escape]);
+    assert_eq!(e.command_line(), Some("write"));
+}
+
+#[test]
+fn ctrl_k_at_the_end_keeps_the_history_prefix() {
+    let mut e = editor("");
+    keys(&mut e, chars(":set number\r:set list\r"));
+    keys(&mut e, chars(":set "));
+    keys(&mut e, vec![Key::Up]);
+    assert_eq!(e.command_line(), Some("set list"));
+    keys(&mut e, vec![Key::Char('\x0b'), Key::Up]);
+    assert_eq!(e.command_line(), Some("set number"));
+}

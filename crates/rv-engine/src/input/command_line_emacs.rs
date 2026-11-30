@@ -14,13 +14,15 @@ impl Editor {
     }
 
     pub(super) fn edit_command_line_emacs(&mut self, edit: EmacsKey) -> Vec<Effect> {
+        let len = self.command_line.as_ref().expect("command line").len();
+        let cursor = self.command_line_cursor.unwrap_or(len).min(len);
+        let changes_text = match edit {
+            EmacsKey::DeleteChar => len > 0,
+            EmacsKey::KillLine => cursor < len,
+            _ => false,
+        };
+        self.begin_command_line_key(changes_text.then(|| Key::from_terminal_code(*b"kD", 0)));
         self.discard_command_completion();
-        self.prepare_command_line_echo();
-        let changes_text = matches!(edit, EmacsKey::DeleteChar | EmacsKey::KillLine);
-        if changes_text {
-            self.command_history
-                .edit(Key::from_terminal_code(*b"kD", 0));
-        }
         if self
             .current_input
             .is_some_and(|input| input.source == KeySource::Typed)
@@ -28,8 +30,6 @@ impl Editor {
             self.command_line_typed = true;
         }
         let command = self.command_line.as_mut().expect("command line");
-        let len = command.len();
-        let cursor = self.command_line_cursor.unwrap_or(len).min(len);
         let boundaries = command_boundaries(command);
         let next = |at: usize| boundaries.iter().copied().find(|&b| b > at).unwrap_or(len);
         let previous = |at: usize| {
