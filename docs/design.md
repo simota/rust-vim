@@ -849,7 +849,7 @@ With the executable's `syntax` feature enabled, use the Rust grammar for the `.r
 - **Position encoding**: LSP defaults to UTF-16 code units. Prefer UTF-8 during initialization and convert at the `rv-lsp` boundary if negotiation fails.
 - **Stale replies**: Record `version` when requesting and discard a reply if the buffer has advanced.
 
-`cargo build -p rust-vim --features lsp` builds in communication. Set `RUST_VIM_LSP_SERVER` to the path of the server executable and start from the directory of the project that uses that server. The executable communicates over JSON-RPC on standard input and output. Every loaded buffer with a file name is open in the server and synchronized after each change; unloading a buffer closes it, and a whole-buffer save sends `didSave`. When shutting down the process, close open documents, then send shutdown and exit in order.
+`cargo build -p rust-vim --features lsp` builds in communication. Set `RUST_VIM_LSP_SERVER` to the path of the server executable and start from the directory of the project that uses that server. The executable communicates over JSON-RPC on standard input and output. Every loaded buffer with a file name is open in the server and synchronized after each change; unloading a buffer closes it, and a whole-buffer save sends `didSave` (with the written text when the server asks for `includeText`). The written text, not the latest synchronized one, is what the client treats as the file's contents. When shutting down the process, close open documents, then send shutdown and exit in order.
 
 | Command | Behavior |
 | --- | --- |

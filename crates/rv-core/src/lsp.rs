@@ -25,9 +25,11 @@ pub enum LspRequest {
         request: u64,
         position: Pos,
     },
-    /// The editor wrote the whole document to its file.
+    /// The editor wrote the whole document to its file. `written` is the
+    /// text written, which later edits may already have changed.
     Saved {
         uri: String,
+        written: Snapshot,
     },
     Shutdown,
 }

@@ -379,12 +379,19 @@ mod feedback {
         assert_eq!(items[0].range, at(1, 6)..at(1, 6));
         assert_eq!(items[0].earlier, Some((first, at(1, 17)..at(1, 20))));
 
-        let saved = client.request(LspRequest::Saved { uri: URI.into() });
+        let saved = client.request(LspRequest::Saved {
+            uri: URI.into(),
+            written: buffer.snapshot(),
+        });
         let [Action::Send(notification)] = saved.as_slice() else {
             panic!("{saved:?}")
         };
         assert_eq!(notification["method"], "textDocument/didSave");
         assert_eq!(notification["params"]["textDocument"]["uri"], URI);
+        assert!(
+            notification["params"].get("text").is_none(),
+            "includeText not requested"
+        );
         let (_, items) = diagnostics(client.receive(publish(
             Some(buffer.version()),
             json!([raw(3, 17, 20, "mismatched types")]),
@@ -420,8 +427,49 @@ mod feedback {
         // Without the save capability no notification is sent.
         assert!(
             client
-                .request(LspRequest::Saved { uri: URI.into() })
+                .request(LspRequest::Saved {
+                    uri: URI.into(),
+                    written: buffer.snapshot(),
+                })
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_save_records_the_written_text_and_sends_it_when_asked() {
+        let mut client = Client::default();
+        let boot = client.start(None).unwrap();
+        client.receive(json!({
+            "jsonrpc": "2.0", "id": boot["id"],
+            "result": {"capabilities": {"positionEncoding": "utf-8",
+                "textDocumentSync": {"openClose": true, "change": 1, "save": {"includeText": true}}}}
+        }));
+        let mut buffer = Buffer::new("a\n".into());
+        client.request(LspRequest::Track(document(&buffer)));
+        insert(&mut buffer, 0, "fn main() {\n    let x: u32 = \"s\";\n");
+        client.request(LspRequest::Track(document(&buffer)));
+        let written = buffer.snapshot();
+        // A continuation such as `:write | 1delete` edits the buffer, and the
+        // edit is sent before the save is reported.
+        insert(&mut buffer, 0, "// one\n// two\n");
+        client.request(LspRequest::Track(document(&buffer)));
+        let saved = client.request(LspRequest::Saved {
+            uri: URI.into(),
+            written: written.clone(),
+        });
+        let [Action::Send(notification)] = saved.as_slice() else {
+            panic!("{saved:?}")
+        };
+        assert_eq!(notification["params"]["text"], written.text());
+        let (_, items) = diagnostics(client.receive(publish(
+            Some(buffer.version()),
+            json!([raw(1, 17, 20, "from the written text")]),
+        )));
+        // Line 1 of the current text is `// two`, too short for column 17;
+        // the written text is the source.
+        assert_eq!(
+            items[0].earlier,
+            Some((written.version(), at(1, 17)..at(1, 20)))
         );
     }
 

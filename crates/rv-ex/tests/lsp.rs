@@ -454,12 +454,14 @@ fn a_definition_reply_for_an_older_text_is_ignored() {
 }
 
 #[test]
-fn a_whole_buffer_save_is_reported_to_the_server() {
+fn a_whole_buffer_save_reports_the_text_written() {
     let mut editor = loaded_editor(MAIN, SOURCE);
     editor.refresh_lsp();
     keys(&mut editor, "x");
     editor.refresh_lsp();
-    let effects = editor.execute_ex("write");
+    // The continuation edits the buffer before the next refresh; the server
+    // must still learn which text is on disk.
+    let effects = editor.execute_ex("write | 1delete");
     let Some((request, snapshot)) = effects.iter().find_map(|effect| match effect {
         Effect::SaveFile {
             request, snapshot, ..
@@ -481,14 +483,23 @@ fn a_whole_buffer_save_is_reported_to_the_server() {
             },
         }),
     });
-    let effects = editor.refresh_lsp();
-    assert!(
-        effects.iter().any(|effect| matches!(
-            effect,
-            Effect::Lsp(LspRequest::Saved { uri }) if uri == MAIN_URI
-        )),
-        "{effects:?}"
+    assert_eq!(
+        editor.buffer().text(),
+        "\nfn main() {\n    let x: u32 = \"日本\";\n    util::helper();\n}\n"
     );
+    let effects = editor.refresh_lsp();
+    let written = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Lsp(LspRequest::Saved { uri, written }) if uri == MAIN_URI => {
+                Some(written.clone())
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("{effects:?}"));
+    assert_eq!(written.version(), snapshot.version());
+    assert!(written.shares_text(&snapshot));
+    assert_ne!(written.version(), editor.buffer().version());
     assert!(editor.refresh_lsp().is_empty(), "reported once");
 }
 

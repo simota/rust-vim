@@ -29,6 +29,7 @@ struct Ready {
     open_close: bool,
     changes: TextDocumentSyncKind,
     save: bool,
+    save_text: bool,
 }
 
 #[derive(Default)]
@@ -71,7 +72,7 @@ pub struct Client {
     seen: HashMap<String, Vec<(lsp_types::Diagnostic, u64)>>,
     /// The version whose text was last known to equal the file: the version
     /// opened, or the latest version when the editor saved it.
-    on_disk: HashMap<String, u64>,
+    on_disk: HashMap<String, Snapshot>,
     pending: HashMap<u64, PendingRequest>,
     waiting: VecDeque<LspRequest>,
 }
@@ -120,7 +121,7 @@ impl Client {
         match request {
             LspRequest::Track(document) => self.track(document),
             LspRequest::Close { uri } => self.close_document(&uri).into_iter().collect(),
-            LspRequest::Saved { uri } => self.saved(&uri).into_iter().collect(),
+            LspRequest::Saved { uri, written } => self.saved(&uri, written).into_iter().collect(),
             LspRequest::Hover {
                 ref document,
                 request: ticket,
@@ -264,23 +265,29 @@ impl Client {
         let ready = initialized.ok().and_then(|result| {
             let capabilities = result.capabilities;
             let encoding = PositionEncoding::from_server(capabilities.position_encoding.as_ref())?;
-            let (open_close, changes, save) = match capabilities.text_document_sync {
-                Some(TextDocumentSyncCapability::Kind(kind)) => (true, kind, false),
+            let (open_close, changes, (save, save_text)) = match capabilities.text_document_sync {
+                Some(TextDocumentSyncCapability::Kind(kind)) => (true, kind, (false, false)),
                 Some(TextDocumentSyncCapability::Options(options)) => (
                     options.open_close.unwrap_or(false),
                     options.change.unwrap_or(TextDocumentSyncKind::NONE),
-                    options.save.is_some_and(|save| match save {
-                        lsp_types::TextDocumentSyncSaveOptions::Supported(supported) => supported,
-                        lsp_types::TextDocumentSyncSaveOptions::SaveOptions(_) => true,
-                    }),
+                    match options.save {
+                        Some(lsp_types::TextDocumentSyncSaveOptions::Supported(supported)) => {
+                            (supported, false)
+                        }
+                        Some(lsp_types::TextDocumentSyncSaveOptions::SaveOptions(save)) => {
+                            (true, save.include_text.unwrap_or(false))
+                        }
+                        None => (false, false),
+                    },
                 ),
-                None => (false, TextDocumentSyncKind::NONE, false),
+                None => (false, TextDocumentSyncKind::NONE, (false, false)),
             };
             Some(Ready {
                 encoding,
                 open_close,
                 changes,
                 save,
+                save_text,
             })
         });
         let Some(ready) = ready else {
@@ -338,7 +345,7 @@ impl Client {
         if previous.is_none() {
             self.seen.remove(&document.uri);
             self.on_disk
-                .insert(document.uri.clone(), document.snapshot.version());
+                .insert(document.uri.clone(), document.snapshot.clone());
         }
         let mut actions: Vec<_> = update.into_iter().collect();
         // Diagnostics published while the document was closed refer to the
@@ -424,17 +431,18 @@ impl Client {
                 // computed from it. Servers that check the file on disk
                 // (rust-analyzer's `cargo check`) publish such results under
                 // the edited version; the text last saved is then the source.
-                let first = first.or_else(|| {
-                    let disk = *self.on_disk.get(&uri)?;
-                    let saved = sent.iter().find(|snapshot| snapshot.version() == disk)?;
-                    (disk != version
+                let saved = self.on_disk.get(&uri).filter(|saved| {
+                    first.is_none()
+                        && saved.version() != version
                         && !fits(ready, snapshot, &raw.range)
-                        && fits(ready, saved, &raw.range))
-                    .then_some(disk)
+                        && fits(ready, saved, &raw.range)
                 });
-                let earlier = first
-                    .filter(|&first| first != version)
-                    .and_then(|first| sent.iter().find(|snapshot| snapshot.version() == first))
+                let earlier = saved
+                    .or_else(|| {
+                        first.filter(|&first| first != version).and_then(|first| {
+                            sent.iter().find(|snapshot| snapshot.version() == first)
+                        })
+                    })
                     .map(|earlier| {
                         let decoded = decode_diagnostic(ready, earlier, raw.clone());
                         (earlier.version(), decoded.range)
@@ -453,12 +461,12 @@ impl Client {
         })]
     }
 
-    fn saved(&mut self, uri: &str) -> Option<Action> {
+    fn saved(&mut self, uri: &str, written: Snapshot) -> Option<Action> {
         // Results computed after a save describe the saved text, so earlier
         // copies no longer identify re-sent diagnostics.
         self.seen.remove(uri);
-        if let Some(latest) = self.sent.get(uri).and_then(VecDeque::back) {
-            self.on_disk.insert(uri.to_owned(), latest.version());
+        if self.documents.contains_key(uri) {
+            self.on_disk.insert(uri.to_owned(), written.clone());
         }
         let Phase::Ready(ready) = self.phase else {
             return None;
@@ -472,7 +480,7 @@ impl Client {
                 text_document: TextDocumentIdentifier {
                     uri: uri.parse().ok()?,
                 },
-                text: None,
+                text: ready.save_text.then(|| written.text()),
             },
         )))
     }

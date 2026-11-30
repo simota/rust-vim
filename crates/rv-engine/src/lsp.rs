@@ -18,7 +18,7 @@ pub(super) struct LspState {
     definition: Option<u64>,
     diagnostics: HashMap<BufferId, BufferDiagnostics>,
     anchors: HashMap<BufferId, AnchorLog>,
-    saved: Vec<BufferId>,
+    saved: Vec<(BufferId, rv_core::Snapshot)>,
 }
 
 /// Diagnostics positioned against one version of one buffer instance.
@@ -152,10 +152,11 @@ impl Editor {
             }
             self.lsp.documents.insert(id, document);
         }
-        for id in std::mem::take(&mut self.lsp.saved) {
+        for (id, written) in std::mem::take(&mut self.lsp.saved) {
             if let Some(document) = self.lsp.documents.get(&id) {
                 effects.push(Effect::Lsp(LspRequest::Saved {
                     uri: document.uri.clone(),
+                    written,
                 }));
             }
         }
@@ -279,9 +280,9 @@ impl Editor {
     }
 
     /// Tell the server that `buffer` was written to its file.
-    pub(super) fn note_lsp_save(&mut self, buffer: BufferId) {
+    pub(super) fn note_lsp_save(&mut self, buffer: BufferId, written: rv_core::Snapshot) {
         if self.lsp.enabled {
-            self.lsp.saved.push(buffer);
+            self.lsp.saved.push((buffer, written));
         }
     }
 
