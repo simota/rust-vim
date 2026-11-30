@@ -1,4 +1,4 @@
-use crate::{Editor, Key, Mode};
+use crate::{Editor, Key, Mode, emacs_keys::EmacsKey};
 use rv_core::{ByteText, Pos, Transaction};
 
 impl Editor {
@@ -284,7 +284,36 @@ impl Editor {
             self.insert_literal = Some(crate::command_line_literal::LiteralNumber::start(key));
             return;
         }
+        if self.emacs_keys_enabled()
+            && let Some(emacs) = EmacsKey::from_key(key)
+        {
+            match emacs.insert_key() {
+                Some(target) => self.insert_resolved_key(target, false, None),
+                None => self.insert_kill_line(),
+            }
+            return;
+        }
         self.insert_resolved_key(key, false, None);
+    }
+
+    fn insert_kill_line(&mut self) {
+        let delete = Key::from_terminal_code(*b"kD", 0);
+        loop {
+            let pos = self.windows[self.active_window].cursor;
+            let len = self
+                .buffer()
+                .line_content(pos.line)
+                .expect("cursor line")
+                .len_bytes();
+            if pos.byte >= len {
+                return;
+            }
+            let version = self.buffer().version();
+            self.insert_resolved_key(delete, false, None);
+            if self.buffer().version() == version {
+                return;
+            }
+        }
     }
 
     fn insert_symbolic_literal(&mut self, code: i32, modifiers: u8) {

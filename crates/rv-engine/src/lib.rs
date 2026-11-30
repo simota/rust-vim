@@ -35,6 +35,7 @@ pub use visual::VisualKind;
 mod clipboard;
 pub use clipboard::Clipboard;
 mod delete;
+mod emacs_keys;
 mod ex;
 mod ex_global;
 mod ex_normal;
