@@ -41,6 +41,7 @@ struct LinePaint<'a> {
     matches: Option<&'a HighlightMap>,
     current: Option<&'a SearchPreviewMatch>,
     offset: usize,
+    line: usize,
     base_style: Style,
     syntax: Option<&'a rv_core::Highlights>,
     diagnostics: Option<&'a [rv_engine::DiagnosticSpan]>,
@@ -54,9 +55,11 @@ impl LinePaint<'_> {
             .is_some_and(|map| map.intersects(self.offset + bytes.start..self.offset + bytes.end))
         {
             Style::Search
-        } else if let Some(severity) = self.diagnostics.filter(|_| text).and_then(|spans| {
-            rv_engine::diagnostic_at(spans, self.offset + bytes.start..self.offset + bytes.end)
-        }) {
+        } else if let Some(severity) = self
+            .diagnostics
+            .filter(|_| text)
+            .and_then(|spans| rv_engine::diagnostic_at(spans, self.line, bytes.clone()))
+        {
             Style::Diagnostic(severity)
         } else if self.base_style != Style::Normal || !text {
             self.base_style
@@ -650,6 +653,7 @@ fn render_buffer_at(
                 base_style,
                 syntax,
                 diagnostics,
+                line,
                 offset: buffer
                     .pos_to_byte(rv_core::Pos { line, byte: 0 })
                     .expect("painted line"),

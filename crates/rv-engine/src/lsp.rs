@@ -35,12 +35,18 @@ struct AnchorLog {
     entries: VecDeque<(u64, u64, Option<LineChanges>)>,
 }
 
-/// A non-overlapping diagnostic range in buffer byte offsets. Where server
-/// ranges overlap, the most severe diagnostic decides the style.
+/// A non-overlapping diagnostic range in line and byte coordinates, so edits
+/// on other lines only renumber it. Where server ranges overlap, the most
+/// severe diagnostic decides the style.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DiagnosticSpan {
-    pub range: Range<usize>,
+    pub start: Pos,
+    pub end: Pos,
     pub severity: DiagnosticSeverity,
+}
+
+fn key(pos: Pos) -> (usize, usize) {
+    (pos.line, pos.byte)
 }
 
 impl Editor {
@@ -192,8 +198,9 @@ impl Editor {
                     self.lsp.diagnostics.remove(&id);
                     continue;
                 }
-                let buffer = &self.buffers[id];
-                stored.spans = spans(buffer, &stored.items);
+                if changes.lines.is_some() {
+                    stored.spans = spans(&self.buffers[id], &stored.items);
+                }
             }
         }
         let documents = &self.lsp.documents;
@@ -628,52 +635,61 @@ fn carry_range(log: &AnchorLog, from: u64, range: Range<Pos>, to: u64) -> Option
     None
 }
 
-/// Flatten diagnostics into sorted, non-overlapping byte ranges. An empty
-/// range covers the character it points at so the problem stays visible.
+/// Flatten diagnostics into sorted, non-overlapping ranges. An empty range
+/// covers the character it points at so the problem stays visible.
 fn spans(buffer: &Buffer, items: &[LspDiagnostic]) -> Vec<DiagnosticSpan> {
-    let mut ranges: Vec<(Range<usize>, DiagnosticSeverity)> = items
-        .iter()
-        .filter_map(|diagnostic| {
-            let start = buffer.pos_to_byte(diagnostic.range.start)?;
-            let end = buffer.pos_to_byte(diagnostic.range.end)?.max(start);
-            if start < end {
-                return Some((start..end, diagnostic.severity));
-            }
-            let line = buffer.line(diagnostic.range.start.line)?;
-            let width = line
-                .get(diagnostic.range.start.byte..)?
-                .chars()
-                .next()
-                .filter(|&scalar| scalar != '\n')?
-                .len_utf8();
-            Some((start..start + width, diagnostic.severity))
-        })
+    let ranges = items.iter().filter_map(|diagnostic| {
+        let (start, end) = (diagnostic.range.start, diagnostic.range.end);
+        if key(start) < key(end) {
+            return Some((start, end, diagnostic.severity));
+        }
+        let line = buffer.line(start.line)?;
+        let width = line
+            .get(start.byte..)?
+            .chars()
+            .next()
+            .filter(|&scalar| scalar != '\n')?
+            .len_utf8();
+        let end = Pos {
+            line: start.line,
+            byte: start.byte + width,
+        };
+        Some((start, end, diagnostic.severity))
+    });
+    // Sweep the range boundaries keeping a count of open ranges per
+    // severity; the most severe open one styles each piece.
+    let mut events: Vec<(Pos, bool, DiagnosticSeverity)> = ranges
+        .flat_map(|(start, end, severity)| [(start, true, severity), (end, false, severity)])
         .collect();
-    ranges.sort_unstable_by_key(|(range, _)| range.start);
-    let mut bounds: Vec<usize> = ranges
-        .iter()
-        .flat_map(|(range, _)| [range.start, range.end])
-        .collect();
-    bounds.sort_unstable();
-    bounds.dedup();
+    events.sort_unstable_by_key(|&(at, _, _)| key(at));
+    let mut open = [0usize; 4];
     let mut result: Vec<DiagnosticSpan> = Vec::new();
-    for pair in bounds.windows(2) {
-        let piece = pair[0]..pair[1];
-        let Some(severity) = ranges
-            .iter()
-            .take_while(|(range, _)| range.start < piece.end)
-            .filter(|(range, _)| range.end > piece.start)
-            .map(|&(_, severity)| severity)
-            .min()
-        else {
+    let mut index = 0;
+    while index < events.len() {
+        let at = events[index].0;
+        while index < events.len() && events[index].0 == at {
+            let (_, starts, severity) = events[index];
+            let count = &mut open[severity as usize];
+            *count = if starts { *count + 1 } else { *count - 1 };
+            index += 1;
+        }
+        let Some(&(next, _, _)) = events.get(index) else {
+            break;
+        };
+        let Some(level) = open.iter().position(|&count| count > 0) else {
             continue;
         };
+        let severity = [
+            DiagnosticSeverity::Error,
+            DiagnosticSeverity::Warning,
+            DiagnosticSeverity::Information,
+            DiagnosticSeverity::Hint,
+        ][level];
         match result.last_mut() {
-            Some(last) if last.range.end == piece.start && last.severity == severity => {
-                last.range.end = piece.end;
-            }
+            Some(last) if last.end == at && last.severity == severity => last.end = next,
             _ => result.push(DiagnosticSpan {
-                range: piece,
+                start: at,
+                end: next,
                 severity,
             }),
         }
@@ -681,12 +697,18 @@ fn spans(buffer: &Buffer, items: &[LspDiagnostic]) -> Vec<DiagnosticSpan> {
     result
 }
 
-/// The most severe diagnostic style for `range`, if any span intersects it.
-pub fn diagnostic_at(spans: &[DiagnosticSpan], range: Range<usize>) -> Option<DiagnosticSeverity> {
-    let first = spans.partition_point(|span| span.range.end <= range.start);
+/// The most severe diagnostic style for `bytes` of `line`, if any span
+/// intersects them.
+pub fn diagnostic_at(
+    spans: &[DiagnosticSpan],
+    line: usize,
+    bytes: Range<usize>,
+) -> Option<DiagnosticSeverity> {
+    let (start, end) = ((line, bytes.start), (line, bytes.end));
+    let first = spans.partition_point(|span| key(span.end) <= start);
     spans[first..]
         .iter()
-        .take_while(|span| span.range.start < range.end)
+        .take_while(|span| key(span.start) < end)
         .map(|span| span.severity)
         .min()
 }

@@ -4,6 +4,10 @@
 
 The exit criteria for M0–M5 have been met. Of the 336 checklist items, 330 are complete, and the remaining 6 are recorded as [awaiting human verification](human-verification.md). In a fresh clone of `a88eaf5`, builds with and without extensions, 5 PTY editing and saving cases, and all 10 Criterion cases passed. Performance measurements with a 100 MB file ran each of the 10 cases 100 times. Startup took at most 4.023 ms, loading took at most 524.295 ms, and the highest input-to-render p99 was 2.484 ms. The all-feature Rust tests passed in both a fresh clone and Docker without a controlling terminal, with 2,995 tests across 457 harnesses launched by Cargo. Test summary lines printed by child processes were excluded from the count. `sh scripts/ci.sh` ran to completion with exit code 0. The 4,118 handwritten editing cases and 10,000 edits generated with a fixed seed matched pinned Vim 8.2.3995. The 2 grapheme cluster cases listed as known differences also behaved as specified. Fault injection for normal saves, direct writes, appends, and recovery also succeeded. [Verification record](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/)
 
+## LSP feedback loop (2026-11-30)
+
+Diagnostics, `:lspdiagnostics`, `:lspdiagnext`/`:lspdiagprev`, and `:lspdefinition` work with rust-analyzer; all completion criteria in [the plan](lsp-feedback-loop-plan.md) are met. `scripts/pty-lsp-rust-analyzer.py` passed 5 of 5 consecutive runs, and all 3,062 Rust tests passed.
+
 ## Pre-release verification
 
 In fresh clones of `d5068dd` and `6489440`, `sh scripts/ci.sh` ran to completion with exit status 0, in addition to checks against pinned Vim, builds with and without extensions, editing and saving in a PTY, and performance measurements. All states matched for 10,000 fixed-seed edits. Of the 2,995 Rust tests, 0 failed or were ignored. [Verification record for d5068dd](../target/verification/release-d5068dd93c4788aab64e172d2d1aaca3fb426c8d/) [Verification record for 6489440](../target/verification/release-64894401c27858530a60ca4a78ae49b34c94913a/)

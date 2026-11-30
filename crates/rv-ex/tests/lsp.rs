@@ -117,7 +117,13 @@ fn published_diagnostics_are_drawn_for_the_current_version() {
         .unwrap()
         .buffer_id();
     let spans = editor.diagnostic_spans(id, editor.buffer()).expect("spans");
-    assert_eq!(spans[0].range, 12 + 17..12 + 25);
+    assert_eq!(
+        (spans[0].start, spans[0].end),
+        (
+            rv_core::Pos { line: 1, byte: 17 },
+            rv_core::Pos { line: 1, byte: 25 }
+        )
+    );
 }
 
 fn keys(editor: &mut Editor, input: &str) {
@@ -162,7 +168,10 @@ fn span_text(editor: &Editor) -> Vec<String> {
         .diagnostic_spans(id, editor.buffer())
         .unwrap_or_default()
         .iter()
-        .map(|span| text[span.range.clone()].to_owned())
+        .map(|span| {
+            let at = |pos: rv_core::Pos| editor.buffer().pos_to_byte(pos).unwrap();
+            text[at(span.start)..at(span.end)].to_owned()
+        })
         .collect()
 }
 
