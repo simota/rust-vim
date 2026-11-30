@@ -1,0 +1,65 @@
+" rust-vim configuration example
+"
+" Install:  cp examples/init.vim ~/.config/rust-vim/init.vim
+" Try:      rust-vim -u examples/init.vim <file>
+"
+" Extensions are not configured here; build with
+"   cargo install --path crates/rust-vim --locked --features syntax,lsp,lua
+" and enable them per launch:
+"   syntax  tree-sitter highlighting is automatic for .rs files
+"   lsp     RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs  (then :lsphover)
+"   lua     RUST_VIM_LUA=~/.config/rust-vim/hooks.lua rust-vim <file>
+
+" Buffers and files
+set hidden
+set autoread
+set fileformats=unix,dos
+set fileencodings=utf-8,cp932,euc-jp,latin1
+set viminfo='1000,<100,s10,h
+set history=1000
+
+" Display
+set number
+set cursorline
+set ruler
+set laststatus=2
+set showtabline=2
+set showmode
+set report=0
+
+" Indentation
+set expandtab
+set tabstop=4
+set shiftwidth=4
+set backspace=indent,eol,start
+set nojoinspaces
+set nostartofline
+
+" Search
+set incsearch
+set hlsearch
+set ignorecase
+set smartcase
+set wrapscan
+
+" Command-line completion
+set wildmenu
+set wildmode=longest:full,full
+set wildignore=*.o,*.obj,*.swp,*/.git/*,*/target/*
+
+" Windows
+set splitbelow
+set splitright
+
+" Key timing
+set timeout
+set timeoutlen=500
+set ttimeout
+set ttimeoutlen=10
+
+" Mappings
+nnoremap Y y$
+nnoremap <C-h> <C-w>h
+nnoremap <C-j> <C-w>j
+nnoremap <C-k> <C-w>k
+nnoremap <C-l> <C-w>l
