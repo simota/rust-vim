@@ -92,6 +92,12 @@ fn chunks(snapshot: &Snapshot, mut bytes: Range<usize>) -> impl Iterator<Item = 
 }
 
 fn highlight_kind(name: &str) -> Option<HighlightKind> {
+    match name {
+        "text.title" => return Some(HighlightKind::Keyword),
+        "text.literal" => return Some(HighlightKind::String),
+        "text.uri" | "text.reference" => return Some(HighlightKind::Constant),
+        _ => {}
+    }
     Some(match name.split('.').next()? {
         "comment" => HighlightKind::Comment,
         "string" => HighlightKind::String,

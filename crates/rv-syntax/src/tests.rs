@@ -1,11 +1,11 @@
 use super::*;
-use rv_core::Buffer;
+use rv_core::{Buffer, HighlightKind};
 
 const SOURCE: &str = "fn kept() {}\nfn replaced() { old(); }\nfn tail() {}\n";
 
 #[test]
 fn edits_reuse_an_unchanged_subtree() {
-    let mut syntax = SyntaxParser::rust().unwrap();
+    let mut syntax = SyntaxParser::new(Language::Rust).unwrap();
     let baseline = Buffer::new(SOURCE.into()).snapshot();
     assert!(syntax.reparse(&baseline, None, || false));
     let original_node = syntax.state.as_ref().unwrap().tree.root_node();
@@ -28,7 +28,7 @@ fn edits_reuse_an_unchanged_subtree() {
         SOURCE.len() + replacement.len() - 3
     );
 
-    let mut fresh = SyntaxParser::rust().unwrap();
+    let mut fresh = SyntaxParser::new(Language::Rust).unwrap();
     assert!(fresh.reparse(&edited, None, || false));
     assert_eq!(
         changed_node.to_sexp(),
@@ -38,7 +38,7 @@ fn edits_reuse_an_unchanged_subtree() {
 
 #[test]
 fn a_replacement_with_an_unrelated_baseline_is_parsed_from_scratch() {
-    let mut syntax = SyntaxParser::rust().unwrap();
+    let mut syntax = SyntaxParser::new(Language::Rust).unwrap();
     let baseline = Buffer::new(SOURCE.into()).snapshot();
     assert!(syntax.reparse(&baseline, None, || false));
     let unrelated = Buffer::new("fn unrelated() {}".into()).snapshot();
@@ -54,7 +54,7 @@ fn a_replacement_with_an_unrelated_baseline_is_parsed_from_scratch() {
 fn cancellation_keeps_the_last_completed_tree_and_resets_the_parser() {
     use std::cell::Cell;
 
-    let mut syntax = SyntaxParser::rust().unwrap();
+    let mut syntax = SyntaxParser::new(Language::Rust).unwrap();
     let baseline = Buffer::new(SOURCE.into()).snapshot();
     let edited = Buffer::new("const KEY: u8 = 0;\n".repeat(5_000)).snapshot();
     assert!(syntax.reparse(&baseline, None, || false));
@@ -102,7 +102,7 @@ fn multiline_transaction_uses_the_same_points_as_a_full_parse() {
             text: ".len()".into(),
         },
     ];
-    let mut incremental = SyntaxParser::rust().unwrap();
+    let mut incremental = SyntaxParser::new(Language::Rust).unwrap();
     assert!(incremental.reparse(&before, None, || false));
     let notice = buffer.apply(Transaction {
         edits,
@@ -114,7 +114,7 @@ fn multiline_transaction_uses_the_same_points_as_a_full_parse() {
     let after = buffer.snapshot();
     assert!(incremental.reparse(&after, Some((&before, &notice.edits)), || false));
 
-    let mut full = SyntaxParser::rust().unwrap();
+    let mut full = SyntaxParser::new(Language::Rust).unwrap();
     assert!(full.reparse(&after, None, || false));
     let tree = |parser: &SyntaxParser| {
         let root = parser.state.as_ref().unwrap().tree.root_node();
@@ -131,7 +131,7 @@ fn highlights_only_requested_bytes_including_edges_inside_a_comment() {
     let source =
         "fn first() {}\n/* block comment */\nfn second() { let n = 23; let s = \"日本\"; }\n";
     let snapshot = Buffer::new(source.into()).snapshot();
-    let mut parser = SyntaxParser::rust().unwrap();
+    let mut parser = SyntaxParser::new(Language::Rust).unwrap();
     assert!(parser.reparse(&snapshot, None, || false));
     let block_text = source.find("block").unwrap();
     let start = source.find("fn second").unwrap();
@@ -154,7 +154,7 @@ fn highlights_only_requested_bytes_including_edges_inside_a_comment() {
 #[test]
 fn a_cancelled_highlight_query_publishes_no_partial_spans() {
     let snapshot = Buffer::new("fn kept() {}".into()).snapshot();
-    let mut parser = SyntaxParser::rust().unwrap();
+    let mut parser = SyntaxParser::new(Language::Rust).unwrap();
     assert!(parser.reparse(&snapshot, None, || false));
     let range = 0..snapshot.len_bytes();
     assert!(
@@ -167,4 +167,114 @@ fn a_cancelled_highlight_query_publishes_no_partial_spans() {
             .highlights(std::slice::from_ref(&range), || false)
             .is_some()
     );
+}
+
+fn assert_styles(language: Language, source: &str, want: &[(&str, Option<HighlightKind>)]) {
+    let snapshot = Buffer::new(source.into()).snapshot();
+    let mut parser = SyntaxParser::new(language).unwrap();
+    assert!(parser.reparse(&snapshot, None, || false));
+    let root = parser.state.as_ref().unwrap().tree.root_node();
+    assert!(!root.has_error(), "{language:?}: {}", root.to_sexp());
+    let range = 0..source.len();
+    let highlights = parser
+        .highlights(std::slice::from_ref(&range), || false)
+        .unwrap();
+    for &(fragment, kind) in want {
+        let start = source.find(fragment).unwrap();
+        assert_eq!(
+            highlights.intersecting(start..start + fragment.len()),
+            kind,
+            "{language:?} {fragment:?}"
+        );
+    }
+}
+
+#[test]
+fn every_language_parses_and_highlights_its_own_syntax() {
+    use HighlightKind::{Comment, Function, Keyword, String, Type};
+
+    assert_styles(
+        Language::Python,
+        "# note\ndef area(r):\n    return \"pi\"\n",
+        &[
+            ("note", Some(Comment)),
+            ("def", Some(Keyword)),
+            ("area", Some(Function)),
+            ("\"pi\"", Some(String)),
+        ],
+    );
+    assert_styles(
+        Language::JavaScript,
+        "// note\nfunction area(r) { return <b>{'pi'}</b>; }\n",
+        &[
+            ("note", Some(Comment)),
+            ("function", Some(Keyword)),
+            ("area", Some(Function)),
+            ("'pi'", Some(String)),
+        ],
+    );
+    assert_styles(
+        Language::TypeScript,
+        "// note\nfunction area(r: Shape): number { return 'pi'.length; }\n",
+        &[
+            ("note", Some(Comment)),
+            ("function", Some(Keyword)),
+            ("area", Some(Function)),
+            ("Shape", Some(Type)),
+            ("'pi'", Some(String)),
+        ],
+    );
+    assert_styles(
+        Language::Tsx,
+        "const view = (s: Shape) => <b>{'pi'}</b>;\n",
+        &[
+            ("const", Some(Keyword)),
+            ("Shape", Some(Type)),
+            ("'pi'", Some(String)),
+        ],
+    );
+    assert_styles(
+        Language::Go,
+        "package main\n// note\nfunc area(r Shape) string { return \"pi\" }\n",
+        &[
+            ("note", Some(Comment)),
+            ("func", Some(Keyword)),
+            ("area", Some(Function)),
+            ("Shape", Some(Type)),
+            ("\"pi\"", Some(String)),
+        ],
+    );
+    assert_styles(
+        Language::Markdown,
+        "# Title\n\nBody\n\n```\ncode\n```\n",
+        &[
+            ("Title", Some(Keyword)),
+            ("Body", None),
+            ("code", Some(String)),
+        ],
+    );
+}
+
+#[test]
+fn file_extensions_choose_the_grammar() {
+    for (extension, want) in [
+        ("rs", Some(Language::Rust)),
+        ("py", Some(Language::Python)),
+        ("pyi", Some(Language::Python)),
+        ("js", Some(Language::JavaScript)),
+        ("mjs", Some(Language::JavaScript)),
+        ("cjs", Some(Language::JavaScript)),
+        ("jsx", Some(Language::JavaScript)),
+        ("ts", Some(Language::TypeScript)),
+        ("mts", Some(Language::TypeScript)),
+        ("cts", Some(Language::TypeScript)),
+        ("tsx", Some(Language::Tsx)),
+        ("go", Some(Language::Go)),
+        ("md", Some(Language::Markdown)),
+        ("markdown", Some(Language::Markdown)),
+        ("txt", None),
+        ("RS", None),
+    ] {
+        assert_eq!(Language::from_extension(extension), want, "{extension}");
+    }
 }

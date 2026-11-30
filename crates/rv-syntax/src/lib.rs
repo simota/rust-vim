@@ -11,27 +11,89 @@ struct Parsed {
     tree: Tree,
 }
 
+/// A grammar the syntax worker can parse, chosen by file extension.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Language {
+    Rust,
+    Python,
+    JavaScript,
+    TypeScript,
+    Tsx,
+    Go,
+    Markdown,
+}
+
+impl Language {
+    pub fn from_extension(extension: &str) -> Option<Self> {
+        Some(match extension {
+            "rs" => Self::Rust,
+            "py" | "pyi" => Self::Python,
+            "js" | "mjs" | "cjs" | "jsx" => Self::JavaScript,
+            "ts" | "mts" | "cts" => Self::TypeScript,
+            "tsx" => Self::Tsx,
+            "go" => Self::Go,
+            "md" | "markdown" => Self::Markdown,
+            _ => return None,
+        })
+    }
+
+    fn grammar(self) -> (tree_sitter::Language, String) {
+        use tree_sitter_javascript::{HIGHLIGHT_QUERY as JS, JSX_HIGHLIGHT_QUERY as JSX};
+        use tree_sitter_typescript::HIGHLIGHTS_QUERY as TS;
+        let (language, queries): (tree_sitter::Language, &[&str]) = match self {
+            Self::Rust => (
+                tree_sitter_rust::LANGUAGE.into(),
+                &[tree_sitter_rust::HIGHLIGHTS_QUERY],
+            ),
+            Self::Python => (
+                tree_sitter_python::LANGUAGE.into(),
+                &[tree_sitter_python::HIGHLIGHTS_QUERY],
+            ),
+            Self::JavaScript => (tree_sitter_javascript::LANGUAGE.into(), &[JS, JSX]),
+            Self::TypeScript => (
+                tree_sitter_typescript::LANGUAGE_TYPESCRIPT.into(),
+                &[TS, JS],
+            ),
+            Self::Tsx => (tree_sitter_typescript::LANGUAGE_TSX.into(), &[TS, JS, JSX]),
+            Self::Go => (
+                tree_sitter_go::LANGUAGE.into(),
+                &[tree_sitter_go::HIGHLIGHTS_QUERY],
+            ),
+            Self::Markdown => (
+                tree_sitter_md::LANGUAGE.into(),
+                &[tree_sitter_md::HIGHLIGHT_QUERY_BLOCK],
+            ),
+        };
+        (language, queries.join("\n"))
+    }
+}
+
 /// A parser and its last completed tree for one document.
 pub struct SyntaxParser {
+    language: Language,
     parser: Parser,
     query: Query,
     state: Option<Parsed>,
 }
 
 impl SyntaxParser {
-    pub fn rust() -> Result<Self, String> {
-        let language = tree_sitter_rust::LANGUAGE.into();
+    pub fn new(language: Language) -> Result<Self, String> {
+        let (grammar, query) = language.grammar();
         let mut parser = Parser::new();
         parser
-            .set_language(&language)
+            .set_language(&grammar)
             .map_err(|error| error.to_string())?;
-        let query = Query::new(&language, tree_sitter_rust::HIGHLIGHTS_QUERY)
-            .map_err(|error| error.to_string())?;
+        let query = Query::new(&grammar, &query).map_err(|error| error.to_string())?;
         Ok(Self {
+            language,
             parser,
             query,
             state: None,
         })
+    }
+
+    pub fn language(&self) -> Language {
+        self.language
     }
 
     pub fn baseline(&self) -> Option<&Snapshot> {

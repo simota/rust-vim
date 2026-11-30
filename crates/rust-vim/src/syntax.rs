@@ -1,8 +1,8 @@
-//! One worker owns the trees for the currently drawn Rust buffers.
+//! One worker owns the trees for the currently drawn buffers in a known language.
 
 use rv_core::{Edit, JournalNotice, Snapshot};
 use rv_engine::{BufferId, Editor, Effect, Event, SyntaxRequest};
-use rv_syntax::SyntaxParser;
+use rv_syntax::{Language, SyntaxParser};
 use std::{
     cell::RefCell,
     collections::{HashMap, VecDeque},
@@ -26,6 +26,7 @@ struct ChangeBatch {
 
 struct Work {
     request: SyntaxRequest,
+    language: Language,
     changes: Vec<Arc<ChangeBatch>>,
     cancelled: Arc<AtomicBool>,
 }
@@ -91,22 +92,23 @@ impl SyntaxService {
     }
 
     pub(crate) fn refresh(&self, editor: &mut Editor, frame: &rv_view::Frame) {
-        let mut viewports = Vec::<(BufferId, Vec<_>)>::new();
+        let mut viewports = Vec::<(BufferId, Language, Vec<_>)>::new();
         for (buffer, bytes) in frame.syntax_viewports() {
-            if editor
+            let Some(language) = editor
                 .syntax_path(*buffer)
                 .and_then(std::path::Path::extension)
-                != Some(std::ffi::OsStr::new("rs"))
-            {
+                .and_then(std::ffi::OsStr::to_str)
+                .and_then(Language::from_extension)
+            else {
                 continue;
-            }
-            if let Some((_, ranges)) = viewports.iter_mut().find(|(id, _)| id == buffer) {
+            };
+            if let Some((_, _, ranges)) = viewports.iter_mut().find(|(id, _, _)| id == buffer) {
                 ranges.push(bytes.clone());
             } else {
-                viewports.push((*buffer, vec![bytes.clone()]));
+                viewports.push((*buffer, language, vec![bytes.clone()]));
             }
         }
-        let live: Vec<_> = viewports.iter().map(|(id, _)| *id).collect();
+        let live: Vec<_> = viewports.iter().map(|(id, _, _)| *id).collect();
         editor.retain_visible_syntax(&live);
         let mut history = self.history.borrow_mut();
         history.retain(|id, _| live.contains(id));
@@ -129,7 +131,7 @@ impl SyntaxService {
             queue.retain(|work| live.contains(&work.request.buffer));
             state.prune = true;
         }
-        for (buffer, ranges) in viewports {
+        for (buffer, language, ranges) in viewports {
             let history = history.entry(buffer).or_default();
             let Some(Effect::ParseSyntax(request)) = editor.request_syntax(buffer, ranges) else {
                 continue;
@@ -141,6 +143,7 @@ impl SyntaxService {
             state.queue.retain(|work| work.request.buffer != buffer);
             state.queue.push_back(Work {
                 request,
+                language,
                 changes: history.iter().cloned().collect(),
                 cancelled,
             });
@@ -218,7 +221,7 @@ fn changes_since(
 }
 
 fn run(mailbox: &Mailbox, events: &mpsc::Sender<io::Result<Event>>) {
-    let mut documents = HashMap::new();
+    let mut documents = HashMap::<BufferId, SyntaxParser>::new();
     loop {
         let work = {
             let state = mailbox.state.lock().expect("syntax queue");
@@ -243,12 +246,16 @@ fn run(mailbox: &Mailbox, events: &mpsc::Sender<io::Result<Event>>) {
         }
         let request = &work.request;
         let parser = match documents.entry(request.buffer) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let Ok(parser) = SyntaxParser::rust() else {
+            std::collections::hash_map::Entry::Occupied(entry)
+                if entry.get().language() == work.language =>
+            {
+                entry.into_mut()
+            }
+            entry => {
+                let Ok(parser) = SyntaxParser::new(work.language) else {
                     continue;
                 };
-                entry.insert(parser)
+                entry.insert_entry(parser).into_mut()
             }
         };
         let baseline = parser.baseline().cloned();

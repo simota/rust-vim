@@ -6,7 +6,8 @@
 " Extensions are not configured here; build with
 "   cargo install --path crates/rust-vim --locked --features syntax,lsp,lua
 " and enable them per launch:
-"   syntax  tree-sitter highlighting is automatic for .rs files
+"   syntax  tree-sitter highlighting is automatic for Rust, Python, JavaScript,
+"           TypeScript, Go and Markdown files
 "   lsp     RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs
 "           diagnostics are underlined; see the LSP mappings below
 "   lua     RUST_VIM_LUA=~/.config/rust-vim/hooks.lua rust-vim <file>

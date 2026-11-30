@@ -2528,3 +2528,7 @@ Use the design's `tree-sitter` 0.27.1 and pin official `tree-sitter-rust` 0.24.2
 ## Golden test observation scope
 
 The editing DSL observes text and the logical cursor. If rendering breaks in a narrow terminal while both remain the same, or if actual saved bytes differ, also pin observations at the terminal or file reached by the reproduction. Capture expected values for reference-matched behavior from Vim 8.2.3995 and also run the original differential tests. Check how expected values change when updating the reference Vim.
+
+## 2026-12-01 More grammars
+
+Add the official tree-sitter grammars for Python 0.25.0, JavaScript 0.25.0, TypeScript 0.23.2, Go 0.25.0 and Markdown (`tree-sitter-md`) 0.5.4, pinned like the Rust grammar and chosen by file extension. TypeScript and TSX use the TypeScript query followed by the JavaScript one, which the TypeScript grammar extends; JavaScript and TSX add the JSX query. Markdown parses only the block grammar: headings, code blocks and link destinations are highlighted, while inline emphasis and code spans, which need the separate inline grammar over each inline range, are not. Its `text.*` captures map to the existing kinds (title to keyword, literal to string, URI and reference to constant), so no new highlight groups are needed. A buffer whose extension changes to another language gets a new parser.
