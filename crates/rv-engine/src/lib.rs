@@ -134,6 +134,7 @@ pub use loading::{
 pub struct RequestId(pub u64);
 mod insert;
 mod insert_wrap;
+mod intro;
 mod jumplist;
 mod marks;
 mod modeline;
@@ -648,6 +649,7 @@ pub struct Editor {
     clipboard_owners: std::collections::HashMap<Clipboard, RequestId>,
     startup_argument: Option<(BufferId, std::path::PathBuf)>,
     startup_arguments: Vec<std::path::PathBuf>,
+    intro: Option<(BufferId, u64)>,
     oldfiles: Vec<std::path::PathBuf>,
     startup_load_effects: Vec<Effect>,
     pending_load: Option<loading::PendingLoad>,
@@ -849,6 +851,7 @@ impl Default for Editor {
             clipboard_owners: std::collections::HashMap::new(),
             startup_argument: None,
             startup_arguments: Vec::new(),
+            intro: None,
             oldfiles: Vec::new(),
             startup_load_effects: Vec::new(),
             pending_load: None,

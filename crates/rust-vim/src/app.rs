@@ -660,6 +660,9 @@ pub fn run(
             .expect("viminfofile option");
     }
     let file = arguments.first().cloned();
+    if arguments.is_empty() {
+        editor.show_intro();
+    }
     editor.set_startup_arguments(arguments);
     editor.set_oldfiles(Vec::new());
     editor.set_startup_file_report_name(file.clone());

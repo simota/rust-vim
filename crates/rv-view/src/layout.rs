@@ -1,5 +1,6 @@
 mod acknowledgement;
 mod index;
+mod intro;
 mod message;
 mod range_question;
 mod ruler;
@@ -1652,6 +1653,7 @@ pub struct Renderer {
     resized_viewport: Option<ResizedViewport>,
     startup_command_line: bool,
     history_viewport_identity: std::rc::Weak<()>,
+    intro_dismissed: bool,
 }
 impl Renderer {
     /// The first command typed at an initial hit-return starts on a blank screen.
@@ -1823,6 +1825,7 @@ impl Renderer {
         frame: &mut Frame,
         background: Option<&Frame>,
     ) {
+        self.intro_dismissed |= !editor.intro_visible();
         if !uses_classic_layout(editor) {
             crate::render(editor, frame);
             return;
@@ -1853,6 +1856,9 @@ impl Renderer {
             None,
         );
         self.screen_cache.paint(editor, frame);
+        if !self.intro_dismissed {
+            intro::paint(editor, frame);
+        }
         if editor.command_line().is_some() {
             self.message_background.remember(frame);
         }
