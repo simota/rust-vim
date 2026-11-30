@@ -978,6 +978,7 @@ impl Editor {
                         }
                         self.saved_versions
                             .insert(pending.buffer, pending.state_version);
+                        self.note_lsp_save(pending.buffer);
                         if self
                             .saved_file_options
                             .get(&pending.buffer)

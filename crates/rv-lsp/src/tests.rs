@@ -199,3 +199,317 @@ fn an_explicit_utf8_server_receives_byte_columns() {
     };
     assert_eq!(hover["params"]["position"], json!({"line":0,"character":4}));
 }
+
+mod feedback {
+    use super::*;
+    use rv_core::{
+        DiagnosticSeverity, Edit, LspDocument, LspLocation, LspMessage, LspRequest, MarkPolicy,
+        Transaction, UndoSave,
+    };
+    use serde_json::{Value, json};
+
+    const URI: &str = "file:///work/main.rs";
+
+    fn ready_client(encoding: &str, save: bool) -> Client {
+        let mut client = Client::default();
+        let boot = client.start(None).unwrap();
+        let capabilities = boot["params"]["capabilities"]["textDocument"].clone();
+        assert_eq!(capabilities["publishDiagnostics"]["versionSupport"], true);
+        assert_eq!(capabilities["definition"]["linkSupport"], true);
+        let mut sync = json!({"openClose": true, "change": 1});
+        if save {
+            sync["save"] = json!({});
+        }
+        client.receive(json!({
+            "jsonrpc": "2.0", "id": boot["id"],
+            "result": {"capabilities": {"positionEncoding": encoding, "textDocumentSync": sync}}
+        }));
+        client
+    }
+
+    fn document(buffer: &Buffer) -> LspDocument {
+        LspDocument {
+            uri: URI.into(),
+            language: "rust".into(),
+            snapshot: buffer.snapshot(),
+        }
+    }
+
+    fn insert(buffer: &mut Buffer, at: usize, text: &str) {
+        buffer.apply(Transaction {
+            edits: vec![Edit {
+                range: at..at,
+                text: text.into(),
+            }],
+            mark_policy: MarkPolicy::Text,
+            undo_save: UndoSave::Save,
+            cursor_before: Pos::default(),
+            cursor_after: Pos::default(),
+        });
+    }
+
+    fn publish(version: Option<u64>, diagnostics: Value) -> Value {
+        let mut params = json!({"uri": URI, "diagnostics": diagnostics});
+        if let Some(version) = version {
+            params["version"] = json!(version);
+        }
+        json!({"jsonrpc": "2.0", "method": "textDocument/publishDiagnostics", "params": params})
+    }
+
+    fn raw(line: u32, start: u32, end: u32, message: &str) -> Value {
+        json!({
+            "range": {"start": {"line": line, "character": start},
+                      "end": {"line": line, "character": end}},
+            "severity": 1, "source": "rustc", "message": message
+        })
+    }
+
+    fn diagnostics(actions: Vec<Action>) -> (Option<u64>, Vec<rv_core::LspDiagnostic>) {
+        let [
+            Action::Event(LspMessage::Diagnostics {
+                version,
+                diagnostics,
+                ..
+            }),
+        ] = actions.as_slice()
+        else {
+            panic!("{actions:?}")
+        };
+        (*version, diagnostics.clone())
+    }
+
+    fn at(line: usize, byte: usize) -> Pos {
+        Pos { line, byte }
+    }
+
+    #[test]
+    fn utf16_diagnostics_decode_japanese_columns_and_clamp_to_the_text() {
+        let mut client = ready_client("utf-16", false);
+        let buffer = Buffer::new("let 日本 = x;\nend\n".into());
+        client.request(LspRequest::Track(document(&buffer)));
+        let (version, items) = diagnostics(client.receive(publish(
+            Some(0),
+            json!([
+                raw(0, 4, 6, "names"),
+                {"range": {"start": {"line": 1, "character": 1}, "end": {"line": 9, "character": 0}},
+                 "severity": 2, "message": "past the end"},
+            ]),
+        )));
+        assert_eq!(version, Some(0));
+        assert_eq!(items[0].range, at(0, 4)..at(0, 10));
+        assert_eq!(items[0].severity, DiagnosticSeverity::Error);
+        assert_eq!(items[0].source.as_deref(), Some("rustc"));
+        assert_eq!(items[1].range, at(1, 1)..at(2, 0));
+        assert_eq!(items[1].severity, DiagnosticSeverity::Warning);
+        assert!(items.iter().all(|item| item.earlier.is_none()));
+    }
+
+    #[test]
+    fn a_publication_uses_the_text_of_its_version_or_is_dropped() {
+        let mut client = ready_client("utf-8", false);
+        let mut buffer = Buffer::new("aaaa\nbbbb\n".into());
+        client.request(LspRequest::Track(document(&buffer)));
+        let opened = buffer.version();
+        insert(&mut buffer, 0, "日本\n");
+        client.request(LspRequest::Track(document(&buffer)));
+        // Line 0 of the opened text is `aaaa`; its column 2 is a byte offset.
+        let (version, items) =
+            diagnostics(client.receive(publish(Some(opened), json!([raw(0, 2, 3, "a")]))));
+        assert_eq!(version, Some(opened));
+        assert_eq!(items[0].range, at(0, 2)..at(0, 3));
+        // Without a version the latest text is used.
+        let (version, _) = diagnostics(client.receive(publish(None, json!([raw(0, 3, 6, "b")]))));
+        assert_eq!(version, Some(buffer.version()));
+        // A version the client never sent cannot be positioned.
+        assert!(
+            client
+                .receive(publish(Some(99), json!([raw(0, 0, 1, "c")])))
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn untracked_documents_keep_raw_diagnostics_until_opened() {
+        let mut client = ready_client("utf-8", false);
+        assert!(
+            client
+                .receive(publish(None, json!([raw(1, 0, 2, "later")])))
+                .is_empty()
+        );
+        let buffer = Buffer::new("x\nyy\n".into());
+        let actions = client.request(LspRequest::Track(document(&buffer)));
+        let [
+            Action::Send(open),
+            Action::Event(LspMessage::Diagnostics {
+                version,
+                diagnostics,
+                ..
+            }),
+        ] = actions.as_slice()
+        else {
+            panic!("{actions:?}")
+        };
+        assert_eq!(open["method"], "textDocument/didOpen");
+        assert_eq!(*version, Some(buffer.version()));
+        assert_eq!(diagnostics[0].range, at(1, 0)..at(1, 2));
+        client.request(LspRequest::Close { uri: URI.into() });
+        let (version, items) = diagnostics_of(client.receive(publish(None, json!([]))));
+        assert_eq!((version, items.len()), (None, 0));
+    }
+
+    fn diagnostics_of(actions: Vec<Action>) -> (Option<u64>, Vec<rv_core::LspDiagnostic>) {
+        diagnostics(actions)
+    }
+
+    #[test]
+    fn re_sent_diagnostics_point_back_to_their_first_version_until_saved() {
+        let mut client = ready_client("utf-8", true);
+        let mut buffer = Buffer::new("fn main() {\n    let x: u32 = \"s\";\n}\n".into());
+        client.request(LspRequest::Track(document(&buffer)));
+        let first = buffer.version();
+        let error = raw(1, 17, 20, "mismatched types");
+        let (_, items) = diagnostics(client.receive(publish(Some(first), json!([error]))));
+        assert!(items[0].earlier.is_none());
+        insert(&mut buffer, 0, "// one\n// two\n");
+        client.request(LspRequest::Track(document(&buffer)));
+        // The server re-sends the old result under the new version.
+        let (version, items) =
+            diagnostics(client.receive(publish(Some(buffer.version()), json!([error.clone()]))));
+        assert_eq!(version, Some(buffer.version()));
+        assert_eq!(items[0].range, at(1, 6)..at(1, 6));
+        assert_eq!(items[0].earlier, Some((first, at(1, 17)..at(1, 20))));
+
+        let saved = client.request(LspRequest::Saved { uri: URI.into() });
+        let [Action::Send(notification)] = saved.as_slice() else {
+            panic!("{saved:?}")
+        };
+        assert_eq!(notification["method"], "textDocument/didSave");
+        assert_eq!(notification["params"]["textDocument"]["uri"], URI);
+        let (_, items) = diagnostics(client.receive(publish(
+            Some(buffer.version()),
+            json!([raw(3, 17, 20, "mismatched types")]),
+        )));
+        assert!(items[0].earlier.is_none());
+    }
+
+    #[test]
+    fn results_that_only_fit_the_saved_text_point_back_to_it() {
+        let mut client = ready_client("utf-8", false);
+        let mut buffer =
+            Buffer::new("mod util;\n\nfn main() {\n    let x: u32 = \"s\";\n}\n".into());
+        client.request(LspRequest::Track(document(&buffer)));
+        let opened = buffer.version();
+        insert(&mut buffer, 0, "// one\n// two\n");
+        client.request(LspRequest::Track(document(&buffer)));
+        // `cargo check` ran on the file: line 3 column 17 is the string there,
+        // but line 3 of the edited text is empty.
+        let (_, items) = diagnostics(client.receive(publish(
+            Some(buffer.version()),
+            json!([
+                raw(3, 17, 20, "mismatched types"),
+                raw(0, 0, 2, "fits both")
+            ]),
+        )));
+        assert_eq!(items[0].range, at(0, 0)..at(0, 2));
+        assert!(
+            items[0].earlier.is_none(),
+            "a position valid in both texts is trusted"
+        );
+        assert_eq!(items[1].range, at(3, 0)..at(3, 0));
+        assert_eq!(items[1].earlier, Some((opened, at(3, 17)..at(3, 20))));
+        // Without the save capability no notification is sent.
+        assert!(
+            client
+                .request(LspRequest::Saved { uri: URI.into() })
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn definitions_accept_every_response_shape_and_drop_stale_replies() {
+        let mut client = ready_client("utf-16", false);
+        let mut buffer = Buffer::new("helper();\n".into());
+        let request = |client: &mut Client, buffer: &Buffer, ticket| {
+            let actions = client.request(LspRequest::Definition {
+                document: document(buffer),
+                request: ticket,
+                position: at(0, 2),
+            });
+            let message = actions
+                .iter()
+                .find_map(|action| match action {
+                    Action::Send(message) if message["method"] == "textDocument/definition" => {
+                        Some(message.clone())
+                    }
+                    _ => None,
+                })
+                .expect("definition request");
+            assert_eq!(
+                message["params"]["position"],
+                json!({"line":0,"character":2})
+            );
+            message["id"].clone()
+        };
+        let target = |line, character| {
+            json!({"uri": "file:///work/util.rs",
+                   "range": {"start": {"line": line, "character": character},
+                             "end": {"line": line, "character": character + 1}}})
+        };
+        let location = |line, character| LspLocation {
+            uri: "file:///work/util.rs".into(),
+            line,
+            character,
+            utf16: true,
+        };
+        for (ticket, result, expected) in [
+            (1, target(3, 7), vec![location(3, 7)]),
+            (
+                2,
+                json!([target(1, 0), target(2, 4)]),
+                vec![location(1, 0), location(2, 4)],
+            ),
+            (
+                3,
+                json!([{"targetUri": "file:///work/util.rs",
+                        "targetRange": {"start": {"line": 0, "character": 0}, "end": {"line": 5, "character": 1}},
+                        "targetSelectionRange": {"start": {"line": 1, "character": 7}, "end": {"line": 1, "character": 13}}}]),
+                vec![location(1, 7)],
+            ),
+            (4, Value::Null, vec![]),
+        ] {
+            let id = request(&mut client, &buffer, ticket);
+            let reply = client.receive(json!({"jsonrpc": "2.0", "id": id, "result": result}));
+            let [
+                Action::Event(LspMessage::Definition {
+                    request,
+                    uri,
+                    version,
+                    locations,
+                }),
+            ] = reply.as_slice()
+            else {
+                panic!("{reply:?}")
+            };
+            assert_eq!(
+                (*request, uri.as_str(), *version),
+                (ticket, URI, buffer.version())
+            );
+            assert_eq!(*locations, expected);
+        }
+        let id = request(&mut client, &buffer, 5);
+        insert(&mut buffer, 0, "x");
+        client.request(LspRequest::Track(document(&buffer)));
+        assert!(
+            client
+                .receive(json!({"jsonrpc": "2.0", "id": id, "result": target(0, 0)}))
+                .is_empty()
+        );
+        let id = request(&mut client, &buffer, 6);
+        let failed = client.receive(json!({"jsonrpc": "2.0", "id": id,
+            "error": {"code": -32603, "message": "no index"}}));
+        let [Action::Event(LspMessage::Error { message })] = failed.as_slice() else {
+            panic!("{failed:?}")
+        };
+        assert_eq!(message, "no index");
+    }
+}

@@ -12,7 +12,10 @@ mod edit_coordinates;
 mod lsp;
 pub use byte_text::ByteText;
 pub use edit_coordinates::EditCoordinates;
-pub use lsp::{LspDocument, LspMessage, LspRequest, file_uri};
+pub use lsp::{
+    DiagnosticSeverity, LspDiagnostic, LspDocument, LspLocation, LspMessage, LspRequest,
+    decode_lsp_column, file_path_from_uri, file_uri,
+};
 mod file;
 mod global_lines;
 mod highlights;
@@ -147,6 +150,22 @@ impl LineChanges {
         }
         self.end = self.end.max(later.end);
         self.line_delta += later.line_delta;
+    }
+
+    /// Map the old lines `first..=last` to the new coordinates when none of
+    /// them was edited. Returns `None` when the span touches the edited region.
+    pub fn map_unchanged(&self, first: usize, last: usize) -> Option<(usize, usize)> {
+        let old_end = self.end.checked_add_signed(-self.line_delta)?;
+        if last < self.first {
+            Some((first, last))
+        } else if first >= old_end && old_end >= self.first {
+            Some((
+                first.checked_add_signed(self.line_delta)?,
+                last.checked_add_signed(self.line_delta)?,
+            ))
+        } else {
+            None
+        }
     }
 }
 
@@ -320,12 +339,57 @@ pub struct Buffer {
     undo: undo::UndoTree,
     last_change: Option<(Snapshot, Pos)>,
     line_changes: Option<LineChanges>,
+    anchor: AnchorState,
     marks: BTreeMap<char, Pos>,
     jump_positions: Vec<NativePos>,
     view_positions: Vec<ViewPosition>,
     journal_notices: Option<Vec<JournalNotice>>,
     rope: Rope,
     version: u64,
+}
+
+/// Line edits recorded for one consumer that carries positions across versions.
+///
+/// `instance` identifies the `Buffer` value that produced the edits. A replaced
+/// buffer has a different instance even when its version number repeats, so a
+/// consumer can tell continued history from unrelated text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AnchorChanges {
+    pub instance: u64,
+    pub from: u64,
+    pub to: u64,
+    /// Edited region in `to` coordinates, `None` when no line was edited.
+    pub lines: Option<LineChanges>,
+    /// The text was released or replaced without line-level history.
+    pub reset: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct AnchorState {
+    instance: u64,
+    from: u64,
+    lines: Option<LineChanges>,
+    reset: bool,
+}
+
+impl AnchorState {
+    fn new(version: u64) -> Self {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        Self {
+            instance: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            from: version,
+            lines: None,
+            reset: false,
+        }
+    }
+
+    fn record(&mut self, later: LineChanges) {
+        if let Some(region) = self.lines.as_mut() {
+            region.merge(later);
+        } else {
+            self.lines = Some(later);
+        }
+    }
 }
 
 impl Default for Buffer {
@@ -364,6 +428,18 @@ impl Buffer {
     /// 前回取り出した後の行編集領域を返す。本文・Snapshot・undo履歴は変えない。
     pub fn take_line_changes(&mut self) -> Option<LineChanges> {
         self.line_changes.take()
+    }
+    /// Return line edits since the previous call without affecting `take_line_changes`.
+    pub fn take_anchor_changes(&mut self) -> AnchorChanges {
+        let changes = AnchorChanges {
+            instance: self.anchor.instance,
+            from: self.anchor.from,
+            to: self.version,
+            lines: self.anchor.lines.take(),
+            reset: std::mem::take(&mut self.anchor.reset),
+        };
+        self.anchor.from = self.version;
+        changes
     }
     /// 直前の版とつながる場合だけ、書記素の結合も考慮した再計算位置を返す。
     pub fn changed_from(&self, before: &Snapshot) -> Option<Pos> {
@@ -504,6 +580,7 @@ impl Buffer {
             undo: undo::UndoTree::default(),
             last_change: None,
             line_changes: None,
+            anchor: AnchorState::new(0),
             marks: BTreeMap::new(),
             jump_positions: Vec::new(),
             view_positions: Vec::new(),

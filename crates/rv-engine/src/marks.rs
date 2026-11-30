@@ -164,7 +164,11 @@ impl Editor {
             };
             return self.jump_to_file_position(
                 target,
-                crate::jumplist::JumpDestination { position, linewise },
+                crate::jumplist::JumpDestination {
+                    position,
+                    linewise,
+                    utf16: false,
+                },
             );
         }
         let unaligned = !linewise

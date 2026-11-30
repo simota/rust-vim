@@ -1,13 +1,17 @@
 use crate::PositionEncoding;
 use lsp_types::{
     ClientCapabilities, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, GeneralClientCapabilities, Hover, HoverContents, HoverParams,
-    InitializeParams, InitializeResult, MarkedString, TextDocumentContentChangeEvent,
-    TextDocumentIdentifier, TextDocumentItem, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, VersionedTextDocumentIdentifier,
-    WorkspaceFolder,
+    DidOpenTextDocumentParams, GeneralClientCapabilities, GotoCapability, GotoDefinitionParams,
+    GotoDefinitionResponse, Hover, HoverContents, HoverParams, InitializeParams, InitializeResult,
+    MarkedString, PublishDiagnosticsClientCapabilities, PublishDiagnosticsParams,
+    TextDocumentClientCapabilities, TextDocumentContentChangeEvent, TextDocumentIdentifier,
+    TextDocumentItem, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    VersionedTextDocumentIdentifier, WorkspaceFolder,
 };
-use rv_core::{LspDocument, LspMessage, LspRequest, Pos};
+use rv_core::{
+    DiagnosticSeverity, LspDiagnostic, LspDocument, LspLocation, LspMessage, LspRequest, Pos,
+    Snapshot,
+};
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
@@ -24,6 +28,7 @@ struct Ready {
     encoding: PositionEncoding,
     open_close: bool,
     changes: TextDocumentSyncKind,
+    save: bool,
 }
 
 #[derive(Default)]
@@ -36,18 +41,38 @@ enum Phase {
     Closed,
 }
 
-struct PendingHover {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PendingKind {
+    Hover,
+    Definition,
+}
+
+struct PendingRequest {
+    kind: PendingKind,
     request: u64,
     uri: String,
     version: u64,
 }
+
+/// Number of earlier document versions kept to position late diagnostics.
+const RETAINED_VERSIONS: usize = 32;
 
 #[derive(Default)]
 pub struct Client {
     phase: Phase,
     sequence: u64,
     documents: HashMap<String, LspDocument>,
-    pending: HashMap<u64, PendingHover>,
+    /// Snapshots sent to the server, oldest first, including the current one.
+    sent: HashMap<String, VecDeque<Snapshot>>,
+    /// Latest diagnostics for documents the client does not track.
+    untracked: HashMap<String, Vec<lsp_types::Diagnostic>>,
+    /// Diagnostics received since the document was last opened or saved,
+    /// with the version each was first positioned against.
+    seen: HashMap<String, Vec<(lsp_types::Diagnostic, u64)>>,
+    /// The version whose text was last known to equal the file: the version
+    /// opened, or the latest version when the editor saved it.
+    on_disk: HashMap<String, u64>,
+    pending: HashMap<u64, PendingRequest>,
     waiting: VecDeque<LspRequest>,
 }
 
@@ -62,6 +87,17 @@ impl Client {
             capabilities: ClientCapabilities {
                 general: Some(GeneralClientCapabilities {
                     position_encodings: Some(PositionEncoding::supported().into()),
+                    ..Default::default()
+                }),
+                text_document: Some(TextDocumentClientCapabilities {
+                    publish_diagnostics: Some(PublishDiagnosticsClientCapabilities {
+                        version_support: Some(true),
+                        ..Default::default()
+                    }),
+                    definition: Some(GotoCapability {
+                        dynamic_registration: Some(false),
+                        link_support: Some(true),
+                    }),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -82,26 +118,44 @@ impl Client {
             return Vec::new();
         }
         match request {
-            LspRequest::Track(document) => self.track(document).into_iter().collect(),
+            LspRequest::Track(document) => self.track(document),
             LspRequest::Close { uri } => self.close_document(&uri).into_iter().collect(),
+            LspRequest::Saved { uri } => self.saved(&uri).into_iter().collect(),
             LspRequest::Hover {
                 ref document,
                 request: ticket,
                 position,
-            } => match self.phase {
-                Phase::Ready(ready) => self.hover(ready, document.clone(), ticket, position),
-                Phase::Starting(_) => {
-                    self.waiting.push_back(request);
-                    Vec::new()
+            }
+            | LspRequest::Definition {
+                ref document,
+                request: ticket,
+                position,
+            } => {
+                let kind = if matches!(request, LspRequest::Hover { .. }) {
+                    PendingKind::Hover
+                } else {
+                    PendingKind::Definition
+                };
+                match self.phase {
+                    Phase::Ready(ready) => {
+                        self.position_request(ready, kind, document.clone(), ticket, position)
+                    }
+                    Phase::Starting(_) => {
+                        self.waiting.push_back(request);
+                        Vec::new()
+                    }
+                    _ => error("LSP is not initialized"),
                 }
-                _ => error("LSP is not initialized"),
-            },
+            }
             LspRequest::Shutdown => self.shutdown(),
         }
     }
 
     pub fn receive(&mut self, message: Value) -> Vec<Action> {
         if message.get("method").is_some() {
+            if message.get("id").is_none() {
+                return self.notification(&message);
+            }
             return handle_server_request(&message).into_iter().collect();
         }
         let Some(id) = message.get("id").and_then(Value::as_u64) else {
@@ -131,7 +185,45 @@ impl Client {
             return Vec::new();
         };
         if let Some(remote) = message.get("error") {
-            return error(remote["message"].as_str().unwrap_or("LSP hover failed"));
+            let fallback = match pending.kind {
+                PendingKind::Hover => "LSP hover failed",
+                PendingKind::Definition => "LSP definition failed",
+            };
+            return error(remote["message"].as_str().unwrap_or(fallback));
+        }
+        if pending.kind == PendingKind::Definition {
+            let Ok(response) =
+                serde_json::from_value::<Option<GotoDefinitionResponse>>(message["result"].clone())
+            else {
+                return error("invalid LSP definition response");
+            };
+            let utf16 = ready.encoding == PositionEncoding::Utf16;
+            let location = |uri: lsp_types::Uri, start: lsp_types::Position| LspLocation {
+                uri: uri.as_str().to_owned(),
+                line: start.line,
+                character: start.character,
+                utf16,
+            };
+            let locations = match response {
+                None => Vec::new(),
+                Some(GotoDefinitionResponse::Scalar(target)) => {
+                    vec![location(target.uri, target.range.start)]
+                }
+                Some(GotoDefinitionResponse::Array(targets)) => targets
+                    .into_iter()
+                    .map(|target| location(target.uri, target.range.start))
+                    .collect(),
+                Some(GotoDefinitionResponse::Link(links)) => links
+                    .into_iter()
+                    .map(|link| location(link.target_uri, link.target_selection_range.start))
+                    .collect(),
+            };
+            return vec![Action::Event(LspMessage::Definition {
+                request: pending.request,
+                uri: pending.uri,
+                version: pending.version,
+                locations,
+            })];
         }
         let Ok(hover) = serde_json::from_value::<Option<Hover>>(message["result"].clone()) else {
             return error("invalid LSP hover response");
@@ -172,18 +264,23 @@ impl Client {
         let ready = initialized.ok().and_then(|result| {
             let capabilities = result.capabilities;
             let encoding = PositionEncoding::from_server(capabilities.position_encoding.as_ref())?;
-            let (open_close, changes) = match capabilities.text_document_sync {
-                Some(TextDocumentSyncCapability::Kind(kind)) => (true, kind),
+            let (open_close, changes, save) = match capabilities.text_document_sync {
+                Some(TextDocumentSyncCapability::Kind(kind)) => (true, kind, false),
                 Some(TextDocumentSyncCapability::Options(options)) => (
                     options.open_close.unwrap_or(false),
                     options.change.unwrap_or(TextDocumentSyncKind::NONE),
+                    options.save.is_some_and(|save| match save {
+                        lsp_types::TextDocumentSyncSaveOptions::Supported(supported) => supported,
+                        lsp_types::TextDocumentSyncSaveOptions::SaveOptions(_) => true,
+                    }),
                 ),
-                None => (false, TextDocumentSyncKind::NONE),
+                None => (false, TextDocumentSyncKind::NONE, false),
             };
             Some(Ready {
                 encoding,
                 open_close,
                 changes,
+                save,
             })
         });
         let Some(ready) = ready else {
@@ -209,14 +306,14 @@ impl Client {
         actions
     }
 
-    fn track(&mut self, document: LspDocument) -> Option<Action> {
+    fn track(&mut self, document: LspDocument) -> Vec<Action> {
         let previous = self.documents.get(&document.uri);
         if previous.is_some_and(|old| {
             old.snapshot.version() > document.snapshot.version()
                 || (old.snapshot.version() == document.snapshot.version()
                     && old.snapshot.shares_text(&document.snapshot))
         }) {
-            return None;
+            return Vec::new();
         }
         if previous.is_some() {
             self.pending
@@ -227,16 +324,172 @@ impl Client {
             (Phase::Ready(ready), None) if ready.open_close => did_open(&document),
             _ => None,
         };
+        let sent = self.sent.entry(document.uri.clone()).or_default();
+        if sent
+            .back()
+            .is_some_and(|last| last.version() >= document.snapshot.version())
+        {
+            sent.clear();
+        }
+        sent.push_back(document.snapshot.clone());
+        if sent.len() > RETAINED_VERSIONS {
+            sent.pop_front();
+        }
+        if previous.is_none() {
+            self.seen.remove(&document.uri);
+            self.on_disk
+                .insert(document.uri.clone(), document.snapshot.version());
+        }
+        let mut actions: Vec<_> = update.into_iter().collect();
+        // Diagnostics published while the document was closed refer to the
+        // text the server read itself, which is what the editor just loaded.
+        if let (Phase::Ready(ready), Some(raw)) =
+            (&self.phase, self.untracked.remove(&document.uri))
+        {
+            let version = document.snapshot.version();
+            self.seen.insert(
+                document.uri.clone(),
+                raw.iter().map(|known| (known.clone(), version)).collect(),
+            );
+            actions.push(diagnostics_event(
+                *ready,
+                &document.uri,
+                &document.snapshot,
+                raw,
+            ));
+        }
         self.documents.insert(document.uri.clone(), document);
-        update
+        actions
+    }
+
+    fn notification(&mut self, message: &Value) -> Vec<Action> {
+        if message["method"] != "textDocument/publishDiagnostics" {
+            return Vec::new();
+        }
+        let Phase::Ready(ready) = self.phase else {
+            return Vec::new();
+        };
+        let Ok(params) =
+            serde_json::from_value::<PublishDiagnosticsParams>(message["params"].clone())
+        else {
+            return error("invalid LSP diagnostics notification");
+        };
+        let uri = params.uri.as_str().to_owned();
+        let Some(sent) = self
+            .sent
+            .get(&uri)
+            .filter(|_| self.documents.contains_key(&uri))
+        else {
+            if params.diagnostics.is_empty() {
+                self.untracked.remove(&uri);
+                return vec![Action::Event(LspMessage::Diagnostics {
+                    uri,
+                    version: None,
+                    diagnostics: Vec::new(),
+                })];
+            }
+            self.untracked.insert(uri, params.diagnostics);
+            return Vec::new();
+        };
+        // A versioned publication is positioned against the text the server
+        // saw for that version. Without a version, the latest text is used.
+        let snapshot = match params.version {
+            Some(version) => {
+                let Ok(version) = u64::try_from(version) else {
+                    return Vec::new();
+                };
+                let Some(snapshot) = sent.iter().find(|snapshot| snapshot.version() == version)
+                else {
+                    return Vec::new();
+                };
+                snapshot
+            }
+            None => sent.back().expect("tracked document was sent"),
+        };
+        let version = snapshot.version();
+        let seen = self.seen.entry(uri.clone()).or_default();
+        seen.retain(|(_, first)| sent.iter().any(|snapshot| snapshot.version() == *first));
+        let mut diagnostics: Vec<_> = params
+            .diagnostics
+            .into_iter()
+            .map(|raw| {
+                let first = seen
+                    .iter()
+                    .find(|(known, _)| *known == raw)
+                    .map(|&(_, first)| first);
+                if first.is_none() {
+                    seen.push((raw.clone(), version));
+                }
+                // A position that does not fit this version's text was not
+                // computed from it. Servers that check the file on disk
+                // (rust-analyzer's `cargo check`) publish such results under
+                // the edited version; the text last saved is then the source.
+                let first = first.or_else(|| {
+                    let disk = *self.on_disk.get(&uri)?;
+                    let saved = sent.iter().find(|snapshot| snapshot.version() == disk)?;
+                    (disk != version
+                        && !fits(ready, snapshot, &raw.range)
+                        && fits(ready, saved, &raw.range))
+                    .then_some(disk)
+                });
+                let earlier = first
+                    .filter(|&first| first != version)
+                    .and_then(|first| sent.iter().find(|snapshot| snapshot.version() == first))
+                    .map(|earlier| {
+                        let decoded = decode_diagnostic(ready, earlier, raw.clone());
+                        (earlier.version(), decoded.range)
+                    });
+                LspDiagnostic {
+                    earlier,
+                    ..decode_diagnostic(ready, snapshot, raw)
+                }
+            })
+            .collect();
+        sort_diagnostics(&mut diagnostics);
+        vec![Action::Event(LspMessage::Diagnostics {
+            uri,
+            version: Some(version),
+            diagnostics,
+        })]
+    }
+
+    fn saved(&mut self, uri: &str) -> Option<Action> {
+        // Results computed after a save describe the saved text, so earlier
+        // copies no longer identify re-sent diagnostics.
+        self.seen.remove(uri);
+        if let Some(latest) = self.sent.get(uri).and_then(VecDeque::back) {
+            self.on_disk.insert(uri.to_owned(), latest.version());
+        }
+        let Phase::Ready(ready) = self.phase else {
+            return None;
+        };
+        if !ready.save || !self.documents.contains_key(uri) {
+            return None;
+        }
+        Some(Action::Send(notification(
+            "textDocument/didSave",
+            lsp_types::DidSaveTextDocumentParams {
+                text_document: TextDocumentIdentifier {
+                    uri: uri.parse().ok()?,
+                },
+                text: None,
+            },
+        )))
     }
 
     fn close_document(&mut self, uri: &str) -> Option<Action> {
         self.documents.remove(uri)?;
+        self.sent.remove(uri);
+        self.seen.remove(uri);
+        self.on_disk.remove(uri);
         self.pending.retain(|_, request| request.uri != uri);
-        self.waiting.retain(
-            |request| !matches!(request, LspRequest::Hover { document, .. } if document.uri == uri),
-        );
+        self.waiting.retain(|request| {
+            !matches!(
+                request,
+                LspRequest::Hover { document, .. } | LspRequest::Definition { document, .. }
+                    if document.uri == uri
+            )
+        });
         if let Phase::Ready(ready) = self.phase
             && ready.open_close
         {
@@ -252,14 +505,15 @@ impl Client {
         None
     }
 
-    fn hover(
+    fn position_request(
         &mut self,
         ready: Ready,
+        kind: PendingKind,
         document: LspDocument,
         request: u64,
         position: Pos,
     ) -> Vec<Action> {
-        let mut actions: Vec<_> = self.track(document.clone()).into_iter().collect();
+        let mut actions = self.track(document.clone());
         if self.documents.get(&document.uri).is_none_or(|current| {
             current.snapshot.version() != document.snapshot.version()
                 || !current.snapshot.shares_text(&document.snapshot)
@@ -275,23 +529,36 @@ impl Client {
         let id = self.next_id();
         self.pending.insert(
             id,
-            PendingHover {
+            PendingRequest {
+                kind,
                 request,
                 uri: document.uri,
                 version: document.snapshot.version(),
             },
         );
-        actions.push(Action::Send(rpc_request(
-            id,
-            "textDocument/hover",
-            HoverParams {
-                text_document_position_params: TextDocumentPositionParams {
-                    text_document: TextDocumentIdentifier { uri },
-                    position,
+        let text_document_position_params = TextDocumentPositionParams {
+            text_document: TextDocumentIdentifier { uri },
+            position,
+        };
+        actions.push(Action::Send(match kind {
+            PendingKind::Hover => rpc_request(
+                id,
+                "textDocument/hover",
+                HoverParams {
+                    text_document_position_params,
+                    work_done_progress_params: Default::default(),
                 },
-                work_done_progress_params: Default::default(),
-            },
-        )));
+            ),
+            PendingKind::Definition => rpc_request(
+                id,
+                "textDocument/definition",
+                GotoDefinitionParams {
+                    text_document_position_params,
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                },
+            ),
+        }));
         actions
     }
 
@@ -372,6 +639,96 @@ fn did_change(ready: Ready, old: &LspDocument, document: &LspDocument) -> Option
             }],
         },
     )))
+}
+
+/// Position `raw` against `snapshot`, clamping out-of-range positions to
+/// the text as LSP clients are expected to.
+fn decode_diagnostic(
+    ready: Ready,
+    snapshot: &Snapshot,
+    raw: lsp_types::Diagnostic,
+) -> LspDiagnostic {
+    let utf16 = ready.encoding == PositionEncoding::Utf16;
+    let position = |position: lsp_types::Position| {
+        let last = snapshot.line_count().saturating_sub(1);
+        let line = position.line as usize;
+        if line > last {
+            let length = snapshot.line(last).map_or(0, |text| text.len());
+            return Pos {
+                line: last,
+                byte: length,
+            };
+        }
+        let text = snapshot.line(line).unwrap_or_default();
+        let text = text.strip_suffix('\n').unwrap_or(&text);
+        Pos {
+            line,
+            byte: rv_core::decode_lsp_column(text, position.character, utf16),
+        }
+    };
+    let start = position(raw.range.start);
+    let end = position(raw.range.end);
+    let end = if (end.line, end.byte) < (start.line, start.byte) {
+        start
+    } else {
+        end
+    };
+    LspDiagnostic {
+        range: start..end,
+        severity: match raw.severity {
+            Some(lsp_types::DiagnosticSeverity::WARNING) => DiagnosticSeverity::Warning,
+            Some(lsp_types::DiagnosticSeverity::INFORMATION) => DiagnosticSeverity::Information,
+            Some(lsp_types::DiagnosticSeverity::HINT) => DiagnosticSeverity::Hint,
+            _ => DiagnosticSeverity::Error,
+        },
+        message: raw.message,
+        source: raw.source,
+        earlier: None,
+    }
+}
+
+/// Whether `range` addresses existing lines and columns of `snapshot`.
+fn fits(ready: Ready, snapshot: &Snapshot, range: &lsp_types::Range) -> bool {
+    let utf16 = ready.encoding == PositionEncoding::Utf16;
+    [range.start, range.end].into_iter().all(|position| {
+        let Some(text) = snapshot.line(position.line as usize) else {
+            return false;
+        };
+        let text = text.strip_suffix('\n').unwrap_or(&text);
+        let length = if utf16 {
+            text.encode_utf16().count()
+        } else {
+            text.len()
+        };
+        position.character as usize <= length
+    })
+}
+
+fn sort_diagnostics(diagnostics: &mut [LspDiagnostic]) {
+    diagnostics.sort_by_key(|diagnostic| {
+        let start = diagnostic.range.start;
+        (start.line, start.byte, diagnostic.severity)
+    });
+}
+
+/// Diagnostics for a document that was not tracked when they were published,
+/// positioned against the text the editor now tracks.
+fn diagnostics_event(
+    ready: Ready,
+    uri: &str,
+    snapshot: &Snapshot,
+    raw: Vec<lsp_types::Diagnostic>,
+) -> Action {
+    let mut diagnostics: Vec<_> = raw
+        .into_iter()
+        .map(|raw| decode_diagnostic(ready, snapshot, raw))
+        .collect();
+    sort_diagnostics(&mut diagnostics);
+    Action::Event(LspMessage::Diagnostics {
+        uri: uri.to_owned(),
+        version: Some(snapshot.version()),
+        diagnostics,
+    })
 }
 
 fn handle_server_request(message: &Value) -> Option<Action> {

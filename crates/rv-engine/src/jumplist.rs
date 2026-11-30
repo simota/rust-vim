@@ -13,11 +13,28 @@ struct Jump {
 pub(super) struct JumpDestination {
     pub(super) position: NativePos,
     pub(super) linewise: bool,
+    /// `position.column` counts UTF-16 code units of the line (an LSP
+    /// location in a file that was not loaded when the jump started).
+    pub(super) utf16: bool,
 }
 
 impl JumpDestination {
     pub(super) fn resolve(self, buffer: &rv_core::Buffer) -> Pos {
-        let position = buffer.native_mark_position(self.position);
+        let position = if self.utf16 {
+            let line = self
+                .position
+                .line
+                .min(buffer.line_count().saturating_sub(1));
+            let text = buffer.line(line).unwrap_or_default();
+            let text = text.strip_suffix('\n').unwrap_or(&text);
+            let column = u32::try_from(self.position.column).unwrap_or(u32::MAX);
+            Pos {
+                line,
+                byte: rv_core::decode_lsp_column(text, column, true),
+            }
+        } else {
+            buffer.native_mark_position(self.position)
+        };
         crate::motion::mark_destination_at(buffer, position, self.linewise)
             .unwrap_or_else(|| buffer.editing_floor_pos(position))
     }
@@ -199,6 +216,7 @@ impl Editor {
             JumpDestination {
                 position: jump.position,
                 linewise: false,
+                utf16: false,
             },
         )
     }

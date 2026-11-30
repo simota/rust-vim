@@ -2496,6 +2496,16 @@ Pinned Vim `find_key_option()` treats bare and simply bracketed `t_xx` specially
 
 Pinned Vim 8.2.3995 applies `shellquote` to the history-expanded command in `do_bang()`, passes it to `do_filter()` for empty detection, then adds temporary-file redirection in `make_filter_cmd()`. Limit previous empty detection to cases where `shellquote` is also empty. Put the quotes inside the temporary-file group and save the pre-quote string in history. Setting `shellxquote` alone does not affect empty-command detection.
 
+## 2026-11-30 LSP documents follow loaded buffers
+
+The first LSP integration tracked only the active window's buffer and sent `didClose` when the window switched. rust-analyzer then republished the closed file's diagnostics from the file on disk without a version, and those positions were applied to the unsaved buffer when the user came back (observed with `:lspdefinition` to another file followed by `Ctrl-O`). Keep every loaded buffer with a file name open in the server and close it only when the buffer is unloaded or renamed, as other LSP clients do. Revisit if a server's memory use per open document becomes a problem.
+
+## 2026-11-30 Carrying diagnostics across edits
+
+rust-analyzer does not republish diagnostics after `didChange` (no publication within 35 seconds after an edit in a probe), so diagnostics must move with the text. Each buffer reports line edits since the previous request through `Buffer::take_anchor_changes`, separately from the renderer's `take_line_changes`, with an instance ID so a replaced buffer cannot be mistaken for continued history. Diagnostics on unedited lines move by the line delta; diagnostics on edited lines are dropped until the server publishes again. Column positions are not adjusted because an edit on the line drops the diagnostic.
+
+rust-analyzer also publishes `cargo check` results, which describe the file on disk, under the current document version. Two server-independent rules keep them in place: a diagnostic identical to one received earlier (since the document was opened or saved) also carries its first position, and a position that does not fit the published version's text but fits the text last saved also carries that saved position. The engine prefers the earlier position when the edits since then can carry it and otherwise uses the published one. A stale position that happens to fit the edited text is still shown where the server put it until the next save.
+
 ## 2026-11-26 Appending to existing files without obtainable read permission
 
 Pinned Vim 8.2.3995 writes directly to a target opened for append only. On Linux, if a file owned by another user grants write permission alone, opening an append descriptor can succeed while reading old contents and changing mode are denied. Apply the existing guarantee of syncing every original byte and restoring the same inode by returning a save error before writing to an unbackable target, for both ordinary and forced append. Recording only original length cannot distinguish bytes appended later by an external process, and truncation during rollback could lose those writes.

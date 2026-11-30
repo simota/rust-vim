@@ -68,6 +68,19 @@ rust-vim [-u <config>] [-i <viminfo>] [--] [file ...]
 
 The default configuration file is `~/.config/rust-vim/init.vim`, and the default history file is `~/.viminfo`. Configuration uses Vim's Ex command syntax.
 
+### Language servers
+
+In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language server executable and start rust-vim from the project directory, for example `RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs`. Diagnostics published by the server are underlined (colored by severity) and move with the text as you edit.
+
+| Command | Effect |
+| --- | --- |
+| `:lspdiagnostics` | List the current buffer's diagnostics |
+| `:lspdiagnext`, `:lspdiagprev` | Move to the next or previous diagnostic and show its message |
+| `:lspdefinition` | Jump to the definition; `Ctrl-O` returns |
+| `:lsphover` | Show information about the symbol under the cursor |
+
+[examples/init.vim](examples/init.vim) maps these to `<Space>` keys. `scripts/pty-lsp-rust-analyzer.py` checks them end to end against an installed rust-analyzer.
+
 ## Repository layout
 
 | Path | Contents |

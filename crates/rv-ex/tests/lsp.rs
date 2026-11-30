@@ -59,3 +59,455 @@ fn filenames_are_encoded_as_file_uris_without_dropping_native_bytes() {
     );
     assert!(rv_core::file_uri(Path::new("relative")).is_none());
 }
+
+fn loaded_editor(path: &str, text: &str) -> Editor {
+    let mut editor = Editor::with_text(String::new());
+    editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    let opened = editor.open_file(path.into());
+    let [Effect::LoadFile { request, .. }] = opened.as_slice() else {
+        panic!("{opened:?}");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: text.into(),
+            options: Default::default(),
+            readonly: false,
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    editor.enable_lsp();
+    editor
+}
+
+fn tracked_version(effects: &[Effect]) -> Option<u64> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::Lsp(LspRequest::Track(document)) => Some(document.snapshot.version()),
+        _ => None,
+    })
+}
+
+fn diagnostic(line: usize, start: usize, end: usize, message: &str) -> rv_core::LspDiagnostic {
+    rv_core::LspDiagnostic {
+        range: rv_core::Pos { line, byte: start }..rv_core::Pos { line, byte: end },
+        severity: rv_core::DiagnosticSeverity::Error,
+        message: message.into(),
+        source: None,
+        earlier: None,
+    }
+}
+
+#[test]
+fn published_diagnostics_are_drawn_for_the_current_version() {
+    let mut editor = loaded_editor(
+        "/work/main.rs",
+        "fn main() {\n    let x: u32 = \"日本\";\n}\n",
+    );
+    let version = tracked_version(&editor.refresh_lsp()).expect("tracked");
+    editor.handle(Event::Lsp(LspMessage::Diagnostics {
+        uri: "file:///work/main.rs".into(),
+        version: Some(version),
+        diagnostics: vec![diagnostic(1, 17, 25, "mismatched types")],
+    }));
+    assert_eq!(editor.current_diagnostics().len(), 1);
+    let id = editor
+        .window(editor.active_window_id())
+        .unwrap()
+        .buffer_id();
+    let spans = editor.diagnostic_spans(id, editor.buffer()).expect("spans");
+    assert_eq!(spans[0].range, 12 + 17..12 + 25);
+}
+
+fn keys(editor: &mut Editor, input: &str) {
+    for c in input.chars() {
+        editor.handle(Event::Key(match c {
+            '\x1b' => Key::Escape,
+            '\r' => Key::Enter,
+            '\x0f' => Key::Control('o'),
+            c => Key::Char(c),
+        }));
+    }
+}
+
+const MAIN: &str = "/work/main.rs";
+const MAIN_URI: &str = "file:///work/main.rs";
+const SOURCE: &str =
+    "mod util;\n\nfn main() {\n    let x: u32 = \"日本\";\n    util::helper();\n}\n";
+
+fn publish(editor: &mut Editor, version: u64, diagnostics: Vec<rv_core::LspDiagnostic>) {
+    editor.handle(Event::Lsp(LspMessage::Diagnostics {
+        uri: MAIN_URI.into(),
+        version: Some(version),
+        diagnostics,
+    }));
+}
+
+fn starts(editor: &Editor) -> Vec<(usize, usize)> {
+    editor
+        .current_diagnostics()
+        .iter()
+        .map(|diagnostic| (diagnostic.range.start.line, diagnostic.range.start.byte))
+        .collect()
+}
+
+fn span_text(editor: &Editor) -> Vec<String> {
+    let id = editor
+        .window(editor.active_window_id())
+        .unwrap()
+        .buffer_id();
+    let text = editor.buffer().text();
+    editor
+        .diagnostic_spans(id, editor.buffer())
+        .unwrap_or_default()
+        .iter()
+        .map(|span| text[span.range.clone()].to_owned())
+        .collect()
+}
+
+/// A loaded main.rs whose open document was sent, with the error published.
+fn with_error() -> (Editor, u64) {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let version = tracked_version(&editor.refresh_lsp()).expect("tracked");
+    publish(
+        &mut editor,
+        version,
+        vec![diagnostic(
+            3,
+            17,
+            25,
+            "mismatched types\nexpected `u32`, found `&str`",
+        )],
+    );
+    (editor, version)
+}
+
+#[test]
+fn diagnostics_follow_inserted_lines_and_drop_on_edited_lines() {
+    let (mut editor, _) = with_error();
+    assert_eq!(span_text(&editor), ["\"日本\""]);
+    keys(&mut editor, "ggO// one\r// two\x1b");
+    editor.refresh_lsp();
+    assert_eq!(starts(&editor), [(5, 17)]);
+    assert_eq!(span_text(&editor), ["\"日本\""]);
+    keys(&mut editor, "ggx");
+    editor.refresh_lsp();
+    assert_eq!(
+        starts(&editor),
+        [(5, 17)],
+        "an edit on another line keeps it"
+    );
+    keys(&mut editor, "6G$x");
+    editor.refresh_lsp();
+    assert!(starts(&editor).is_empty(), "editing its line drops it");
+    assert!(span_text(&editor).is_empty());
+}
+
+#[test]
+fn a_late_publication_is_carried_from_its_version_or_ignored() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let opened = tracked_version(&editor.refresh_lsp()).expect("tracked");
+    keys(&mut editor, "ggO// one\x1b");
+    let edited = tracked_version(&editor.refresh_lsp()).expect("change sent");
+    assert_ne!(opened, edited);
+    publish(&mut editor, opened, vec![diagnostic(3, 17, 25, "late")]);
+    assert_eq!(starts(&editor), [(4, 17)]);
+    assert_eq!(span_text(&editor), ["\"日本\""]);
+    // A version the editor never sent has no recorded path to the text.
+    publish(
+        &mut editor,
+        edited + 100,
+        vec![diagnostic(0, 0, 1, "unknown")],
+    );
+    assert_eq!(starts(&editor), [(4, 17)]);
+}
+
+#[test]
+fn an_earlier_position_is_preferred_only_while_it_can_be_carried() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let opened = tracked_version(&editor.refresh_lsp()).expect("tracked");
+    keys(&mut editor, "ggO// one\r// two\x1b");
+    let edited = tracked_version(&editor.refresh_lsp()).expect("change sent");
+    let resent = |range: std::ops::Range<rv_core::Pos>| rv_core::LspDiagnostic {
+        earlier: Some((
+            opened,
+            rv_core::Pos { line: 3, byte: 17 }..rv_core::Pos { line: 3, byte: 25 },
+        )),
+        ..diagnostic(
+            range.start.line,
+            range.start.byte,
+            range.end.byte,
+            "re-sent",
+        )
+    };
+    let clamped = rv_core::Pos { line: 3, byte: 0 }..rv_core::Pos { line: 3, byte: 0 };
+    publish(&mut editor, edited, vec![resent(clamped.clone())]);
+    assert_eq!(starts(&editor), [(5, 17)]);
+    // Once the line itself was edited, the earlier copy cannot be carried and
+    // this publication's own range is used.
+    keys(&mut editor, "6G$x");
+    let changed = tracked_version(&editor.refresh_lsp()).expect("change sent");
+    publish(&mut editor, changed, vec![resent(clamped)]);
+    assert_eq!(starts(&editor), [(3, 0)]);
+}
+
+#[test]
+fn diagnostics_are_listed_and_stepped_through_with_wrapscan() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let version = tracked_version(&editor.refresh_lsp()).expect("tracked");
+    publish(
+        &mut editor,
+        version,
+        vec![
+            diagnostic(3, 17, 25, "mismatched types\nexpected `u32`, found `&str`"),
+            rv_core::LspDiagnostic {
+                severity: rv_core::DiagnosticSeverity::Warning,
+                source: Some("rustc".into()),
+                ..diagnostic(0, 4, 8, "unused")
+            },
+        ],
+    );
+    editor.execute_ex("lspdiagnostics");
+    assert_eq!(
+        editor.history_output().expect("list").lines(),
+        [
+            "1:5 warning: unused [rustc]",
+            "4:18 error: mismatched types",
+            "    expected `u32`, found `&str`",
+        ]
+    );
+    keys(&mut editor, "\r");
+    keys(&mut editor, "gg");
+    editor.execute_ex("lspdiagnext");
+    assert_eq!(editor.cursor(), (0, 4));
+    assert_eq!(
+        editor.presentation_message(),
+        Some("(1/2) warning: unused [rustc]")
+    );
+    editor.execute_ex("lspdiagnext");
+    assert_eq!(editor.cursor(), (3, 17));
+    assert_eq!(
+        editor.presentation_message(),
+        Some("(2/2) error: mismatched types expected `u32`, found `&str`")
+    );
+    editor.execute_ex("lspdiagnext");
+    assert_eq!(editor.cursor(), (0, 4), "wraps with 'wrapscan'");
+    editor.execute_ex("lspdiagprev");
+    assert_eq!(editor.cursor(), (3, 17), "wraps backwards");
+    editor.execute_ex("set nowrapscan");
+    editor.execute_ex("lspdiagnext");
+    assert_eq!(editor.cursor(), (3, 17));
+    assert_eq!(editor.message(), Some("LSP: 次の診断はありません"));
+}
+
+#[test]
+fn listing_without_diagnostics_or_server_reports_it() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.refresh_lsp();
+    editor.execute_ex("lspdiagnostics");
+    assert_eq!(editor.presentation_message(), Some("LSP: 診断はありません"));
+    editor.execute_ex("lspdiagnext");
+    assert_eq!(editor.message(), Some("LSP: 診断はありません"));
+    let mut plain =
+        Editor::with_text("x".into()).with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    plain.execute_ex("lspdefinition");
+    assert_eq!(plain.message(), Some("LSPサーバが設定されていません"));
+}
+
+fn definition_request(effects: &[Effect]) -> (u64, String, u64) {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Lsp(LspRequest::Definition {
+                request, document, ..
+            }) => Some((*request, document.uri.clone(), document.snapshot.version())),
+            _ => None,
+        })
+        .expect("definition request")
+}
+
+#[test]
+fn a_same_file_definition_moves_the_cursor_and_records_a_jump() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.refresh_lsp();
+    keys(&mut editor, "5G010l");
+    let (request, uri, version) = definition_request(&editor.execute_ex("lspdefinition"));
+    editor.handle(Event::Lsp(LspMessage::Definition {
+        request,
+        uri: uri.clone(),
+        version,
+        locations: vec![rv_core::LspLocation {
+            uri,
+            line: 3,
+            character: 20,
+            utf16: true,
+        }],
+    }));
+    // `"日本"` starts at column 17; each kanji is one UTF-16 unit and 3 bytes.
+    assert_eq!(editor.cursor(), (3, 24));
+    keys(&mut editor, "\x0f");
+    assert_eq!(editor.cursor(), (4, 10));
+}
+
+#[test]
+fn another_file_definition_loads_it_and_ctrl_o_returns() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.execute_ex("set hidden");
+    editor.refresh_lsp();
+    keys(&mut editor, "5G010l");
+    let (request, uri, version) = definition_request(&editor.execute_ex("lspdefinition"));
+    let effects = editor.handle(Event::Lsp(LspMessage::Definition {
+        request,
+        uri,
+        version,
+        locations: vec![rv_core::LspLocation {
+            uri: "file:///work/util.rs".into(),
+            line: 1,
+            character: 9,
+            utf16: true,
+        }],
+    }));
+    let [Effect::LoadFile { request, path, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    assert_eq!(path, std::path::Path::new("/work/util.rs"));
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "// 日本\npub fn helper() {}\n".into(),
+            options: Default::default(),
+            readonly: false,
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert_eq!(editor.buffer().text(), "// 日本\npub fn helper() {}\n");
+    assert_eq!(editor.cursor(), (1, 9));
+    // With 'hidden' both buffers stay loaded, so both stay open in the server.
+    let effects = editor.refresh_lsp();
+    assert!(
+        effects
+            .iter()
+            .all(|effect| !matches!(effect, Effect::Lsp(LspRequest::Close { .. }))),
+        "{effects:?}"
+    );
+    assert_eq!(effects.len(), 1, "util.rs is opened: {effects:?}");
+    let effects = editor.handle(Event::Key(Key::Control('o')));
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(editor.buffer().text(), SOURCE);
+    assert_eq!(editor.cursor(), (4, 10));
+}
+
+#[test]
+fn leaving_a_modified_buffer_for_a_definition_needs_hidden() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.refresh_lsp();
+    keys(&mut editor, "ggx5G010l");
+    let (request, uri, version) = definition_request(&editor.execute_ex("lspdefinition"));
+    let effects = editor.handle(Event::Lsp(LspMessage::Definition {
+        request,
+        uri,
+        version,
+        locations: vec![rv_core::LspLocation {
+            uri: "file:///work/util.rs".into(),
+            line: 0,
+            character: 0,
+            utf16: false,
+        }],
+    }));
+    assert!(effects.is_empty(), "{effects:?}");
+    assert!(editor.message().unwrap().starts_with("E37: "));
+    assert_eq!(editor.cursor(), (4, 10));
+}
+
+#[test]
+fn a_definition_reply_for_an_older_text_is_ignored() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.refresh_lsp();
+    let (request, uri, version) = definition_request(&editor.execute_ex("lspdefinition"));
+    keys(&mut editor, "x");
+    editor.refresh_lsp();
+    let effects = editor.handle(Event::Lsp(LspMessage::Definition {
+        request,
+        uri: uri.clone(),
+        version,
+        locations: vec![rv_core::LspLocation {
+            uri,
+            line: 4,
+            character: 0,
+            utf16: false,
+        }],
+    }));
+    assert!(effects.is_empty());
+    assert_eq!(editor.cursor(), (0, 0));
+}
+
+#[test]
+fn a_whole_buffer_save_is_reported_to_the_server() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.refresh_lsp();
+    keys(&mut editor, "x");
+    editor.refresh_lsp();
+    let effects = editor.execute_ex("write");
+    let Some((request, snapshot)) = effects.iter().find_map(|effect| match effect {
+        Effect::SaveFile {
+            request, snapshot, ..
+        } => Some((*request, snapshot.clone())),
+        _ => None,
+    }) else {
+        panic!("{effects:?}")
+    };
+    editor.handle(Event::FileWriteInitialized { request });
+    editor.handle(Event::FileSaved {
+        request,
+        result: Ok(rv_core::SavedMeta {
+            report: None,
+            new_file: false,
+            version: snapshot.version(),
+            meta: rv_core::FileMeta {
+                modified: None,
+                len: snapshot.len_bytes() as u64,
+            },
+        }),
+    });
+    let effects = editor.refresh_lsp();
+    assert!(
+        effects.iter().any(|effect| matches!(
+            effect,
+            Effect::Lsp(LspRequest::Saved { uri }) if uri == MAIN_URI
+        )),
+        "{effects:?}"
+    );
+    assert!(editor.refresh_lsp().is_empty(), "reported once");
+}
+
+#[test]
+fn abandoning_an_unmodified_buffer_closes_its_document() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.refresh_lsp();
+    let effects = editor.execute_ex("edit /work/util.rs");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}")
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "pub fn helper() {}\n".into(),
+            options: Default::default(),
+            readonly: false,
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    let effects = editor.refresh_lsp();
+    assert!(
+        matches!(effects.as_slice(), [
+            Effect::Lsp(LspRequest::Close { uri }),
+            Effect::Lsp(LspRequest::Track(document)),
+        ] if uri == MAIN_URI && document.uri == "file:///work/util.rs"),
+        "{effects:?}"
+    );
+}

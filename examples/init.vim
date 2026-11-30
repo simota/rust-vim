@@ -7,7 +7,8 @@
 "   cargo install --path crates/rust-vim --locked --features syntax,lsp,lua
 " and enable them per launch:
 "   syntax  tree-sitter highlighting is automatic for .rs files
-"   lsp     RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs  (then :lsphover)
+"   lsp     RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs
+"           diagnostics are underlined; see the LSP mappings below
 "   lua     RUST_VIM_LUA=~/.config/rust-vim/hooks.lua rust-vim <file>
 
 " Buffers and files
@@ -63,3 +64,10 @@ nnoremap <C-h> <C-w>h
 nnoremap <C-j> <C-w>j
 nnoremap <C-k> <C-w>k
 nnoremap <C-l> <C-w>l
+
+" LSP commands (with the lsp feature and RUST_VIM_LSP_SERVER set)
+nnoremap <Space>gd :lspdefinition<CR>
+nnoremap <Space>k :lsphover<CR>
+nnoremap <Space>n :lspdiagnext<CR>
+nnoremap <Space>p :lspdiagprev<CR>
+nnoremap <Space>l :lspdiagnostics<CR>

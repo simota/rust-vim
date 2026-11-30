@@ -849,7 +849,16 @@ With the executable's `syntax` feature enabled, use the Rust grammar for the `.r
 - **Position encoding**: LSP defaults to UTF-16 code units. Prefer UTF-8 during initialization and convert at the `rv-lsp` boundary if negotiation fails.
 - **Stale replies**: Record `version` when requesting and discard a reply if the buffer has advanced.
 
-`cargo build -p rust-vim --features lsp` builds in communication. Set `RUST_VIM_LSP_SERVER` to the path of the server executable and start from the directory of the project that uses that server. The executable communicates over JSON-RPC on standard input and output. Synchronize the current named buffer with the server and show information at the cursor in the message area with `:lsphover`. When shutting down the process, close open documents, then send shutdown and exit in order.
+`cargo build -p rust-vim --features lsp` builds in communication. Set `RUST_VIM_LSP_SERVER` to the path of the server executable and start from the directory of the project that uses that server. The executable communicates over JSON-RPC on standard input and output. Every loaded buffer with a file name is open in the server and synchronized after each change; unloading a buffer closes it, and a whole-buffer save sends `didSave`. When shutting down the process, close open documents, then send shutdown and exit in order.
+
+| Command | Behavior |
+| --- | --- |
+| `:lsphover` | Show the server's information at the cursor in the message area |
+| `:lspdefinition` | Jump to the first definition location. Another file opens like a jump to a file mark (E37 without `hidden` when the buffer is modified), and the jump list returns with `Ctrl-O` |
+| `:lspdiagnostics` | List the current buffer's diagnostics as `line:column severity: message [source]` (1-based, byte column) |
+| `:lspdiagnext`, `:lspdiagprev` | Move to the next or previous diagnostic start and show it, wrapping when `wrapscan` is set |
+
+Published diagnostics are underlined in the text, colored by severity when the terminal has colors; the most severe of overlapping diagnostics wins, search highlighting is drawn over them, and they are drawn over `cursorline` and syntax colors. A publication is positioned against the text of the version it names (the client keeps the last 32 versions sent) and carried to the current text through the recorded line edits; diagnostics on edited lines are dropped until the server publishes again. Servers may re-send results computed from the saved file under a newer version, so a diagnostic identical to one received earlier, or one whose position fits only the text last saved, is placed by that earlier text when the edits since then allow it. See [decisions](decisions.md#2026-11-30-carrying-diagnostics-across-edits).
 
 ### Plugins
 

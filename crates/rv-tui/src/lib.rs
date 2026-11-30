@@ -610,6 +610,19 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
                 HighlightKind::Function => Color::Cyan,
             });
         }
+        // Like Vim's SpellBad family: underlined everywhere, colored when the
+        // terminal reports colors.
+        Style::Diagnostic(severity) => {
+            use rv_view::DiagnosticSeverity;
+            attrs.underlined = true;
+            if !matches!(color_count, Some(..=1)) {
+                attrs.foreground = Some(match severity {
+                    DiagnosticSeverity::Error => Color::Red,
+                    DiagnosticSeverity::Warning => Color::DarkYellow,
+                    DiagnosticSeverity::Information | DiagnosticSeverity::Hint => Color::DarkCyan,
+                });
+            }
+        }
         Style::WildMenu | Style::StatusLine => {
             attrs.bold = true;
             attrs.reversed = true;
