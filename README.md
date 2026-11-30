@@ -1,6 +1,28 @@
 # rust-vim
 
-A Vim-compatible editor written in Rust. See `docs/design.md` for the design and `docs/known-differences.md` for known differences from Vim.
+A terminal editor that reimplements Vim's editing model in Rust. The editing engine is synchronous and performs no I/O, so the result of any key sequence can be compared mechanically against a pinned Vim 8.2.3995 to verify compatibility.
+
+Goals:
+
+- Everyday Normal, Insert, Visual, and Ex operations produce the same results as Vim.
+- Multibyte text, particularly Japanese, is edited and displayed correctly.
+- Input lag stays imperceptible even in large files.
+- Saving and crash recovery never lose data.
+
+Scope is a personal-use terminal editor with Vim's editing model, not a Neovim replacement. Verification covers Linux only; macOS and Windows are outside the 1.0 verification scope. Intentional deviations from Vim are listed in [docs/known-differences.md](docs/known-differences.md).
+
+## Status
+
+Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/progress.md) for the latest verification results and [docs/human-verification.md](docs/human-verification.md) for items awaiting manual checks.
+
+| Milestone | Contents |
+| --- | --- |
+| M0 Foundation | Workspace, `Editor` event loop, differential test harness |
+| M1 Basic editing | Buffer, Insert mode, basic motions, safe saving, width-aware rendering |
+| M2 Vim grammar | Operators, text objects, registers, `.`, macros, undo tree, Visual mode, marks |
+| M3 Ex and regex | Ex parser, Vim regex, `:s`, `:g`, search, mappings, options, configuration file |
+| M4 Windows | Splits, tabs, multiple buffers, jump list, crash recovery, terminal features |
+| M5 Extensions | tree-sitter syntax highlighting, LSP, Lua |
 
 ## Build
 
@@ -31,3 +53,74 @@ cargo uninstall rust-vim
 ```
 
 If `~/.cargo/bin` is on your `PATH`, run `rust-vim <file>`. To change the installation directory, pass `--root <dir>` (the executable goes in `<dir>/bin`).
+
+## Usage
+
+```sh
+rust-vim [-u <config>] [-i <viminfo>] [--] [file ...]
+```
+
+| Option | Meaning |
+| --- | --- |
+| `-u <config>` | Read `<config>` instead of the default configuration file. `-u NONE` skips configuration |
+| `-i <viminfo>` | Use `<viminfo>` as the history file. `-i NONE` disables it |
+| `--` | Treat every following argument as a file name |
+
+The default configuration file is `~/.config/rust-vim/init.vim`, and the default history file is `~/.viminfo`. Configuration uses Vim's Ex command syntax.
+
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `crates/rust-vim` | Executable: terminal, file, clipboard, and shell I/O boundary |
+| `crates/rv-core` | Text ownership, change notification, undo history |
+| `crates/rv-engine` | Synchronous, I/O-free editing engine |
+| `crates/rv-ex` | Pure Ex parser and synchronous command execution |
+| `crates/rv-regex` | Vim pattern AST and regex execution over ropes and lines |
+| `crates/rv-view` | Terminal-independent screen model |
+| `crates/rv-tui` | crossterm terminal boundary and frame diff output |
+| `crates/rv-syntax` | Incremental syntax state (`syntax` feature) |
+| `crates/rv-lsp` | Language Server Protocol state and conversion (`lsp` feature) |
+| `crates/rv-script` | Lua plugin callbacks (`lua` feature) |
+| `scripts/` | CI entry point, differential and PTY tests against pinned Vim, benchmarks |
+| `fuzz/` | Parser fuzzing targets ([fuzz/README.md](fuzz/README.md)) |
+| `vendor/fancy-regex` | Patched fancy-regex ([RUST_VIM_PATCH.md](vendor/fancy-regex/RUST_VIM_PATCH.md)) |
+| `docs/` | Design, decisions, progress, and verification records |
+
+## Testing
+
+The full CI suite builds every crate and driver, runs `cargo fmt`, Clippy, all Rust tests, and the differential and PTY comparisons against pinned Vim 8.2.3995. The Dockerfile builds that Vim from a SHA-256-pinned source archive, so the simplest way to run CI is in the container:
+
+```sh
+docker build -t rust-vim-ci .
+docker run --rm rust-vim-ci
+```
+
+To run it on a Linux host that already has the pinned Vim and the Dockerfile's packages installed:
+
+```sh
+sh scripts/ci.sh
+```
+
+For a quick local check without the reference Vim:
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo test --workspace --all-features --locked
+```
+
+## Documentation
+
+- [docs/design.md](docs/design.md): architecture, data model, compatibility policy, test strategy, roadmap
+- [docs/decisions.md](docs/decisions.md): design decisions and their rationale
+- [docs/known-differences.md](docs/known-differences.md): intentional differences from Vim
+- [docs/progress.md](docs/progress.md): progress and verification log
+- [docs/implementation-checklist.md](docs/implementation-checklist.md): feature checklist
+- [docs/ex-coverage.md](docs/ex-coverage.md), [docs/regex-coverage.md](docs/regex-coverage.md): Ex and regex coverage
+- [docs/recovery.md](docs/recovery.md): save safety and crash recovery
+- [docs/performance.md](docs/performance.md): performance targets and measurements
+
+## License
+
+No license has been chosen for this project yet. Portions derived from Vim are covered by the Vim license in [licenses/Vim.txt](licenses/Vim.txt); see [docs/third-party.md](docs/third-party.md) for details.
