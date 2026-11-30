@@ -1270,7 +1270,7 @@ mod frame_clone_tests {
                     _ => format!("{col}"),
                 };
                 let mut cell = Cell::new(text, (col + seed) % 3);
-                cell.native_codepoint = (seed % 2 == 0).then_some(u32::from(col));
+                cell.native_codepoint = seed.is_multiple_of(2).then_some(u32::from(col));
                 cell.style = if row % 2 == 0 {
                     Style::Visual
                 } else {
