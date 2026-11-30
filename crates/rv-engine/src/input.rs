@@ -1648,6 +1648,20 @@ impl Editor {
             Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1), false),
             Command::HalfPageDown { count } => self.half_page_down(count),
             Command::HalfPageUp { count } => self.half_page_up(count),
+            Command::ScrollLines { up, count } => self.scroll_lines(up, count),
+            Command::ScrollPage { forward, count } => {
+                if !self.scroll_page(forward, count) {
+                    self.flush_generated_input();
+                }
+            }
+            Command::ScrollCursor { scroll, count } => self.scroll_cursor(scroll, count),
+            Command::SearchIdent {
+                forward,
+                whole,
+                op,
+                register,
+                count,
+            } => self.search_ident(forward, whole, op, register, count),
             Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1), false),
             Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
             Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),

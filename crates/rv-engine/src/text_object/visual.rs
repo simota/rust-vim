@@ -27,18 +27,37 @@ pub(crate) fn select(
             pos,
             count,
             object == TextObject::AroundParen,
+            ('(', ')'),
         )
         .ok_or((anchor, pos)),
+        TextObject::WordBig { around } => word_sized(buffer, anchor, pos, count, around, true),
+        TextObject::OtherQuote { quote: q, around } => {
+            quote_char(buffer, anchor, pos, count, around, q).ok_or((anchor, pos))
+        }
+        TextObject::Block { open, around } => {
+            paren(buffer, anchor, pos, count, around, super::block_pair(open)).ok_or((anchor, pos))
+        }
+        TextObject::Paragraph { .. } => unreachable!("linewise paragraph selection"),
     }
 }
 fn word(
+    buffer: &Buffer,
+    anchor: Pos,
+    pos: Pos,
+    count: u32,
+    around: bool,
+) -> Result<(Pos, Pos), (Pos, Pos)> {
+    word_sized(buffer, anchor, pos, count, around, false)
+}
+fn word_sized(
     buffer: &Buffer,
     mut anchor: Pos,
     pos: Pos,
     count: u32,
     around: bool,
+    big: bool,
 ) -> Result<(Pos, Pos), (Pos, Pos)> {
-    let mut cursor = Cursor::new(buffer, pos);
+    let mut cursor = Cursor::with_big(buffer, pos, big);
     let mut remaining = count;
     let mut include_white = false;
     let mut inclusive = true;
@@ -129,7 +148,7 @@ fn word(
         remaining -= 1;
     }
     if include_white && (cursor.class() != 0 || (cursor.pos.byte == 0 && !inclusive)) {
-        let mut prior = Cursor::new(buffer, start);
+        let mut prior = Cursor::with_big(buffer, start, big);
         if prior.left() {
             prior.back_in_line();
             if prior.class() == 0 && prior.pos.byte > 0 {
@@ -140,7 +159,14 @@ fn word(
     Ok((anchor, cursor.pos))
 }
 
-fn paren(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Option<(Pos, Pos)> {
+fn paren(
+    buffer: &Buffer,
+    anchor: Pos,
+    pos: Pos,
+    count: u32,
+    around: bool,
+    pair: (char, char),
+) -> Option<(Pos, Pos)> {
     let (first, last) = if order(anchor) <= order(pos) {
         (anchor, pos)
     } else {
@@ -148,7 +174,8 @@ fn paren(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Op
     };
     let mut count = count;
     loop {
-        let (start, end, kind) = super::paren_from(buffer, first, count, around, anchor == pos)?;
+        let (start, end, kind) =
+            super::paren_from(buffer, first, count, around, anchor == pos, pair)?;
         let mut cursor = Cursor::new(buffer, end);
         if kind == MotionKind::Exclusive {
             if end.byte == 0 && end.line > 0 {
@@ -157,7 +184,10 @@ fn paren(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Op
                 cursor.decl();
             }
         }
-        if !around && order(start) >= order(first) && order(cursor.pos) <= order(last) {
+        // Vim 9.1 does not grow a block whose inner area is a single position;
+        // the original parentheses keep the verified 8.2 behavior.
+        let single = pair.0 != '(' && start == cursor.pos;
+        if !around && !single && order(start) >= order(first) && order(cursor.pos) <= order(last) {
             count = count.checked_add(1)?;
             continue;
         }
@@ -197,14 +227,14 @@ impl PhysicalLine {
             % 2
             == 1
     }
-    fn next_quote(&self, from: usize, skip_escaped: bool) -> Option<usize> {
+    fn next_quote(&self, q: u8, from: usize, skip_escaped: bool) -> Option<usize> {
         (from..self.bytes.len())
-            .find(|&at| self.at(at) == b'"' && (!skip_escaped || !self.escaped(at)))
+            .find(|&at| self.at(at) == q && (!skip_escaped || !self.escaped(at)))
     }
-    fn prev_quote(&self, before: usize, skip_escaped: bool) -> usize {
+    fn prev_quote(&self, q: u8, before: usize, skip_escaped: bool) -> usize {
         (0..before.min(self.bytes.len()))
             .rev()
-            .find(|&at| self.at(at) == b'"' && (!skip_escaped || !self.escaped(at)))
+            .find(|&at| self.at(at) == q && (!skip_escaped || !self.escaped(at)))
             .unwrap_or(0)
     }
     fn previous(&self, byte: usize) -> usize {
@@ -221,6 +251,17 @@ impl PhysicalLine {
     }
 }
 fn quote(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Option<(Pos, Pos)> {
+    quote_char(buffer, anchor, pos, count, around, '"')
+}
+fn quote_char(
+    buffer: &Buffer,
+    anchor: Pos,
+    pos: Pos,
+    count: u32,
+    around: bool,
+    quote: char,
+) -> Option<(Pos, Pos)> {
+    let q = quote as u8;
     if anchor.line != pos.line {
         return None;
     }
@@ -232,15 +273,15 @@ fn quote(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Op
     let (left, right) = if before { (a, c) } else { (c, a) };
     let inside = !empty
         && left > 0
-        && line.at(left - 1) == b'"'
+        && line.at(left - 1) == q
         && line.at(right) != 0
-        && line.at(right + 1) == b'"';
-    let selected = !empty && (left..=right).any(|at| line.at(at) == b'"');
+        && line.at(right + 1) == q;
+    let selected = !empty && (left..=right).any(|at| line.at(at) == q);
     let (mut start, mut end);
-    if !empty && line.at(c) == b'"' {
+    if !empty && line.at(c) == q {
         if before {
-            start = line.next_quote(c + 1, false)?;
-            end = if let Some(close) = line.next_quote(start + 1, true) {
+            start = line.next_quote(q, c + 1, false)?;
+            end = if let Some(close) = line.next_quote(q, start + 1, true) {
                 close
             } else {
                 let close = start;
@@ -248,42 +289,42 @@ fn quote(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Op
                 close
             };
         } else {
-            end = line.prev_quote(c, false);
-            if line.at(end) != b'"' {
+            end = line.prev_quote(q, c, false);
+            if line.at(end) != q {
                 return None;
             }
-            start = line.prev_quote(end, true);
-            if line.at(start) != b'"' {
+            start = line.prev_quote(q, end, true);
+            if line.at(start) != q {
                 start = end;
                 end = c;
             }
         }
-    } else if line.at(c) == b'"' || !empty {
+    } else if line.at(c) == q || !empty {
         let target = if empty {
             c
         } else if before {
-            line.next_quote(c, false)?
+            line.next_quote(q, c, false)?
         } else {
-            line.prev_quote(c, false)
+            line.prev_quote(q, c, false)
         };
         let mut from = 0;
         loop {
-            start = line.next_quote(from, false)?;
+            start = line.next_quote(q, from, false)?;
             if start > target {
                 return None;
             }
-            end = line.next_quote(start + 1, true)?;
+            end = line.next_quote(q, start + 1, true)?;
             if start <= target && target <= end {
                 break;
             }
             from = end + 1;
         }
     } else {
-        start = line.prev_quote(c, true);
-        if line.at(start) != b'"' {
-            start = line.next_quote(start, false)?;
+        start = line.prev_quote(q, c, true);
+        if line.at(start) != q {
+            start = line.next_quote(q, start, false)?;
         }
-        end = line.next_quote(start + 1, true)?;
+        end = line.next_quote(q, start + 1, true)?;
     }
     if around {
         if matches!(line.at(end + 1), b' ' | b'\t') {
@@ -301,9 +342,7 @@ fn quote(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Op
     }
     let mut next_anchor = a;
     if empty
-        || (before
-            && !selected
-            && (inside || (line.at(a) != b'"' && (a == 0 || line.at(a - 1) != b'"'))))
+        || (before && !selected && (inside || (line.at(a) != q && (a == 0 || line.at(a - 1) != q))))
     {
         next_anchor = start;
     }
@@ -313,9 +352,7 @@ fn quote(buffer: &Buffer, anchor: Pos, pos: Pos, count: u32, around: bool) -> Op
     let cursor = if empty || before {
         line.previous(end)
     } else {
-        if inside
-            || (!selected && line.at(a) != b'"' && (line.at(a) == 0 || line.at(a + 1) != b'"'))
-        {
+        if inside || (!selected && line.at(a) != q && (line.at(a) == 0 || line.at(a + 1) != q)) {
             next_anchor = line.previous(end);
         }
         start

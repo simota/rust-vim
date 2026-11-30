@@ -72,7 +72,10 @@ pub use shell::{
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
+mod extra_motion;
 mod half_page;
+mod scroll;
+pub use scroll::ZScroll;
 mod normal_case;
 mod normal_join;
 mod operator;
@@ -739,6 +742,11 @@ pub struct Editor {
     substitute_pattern_magic: bool,
     search_highlights: Option<search_highlights::HighlightState>,
     search_forward: bool,
+    last_find: extra_motion::LastFind,
+    redo_keeps_find: Option<bool>,
+    search_no_smartcase: bool,
+    search_start_override: Option<Pos>,
+    viewport_sync: Option<fn(&mut Editor)>,
     search_input: Option<search::SearchInput>,
     search_offset: search::SearchOffset,
     next_request: u64,
@@ -948,6 +956,11 @@ impl Default for Editor {
             substitute_pattern_magic: true,
             search_highlights: None,
             search_forward: true,
+            last_find: Default::default(),
+            redo_keeps_find: None,
+            search_no_smartcase: false,
+            search_start_override: None,
+            viewport_sync: None,
             search_input: None,
             search_offset: Default::default(),
             next_request: 0,
@@ -993,6 +1006,17 @@ impl Editor {
             .0;
         editor.windows[editor.active_window].context_marks = [Some(pos), Some(Pos::default())];
         editor
+    }
+    /// Installs the host's function that scrolls the active window so the
+    /// cursor is visible (the view's equivalent of Vim's `update_topline`).
+    /// Scrolling commands and `H` `M` `L` call it before they read the top line.
+    pub fn set_viewport_sync(&mut self, sync: fn(&mut Editor)) {
+        self.viewport_sync = Some(sync);
+    }
+    pub(crate) fn sync_viewport(&mut self) {
+        if let Some(sync) = self.viewport_sync {
+            sync(self);
+        }
     }
     pub fn set_viewport(&mut self, topline: usize, top_screen_row: usize) {
         let topline = topline.min(self.buffer().line_count() - 1);

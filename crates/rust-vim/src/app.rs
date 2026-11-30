@@ -675,6 +675,7 @@ pub fn run(
         .map(|path| directory.map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
         .transpose()?;
     editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    editor.set_viewport_sync(rv_view::update_topline);
     #[cfg(feature = "lua")]
     if let Some(path) = std::env::var_os("RUST_VIM_LUA").filter(|path| !path.is_empty()) {
         let source = std::fs::read_to_string(&path)?;

@@ -109,7 +109,7 @@ fn escape_and_invalid_prefixes_cancel_without_leaking_counts() {
             count: None
         })
     );
-    for text in ["gX", "d?", "ci[", "\"?", "di\u{1b}"] {
+    for text in ["gX", "d?", "ciq", "\"?", "di\u{1b}"] {
         let expected = if text == "d?" {
             Parse::Done(Command::StartSearch {
                 forward: false,

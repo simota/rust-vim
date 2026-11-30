@@ -89,6 +89,10 @@ impl Editor {
             self.repeat_search(reverse, count, Some(op), register);
             return;
         }
+        if motion.is_extra() {
+            self.operate_extra_motion(op, motion, count, register);
+            return;
+        }
         self.last_motion_kind = motion.kind();
         if let crate::Motion::Mark { name, .. } = motion {
             match self.file_marks.get(&name) {
@@ -225,7 +229,9 @@ impl Editor {
     ) {
         if matches!(
             object,
-            crate::TextObject::InnerParen | crate::TextObject::AroundParen
+            crate::TextObject::InnerParen
+                | crate::TextObject::AroundParen
+                | crate::TextObject::Block { .. }
         ) {
             self.set_pcmark();
         }

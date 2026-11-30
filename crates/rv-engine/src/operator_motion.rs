@@ -15,8 +15,19 @@ impl Motion {
             | Self::Down
             | Self::FirstLine
             | Self::LastLine
-            | Self::Mark { linewise: true, .. } => MotionKind::Linewise,
-            Self::LineEnd | Self::LastLineEnd | Self::WordEnd => MotionKind::Inclusive,
+            | Self::Mark { linewise: true, .. }
+            | Self::Percent
+            | Self::ScreenTop
+            | Self::ScreenMiddle
+            | Self::ScreenBottom => MotionKind::Linewise,
+            Self::LineEnd
+            | Self::LastLineEnd
+            | Self::WordEnd
+            | Self::WordEndBig
+            | Self::WordEndBack
+            | Self::WordEndBackBig
+            | Self::MatchPair
+            | Self::Find { forward: true, .. } => MotionKind::Inclusive,
             _ => MotionKind::Exclusive,
         }
     }
@@ -72,13 +83,24 @@ pub(super) fn resolve_operator_motion_with_metrics(
     let mut kind = MotionKind::Exclusive;
     match motion {
         Motion::SearchRepeat { .. } => return None,
+        Motion::Find { .. }
+        | Motion::RepeatFind { .. }
+        | Motion::WordEndBack
+        | Motion::WordEndBackBig
+        | Motion::MatchPair
+        | Motion::Percent
+        | Motion::ParagraphForward
+        | Motion::ParagraphBack
+        | Motion::ScreenTop
+        | Motion::ScreenMiddle
+        | Motion::ScreenBottom => return None,
         Motion::Mark { name, linewise } => {
             next = crate::motion::mark_destination(buffer, name, linewise)?;
             if linewise {
                 kind = MotionKind::Linewise;
             }
         }
-        Motion::WordForward | Motion::WordForwardBig | Motion::WordEnd => {
+        Motion::WordForward | Motion::WordForwardBig | Motion::WordEnd | Motion::WordEndBig => {
             let (end, inclusive) = crate::word::operator_destination(
                 buffer,
                 pos,
