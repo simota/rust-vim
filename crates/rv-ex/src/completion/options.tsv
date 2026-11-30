@@ -76,6 +76,7 @@ directory	dir	0
 display	dy	0
 eadirection	ead	0
 edcompatible	ed	1
+emacskeys		1
 emoji	emo	1
 encoding	enc	0
 endofline	eol	1

@@ -472,7 +472,15 @@ impl Editor {
                 self.input_buffer_event(InputBufferEvent::NormalizeTerminal { count, key });
                 continue;
             }
-            if !mapping_timed_out && !confirming && !reporting && !self.command_line_literal {
+            if !mapping_timed_out
+                && !confirming
+                && !reporting
+                && !self.command_line_literal
+                && !self
+                    .input
+                    .front_key()
+                    .is_some_and(|input| self.emacs_keeps_meta(input.key))
+            {
                 let remap = !matches!(self.option("remap"), Some(crate::OptionValue::Bool(false)));
                 if let Some((input, key)) = self.input.merge_modifier_front(remap) {
                     self.input_buffer_event(InputBufferEvent::MergeModifier { input, key });
