@@ -1,5 +1,10 @@
-use crate::{Command, Editor, Effect, Key, Mode, Parse, history_output::FileReportDisplay};
+use crate::{
+    Command, Editor, Effect, Key, Mode, Parse, emacs_keys::EmacsKey,
+    history_output::FileReportDisplay,
+};
 use unicode_segmentation::UnicodeSegmentation;
+
+mod command_line_emacs;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum CommandLineRegisterPaste {
@@ -903,6 +908,14 @@ impl Editor {
             }
             return Vec::new();
         }
+        let key = match self.command_line_emacs_key(key) {
+            Some(EmacsKey::LineStart) => Key::from_terminal_code(*b"kh", 0),
+            Some(EmacsKey::LineEnd) => Key::from_terminal_code(*b"@7", 0),
+            Some(EmacsKey::CharForward) => Key::Right,
+            Some(EmacsKey::CharBackward) => Key::Left,
+            Some(edit) => return self.edit_command_line_emacs(edit),
+            None => key,
+        };
         if self.mode == Mode::Normal && self.command_line.is_none() && key == Key::Char('\x0c') {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
             self.unreported_move = None;
