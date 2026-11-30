@@ -1,3 +1,5 @@
+#[path = "support/readdir_ties.rs"]
+mod readdir_ties;
 use rust_vim::fileio::glob_component_matches;
 use std::{ffi::OsStr, os::unix::ffi::OsStrExt};
 #[test]
@@ -203,6 +205,7 @@ fn native_literal_paths_and_wildcard_components_use_different_byte_rules() {
             .map(|b| b.as_u64().unwrap() as u8)
             .collect::<Vec<_>>()
     };
+    use readdir_ties::order_readdir_ties;
     for case in cases.as_array().unwrap() {
         assert_eq!(case["error"], "");
         let pattern =
@@ -219,7 +222,8 @@ fn native_literal_paths_and_wildcard_components_use_different_byte_rules() {
             .map(bytes)
             .collect::<Vec<_>>();
         assert_eq!(
-            actual, expected,
+            order_readdir_ties(actual),
+            order_readdir_ties(expected),
             "Native literal/glob case {}",
             case["case"]
         );

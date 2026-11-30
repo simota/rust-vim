@@ -199,8 +199,12 @@ fn visit_candidates(
             return Err(error);
         }
     };
+    // Only regular files are backed up; the root directory has no parent.
+    let Some(parent) = target.parent() else {
+        return Ok(());
+    };
     let temp = std::env::temp_dir();
-    let mut roots = vec![target.parent().expect("resolved parent").to_owned()];
+    let mut roots = vec![parent.to_owned()];
     if !roots.contains(&temp) {
         roots.push(temp);
     }

@@ -1,3 +1,6 @@
+#[path = "support/readdir_ties.rs"]
+mod readdir_ties;
+use readdir_ties::order_readdir_ties;
 use rust_vim::fileio::{ExpansionControl, complete_filename_candidates};
 use rv_core::ByteText;
 use rv_engine::FilenameCompletionContext;
@@ -70,6 +73,10 @@ fn native_ignore_regular_expressions_errors_and_raw_names() {
         } else {
             Err(error.strip_prefix("Vim(let):").unwrap().to_owned())
         };
+        let (actual, expected) = (
+            actual.map(order_readdir_ties),
+            expected.map(order_readdir_ties),
+        );
         if actual != expected {
             failures.push(format!(
                 "case {} pattern {:?} wildignore {:?}: actual {actual:?}, expected {expected:?}",

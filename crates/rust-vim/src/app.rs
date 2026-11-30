@@ -683,11 +683,7 @@ pub fn run(
         editor = editor.with_script_hook(std::rc::Rc::new(plugin));
     }
 
-    if rustix::process::getuid().is_root() {
-        editor
-            .set_option_default("modeline", rv_engine::OptionValue::Bool(false))
-            .expect("modeline option");
-    }
+    apply_process_option_defaults(&mut editor);
     crate::input::configure_terminal_profile(&mut editor);
     editor
         .set_option_default(
@@ -3466,5 +3462,16 @@ mod initial_shell_tests {
                 expected
             );
         }
+    }
+}
+
+/// Option defaults Vim derives from the process rather than its option table.
+/// Shared with the differential drivers so they observe the same defaults.
+pub fn apply_process_option_defaults(editor: &mut Editor) {
+    // Vim's 'modeline' default is off when the real user is root.
+    if rustix::process::getuid().is_root() {
+        editor
+            .set_option_default("modeline", rv_engine::OptionValue::Bool(false))
+            .expect("modeline option");
     }
 }
