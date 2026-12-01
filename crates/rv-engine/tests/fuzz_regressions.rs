@@ -239,3 +239,29 @@ fn b23_insert_resumes_after_the_last_character_when_curswant_is_further_right() 
         "abcd\nabZ"
     );
 }
+
+#[test]
+fn b27_inner_paragraph_after_a_counted_characterwise_v_selects_lines() {
+    // current_par() extends only an area spanning lines (or a linewise one
+    // whose paragraph starts on the cursor line); `3v` stays on one line.
+    assert_eq!(run("one two.three", "3vipd").buffer().text(), "");
+    assert_eq!(run("one two.three\n\nx", "2vipd").buffer().text(), "\nx");
+    assert_eq!(run("a\n\nb\n\nc", "Vipipd").buffer().text(), "\nc");
+}
+
+#[test]
+fn b28_a_count_before_z_scrolling_keeps_the_byte_column_and_is_a_jump() {
+    let editor = run("abc\ndefgh", "$2zz");
+    assert_eq!(editor.cursor(), (1, 2));
+    assert_eq!(editor.mark('\''), pos(0, 2));
+    // curswant is kept: `j` after `$2zz` goes to the end of the next line.
+    assert_eq!(run("abc\ndefgh\nxyz12345", "$2zzj").cursor(), (2, 7));
+    assert_eq!(run("abc\ndefgh", "l1zz").mark('\''), pos(0, 0));
+}
+
+#[test]
+fn b29_a_visual_case_operator_ending_on_the_last_empty_line_decrements_the_end() {
+    let editor = run("Q\nQ\nQ", "Gxv~");
+    assert_eq!(editor.buffer().text(), "Q\nQ\n");
+    assert_eq!(native_mark(&editor, ']'), Some((1, 1)));
+}

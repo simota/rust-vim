@@ -280,11 +280,25 @@ impl Editor {
     /// `zt` `zz` `zb` and their first-non-blank forms.
     pub(super) fn scroll_cursor(&mut self, scroll: ZScroll, count: Option<u32>) {
         let (height, metrics) = self.scroll_geometry();
-        if let Some(count) = count {
+        // nv_zet(): a count other than the cursor line is a jump to that
+        // line (setpcmark()) that keeps the byte column as far as the line
+        // allows (check_cursor_col()) and leaves curswant alone.
+        if let Some(count) = count.filter(|&count| count as usize != self.cursor().0 + 1) {
             let line = (count as usize)
                 .saturating_sub(1)
                 .min(self.buffer().line_count() - 1);
-            self.move_cursor_keeping_column(line);
+            self.set_pcmark();
+            let window = &self.windows[self.active_window];
+            let (byte, desired) = (window.cursor.byte, window.desired_column);
+            let text = self.buffer().line_content(line).expect("count line");
+            let byte = if byte >= text.len_bytes() {
+                text.editing_previous_boundary(text.len_bytes())
+                    .unwrap_or(0)
+            } else {
+                text.editing_floor_boundary(byte)
+            };
+            self.set_cursor(Pos { line, byte });
+            self.windows[self.active_window].desired_column = desired;
         }
         let cursor = self.cursor().0;
         let first_nonblank = match scroll {
