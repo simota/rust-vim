@@ -58,6 +58,7 @@ pub(super) fn is_quickfix(name: &str) -> bool {
             | "cnfile"
             | "cNfile"
             | "cpfile"
+            | "Cfilter"
             | "clist"
             | "cfile"
             | "caddfile"
@@ -755,6 +756,11 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
                 _ => context.editor.close_quickfix_window(),
             };
             context.effects(result)
+        }
+        "Cfilter" => {
+            let argument = crate::text_part(context.source, context.arguments());
+            let result = context.editor.filter_quickfix(argument, force);
+            context.finish(result)
         }
         "clist" => {
             if context.silence != ExSilence::Inherit {

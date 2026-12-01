@@ -148,6 +148,7 @@ impl CommandDef {
                 | "cnfile"
                 | "cNfile"
                 | "cpfile"
+                | "Cfilter"
                 | "clist"
                 | "cfile"
                 | "cgetfile"
@@ -420,6 +421,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("cnfile", "cnf", Split),
     command!("cNfile", "cNf", Split),
     command!("cpfile", "cpf", Split),
+    command!("Cfilter", "C", Keep, literal),
     command!("clist", "cl", Split),
     command!("caddfile", "caddf", Split),
     command!("caddbuffer", "cad", Split),

@@ -121,6 +121,7 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:cc 4`, `:cfirst`, `:clast` | Go to entry 4, the first entry, or the last entry |
 | `:colder`, `:cnewer` | Switch to the previous or next result list. A count moves several lists. Use `:cc` to jump to the entry you last selected in that list |
 | `:chistory`, `:3chistory` | Show the retained lists with their source commands and entry counts, or select list 3 directly |
+| `:Cfilter /pattern/`, `:Cfilter! /pattern/` | Create a list containing matches (or nonmatches) from the current list. The Vim regex checks each filename and diagnostic message. Use `//` to reuse your last search. The editing cursor stays in place |
 | `:clist` | List the entries that have a location; `:clist!` lists every line |
 | `:copen`, `:cclose`, `:cwindow` | Open or close a window below the others with one line per entry. Press Enter on a line to go there |
 | `:cfile file`, `:cgetfile file` | Read an error file, jumping to the first error with `:cfile` |
@@ -128,6 +129,8 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:caddfile [file]`, `:[range]caddbuffer [bufnr]` | Append errors from a file or loaded buffer. Both keep the current entry and editing position |
 | `:cbottom` | Scroll the open quickfix window to the last entry while keeping editing focus and the current error selection |
 | `:grepadd[!] pattern files` | Append matches using `grepprg` and `grepformat`. Use `!` to stay at the editing position |
+
+For example, after `:make!`, run `:Cfilter /warning/` and `:cfirst` to review warnings. Use `:colder` to restore the complete build results and the previously selected entry. Filtering preserves entry order and duplicates, including unrecognized log lines that match. For an entry without a file, the filename test uses the alternate buffer name, as in Vim’s `cfilter` plugin.
 
 The session keeps the last ten quickfix lists, including empty results. Run `:make` while reviewing grep matches, then use `:colder` and `:cc` to resume the search. Creating a list from an older position drops its newer history. Appending updates the selected list and preserves its neighbors.
 

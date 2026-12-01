@@ -535,6 +535,68 @@ impl Editor {
                 valid: entry.valid,
             });
         }
+        self.install_quickfix_items(items, update, title);
+    }
+
+    pub fn filter_quickfix(
+        &mut self,
+        argument: rv_core::ByteText,
+        exclude: bool,
+    ) -> Result<(), String> {
+        let text = argument.as_str();
+        let Some(first) = text.chars().next() else {
+            return Err("E471: Argument required".into());
+        };
+        let pattern = if matches!(first, '/' | '\'' | '"') && text.ends_with(first) {
+            if text.len() <= 2 {
+                let Some(previous) = self.search_pattern.clone() else {
+                    return Ok(());
+                };
+                previous
+            } else {
+                argument.slice(1..text.len() - 1)
+            }
+        } else {
+            argument
+        };
+        let regex = rv_regex::Regex::compile_string_text(&pattern, Default::default())
+            .map_err(|error| error.to_string())?;
+        let matches = |text: rv_core::ByteText| -> Result<bool, String> {
+            let empty = text.is_empty();
+            let snapshot = rv_core::Buffer::with_empty_buffer(text, empty).snapshot();
+            regex
+                .find(&snapshot, 0, None)
+                .map(|found| found.is_some())
+                .map_err(|error| error.to_string())
+        };
+        let mut items = Vec::new();
+        let mut filenames = std::collections::HashMap::new();
+        for item in &self.quickfix.current.items {
+            let buffer = item.buffer.or(self.windows[self.active_window].alternate);
+            let name_matches = match filenames.entry(buffer) {
+                std::collections::hash_map::Entry::Occupied(entry) => *entry.get(),
+                std::collections::hash_map::Entry::Vacant(entry) => {
+                    let name = buffer.and_then(|id| {
+                        self.buffer_names
+                            .get(&id)
+                            .map(PathBuf::as_path)
+                            .or_else(|| self.startup_buffer_name(id))
+                    });
+                    let bytes = name.map_or(&[][..], |path| path.as_os_str().as_encoded_bytes());
+                    *entry.insert(matches(rv_core::ByteText::from_bytes(bytes))?)
+                }
+            };
+            if (name_matches || matches(item.text.as_str().into())?) != exclude {
+                items.push(item.clone());
+            }
+        }
+        let bang = if exclude { "!" } else { "" };
+        let title = format!(":Cfilter{bang} /{}/", pattern.as_str());
+        self.install_quickfix_items(items, QuickfixUpdate::Replace, title);
+        Ok(())
+    }
+
+    fn install_quickfix_items(&mut self, items: Vec<Item>, update: QuickfixUpdate, title: String) {
         if update == QuickfixUpdate::Replace && self.quickfix.current.title.is_some() {
             self.quickfix.newer.clear();
             self.quickfix

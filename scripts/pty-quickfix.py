@@ -100,6 +100,15 @@ CASES['nav-from-cursor'] = [
     cmd('cfile positions'), 'G', cmd('cabo'), cmd('caf'), cmd('2cbe'), cmd('caf'), 'rX', cmd('update'),
     cmd('2cbel'), cmd('cbelow'), cmd('cc'), cmd('copen'),
 ]
+CASES['filter-review'] = [
+    cmd('cfile err'), cmd('cc 4'), cmd('Cfilter /a\\.c/'), cmd('clast'),
+    cmd('Cfilter! /second/'), cmd('cfirst'), 'rX', cmd('update'),
+    cmd('colder'), cmd('colder'), cmd('cc'),
+]
+CASES['filter-last-search'] = [
+    cmd('cfile positions'), '/value' + CR, cmd('Cfilter //'), cmd('cc'),
+    cmd('Cfilter! /value/'), cmd('cn'), cmd('colder'), cmd('cc'),
+]
 CASES['nav-ctrl-o'] = nav('cnext', 'cnext') + ['\x0f', '\x0f']
 CASES['nav-then-edit'] = nav('cnext') + ['x', cmd('cnext')]
 CASES['bar-continuation'] = [cmd('cfile err | cnext')]
@@ -190,6 +199,8 @@ def run(case, steps, native):
             (root / config).write_text(CONFIG)
         arguments = ([VIM, '-N', '-u', config, '-n', '-i', 'NONE'] if native
                      else [RUST_VIM, '-u', config, '-i', 'NONE'])
+        if native and case.startswith('filter-'):
+            arguments += ['-c', 'packadd cfilter']
         child = subprocess.Popen(
             [*arguments, 'a.c'], cwd=root, stdin=slave, stdout=slave, stderr=slave,
             env={**os.environ, 'TERM': 'xterm-256color', 'HOME': directory, 'LC_ALL': 'C.UTF-8',

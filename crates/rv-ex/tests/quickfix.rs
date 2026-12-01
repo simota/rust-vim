@@ -555,3 +555,58 @@ fn column_steps_use_utf8_byte_positions_in_the_restored_list() {
     ex(&mut editor, &files, "cbefore");
     assert_eq!((editor.quickfix_index(), editor.cursor()), (2, (0, 3)));
 }
+
+#[test]
+fn filter_by_filename_then_exclude_messages_and_restore_each_selection() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err | cc 4");
+    let origin = state(&ed);
+    ex(&mut ed, &files, r"Cfilter /\Va.c/");
+    assert_eq!((ed.quickfix_index(), ed.quickfix_len()), (1, 4));
+    assert_eq!(state(&ed).0, origin.0);
+    ex(&mut ed, &files, "cnext");
+    assert_eq!(ed.cursor(), (2, 1));
+    ex(&mut ed, &files, "Cfilter! 'second'");
+    assert_eq!(ed.quickfix_len(), 3);
+    ex(&mut ed, &files, "clast");
+    assert_eq!(ed.cursor(), (3, 0));
+    ex(&mut ed, &files, "colder");
+    assert_eq!((ed.quickfix_index(), ed.quickfix_len()), (3, 4));
+    ex(&mut ed, &files, "colder | cc");
+    assert_eq!(state(&ed), origin);
+}
+
+#[test]
+fn filter_reuses_search_and_keeps_invalid_rows_and_duplicates() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err | caddfile err | copen");
+    let window = ed.active_window_id();
+    ed.set_search_pattern("junk".into());
+    ex(&mut ed, &files, "Cfilter //");
+    assert_eq!(ed.quickfix_len(), 2);
+    assert_eq!(ed.active_window_id(), window);
+    assert_eq!(ed.buffer().line_count(), 2);
+    ex(&mut ed, &files, "Cfilter! \"junk\"");
+    assert_eq!((ed.quickfix_index(), ed.quickfix_len()), (0, 0));
+    ex(&mut ed, &files, "colder");
+    assert_eq!(ed.quickfix_len(), 2);
+}
+
+#[test]
+fn rejected_filter_preserves_history_and_empty_search_is_a_noop() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err | cc 3");
+    ex(&mut ed, &files, "Cfilter");
+    assert!(ed.message().unwrap().contains("E471"));
+    ex(&mut ed, &files, "Cfilter //");
+    ex(&mut ed, &files, r"Cfilter /\(/");
+    assert_eq!((ed.quickfix_index(), ed.quickfix_len()), (3, 7));
+    ex(&mut ed, &files, "colder");
+    assert!(ed.message().unwrap().contains("E380"));
+    ex(&mut ed, &files, "set ignorecase");
+    ex(&mut ed, &files, "Cfilter FIRST");
+    assert_eq!(ed.quickfix_len(), 0);
+    ex(&mut ed, &files, "colder");
+    ex(&mut ed, &files, r"Cfilter /\cFIRST/");
+    assert_eq!(ed.quickfix_len(), 1);
+}
