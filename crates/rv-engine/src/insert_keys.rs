@@ -418,6 +418,15 @@ impl Editor {
             .line_content(pos.line)
             .is_some_and(|line| pos.byte >= line.len_bytes());
         self.insert_count = 1;
+        // Vim keeps the wanted column (curswant) of the Insert-mode cursor
+        // through the command; edit() compares it when it restarts.
+        if self.windows[self.active_window].desired_column.is_none()
+            && let Some(line) = self.buffer().line_content(pos.line)
+        {
+            let column = crate::motion::cursor_column(line, pos.byte, self.text_metrics());
+            self.windows[self.active_window].desired_column =
+                Some(crate::motion::Column::Cells(column));
+        }
         self.ctrl_o_restart = Some(at_end);
         self.ctrl_o_command_done = false;
         self.ctrl_o_keep_cursor = !at_end;
@@ -442,10 +451,16 @@ impl Editor {
         // Vim's edit() restart: append when the cursor is on the last
         // character and Insert mode was left at the end of the line, or the
         // wanted column is past the end (after `$`).
-        let wants_end = matches!(
-            self.windows[self.active_window].desired_column,
-            Some(crate::motion::Column::End)
-        );
+        let wants_end = match self.windows[self.active_window].desired_column {
+            Some(crate::motion::Column::End) => true,
+            // curswant > w_virtcol, e.g. after `x` shortened the line.
+            Some(crate::motion::Column::Cells(column)) => {
+                self.buffer().line_content(pos.line).is_some_and(|line| {
+                    column > crate::motion::cursor_column(line, pos.byte, self.text_metrics())
+                })
+            }
+            None => false,
+        };
         let append = (at_end || wants_end)
             && self
                 .buffer()

@@ -484,6 +484,13 @@ impl Editor {
         } else {
             mark_start
         });
+        // check_cursor_col() keeps the cursor past the end of the line while
+        // a command typed after Insert Ctrl-O runs (restart_edit).
+        let after = if op == Operator::Delete && self.ctrl_o_restart.is_some() {
+            self.buffer().floor_pos(start)
+        } else {
+            after
+        };
         self.set_cursor(after);
         self.clear_readonly_after_line_change(old_line_count);
         if op == Operator::Change {

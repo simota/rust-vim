@@ -5,7 +5,18 @@ observed through `scripts/differential.py` (a pty, one key every 10 ms) unless n
 `docs/known-differences.md` lists the intentional deviations; nothing below is one of them.
 
 Found by random differential fuzzing of the README's everyday vocabulary
-(`scripts/differential-fuzz.py`), then minimised by dropping keys and lines.
+(`scripts/differential-fuzz.py`), then minimised by dropping keys and lines,
+and by running the corpora that had only been compared with Vim 9.1
+(`differential-everyday.py`, `differential-everyday-ex.py`,
+`differential-errorformat.py`, `differential-received-characters.py`,
+`pty-everyday.py`, `pty-quickfix*.py`) against the pinned 8.2.3995 for the
+first time.
+
+Why the existing checks missed them: the fixed corpora compare only the
+lowercase marks and the `/` register (`'[ '] '. '< '> '^ ''` and `".` were
+never observed in the everyday corpus), the everyday corpora had never run
+against 8.2, and none of these scripts is in CI, which only builds (owner
+decision `a73ee4a`).
 
 States: suspected, confirmed, fixing, fixed (awaiting verification), verified,
 blocked (external), not a bug.
@@ -31,4 +42,16 @@ blocked (external), not a bug.
 | B17 | The startup position is not in the jump list, so `Ctrl-O` cannot return to it | file `ab` / `l<C-O>x` (real terminal) | `b` | `a` | `main()` calls `setpcmark()` after loading the files; the differential drivers now do the same | verified |
 | B18 | After Visual `:` from a cursor past the end of a line, `x`, `dw`, `l`, `p` and `~` differ in registers, marks or cursor | `one\nab two` / `jwvk:<Esc>x` | `""` = `''` | `""` unset | Vim keeps the Normal-mode cursor past the end of the line; rust-vim commands assume a cursor on a character. Text matches; see known-differences | blocked (design) |
 | B19 | Replacing every line with Visual `p` leaves `'.` on line 2 of a one-line buffer in Vim | `a\nb` / `yyVGp` | `'.` 2:1 | 1:1 | `nv_put()` deletes the leftover empty line with `deleted_lines()`, which records a change below the last line; rust-vim keeps marks inside the buffer | not a bug (known difference) |
+| B20 | `vi[`, `vi{`, `vi<` on a one-character inner area do not grow to the enclosing block | `x [a[b]c] y` / `5lvi[d` | `x [] y` | `x [a[]c] y` | `current_block()` grows an area that is not bigger than the Visual area for every pair in 8.2; the code followed Vim 9.1 because 8.2 was not available when it was written | verified |
+| B21 | Counted `H` stops at the window and `L` misses `cursor_correct()` | 60 lines / `d30H`; `<C-F>30L` | 30 lines deleted; cursor 22:1 | 23 lines; 15:1 | 8.2's `nv_scroll()` counts from the top line, and only outside an operator `cursor_correct()` brings the cursor into the window (9.1 changed `H`) | verified |
+| B22 | `:marks`, `:jumps`, `:registers`/`:display` and `:ls` remove the typed command line above their output | `:marks<CR>` | `:marks` kept on the row above | row blank | the Vim listings start with a newline, so the command line scrolls up with them, as `:set` already did in rust-vim | verified |
+| B23 | A deletion run with Insert `Ctrl-O` moves the cursor onto the last character, so Insert mode resumes before it | `abcd` / `$i<C-O>xx<Esc>` | `abcx` | `abxc` | `check_cursor_col()` lets the cursor stay past the end of the line while `restart_edit` is set | verified |
+| B24 | After Insert `Ctrl-O j`/`k` onto a shorter line, Insert mode resumes before the last character | `abcdef\nab` / `4li<C-O>jZ<Esc>` | `abcdef\nabZ` | `abcdef\naZb` | `edit()` appends when `curswant` is right of the cursor; rust-vim only checked `$` (open item in everyday-vocabulary-plan.md) | verified |
+| B25 | After output and the hit-enter prompt, typing `:` and another command clears the earlier output instead of scrolling it up | `:1,3p<CR>:1,3p<CR>` | first output still above | rows blank | Vim continues the message scroll for a command typed at the prompt; rust-vim starts a new output. Screen only | confirmed, open |
+| B26 | A message stays on the command line after an edit that scrolls the window | `:set ts?<CR>dd` (also after `E486`) | command line cleared | message kept | `win_do_lines()` sets `clear_cmdline` when it scrolls part of the window; rust-vim clears only text-cursor messages. Screen only | confirmed, open |
+| R01 | Regression of B07 (this work): `:>` then `u` returned to column 0 | `a\n  b` / `j:><CR>u` | 2:3 | 2:1 | `op_shift()` saves undo with the caller's cursor (first non-blank for `:>`), not `oap->start` | verified (found by `differential-everyday-ex.py`) |
+| R02 | Regression of B05 (this work): a repeated characterwise Visual `J` that fails kept the old column | `日本語 テキスト\nかな` / `vjJ.` | 1:1 | 1:23 | the redo start is the earlier of the old cursor and the replayed end | verified (found by `differential-everyday.py`) |
+| N02 | Default `'errorformat'` and `%e`/`%k` differ from 8.2 | `:make` with GNU make's `make: *** [...] Error 1` line; `:set efm=%f:%l-%e:...` | an extra entry; E377 | ignored line; accepted | rust-vim uses the Vim 9.1 default (with the gmake lines) and its `%e`/`%k`, as recorded in decisions.md. With the 9.1 value given to 8.2, all 102 `pty-quickfix.py` cases match | not a bug (known difference) |
+| N03 | Visual `A`/`I` in characterwise or linewise Visual | `abc def` / `vAX<Esc>` | `Xabc def` | unchanged | Vim runs the blockwise insert (`v_b_A`); blockwise Visual is outside 1.0 by user decision (known-differences) | not a bug (out of scope) |
+| N04 | `:ls` filter flags listed as unsupported in known-differences.md | `:ls h+<CR>` | filtered | filtered | the flags were implemented later (`08d6c9a`) without updating the row; the stale row was removed | not a bug (documentation fixed) |
 | N01 | `vnJ<CR>` ends in column 1 in the pty | `ab\ncd ef\ngh` / `vnJ<CR>` | 2:2 (pty), 2:1 (`vim -s`) | 2:1 | Vim flushes typeahead after E35 while keys are arriving; the same keys from a script agree with rust-vim | not a bug |

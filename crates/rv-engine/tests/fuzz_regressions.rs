@@ -215,3 +215,27 @@ fn b21_a_repeated_characterwise_visual_join_starts_at_the_replayed_end() {
     assert_eq!(editor.buffer().text(), "日本語 テキスト かな");
     assert_eq!(editor.cursor(), (0, 0));
 }
+
+#[test]
+fn b22_a_deletion_after_ctrl_o_leaves_the_cursor_past_the_end_of_the_line() {
+    // check_cursor_col() allows the column after the line while restart_edit
+    // is set, so Insert mode resumes after the last character.
+    assert_eq!(run("abcd", "$i\x0fxx\x1b").buffer().text(), "abcx");
+    let editor = run("x\ty", "wi\x0fx\x1b");
+    assert_eq!(editor.buffer().text(), "x\t");
+    assert_eq!(editor.cursor(), (0, 1));
+    assert_eq!(run("abcd", "lli\x0fD\x1b").cursor(), (0, 1));
+    assert_eq!(run("ab cd", "wi\x0fdwZ\x1b").buffer().text(), "ab Z");
+}
+
+#[test]
+fn b23_insert_resumes_after_the_last_character_when_curswant_is_further_right() {
+    assert_eq!(
+        run("abcdef\nab", "4li\x0fjZ\x1b").buffer().text(),
+        "abcdef\nabZ"
+    );
+    assert_eq!(
+        run("abcd\nab", "lli\x0fjZ\x1b").buffer().text(),
+        "abcd\nabZ"
+    );
+}
