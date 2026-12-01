@@ -418,12 +418,14 @@ impl Editor {
             .line_content(pos.line)
             .is_some_and(|line| pos.byte >= line.len_bytes());
         self.insert_count = 1;
-        // Vim keeps the wanted column (curswant) of the Insert-mode cursor
-        // through the command; edit() compares it when it restarts.
-        if self.windows[self.active_window].desired_column.is_none()
+        // edit() updates curswant to the Insert-mode cursor column on every
+        // key unless a cursor key set it; the column of a Tab in Insert mode
+        // is its first cell. The command after Ctrl-O starts from that
+        // curswant and edit() compares it again when it restarts.
+        if !self.insert_arrow_used
             && let Some(line) = self.buffer().line_content(pos.line)
         {
-            let column = crate::motion::cursor_column(line, pos.byte, self.text_metrics());
+            let column = crate::motion::column_of(line, pos.byte, self.text_metrics());
             self.windows[self.active_window].desired_column =
                 Some(crate::motion::Column::Cells(column));
         }
@@ -453,10 +455,11 @@ impl Editor {
         // wanted column is past the end (after `$`).
         let wants_end = match self.windows[self.active_window].desired_column {
             Some(crate::motion::Column::End) => true,
-            // curswant > w_virtcol, e.g. after `x` shortened the line.
+            // curswant > w_virtcol (Insert-mode column), e.g. after Ctrl-O j
+            // onto a shorter line.
             Some(crate::motion::Column::Cells(column)) => {
                 self.buffer().line_content(pos.line).is_some_and(|line| {
-                    column > crate::motion::cursor_column(line, pos.byte, self.text_metrics())
+                    column > crate::motion::column_of(line, pos.byte, self.text_metrics())
                 })
             }
             None => false,

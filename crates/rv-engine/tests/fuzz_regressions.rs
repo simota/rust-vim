@@ -265,3 +265,13 @@ fn b29_a_visual_case_operator_ending_on_the_last_empty_line_decrements_the_end()
     assert_eq!(editor.buffer().text(), "Q\nQ\n");
     assert_eq!(native_mark(&editor, ']'), Some((1, 1)));
 }
+
+#[test]
+fn b30_ctrl_o_starts_from_the_insert_mode_column_of_a_tab() {
+    // In Insert mode the cursor column of a Tab is its first cell, and edit()
+    // keeps that curswant for the command typed after Ctrl-O.
+    assert_eq!(
+        run("x\tyz\nabcdefghij", "li\x0fjZ\x1b").buffer().text(),
+        "x\tyz\naZbcdefghij"
+    );
+}
