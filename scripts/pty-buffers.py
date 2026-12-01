@@ -31,6 +31,7 @@ CASES = (
     ('autowrite', 'buffer source'),
     ('startup-workflow', None),
     ('batch-workflow', None),
+    ('argument-workflow', None),
 )
 
 
@@ -41,7 +42,7 @@ def observe(case, switch, native):
         source.write_bytes(SOURCE)
         other.write_bytes(OTHER)
         files = ['source']
-        if case == 'startup-workflow':
+        if case in ('startup-workflow', 'argument-workflow'):
             (root / '未読 file').write_bytes(b'third file\n')
             files.extend(['other', '未読 file'])
         master, slave = pty.openpty()
@@ -99,6 +100,42 @@ def observe(case, switch, native):
 
         try:
             await_screen(starts('one'))
+            if case == 'argument-workflow':
+                added = root / 'extra file'
+                added.write_bytes(b'added text\n')
+                command('set hidden')
+                insert_prefix(b'Z', 'Zone')
+                command('args')
+                listing = await_screen(lambda s: all(
+                    any(name in line for line in s['lines'])
+                    for name in ('[source]', 'other', '未読 file')))
+                if 'Press ENTER' in listing['lines'][-1]:
+                    os.write(master, b'\r')
+                    await_screen(starts('Zone'))
+
+                command('next')
+                await_screen(starts('four'))
+                command('sbuffer #')
+                await_screen(lambda s: starts('Zone')(s)
+                             and any(line.startswith('four') for line in s['lines'][1:]))
+                insert_prefix(b'Y', 'YZone')
+                assert source.read_bytes() == SOURCE
+                command('only')
+                command(r'$argadd extra\ file')
+                command('2argdelete')
+                command('2argument')
+                await_screen(starts('third file'))
+                command('last')
+                await_screen(starts('added text'))
+                command('wqall')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                assert source.read_bytes() == b'YZ' + SOURCE
+                assert other.read_bytes() == OTHER
+                assert (root / '未読 file').read_bytes() == b'third file\n'
+                assert added.read_bytes() == b'added text\n'
+                return dict(source=source.read_bytes().decode(), other=other.read_bytes().decode())
+
             if case == 'batch-workflow':
                 command('set hidden')
                 insert_prefix(b'Z', 'Zone')
@@ -217,12 +254,17 @@ def observe(case, switch, native):
             os.close(slave)
 
 
-observations = []
-for case, switch in CASES:
-    native = observe(case, switch, True)
-    rust = observe(case, switch, False)
-    differences = [key for key in native if native[key] != rust[key]]
-    observations.append(dict(case=case, command=switch, native=native, rust=rust, differences=differences))
-    OUTPUT.write_text(json.dumps(observations))
-    print(case, differences, flush=True)
-assert not any(row['differences'] for row in observations)
+def main():
+    observations = []
+    for case, switch in CASES:
+        native = observe(case, switch, True)
+        rust = observe(case, switch, False)
+        differences = [key for key in native if native[key] != rust[key]]
+        observations.append(dict(case=case, command=switch, native=native, rust=rust, differences=differences))
+        OUTPUT.write_text(json.dumps(observations))
+        print(case, differences, flush=True)
+    assert not any(row['differences'] for row in observations)
+
+
+if __name__ == '__main__':
+    main()

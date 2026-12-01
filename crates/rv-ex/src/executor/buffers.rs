@@ -1,6 +1,89 @@
 use crate::RangeSpec;
 use rv_engine::{BufferId, BufferStep, ByteText, Editor};
 
+pub(super) fn argument_target(
+    editor: &Editor,
+    name: &str,
+    range: &RangeSpec,
+    arguments: &ByteText,
+) -> Result<usize, ByteText> {
+    let text = arguments.as_str().trim_end_matches([' ', '\t']);
+    let digits = if matches!(name, "argument" | "previous" | "Next") {
+        text.bytes().take_while(u8::is_ascii_digit).count()
+    } else {
+        0
+    };
+    let tail = text[digits..].trim_start_matches([' ', '\t']);
+    if !tail.is_empty() {
+        return Err(diagnostic(
+            "E488: Trailing characters: ",
+            &crate::text_part(arguments, tail),
+        ));
+    }
+    let len = editor.argument_list().len();
+    let index = editor.argument_index();
+    let address = if range == &RangeSpec::Default {
+        None
+    } else {
+        let mut current = index as i64 + 1;
+        let addresses = crate::range::evaluate_range_addresses(range, &mut current, len, |_, _| {
+            Err("E16: Invalid range".into())
+        })
+        .map_err(ByteText::from)?;
+        if addresses.first < 0 || (name == "argument" && addresses.last > len as i64) {
+            return Err("E16: Invalid range".into());
+        }
+        if addresses.first > addresses.last {
+            return Err("E493: Backwards range given".into());
+        }
+        Some(addresses.last as usize)
+    };
+    if len == 0 || (len == 1 && matches!(name, "next" | "previous" | "Next")) {
+        return Err("E163: There is only one file to edit".into());
+    }
+    let count = if digits == 0 {
+        address
+    } else {
+        Some(text[..digits].parse::<usize>().unwrap_or(usize::MAX))
+    };
+    match name {
+        "next" => index
+            .checked_add(count.unwrap_or(1).max(1))
+            .filter(|&target| target < len)
+            .ok_or_else(|| "E165: Cannot go beyond last file".into()),
+        "previous" | "Next" => index
+            .checked_sub(count.unwrap_or(1).max(1))
+            .ok_or_else(|| "E164: Cannot go before first file".into()),
+        "first" | "rewind" => Ok(0),
+        "last" => Ok(len - 1),
+        "argument" => count.map_or(Ok(index), |count| {
+            (count <= len)
+                .then(|| count.saturating_sub(1))
+                .ok_or_else(|| "E16: Invalid range".into())
+        }),
+        _ => unreachable!("argument navigation command"),
+    }
+}
+
+pub(super) fn argument_range(
+    editor: &Editor,
+    range: &RangeSpec,
+    minimum: i64,
+) -> Result<std::ops::RangeInclusive<usize>, String> {
+    let len = editor.argument_list().len();
+    let mut current = (editor.argument_index() + 1).min(len) as i64;
+    let addresses = crate::range::evaluate_range_addresses(range, &mut current, len, |_, _| {
+        Err("E16: Invalid range".into())
+    })?;
+    if addresses.first < minimum || addresses.last > len as i64 {
+        return Err("E16: Invalid range".into());
+    }
+    if addresses.first > addresses.last {
+        return Err("E493: Backwards range given".into());
+    }
+    Ok(addresses.first as usize..=addresses.last as usize)
+}
+
 pub(super) fn step_target(
     editor: &Editor,
     name: &str,

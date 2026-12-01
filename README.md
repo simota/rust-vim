@@ -92,6 +92,21 @@ Buffer navigation follows the same rules as `:buffer` for unsaved changes and th
 
 To switch freely between files while editing, use `:set hidden`. Both batch write commands keep failed buffers modified and save the other eligible buffers. Give an unnamed buffer a name with `:write filename` before retrying. Append `!` to allow writes to readonly files, using the same override rules as `:write!`. Press `Ctrl-C` to stop the remaining writes. A write already in progress can still finish.
 
+### Reviewing an ordered set of files
+
+The argument list starts in the order given on the command line. Each window remembers its position in that list. Use it to review a set of files while keeping other buffers open.
+
+| Command | Effect |
+| --- | --- |
+| `:args` | Show the argument list, with the selected entry in brackets |
+| `:next`, `:previous` (`:Next`) | Move forward or backward without wrapping. Use `:2next` to move two places |
+| `:argument 3`, `:first` (`:rewind`), `:last` | Go directly to an entry. `:next +42` opens the next file at line 42 |
+| `:argadd notes.txt`, `:$argadd notes.txt` | Add one file after the selected entry or at the end, without opening it. With no filename, add the current file |
+| `:2argdelete`, `:2,4argdelete`, `:%argdelete` | Remove entries by number or range. The files and their buffers remain available |
+| `:sbuffer 2` (`:sb 2`) | Open buffer 2 in a horizontal split. A buffer name with Tab completion, `#` for the alternate buffer, or no argument for the current buffer also works. `:sb +42 2` starts at line 42 |
+
+For example, open three files from the command line, run `:next`, and then use `:sb #` to view the previous file alongside the current one. Argument navigation uses the same unsaved-change rules as `:buffer`, including keeping edits when using `!`.
+
 ### Searching a project and fixing build errors
 
 The quickfix list holds file locations read from the output of a program. `:grep` and `:make` run `grepprg` and `makeprg` through the shell, show the output, and after you press Enter jump to the first location. Each output line is read with `grepformat` or `errorformat`, which use Vim's syntax and defaults, so formats written for Vim work unchanged.

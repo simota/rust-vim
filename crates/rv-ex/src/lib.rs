@@ -58,6 +58,13 @@ impl CommandDef {
         matches!(self.name, "buffers" | "files" | "ls")
     }
 
+    fn is_argument_navigation(&self) -> bool {
+        matches!(
+            self.name,
+            "argument" | "next" | "previous" | "Next" | "first" | "rewind" | "last"
+        )
+    }
+
     fn is_buffer_add(&self) -> bool {
         matches!(self.name, "badd" | "balt")
     }
@@ -86,6 +93,15 @@ impl CommandDef {
                 | "setlocal"
                 | "setglobal"
                 | "buffer"
+                | "sbuffer"
+                | "args"
+                | "argument"
+                | "next"
+                | "previous"
+                | "Next"
+                | "first"
+                | "rewind"
+                | "last"
                 | "split"
                 | "vsplit"
                 | "tabnew"
@@ -193,6 +209,13 @@ impl CommandDef {
                     | "normal"
                     | "undo"
                     | "buffer"
+                    | "sbuffer"
+                    | "argument"
+                    | "next"
+                    | "previous"
+                    | "Next"
+                    | "argadd"
+                    | "argdelete"
                     | "split"
                     | "vsplit"
                     | "tabnew"
@@ -272,6 +295,17 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("undolist", "undol", Split),
     command!("undo", "u", Split),
     command!("buffer", "b", Split),
+    command!("sbuffer", "sb", Split),
+    command!("args", "ar", Split),
+    command!("argument", "argu", Split),
+    command!("argadd", "arga", Split),
+    command!("argdelete", "argd", Split),
+    command!("next", "n", Split),
+    command!("previous", "prev", Split),
+    command!("Next", "N", Split),
+    command!("first", "fir", Split),
+    command!("rewind", "rew", Split),
+    command!("last", "la", Split),
     command!("badd", "bad", Split),
     command!("balt", "balt", Split),
     command!("split", "sp", Split),
@@ -794,8 +828,9 @@ fn argument_end(
     let buffer_navigation = definition.is_buffer_navigation();
     if (matches!(
         definition.name,
-        "edit" | "split" | "vsplit" | "tabnew" | "buffer"
+        "edit" | "split" | "vsplit" | "tabnew" | "buffer" | "sbuffer"
     ) || buffer_navigation
+        || definition.is_argument_navigation()
         || definition.is_buffer_add())
         && text[start..].starts_with('+')
     {
@@ -804,8 +839,9 @@ fn argument_end(
     }
     if has_filename
         || buffer_navigation
+        || definition.is_argument_navigation()
         || definition.is_buffer_add()
-        || matches!(definition.name, "quit" | "buffer")
+        || matches!(definition.name, "quit" | "buffer" | "sbuffer" | "argadd")
     {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
             (start + at, (c != '"').then_some(start + at + 1))

@@ -571,7 +571,7 @@ impl Editor {
         let discard =
             self.is_modified() && !self.current_buffer_is_shared() && !self.keep_hidden_buffers();
         if discard && !force {
-            return self.switch_buffer(target, false, silence);
+            return self.switch_buffer(target, false, silence, None);
         }
         if matches!(self.mode, crate::Mode::Visual { .. }) {
             self.leave_visual();

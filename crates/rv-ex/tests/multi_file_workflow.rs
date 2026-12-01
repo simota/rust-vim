@@ -91,6 +91,239 @@ fn saved(editor: &mut Editor, (request, version): (RequestId, u64)) -> Vec<Effec
     })
 }
 
+fn with_arguments() -> Editor {
+    let mut editor = new_editor();
+    editor.set_startup_arguments(vec!["first".into(), "second".into(), "first".into()]);
+    editor.add_buffer("second".into());
+    editor
+}
+
+#[test]
+fn arguments_keep_launch_order_and_independent_window_positions() {
+    let mut editor = with_arguments();
+    editor.execute_ex("badd unrelated");
+    editor.execute_ex("args");
+    assert_eq!(
+        editor.history_output().unwrap().lines(),
+        ["[first]", " second ", " first "]
+    );
+    editor.handle(Event::Key(Key::Enter));
+
+    let original = editor.active_window_id();
+    editor.execute_ex("split");
+    let effects = editor.execute_ex("2next | set number");
+    assert!(effects.is_empty(), "duplicate name shares its buffer");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.argument_index(), 2);
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
+    editor.execute_ex("next");
+    assert!(editor.message().unwrap().contains("E165:"));
+
+    editor.execute_ex("wincmd p");
+    assert_eq!(editor.active_window_id(), original);
+    assert_eq!(editor.argument_index(), 0);
+    editor.execute_ex("previous");
+    assert!(editor.message().unwrap().contains("E164:"));
+    let effects = editor.execute_ex("2argument +2");
+    load(&mut editor, effects, "second");
+    assert_eq!(editor.argument_index(), 1);
+    assert_eq!(editor.cursor(), (1, 2));
+    editor.execute_ex("tabnew");
+    assert_eq!(editor.argument_index(), 1);
+}
+
+#[test]
+fn argument_navigation_waits_for_autowrite_and_successful_load() {
+    let mut editor = with_arguments();
+    modify(&mut editor, 'X');
+    assert!(editor.execute_ex("next").is_empty());
+    assert!(editor.message().unwrap().contains("E37:"));
+    assert_eq!(editor.argument_index(), 0);
+
+    editor.execute_ex("set autowrite");
+    let save = save_request(&editor.execute_ex("next | set number"), "first", "X");
+    let effects = saved(&mut editor, save);
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("expected a load after saving");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Err(IoError("unreadable".into())),
+    });
+    assert_eq!(editor.argument_index(), 0);
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+
+    let effects = editor.execute_ex("next | set number");
+    load(&mut editor, effects, "second");
+    assert_eq!(editor.argument_index(), 1);
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
+    modify(&mut editor, 'Y');
+    editor.execute_ex("set noautowrite");
+    let effects = editor.execute_ex("rewind!");
+    load(&mut editor, effects, "first");
+    assert_eq!(editor.argument_index(), 0);
+    assert!(editor.execute_ex("last").is_empty());
+    assert_eq!(editor.argument_index(), 2);
+    assert!(editor.execute_ex("previous").is_empty());
+    assert_eq!(editor.argument_index(), 1);
+    assert!(editor.buffer().text().starts_with('Y'));
+    assert!(editor.is_modified());
+}
+
+#[test]
+fn argument_list_changes_preserve_buffer_state_and_each_windows_selection() {
+    let mut editor = with_arguments();
+    let original = editor.active_window_id();
+    editor.execute_ex("split");
+    let effects = editor.execute_ex("next");
+    load(&mut editor, effects, "second");
+    modify(&mut editor, 'X');
+
+    let effects = editor.execute_ex("0argadd 新規\\ file");
+    assert!(effects.is_empty(), "{effects:?}");
+    assert_eq!(editor.argument_index(), 2, "{:?}", editor.message());
+    assert_eq!(editor.argument_list()[0], Path::new("新規 file"));
+    editor.execute_ex("$argadd");
+    assert_eq!(editor.argument_list()[4], Path::new("second"));
+    assert_eq!(editor.startup_arguments().len(), 3);
+    editor.execute_ex("wincmd p");
+    assert_eq!(editor.active_window_id(), original);
+    assert_eq!(editor.argument_index(), 1);
+
+    editor.execute_ex("1,2argdelete");
+    assert_eq!(editor.argument_index(), 0);
+    editor.execute_ex("wincmd p");
+    assert_eq!(editor.argument_index(), 0);
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("second")));
+    assert!(editor.is_modified());
+    editor.execute_ex("%argdelete");
+    assert!(editor.argument_list().is_empty());
+    assert_eq!(editor.listed_buffer_numbers(), [1, 2, 3]);
+    editor.execute_ex("argadd");
+    assert_eq!(editor.argument_list(), [Path::new("second")]);
+}
+
+#[test]
+fn argument_list_keeps_raw_filenames_and_expansion_in_sync() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let mut editor = new_editor();
+    let input = rv_core::ByteText::from_bytes(b"argadd raw\xff");
+    assert!(
+        Executor
+            .execute_text(&mut editor, &input)
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        editor.argument_list()[0],
+        Path::new(OsStr::from_bytes(b"raw\xff"))
+    );
+    editor.execute_ex("args");
+    assert_eq!(editor.history_output().unwrap().lines(), ["[raw<ff>]"]);
+    editor.handle(Event::Key(Key::Enter));
+    let effects = editor.execute_ex("read ##");
+    assert!(matches!(effects.as_slice(), [Effect::LoadFile { path, .. }]
+        if path.as_os_str().as_bytes() == b"raw\xff"));
+}
+
+#[test]
+fn argument_add_waits_for_filename_resolution_and_preserves_quoted_separators() {
+    let mut editor = new_editor();
+    let effects = editor.execute_ex("argadd draft* | set number");
+    let [
+        Effect::ExpandFilename {
+            request, pattern, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected filename expansion, got {effects:?}");
+    };
+    assert_eq!(pattern, Path::new("draft*"));
+    assert!(editor.argument_list().is_empty());
+    editor.handle(Event::FilenameResolved {
+        request: *request,
+        result: Err(IoError("E77: Too many file names".into())),
+    });
+    assert!(editor.argument_list().is_empty());
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+
+    let effects = editor.execute_ex("argadd draft* | set number");
+    let [Effect::ExpandFilename { request, .. }] = effects.as_slice() else {
+        panic!("expected filename expansion, got {effects:?}");
+    };
+    assert!(
+        editor
+            .handle(Event::FilenameResolved {
+                request: *request,
+                result: Ok("draft.txt".into()),
+            })
+            .is_empty()
+    );
+    assert_eq!(editor.argument_list(), [Path::new("draft.txt")]);
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
+
+    assert!(editor.execute_ex(r"$argadd name\|qall!").is_empty());
+    assert_eq!(editor.argument_list()[1], Path::new("name|qall!"));
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+}
+
+#[test]
+fn sbuffer_completes_and_opens_a_lazy_buffer_without_losing_the_source_edit() {
+    let mut editor = new_editor();
+    editor.execute_ex("badd second");
+    modify(&mut editor, 'X');
+    let original = editor.active_window_id();
+    let source = editor.ex_filename_buffer('%');
+    let CommandLineCompletion::Matches { matches, .. } =
+        Executor.complete_command_line(&editor, "sb sec")
+    else {
+        panic!("expected buffer completion");
+    };
+    assert_eq!(matches.len(), 1);
+
+    let effects = editor.execute_ex("sbuffer +2 second | set number");
+    load(&mut editor, effects, "second");
+    assert_eq!(editor.window_areas().len(), 2);
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("second")));
+    assert_eq!(editor.cursor(), (1, 2));
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
+
+    assert!(editor.execute_ex("1sbuffer").is_empty());
+    assert_eq!(editor.window_areas().len(), 3);
+    assert_eq!(editor.ex_filename_buffer('%'), source);
+    assert!(editor.is_modified());
+    assert!(editor.buffer().text().starts_with('X'));
+    assert_ne!(editor.active_window_id(), original);
+}
+
+#[test]
+fn sbuffer_shares_unnamed_changes_and_rejects_invalid_splits() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(Executor));
+    modify(&mut editor, 'X');
+    let original = editor.active_window_id();
+    let source = editor.ex_filename_buffer('%');
+    assert!(editor.execute_ex("sbuffer 99").is_empty());
+    assert!(editor.message().unwrap().contains("E86:"));
+    assert_eq!(editor.active_window_id(), original);
+    assert_eq!(editor.window_areas().len(), 1);
+
+    editor.handle(Event::Resize { cols: 80, rows: 2 });
+    assert!(editor.execute_ex("sb").is_empty());
+    assert!(editor.message().unwrap().contains("E36:"));
+    assert_eq!(editor.window_areas().len(), 1);
+    editor.handle(Event::Resize { cols: 80, rows: 24 });
+    assert!(editor.execute_ex("sb").is_empty());
+    assert_eq!(editor.window_areas().len(), 2);
+    assert_eq!(editor.ex_filename_buffer('%'), source);
+    modify(&mut editor, 'Y');
+    editor.execute_ex("wincmd p");
+    assert_eq!(editor.active_window_id(), original);
+    assert_eq!(editor.buffer().text(), "YX");
+}
+
 #[test]
 fn badd_and_balt_keep_dirty_work_and_seek_after_the_lazy_load() {
     let mut editor = new_editor();

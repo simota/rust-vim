@@ -31,6 +31,13 @@ pub enum FileCommand {
         target: BufferId,
         force: bool,
     },
+    Argument {
+        index: usize,
+        force: bool,
+    },
+    SplitBuffer {
+        target: BufferId,
+    },
     TabNew {
         position: Option<usize>,
         path: Option<PathBuf>,
@@ -78,6 +85,7 @@ pub(super) enum AfterAutoWrite {
         target: BufferId,
         force: bool,
         silence: crate::ExSilence,
+        argument_index: Option<usize>,
     },
     Shell(std::ffi::OsString, Option<String>, crate::ExSilence),
 }
@@ -392,7 +400,25 @@ impl Editor {
             }
             FileCommand::Read { path, after } => self.read_command(path, after, silence),
             FileCommand::SwitchBuffer { target, force } => {
-                self.switch_buffer(target, force, silence.with_parent(self.ex_silence()))
+                self.switch_buffer(target, force, silence.with_parent(self.ex_silence()), None)
+            }
+            FileCommand::Argument { index, force } => {
+                let path = self.argument_list.get(index).ok_or("E16: Invalid range")?;
+                let target = self.name_buffer(path.clone());
+                self.switch_buffer(
+                    target,
+                    force,
+                    silence.with_parent(self.ex_silence()),
+                    Some(index),
+                )
+            }
+            FileCommand::SplitBuffer { target } => {
+                if !self.buffers.contains_key(target) {
+                    return Err("E86: Buffer does not exist".into());
+                }
+                let silence = silence.with_parent(self.ex_silence());
+                self.split_file_command(crate::SplitDirection::Horizontal, None, None, silence)?;
+                self.switch_buffer(target, false, silence, None)
             }
             FileCommand::TabNew { position, path } => {
                 self.tab_file_command(position, path, silence.with_parent(self.ex_silence()))
@@ -595,10 +621,15 @@ impl Editor {
                     silence,
                 ),
             AfterAutoWrite::SwitchBuffer {
-                target, silence, ..
-            } => self.enter_buffer(target, silence).map(|effects| {
-                self.configure_file_effects(effects, crate::FileIoOptions::default())
-            }),
+                target,
+                silence,
+                argument_index,
+                ..
+            } => self
+                .enter_buffer_at(target, silence, None, argument_index)
+                .map(|effects| {
+                    self.configure_file_effects(effects, crate::FileIoOptions::default())
+                }),
             AfterAutoWrite::EmptyBuffer(silence) => {
                 let report = self.message.clone();
                 self.execute_empty_file_with_silence(false, silence)

@@ -58,6 +58,7 @@ pub(super) struct PendingLoad {
     split_file: bool,
     record_departure: bool,
     buffer_switch: Option<BufferId>,
+    argument_index: Option<usize>,
     jump_position: Option<crate::jumplist::JumpDestination>,
     edit_scroll: usize,
     edit_echo: Option<crate::CommandLineEcho>,
@@ -950,10 +951,14 @@ impl Editor {
         target: BufferId,
         force: bool,
         silence: ExSilence,
+        argument_index: Option<usize>,
     ) -> Result<Vec<Effect>, String> {
         let window = self.active_window;
         let original = self.windows[window].buffer;
         if target == original {
+            if let Some(index) = argument_index {
+                self.windows[window].argument_index = index;
+            }
             return Ok(Vec::new());
         }
         if self.pending_load.is_some() || self.pending_save.is_some() {
@@ -970,6 +975,7 @@ impl Editor {
                     target,
                     force,
                     silence,
+                    argument_index,
                 });
                 if result.is_ok() || !force {
                     return result;
@@ -979,7 +985,7 @@ impl Editor {
                 return Err(self.unsaved_file_change_error());
             }
         }
-        self.enter_buffer(target, silence)
+        self.enter_buffer_at(target, silence, None, argument_index)
     }
 
     pub(super) fn keep_hidden_buffers(&self) -> bool {
@@ -991,7 +997,7 @@ impl Editor {
         target: BufferId,
         silence: ExSilence,
     ) -> Result<Vec<Effect>, String> {
-        self.enter_buffer_at(target, silence, None)
+        self.enter_buffer_at(target, silence, None, None)
     }
 
     pub(super) fn enter_buffer_at(
@@ -999,8 +1005,9 @@ impl Editor {
         target: BufferId,
         silence: ExSilence,
         jump_position: Option<crate::jumplist::JumpDestination>,
+        argument_index: Option<usize>,
     ) -> Result<Vec<Effect>, String> {
-        self.enter_buffer_at_discarding(target, silence, jump_position, false)
+        self.enter_buffer_at_discarding(target, silence, jump_position, false, argument_index)
     }
 
     /// `enter_buffer()` that unloads the departing buffer even when it has
@@ -1011,7 +1018,7 @@ impl Editor {
         silence: ExSilence,
         discard: bool,
     ) -> Result<Vec<Effect>, String> {
-        self.enter_buffer_at_discarding(target, silence, None, discard)
+        self.enter_buffer_at_discarding(target, silence, None, discard, None)
     }
 
     fn enter_buffer_at_discarding(
@@ -1020,6 +1027,7 @@ impl Editor {
         silence: ExSilence,
         jump_position: Option<crate::jumplist::JumpDestination>,
         discard: bool,
+        argument_index: Option<usize>,
     ) -> Result<Vec<Effect>, String> {
         let window = self.active_window;
         let original = self.windows[window].buffer;
@@ -1034,6 +1042,7 @@ impl Editor {
             let effects = self.start_load(path.to_path_buf(), true, None);
             let pending = self.pending_load.as_mut().expect("buffer load");
             pending.buffer_switch = Some(target);
+            pending.argument_index = argument_index;
             pending.jump_position = jump_position;
             pending.discard_edit_changes |= discard;
             pending.silence = silence;
@@ -1057,6 +1066,9 @@ impl Editor {
         self.ensure_window_options(window, target);
         let pane = &mut self.windows[window];
         pane.buffer = target;
+        if let Some(index) = argument_index {
+            pane.argument_index = index;
+        }
         pane.alternate = Some(original);
         pane.ex_line_context = None;
         pane.context_marks = [Some(Pos::default()), None];
@@ -1854,6 +1866,7 @@ impl Editor {
             split_file: false,
             record_departure: true,
             buffer_switch: None,
+            argument_index: None,
             jump_position: None,
             edit_scroll: 0,
             edit_echo: if edit && after.is_none() && self.short_message(b'F') {
@@ -2222,6 +2235,9 @@ impl Editor {
                 }
                 let window = &mut self.windows[pending.window];
                 window.cursor = cursor;
+                if let Some(index) = pending.argument_index {
+                    window.argument_index = index;
+                }
                 window.ex_line_context = None;
                 window.context_marks = [
                     Some(if pending.edit {

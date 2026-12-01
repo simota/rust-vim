@@ -234,7 +234,7 @@ impl Editor {
         if matches!(self.mode, crate::Mode::Visual { .. }) {
             self.leave_visual();
         }
-        match self.enter_buffer_at(target, ExSilence::Inherit, Some(destination)) {
+        match self.enter_buffer_at(target, ExSilence::Inherit, Some(destination), None) {
             Ok(effects) => self.configure_file_effects(effects, crate::FileIoOptions::default()),
             Err(message) => {
                 self.report_text_cursor_message(message);

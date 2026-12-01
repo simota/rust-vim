@@ -345,7 +345,11 @@ impl Executor {
             let buffer_navigation = command.command.is_buffer_navigation();
             let buffer_listing = command.command.is_buffer_listing();
             let buffer_add = command.command.is_buffer_add();
-            let buffer_switch = name == "buffer" || buffer_navigation;
+            let argument_add = name == "argadd";
+            let add_file = buffer_add || argument_add;
+            let argument_navigation = command.command.is_argument_navigation();
+            let buffer_switch =
+                matches!(name, "buffer" | "sbuffer") || buffer_navigation || argument_navigation;
             let file_transition = buffer_switch || matches!(name, "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
@@ -358,7 +362,7 @@ impl Executor {
                 || edit
                 || create_window
                 || file_transition
-                || buffer_add)
+                || add_file)
                 && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
                 && !matches!(
@@ -376,7 +380,7 @@ impl Executor {
                 && !create_window
                 && !tab_move
                 && !file_transition
-                && !buffer_add
+                && !add_file
                 && !matches!(name, "clearjumps" | "jumps" | "wincmd" | "redraw")
                 && !history
                 && !shell
@@ -422,8 +426,9 @@ impl Executor {
                 && !(command.command.is_print()
                     || is_mapping
                     || buffer_navigation
+                    || argument_navigation
                     || buffer_listing
-                    || buffer_add
+                    || add_file
                     || write_all
                     || (history && silence != ExSilence::Inherit)
                     || matches!(
@@ -444,6 +449,8 @@ impl Executor {
                             | "vsplit"
                             | "tabnew"
                             | "buffer"
+                            | "sbuffer"
+                            | "args"
                             | "wincmd"
                             | "redraw"
                             | "read"
@@ -834,6 +841,7 @@ impl Executor {
                 )
                 && !create_window
                 && !buffer_switch
+                && !argument_add
                 && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
@@ -1713,9 +1721,22 @@ impl Executor {
                 command.arguments = target.trim_start_matches([' ', '\t']);
             }
             let mut filename_diagnostic = None;
+            let argument_position = if argument_add {
+                match buffers::argument_range(editor, &command.range, 0) {
+                    Ok(range) => Some(*range.end()),
+                    Err(_) if suppress_file_errors => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    Err(error) => return Err(report_command_error(editor, &mut messages, error)),
+                }
+            } else {
+                None
+            };
             let path = if matches!(name, "read" | "edit" | "write" | "wq")
                 || create_window
-                || buffer_add
+                || add_file
             {
                 let candidates = match name {
                     "edit" | "split" | "vsplit" | "tabnew" | "badd" | "balt" => {
@@ -1736,7 +1757,7 @@ impl Executor {
                     name == "read",
                 );
                 let path = match path {
-                    Err(_) if (edit || buffer_add) && suppress_file_errors => {
+                    Err(_) if (edit || add_file) && suppress_file_errors => {
                         editor.clear_message();
                         editor.report_text_cursor_message_lines(messages.clone());
                         input = remaining;
@@ -1764,7 +1785,7 @@ impl Executor {
                                 pending_input,
                                 resolved,
                                 candidates,
-                                edit || write || create_window || buffer_add,
+                                edit || write || create_window || add_file,
                             ),
                             Filename::Expand(pattern) => {
                                 editor.expand_ex_filename(pattern, pending_input, resolved)
@@ -1778,12 +1799,12 @@ impl Executor {
                             Filename::Ready(..) => unreachable!(),
                         }?;
                         if write
-                            || (name == "read" || edit || create_window || buffer_add)
+                            || (name == "read" || edit || create_window || add_file)
                                 && silence != ExSilence::Inherit
                         {
                             editor.retain_filename_messages(messages);
                         }
-                        if (edit || buffer_add) && silence != ExSilence::Inherit {
+                        if (edit || add_file) && silence != ExSilence::Inherit {
                             editor.retain_pending_edit_filename_silence(silence);
                         }
                         return Ok(effects);
@@ -1792,14 +1813,23 @@ impl Executor {
             } else {
                 None
             };
-            if buffer_add {
-                if let Some(path) = path {
-                    editor.add_file_buffer(path, initial_buffer_line, name == "balt");
-                } else if !suppress_file_errors {
+            if add_file {
+                let result = if let Some(position) = argument_position {
+                    path.or_else(|| editor.ex_filename('%').map(Path::to_path_buf))
+                        .ok_or("E32: No file name")
+                        .map(|path| editor.add_argument(position, path))
+                } else {
+                    path.ok_or("E471: Argument required").map(|path| {
+                        editor.add_file_buffer(path, initial_buffer_line, name == "balt");
+                    })
+                };
+                if let Err(error) = result
+                    && !suppress_file_errors
+                {
                     return Err(report_source_command_error(
                         editor,
                         &mut messages,
-                        "E471: Argument required".into(),
+                        error.into(),
                         &crate::text_part(source, input),
                     ));
                 }
@@ -1818,13 +1848,32 @@ impl Executor {
                     let arguments = crate::text_part(source, command.arguments);
                     let dequoted = crate::dequote_ex_argument(&arguments, false);
                     let arguments = dequoted.as_ref().unwrap_or(&arguments);
-                    let target = if buffer_navigation {
-                        buffers::step_target(editor, name, &command.range, arguments)
+                    let operation = if argument_navigation {
+                        buffers::argument_target(editor, name, &command.range, arguments).map(
+                            |index| FileCommand::Argument {
+                                index,
+                                force: command.force,
+                            },
+                        )
                     } else {
-                        buffers::target(editor, &command.range, arguments)
+                        let target = if buffer_navigation {
+                            buffers::step_target(editor, name, &command.range, arguments)
+                        } else {
+                            buffers::target(editor, &command.range, arguments)
+                        };
+                        target.map(|target| {
+                            if name == "sbuffer" {
+                                FileCommand::SplitBuffer { target }
+                            } else {
+                                FileCommand::SwitchBuffer {
+                                    target,
+                                    force: command.force,
+                                }
+                            }
+                        })
                     };
-                    let target = match target {
-                        Ok(target) => target,
+                    match operation {
+                        Ok(operation) => operation,
                         Err(_) if suppress_file_errors => {
                             editor.clear_message();
                             input = remaining;
@@ -1839,10 +1888,6 @@ impl Executor {
                                 &crate::text_part(source, input),
                             ));
                         }
-                    };
-                    FileCommand::SwitchBuffer {
-                        target,
-                        force: command.force,
                     }
                 }
                 "tabnew" => FileCommand::TabNew {

@@ -424,10 +424,11 @@ fn complete_impl(
         else {
             return CommandLineCompletion::Unavailable;
         };
-        let file_arguments =
-            (matches!(parsed.command.name, "write" | "wq" | "edit" | "read" | "!")
-                || parsed.command.is_buffer_add())
-            .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize);
+        let file_arguments = (matches!(
+            parsed.command.name,
+            "write" | "wq" | "edit" | "read" | "!" | "argadd"
+        ) || parsed.command.is_buffer_add())
+        .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize);
         let plus_command = file_arguments
             .is_some_and(|at| files::has_plus_command(parsed.command.name, &text[at..]));
         let shell_context = file_arguments.is_some_and(|at| {
@@ -465,7 +466,7 @@ fn complete_impl(
                 mapping::Settings::for_editor(editor),
             );
         }
-        if parsed.command.name == "buffer" {
+        if matches!(parsed.command.name, "buffer" | "sbuffer") {
             let original_start =
                 offset + parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
             let mut start = original_start;

@@ -98,7 +98,7 @@ pub(crate) fn report_expansion_error(editor: &mut rv_engine::Editor, error: &str
 pub(crate) fn argument_list(editor: &rv_engine::Editor) -> Result<Vec<u8>, String> {
     use std::os::unix::ffi::OsStrExt;
     let mut result = Vec::new();
-    for argument in editor.startup_arguments() {
+    for argument in editor.argument_list() {
         if !result.is_empty() {
             result.push(b' ');
         }

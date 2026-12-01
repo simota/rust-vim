@@ -270,7 +270,11 @@ impl Editor {
             .and_then(|number| self.buffer_name_by_number(number))
     }
     pub fn set_startup_arguments(&mut self, arguments: Vec<std::path::PathBuf>) {
+        self.argument_list.clone_from(&arguments);
         self.startup_arguments = arguments;
+        for window in self.windows.values_mut() {
+            window.argument_index = 0;
+        }
     }
 
     pub fn startup_arguments(&self) -> &[std::path::PathBuf] {

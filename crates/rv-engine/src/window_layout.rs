@@ -778,6 +778,7 @@ impl Editor {
         };
         pane.options.insert(buffer, values);
         pane.alternate = Some(previous.buffer);
+        pane.argument_index = previous.argument_index;
         pane.jumps = previous.jumps.clone();
         let new = self.windows.insert(pane);
         self.record_window_jump_from(new, source);

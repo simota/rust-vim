@@ -23,6 +23,8 @@ pub(super) fn handles(name: &str) -> bool {
             | "ls"
             | "buffers"
             | "files"
+            | "args"
+            | "argdelete"
             | "bdelete"
             | "xit"
             | "exit"
@@ -504,6 +506,29 @@ pub(super) fn execute(
                 .editor
                 .show_buffers_filtered(force, command.arguments, context.messages);
             context.show_listing()
+        }
+        "args" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            if silence == ExSilence::Inherit {
+                context.editor.show_arguments(context.messages);
+            }
+            context.show_listing()
+        }
+        "argdelete" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            match super::buffers::argument_range(context.editor, &command.range, 1) {
+                Ok(range) => {
+                    context
+                        .editor
+                        .delete_arguments(*range.start() - 1..*range.end());
+                    Outcome::Continue
+                }
+                Err(error) => context.fail(error),
+            }
         }
         "bdelete" => {
             let arguments = crate::text_part(context.source, command.arguments);
