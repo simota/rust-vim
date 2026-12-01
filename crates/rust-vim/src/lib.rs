@@ -8,6 +8,7 @@ pub mod input;
 mod journal;
 mod message_signals;
 mod preparation;
+pub mod quickfix;
 mod readonly_warning;
 mod resize_signals;
 pub mod search;

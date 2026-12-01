@@ -67,6 +67,8 @@ pub struct CompileOptions {
     pub smart_case: bool,
     pub magic: bool,
     pub backtrack_limit: usize,
+    /// 'isfname' for `\f` and `\F`. `None` reports them as unsupported.
+    pub filename: Option<rv_core::KeywordSet>,
 }
 impl Default for CompileOptions {
     fn default() -> Self {
@@ -76,6 +78,7 @@ impl Default for CompileOptions {
             smart_case: false,
             magic: true,
             backtrack_limit: 1_000_000,
+            filename: None,
         }
     }
 }
@@ -677,7 +680,8 @@ impl Regex {
         options: CompileOptions,
         string_mode: bool,
     ) -> Result<Self, Error> {
-        let ast = ast::parse_mode(pattern, string_mode, options.magic)?;
+        let ast =
+            ast::parse_mode_with_filename(pattern, string_mode, options.magic, options.filename)?;
         Self::compile_ast(ast, options, string_mode, false)
     }
     fn compile_ast(

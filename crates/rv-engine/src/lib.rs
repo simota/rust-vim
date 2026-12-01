@@ -61,6 +61,7 @@ pub use native_message::{
     arabic_display, format_highlighted_message, format_native_error, format_native_message,
     truncate_native_message,
 };
+pub mod quickfix;
 mod shell;
 pub use ex::{
     ExHandler, ExWarningPolicy, FilenameDiagnostic, FilenameExpansionOptions,

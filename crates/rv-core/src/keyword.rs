@@ -53,6 +53,16 @@ impl KeywordSet {
 
     /// 1～255の文字・10進数・範囲・除外を順に適用する。カンマ自体も文字となる。
     pub fn parse(value: &str) -> Result<Self, KeywordError> {
+        Self::parse_with(value, alphabetic)
+    }
+
+    /// 'isfname' uses the same syntax, but in Vim its `@` does not take
+    /// U+00B5 (observed with `\f` in Vim 9.1).
+    pub fn parse_isfname(value: &str) -> Result<Self, KeywordError> {
+        Self::parse_with(value, |code| code != 181 && alphabetic(code))
+    }
+
+    fn parse_with(value: &str, alphabetic: fn(u8) -> bool) -> Result<Self, KeywordError> {
         let mut set = Self { bytes: [0; 4] };
         let mut rest = value;
         while !rest.is_empty() {
