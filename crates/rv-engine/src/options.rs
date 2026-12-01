@@ -1230,6 +1230,10 @@ impl super::Editor {
         let def = option_definition(name).ok_or_else(|| format!("不明なオプションです: {name}"))?;
         let numeric =
             matches!(value, OptionValue::Int(_)) && matches!(def.default, OptionValue::Int(_));
+        if def.name == "hlsearch" {
+            // Setting 'hlsearch' (even to its current value) ends :nohlsearch.
+            self.resume_search_highlights();
+        }
         let result = self.assign_option(def, value, target);
         if numeric && matches!(self.option("sw"), Some(OptionValue::Int(value)) if *value < 0) {
             let shiftwidth_target = if def.name == "shiftwidth" && target == OptionTarget::Both {

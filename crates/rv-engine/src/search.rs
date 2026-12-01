@@ -603,6 +603,7 @@ impl Editor {
         op: Option<crate::Operator>,
         register: Option<crate::RegisterName>,
     ) {
+        self.resume_search_highlights();
         let before = self.windows[self.active_window].cursor;
         let start = self.search_start_override.take().unwrap_or(before);
         self.remember_search_slot();

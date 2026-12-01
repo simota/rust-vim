@@ -11,7 +11,7 @@ pub enum Layout {
 
 pub(super) struct TabPage {
     pub(super) layout: Layout,
-    window: WindowId,
+    pub(super) window: WindowId,
     size_preference: WindowId,
     previous: Option<WindowId>,
 }
@@ -567,7 +567,7 @@ impl Editor {
         true
     }
 
-    fn clamp_active_window_cursor(&mut self) {
+    pub(super) fn clamp_active_window_cursor(&mut self) {
         let pane = &mut self.windows[self.active_window];
         let buffer = &self.buffers[pane.buffer];
         let cursor = if self.mode == crate::Mode::Insert {
@@ -633,6 +633,13 @@ impl Editor {
         window: WindowId,
         force: bool,
     ) -> Vec<crate::Effect> {
+        let unload = force || !self.keep_hidden_buffers();
+        self.remove_window(window, unload)
+    }
+
+    /// Closes `window`; its buffer is unloaded when `unload` is set and no
+    /// other window shows it.
+    pub(super) fn remove_window(&mut self, window: WindowId, unload: bool) -> Vec<crate::Effect> {
         let previous_tab_line = self.tab_line_rows();
         let next = if let Some(next) = self.tabs[self.active_tab].layout.remove_window(window) {
             next
@@ -656,9 +663,7 @@ impl Editor {
         if self.tabs[self.active_tab].size_preference == window {
             self.tabs[self.active_tab].size_preference = self.active_window;
         }
-        if (force || !self.keep_hidden_buffers())
-            && !self.windows.values().any(|pane| pane.buffer == buffer)
-        {
+        if unload && !self.windows.values().any(|pane| pane.buffer == buffer) {
             self.unload_buffer(buffer);
         }
         self.update_tab_line(previous_tab_line);

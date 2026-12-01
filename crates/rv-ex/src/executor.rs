@@ -1,4 +1,5 @@
 mod buffers;
+mod everyday;
 mod file_options;
 mod mapping;
 mod print;
@@ -330,6 +331,7 @@ impl Executor {
             };
             let name = command.command.name;
             let silence = command.silence.with_parent(editor.ex_silence());
+            let address_count = everyday::address_count(&command.range);
             let line_operator = matches!(name, "delete" | "yank");
             let line_transfer = matches!(name, "move" | "copy" | "t");
             let is_mapping = mapping::handles(name);
@@ -367,6 +369,7 @@ impl Executor {
                 && !history
                 && !shell
                 && !global
+                && !everyday::handles(name)
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
@@ -731,6 +734,31 @@ impl Executor {
             } else {
                 rv_engine::FileIoOptions::default()
             };
+            if everyday::handles(name) {
+                let invocation = everyday::Invocation {
+                    address_count,
+                    input,
+                    remaining,
+                    silence,
+                };
+                match everyday::execute(editor, &command, invocation, source, &mut messages) {
+                    everyday::Outcome::Continue => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    everyday::Outcome::Return(result) => return result,
+                    everyday::Outcome::Rewrite(text) => {
+                        return self.execute_resolved_with_messages(
+                            editor,
+                            &text,
+                            Vec::new(),
+                            messages,
+                            false,
+                        );
+                    }
+                }
+            }
             if !command.command.is_print()
                 && !matches!(
                     name,

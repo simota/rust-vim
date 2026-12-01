@@ -317,6 +317,7 @@ impl Editor {
             self.search_pattern_magic = true;
             self.search_pattern = (!value.text.is_empty()).then_some(value.text);
             self.remember_search_slot();
+            self.resume_search_highlights();
             return true;
         }
         if name.as_char() == '#' {

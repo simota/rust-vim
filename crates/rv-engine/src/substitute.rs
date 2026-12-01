@@ -823,6 +823,7 @@ impl Editor {
         if new_pattern || options.use_search_pattern && !options.use_last_pattern {
             self.search_pattern = Some(pattern.clone());
             self.search_pattern_magic = magic;
+            self.resume_search_highlights();
         }
         let enabled = |name| matches!(self.option(name), Some(OptionValue::Bool(true)));
         let regex = rv_regex::Regex::compile_text(

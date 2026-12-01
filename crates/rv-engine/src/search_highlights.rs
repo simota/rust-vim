@@ -140,6 +140,7 @@ pub(super) struct HighlightState {
 }
 fn enabled(editor: &Editor, name: &str) -> bool {
     matches!(editor.option(name), Some(OptionValue::Bool(true)))
+        && !(name == "hlsearch" && editor.search_highlights_suppressed())
 }
 fn input(editor: &Editor) -> Option<(&rv_core::ByteText, crate::search::SearchInput)> {
     (enabled(editor, "incsearch") && !editor.input_silent).then_some(())?;

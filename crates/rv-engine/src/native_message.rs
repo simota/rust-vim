@@ -2,7 +2,7 @@ mod arabic;
 
 use crate::{ByteText, MessageLine};
 
-pub(super) fn decode_native_character(bytes: &[u8]) -> (u32, usize) {
+pub(crate) fn decode_native_character(bytes: &[u8]) -> (u32, usize) {
     let first = bytes[0];
     let length = match first {
         0xc0..=0xdf => 2,

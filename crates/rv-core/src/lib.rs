@@ -499,6 +499,10 @@ impl Buffer {
         assert!(self.native_position(pos).is_some(), "mark outside buffer");
         self.marks.insert(name, pos);
     }
+    /// Forgets mark `name`; returns whether it was set.
+    pub fn remove_mark(&mut self, name: char) -> bool {
+        self.marks.remove(&name).is_some()
+    }
     pub fn set_visual_marks(&mut self, anchor: Pos, cursor: Pos, linewise: bool) {
         assert!(self.native_position(anchor).is_some() && self.native_position(cursor).is_some());
         self.visual_linewise = linewise;
