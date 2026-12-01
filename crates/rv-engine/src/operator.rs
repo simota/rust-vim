@@ -716,13 +716,20 @@ impl Editor {
         } else {
             self.buffer().len_bytes()
         };
+        // 'autoindent' keeps the first line's indent (Vim's op_delete for OP_CHANGE).
+        let kept_indent = if op == Operator::Change && self.bool_option("autoindent") {
+            let line = self.line_string(first);
+            line[..crate::everyday_edit::indent_bytes(&line)].to_owned()
+        } else {
+            String::new()
+        };
         let (range, text, policy, after) = if op == Operator::Change {
             (
                 start..next,
                 if end < self.buffer().line_count() {
-                    "\n"
+                    format!("{kept_indent}\n")
                 } else {
-                    ""
+                    kept_indent.clone()
                 },
                 MarkPolicy::Linewise {
                     at: first + 1,
@@ -731,7 +738,7 @@ impl Editor {
                 },
                 Pos {
                     line: first,
-                    byte: 0,
+                    byte: kept_indent.len(),
                 },
             )
         } else {
@@ -759,7 +766,7 @@ impl Editor {
 
             (
                 start..next,
-                "",
+                String::new(),
                 MarkPolicy::Linewise {
                     at: first,
                     deleted: end - first,
@@ -824,6 +831,7 @@ impl Editor {
         }
         if op == Operator::Change {
             self.enter_insert('i');
+            self.did_ai = self.bool_option("autoindent");
         }
     }
 

@@ -1462,7 +1462,12 @@ impl Editor {
                 }
                 return Vec::new();
             };
-            return self.execute_normal_command(command);
+            self.ctrl_o_command_done |= self.ctrl_o_restart.is_some();
+            let effects = self.execute_normal_command(command);
+            if self.ctrl_o_restart.is_some() {
+                self.resume_insert_after_ctrl_o();
+            }
+            return effects;
         }
         if cursor_changed && self.command_line.is_some() {
             self.command_line_cursor = Some(command_cursor);

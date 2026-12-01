@@ -184,6 +184,40 @@ def visual_cases():
     return cases
 
 
+def autoindent_cases():
+    cases = []
+    texts = ['    foo bar', '\tx', '  a\n\tb', 'none', '', '    ', '\t  mixed']
+    for text in texts:
+        for keys in ['ox\x1b', 'Ox\x1b', 'o\x1b', 'O\x1b', 'A\rx\x1b', 'A\r\x1b', 'A\r\ry\x1b', 'A\r\x1bjo\x1b',
+                     'wi\rz\x1b', 'fbi\r\x1b', 'fbi \r\x1b', 'ccx\x1b', 'cc\x1b', 'Sx\x1b', 'jccx\x1b', '2ccx\x1b',
+                     'ox\x1b.', 'oa\rb\x1bu', 'o\x1bix\x1b', 'ox\x7f\x1b', 'o\x7f\x1b', 'Ax\ry\x1b']:
+            cases.append((text, ':set ai\r' + keys))
+            if keys in ('ox\x1b', 'A\rx\x1b', 'Ox\x1b'):
+                cases.append((text, ':set ai et ts=4\r' + keys))
+                cases.append((text, ':set ai sw=2\r' + keys))
+    return cases
+
+
+def insert_key_cases():
+    cases = []
+    texts = ['foo bar', '    indented text', '', 'a.b(c) d', '日本語 テキスト', 'x\ty']
+    for text in texts:
+        for keys in ['A\x17\x1b', 'A\x17\x17\x1b', 'A one two\x17\x1b', 'A one two\x17\x17\x17\x1b', 'A x\x15\x1b',
+                     'A x\x15\x15\x1b', 'Ax\x15\x1b', 'wi\x17\x1b', 'A\x17X\x1b.', 'A ab\x17\x1bj.', 'i\x17\x1b',
+                     'A(x)\x17\x17\x1b', 'jA\x17\x1b', 'A\ry z\x17\x17\x1b', 'A\x14\x1b', 'A\x14\x14\x1b',
+                     'A\x04\x1b', 'I\x14\x1b', 'I\x04\x1b', 'A0\x04\x1b', 'A^\x04\x1b', 'Ax\x14y\x1b', 'A\x14\x1b.',
+                     'yiwA \x12"\x1b', 'yyA\x12"\x1b', '"ayiwo\x12a\x12a\x1b', 'A\x120\x1b', 'yiwA\x12\x12"\x1b',
+                     'iab\x1bA\x12.\x1b', 'yiwA \x12"\x1bj.', 'A\x12z\x1b', 'A\x0f0X\x1b', 'i\x0f$X\x1b',
+                     'A\x0fdbY\x1b', 'wi\x0fx\x1b', 'A\x0f:s/o/0/\rZ\x1b', 'iX\x0flY\x1b', 'A\x0fuZ\x1b',
+                     ':set sw=4\rA\x14\x1b', ':set sw=4 et\rI\x14\x14\x04\x1b', ':set sw=2\r0i\x14\x1b',
+                     ':set sts=4\rA\t\t\x1b', ':set sts=4\rA\t\t\x7f\x1b', ':set sts=4 et\rA\t\t\x7f\x7fZ\x1b',
+                     ':set sts=4\rI\t\x7f\x1b', ':set sts=-1 sw=2\rA\t\tX\x1b', ':set sta sw=4\rI\t\t\x1b',
+                     ':set sta sw=4\rI\t\t\x7f\x1b', ':set sta sw=4 et\rA\t\x1b', ':set sts=4\rA  \x7f\x1b',
+                     ':set sts=4\rA\t \x7f\x7f\x1b', ':set sta sw=2 ts=8\rI\t\t\t\t\x7f\x1b']:
+            cases.append((text, keys))
+    return cases
+
+
 def ident_cases():
     cases = []
     texts = ['foo bar foo', 'foo.bar foo.baz bar', 'a_b x a_b', '  ...  foo foo', 'x[1] x[2] x',
@@ -245,6 +279,8 @@ GROUPS = {
     'reselect': reselect_cases,
     'replace': replace_cases,
     'visual': visual_cases,
+    'autoindent': autoindent_cases,
+    'insertkeys': insert_key_cases,
 }
 
 
