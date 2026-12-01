@@ -1615,6 +1615,11 @@ impl Editor {
                 }
                 self.execute_motion(motion, count);
             }
+            Command::ReorderWindow { action, count } => {
+                if let Err(error) = self.reorder_window(action, count) {
+                    self.message = Some(error.into());
+                }
+            }
             Command::FocusWindow { focus, count } => {
                 if !self.focus_window(focus, count) {
                     self.flush_generated_input();

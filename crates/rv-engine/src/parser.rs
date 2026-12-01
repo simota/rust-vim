@@ -176,6 +176,10 @@ pub enum Command {
         forward: bool,
         count: Option<u32>,
     },
+    ReorderWindow {
+        action: crate::WindowReorder,
+        count: Option<u32>,
+    },
     FocusWindow {
         focus: crate::WindowFocus,
         count: Option<u32>,
@@ -375,12 +379,11 @@ impl Parser {
         result
     }
     fn window_key(&mut self, key: Key) -> Parse {
-        let focus = match key {
-            Key::Left => Some(crate::WindowFocus::Left),
-            Key::Right => Some(crate::WindowFocus::Right),
-            Key::Up => Some(crate::WindowFocus::Up),
-            Key::Down => Some(crate::WindowFocus::Down),
-            Key::Backspace => Some(crate::WindowFocus::Left),
+        let key = match key {
+            Key::Left | Key::Backspace => 'h',
+            Key::Right => 'l',
+            Key::Up => 'k',
+            Key::Down => 'j',
             Key::Char(c) if c.is_ascii_digit() && (c != '0' || self.after.is_some()) => {
                 self.after = Some(
                     self.after
@@ -391,17 +394,16 @@ impl Parser {
                 );
                 return Parse::NeedMore;
             }
-            Key::Control(c) if c.is_ascii_alphabetic() => {
-                crate::WindowFocus::from_key((c as u8 & 31) as char)
-            }
-            Key::Char(c) => crate::WindowFocus::from_key(c),
-            _ => None,
+            Key::Control(c) if c.is_ascii_alphabetic() => (c as u8 & 31) as char,
+            Key::Char(c) => c,
+            _ => return Parse::Invalid,
         };
-        focus.map_or(Parse::Invalid, |focus| {
-            Parse::Done(Command::FocusWindow {
-                focus,
-                count: self.count(),
-            })
+        let count = self.count();
+        if let Some(action) = crate::WindowReorder::from_key(key) {
+            return Parse::Done(Command::ReorderWindow { action, count });
+        }
+        crate::WindowFocus::from_key(key).map_or(Parse::Invalid, |focus| {
+            Parse::Done(Command::FocusWindow { focus, count })
         })
     }
 

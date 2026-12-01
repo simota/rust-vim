@@ -876,7 +876,7 @@ impl Executor {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
             }
             if name == "wincmd" {
-                if let Err(error) = execute_window_focus(editor, &command)
+                if let Err(error) = execute_window_command(editor, &command)
                     && silence != ExSilence::MessagesAndErrors
                 {
                     return Err(report_source_command_error(
@@ -2180,7 +2180,7 @@ impl Executor {
     }
 }
 
-fn execute_window_focus(
+fn execute_window_command(
     editor: &mut Editor,
     command: &crate::ParsedCommand<'_>,
 ) -> Result<(), &'static str> {
@@ -2191,11 +2191,16 @@ fn execute_window_focus(
     if keys.next().is_some() {
         return Err("E474: Invalid argument");
     }
-    let focus = WindowFocus::from_key(key).ok_or("E474: Invalid argument")?;
+    let focus = WindowFocus::from_key(key);
+    let reorder = rv_engine::WindowReorder::from_key(key);
+    if focus.is_none() && reorder.is_none() {
+        return Err("E474: Invalid argument");
+    }
     let count = if command.range == RangeSpec::Default {
         None
     } else {
-        let numbered = matches!(focus, WindowFocus::Next | WindowFocus::Reverse);
+        let numbered = matches!(focus, Some(WindowFocus::Next | WindowFocus::Reverse))
+            || reorder == Some(rv_engine::WindowReorder::Exchange);
         let areas = editor.window_areas();
         let (mut current, last) = if numbered {
             let index = areas
@@ -2219,7 +2224,11 @@ fn execute_window_focus(
         }
         Some(u32::try_from(range.last.max(1)).unwrap_or(u32::MAX))
     };
-    editor.focus_window(focus, count);
+    if let Some(action) = reorder {
+        editor.reorder_window(action, count)?;
+    } else if let Some(focus) = focus {
+        editor.focus_window(focus, count);
+    }
     Ok(())
 }
 

@@ -67,6 +67,24 @@ impl WindowFocus {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowReorder {
+    RotateForward,
+    RotateBackward,
+    Exchange,
+}
+
+impl WindowReorder {
+    pub fn from_key(key: char) -> Option<Self> {
+        match key {
+            'r' | '\x12' => Some(Self::RotateForward),
+            'R' => Some(Self::RotateBackward),
+            'x' | '\x18' => Some(Self::Exchange),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowArea {
     pub window: WindowId,
     pub col: u16,
@@ -407,6 +425,101 @@ impl Layout {
         }
     }
 
+    fn reorder_window(
+        &mut self,
+        active: WindowId,
+        action: WindowReorder,
+        count: Option<u32>,
+        region: Region,
+        bottom_status: bool,
+        size_preference: WindowId,
+    ) -> Result<Option<WindowId>, &'static str> {
+        let Some(direction) = self.direction() else {
+            return Ok(None);
+        };
+        let (Self::HSplit(children) | Self::VSplit(children)) = self else {
+            unreachable!()
+        };
+        let index = children
+            .iter()
+            .position(|(child, _)| child.contains(active))
+            .expect("active window in layout");
+        let len = children.len();
+        let areas = regions(children, region, direction, size_preference);
+        if children[index].0 != Self::Leaf(active) {
+            return children[index].0.reorder_window(
+                active,
+                action,
+                count,
+                areas[index],
+                child_status(direction, index, len, bottom_status),
+                size_preference,
+            );
+        }
+
+        let steps = count.unwrap_or(1) as usize % len;
+        let (exchange, focus) = match action {
+            WindowReorder::Exchange => {
+                let target = match count {
+                    Some(n) => n.saturating_sub(1) as usize,
+                    None if index + 1 < len => index + 1,
+                    None => index - 1,
+                };
+                let Some((Self::Leaf(other), _)) = children.get(target) else {
+                    return Ok(None);
+                };
+                if target == index {
+                    return Ok(None);
+                }
+                (Some(target), *other)
+            }
+            _ => {
+                if children
+                    .iter()
+                    .any(|(child, _)| !matches!(child, Self::Leaf(_)))
+                {
+                    return Err("E443: Cannot rotate when another window is split");
+                }
+                if steps == 0 {
+                    return Ok(None);
+                }
+                (None, active)
+            }
+        };
+
+        // Window content sizes travel with the windows. A horizontal separator
+        // belongs to its position and can appear or disappear at the bottom.
+        let separator = |i| {
+            u16::from(
+                direction == SplitDirection::Horizontal
+                    && child_status(direction, i, len, bottom_status),
+            )
+        };
+        let visible = areas
+            .iter()
+            .enumerate()
+            .all(|(i, area)| area.extent(direction) > separator(i));
+        if visible {
+            for (i, ((_, share), area)) in children.iter_mut().zip(areas).enumerate() {
+                *share = weight(area.extent(direction) - separator(i));
+            }
+        }
+        if let Some(target) = exchange {
+            children.swap(index, target);
+        } else if action == WindowReorder::RotateForward {
+            children.rotate_right(steps);
+        } else {
+            children.rotate_left(steps);
+        }
+        if visible && direction == SplitDirection::Horizontal {
+            for (i, (_, share)) in children.iter_mut().enumerate() {
+                *share =
+                    Weight::new(share.get() + u32::from(separator(i))).expect("positive extent");
+            }
+        }
+        Ok(Some(focus))
+    }
+
     fn resize_tab_line(&mut self, region: Region, active: WindowId, delta: i16) {
         let Some(direction) = self.direction() else {
             return;
@@ -552,9 +665,40 @@ impl Editor {
                 area.window
             }
         };
-        if target == self.active_window {
-            return true;
+        if target != self.active_window {
+            self.activate_layout_window(target);
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
+        true
+    }
+
+    pub fn reorder_window(
+        &mut self,
+        action: WindowReorder,
+        count: Option<u32>,
+    ) -> Result<(), &'static str> {
+        let region = self.layout_region();
+        let bottom_status = self.last_window_status(self.layout().direction().is_some());
+        let tab = &mut self.tabs[self.active_tab];
+        let Some(target) = tab.layout.reorder_window(
+            self.active_window,
+            action,
+            count,
+            region,
+            bottom_status,
+            tab.size_preference,
+        )?
+        else {
+            return Ok(());
+        };
+        if target != self.active_window {
+            self.activate_layout_window(target);
+        }
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        Ok(())
+    }
+
+    fn activate_layout_window(&mut self, target: WindowId) {
         if self.windows[target].buffer != self.windows[self.active_window].buffer
             && matches!(self.mode, crate::Mode::Visual { .. })
         {
@@ -566,8 +710,6 @@ impl Editor {
         self.active_window = target;
         self.clamp_active_window_cursor();
         self.note_buffer_used(self.windows[target].buffer);
-        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
-        true
     }
 
     pub(super) fn clamp_active_window_cursor(&mut self) {

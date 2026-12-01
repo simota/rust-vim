@@ -163,3 +163,112 @@ fn reloading_a_shared_file_does_not_replace_the_inactive_cursor() {
         assert_eq!(editor.cursor(), remaining_cursor, "{text:?}");
     }
 }
+
+fn window_order(editor: &Editor) -> Vec<rv_engine::WindowId> {
+    editor.window_areas().iter().map(|a| a.window).collect()
+}
+
+#[test]
+fn rotations_move_windows_with_their_text_heights_cursors_and_edits() {
+    let mut ed = editor();
+    ed.execute_ex("set laststatus=0 | 6new | 3new");
+    let order = window_order(&ed);
+    keys(&mut ed, "ifirst");
+    ed.handle(Event::Key(Key::Escape));
+    let heights = ed
+        .window_areas()
+        .into_iter()
+        .map(|a| (a.window, a.rows))
+        .collect::<Vec<_>>();
+    keys(&mut ed, "\x17r");
+    assert_eq!(window_order(&ed), [order[2], order[0], order[1]]);
+    assert_eq!(ed.active_window_id(), order[0]);
+    assert_eq!(ed.buffer().text(), "first");
+    assert!(ed.is_modified());
+    assert_eq!(ed.cursor(), (0, 4));
+    for area in ed.window_areas() {
+        assert!(heights.contains(&(area.window, area.rows)));
+    }
+    ed.execute_ex("wincmd R");
+    assert_eq!(window_order(&ed), order);
+    keys(&mut ed, "2\x17\x12");
+    assert_eq!(window_order(&ed), [order[1], order[2], order[0]]);
+    ed.execute_ex("2wincmd R");
+    assert_eq!(window_order(&ed), order);
+}
+
+#[test]
+fn exchange_focuses_the_other_window_and_remembers_the_previous_one() {
+    let mut ed = editor();
+    ed.execute_ex("vnew | vnew");
+    let order = window_order(&ed);
+    ed.execute_ex("3wincmd x");
+    assert_eq!(window_order(&ed), [order[2], order[1], order[0]]);
+    assert_eq!(ed.active_window_id(), order[2]);
+    keys(&mut ed, "\x17p");
+    assert_eq!(ed.active_window_id(), order[0]);
+    keys(&mut ed, "\x17\x18");
+    assert_eq!(window_order(&ed), [order[2], order[0], order[1]]);
+    assert_eq!(ed.active_window_id(), order[1]);
+    ed.execute_ex("99wincmd x | wincmd r");
+    assert!(ed.message().unwrap().starts_with("E16:"));
+    keys(&mut ed, "99\x17x");
+    assert_eq!(window_order(&ed), [order[2], order[0], order[1]]);
+}
+
+#[test]
+fn moving_a_nested_window_affects_only_its_row_or_column() {
+    let mut ed = editor();
+    ed.execute_ex("tabnew | split | vsplit");
+    let other_tab = ed.tab_layout(0).unwrap().clone();
+    let order = window_order(&ed);
+    ed.execute_ex("wincmd r");
+    assert_eq!(window_order(&ed), [order[1], order[0], order[2]]);
+    ed.execute_ex("wincmd b | wincmd r | wincmd t");
+    assert!(ed.message().unwrap().starts_with("E443:"));
+    assert_eq!(ed.active_window_id(), order[2]);
+    ed.execute_ex("wincmd x");
+    assert_eq!(ed.active_window_id(), order[2]);
+    assert_eq!(window_order(&ed), [order[1], order[0], order[2]]);
+    assert_eq!(ed.tab_layout(0), Some(&other_tab));
+}
+
+#[test]
+fn full_rotations_and_missing_exchange_targets_allow_following_normal_keys() {
+    let mut ed = editor();
+    for split in [false, true] {
+        if split {
+            ed.execute_ex("split");
+        }
+        let order = window_order(&ed);
+        let window = ed.active_window_id();
+        for command in ["normal! 2\x17rl", "normal! 99\x17xl", "normal! 1\x17xl"] {
+            keys(&mut ed, "0");
+            let mut effects = ed.execute_ex(command);
+            while effects == [rv_engine::Effect::ContinueInput] {
+                effects = ed.handle(Event::ContinueInput);
+            }
+            assert!(effects.is_empty());
+            assert_eq!(ed.cursor(), (0, 1), "{command:?}");
+            assert_eq!(ed.active_window_id(), window);
+            assert_eq!(window_order(&ed), order);
+        }
+    }
+}
+
+#[test]
+fn rotation_in_a_tiny_terminal_preserves_every_window_after_resize() {
+    let mut ed = editor();
+    ed.execute_ex("vnew | vnew");
+    let order = window_order(&ed);
+    ed.handle(Event::Resize { cols: 2, rows: 3 });
+    keys(&mut ed, "999999998\x17r");
+    ed.handle(Event::Resize { cols: 80, rows: 24 });
+    assert_eq!(window_order(&ed), [order[1], order[2], order[0]]);
+    assert!(
+        ed.window_areas()
+            .iter()
+            .all(|area| area.cols > 0 && area.rows > 0)
+    );
+    assert_eq!(ed.active_window_id(), order[0]);
+}

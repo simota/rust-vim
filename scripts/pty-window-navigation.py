@@ -39,6 +39,21 @@ CASES = {
         (b':2wincmd w\r', (41, 0)),
         (b':wincmd p\r', (0, 0)),
     ),
+    'rotate-and-exchange': (
+        (b':split\r', (0, 0)),
+        (b'4G', (2, 3)),
+        (b'\x17r', (2, 14)),
+        (b':1wincmd x\r', (0, 12)),
+        (b':wincmd R\r', (0, 0)),
+        (b'\x17p', (2, 14)),
+    ),
+    'exchange-columns': (
+        (b':vsplit\r', (0, 0)),
+        (b'3G', (0, 2)),
+        (b'\x17x', (0, 0)),
+        (b'\x17p', (40, 2)),
+        (b':wincmd R\r', (0, 2)),
+    ),
     'line-deletion': (
         (b'5G$', (10, 4)),
         (b':split\r', (10, 4)),

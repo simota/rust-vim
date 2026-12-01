@@ -98,6 +98,14 @@ Buffer navigation follows the same rules as `:buffer` for unsaved changes and th
 
 To switch freely between files while editing, use `:set hidden`. Both batch write commands keep failed buffers modified and save the other eligible buffers. Give an unnamed buffer a name with `:write filename` before retrying. Append `!` to allow writes to readonly files, using the same override rules as `:write!`. Press `Ctrl-C` to stop the remaining writes. A write already in progress can still finish.
 
+To compare open windows in a different order, press `Ctrl-W r` to rotate the
+current row right or column down, or `Ctrl-W R` to rotate it back. A count
+repeats the rotation and the cursor stays with the edited file. Use `Ctrl-W x`
+to exchange with the next window (the previous one at the end), or prefix
+it with `3` to exchange with window 3 in the same row or column. Exchange puts focus in the other window. These commands
+also work as `:wincmd r`, `:wincmd R`, and `:3wincmd x`. If a sibling is itself
+split, rotate inside that smaller row or column.
+
 ### Organizing tabs
 
 Use `:tabnew file` to open another tab. In Normal mode, `gt` visits the next

@@ -50,7 +50,7 @@ mod filename_characters;
 mod message_line;
 mod options;
 mod window_layout;
-pub use window_layout::{Layout, SplitDirection, Weight, WindowArea, WindowFocus};
+pub use window_layout::{Layout, SplitDirection, Weight, WindowArea, WindowFocus, WindowReorder};
 mod pastetoggle;
 pub use filename_characters::{FilenameCharacters, IdentifierCharacters};
 pub use message_line::{MessageHighlight, MessageLine, MessageStyle};
