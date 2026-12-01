@@ -140,7 +140,7 @@ impl Editor {
             let new = if round {
                 let mut steps = count / width;
                 let mut amount = amount;
-                if count % width != 0 && left {
+                if !count.is_multiple_of(width) && left {
                     amount -= 1;
                 }
                 if left {
@@ -280,7 +280,7 @@ impl Editor {
             }
         }
         let first = at(col);
-        if !first.is_ascii_digit() && !(doalpha && first.is_ascii_alphabetic()) {
+        if !(first.is_ascii_digit() || doalpha && first.is_ascii_alphabetic()) {
             fail(self);
             return;
         }
@@ -329,10 +329,9 @@ impl Editor {
             let mut pre = 0u8;
             if at(i) == b'0' && at(i + 1) != b'8' && at(i + 1) != b'9' {
                 let p = at(i + 1);
-                if dohex && matches!(p, b'x' | b'X') && at(i + 2).is_ascii_hexdigit() {
-                    pre = p;
-                    i += 2;
-                } else if dobin && matches!(p, b'b' | b'B') && matches!(at(i + 2), b'0' | b'1') {
+                if (dohex && matches!(p, b'x' | b'X') && at(i + 2).is_ascii_hexdigit())
+                    || (dobin && matches!(p, b'b' | b'B') && matches!(at(i + 2), b'0' | b'1'))
+                {
                     pre = p;
                     i += 2;
                 } else if dooct {

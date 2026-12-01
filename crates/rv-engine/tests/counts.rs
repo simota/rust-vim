@@ -44,7 +44,7 @@ fn counted_x_is_one_transaction_with_the_entire_deleted_register() {
 #[test]
 fn invalid_or_cancelled_prefix_does_not_execute_a_following_insert_entry() {
     let mut editor = Editor::with_text("abc".into());
-    keys(&mut editor, "gix");
+    keys(&mut editor, "gXx");
     assert_eq!(editor.buffer().text(), "bc");
     keys(&mut editor, "2d");
     editor.handle(Event::Key(Key::Escape));

@@ -263,7 +263,7 @@ impl Editor {
             // ins_shift() always rounds like 'shiftround'.
             let mut steps = old_width / width;
             if left {
-                if old_width % width == 0 {
+                if old_width.is_multiple_of(width) {
                     steps = steps.saturating_sub(1);
                 }
             } else {

@@ -72,7 +72,7 @@ def percent_cases():
         cases.append((text, 'v%d'))
         cases.append((text, 'd%u'))
     lines = '\n'.join('line %d' % i for i in range(1, 41))
-    for keys in ['50%', '1%', '100%', '101%', '33%', 'G25%', '50%``', 'd50%', 'y25%', '2d25%', '75%dd']:
+    for keys in ['50%', '1%', '100%', '101%', '33%', 'G25%', '50%``', 'd50%', 'y25%', '2d25%', '75%dd', '10%', '99%', 'V20%d']:
         cases.append((lines, keys))
     return cases
 
@@ -118,7 +118,8 @@ def scroll_cases():
                      '\x06H', '\x06L', '\x06M', '\x05H', '3\x05L', 'G\x02H', 'G\x02L', 'G5\x19L',
                      '40Gzt', '40GztH', '40GztL', '40Gzz', '40GzzH', '40GzzL', '40Gzb', '40GzbH', '40GzbL',
                      '40Gz\rH', '40Gz.L', '40Gz-H', '30zt', '30ztH', '30zzL', '30zbH', '$40Gz\r', 'lz.', 'zb',
-                     '\x06dd', '\x06\x06\x06\x06\x06\x06\x06', 'G\x06', '99\x06H', 'v\x06d', 'Vzz\x05d']:
+                     '\x06dd', '\x06\x06\x06\x06\x06\x06\x06', 'G\x06', '99\x06H', 'v\x06d', 'Vzz\x05d',
+                     '30z-', '40Gz-L', '10z-H', 'Gz-', '50Gz-M']:
             cases.append((text, keys))
     return cases
 
@@ -179,7 +180,8 @@ def visual_cases():
         for keys in ['vlJ', 'VjJ', 'VJ', 'vjgJ', 'VGJ', 'vjJ.', 'vlrX', 'VrX', 'vjrX', 'v$rX', 'vlr日', 'vlrXu', 'VjrX.',
                      'vl~', 'vjU', 'VU', 'v$~', 'vlU.', 'vl~u', 'yiwwvep', 'yiwwvp', 'yyjVp', 'yiwjVp', 'yyjvlp',
                      '"ayiwjviw"ap', 'yiwwviwp""p', 'yiwwviwpu', 'ddVp', 'yyGVp', 'yy2jvlp', 'yiw$vp',
-                     'yiwggVGp', 'yyggVGp', 'yiwwv2p', 'yyjV2p']:
+                     'yiwggVGp', 'yyggVGp', 'yiwwv2p', 'yyjV2p', 'v$U', 'vjoU', 'vjo~', 'Vjoo>', 'vlo$d', 'vjoJ',
+                     'Vjoj>', 'vjgJ.']:
             cases.append((text, keys))
     return cases
 

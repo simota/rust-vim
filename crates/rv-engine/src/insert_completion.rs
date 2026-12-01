@@ -89,8 +89,9 @@ impl Editor {
         let buffer = self.buffer();
         let count = buffer.line_count();
         let mut found: Vec<String> = Vec::new();
-        let add = |word: &str, found: &mut Vec<String>| {
-            if word != base && !found.iter().any(|known| known == word) {
+        let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let mut add = |word: &str, found: &mut Vec<String>| {
+            if word != base && seen.insert(word.to_owned()) {
                 found.push(word.to_owned());
             }
         };

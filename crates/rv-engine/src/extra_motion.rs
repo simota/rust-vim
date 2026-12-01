@@ -182,11 +182,14 @@ fn paragraph(buffer: &Buffer, line: usize, forward: bool, count: u32) -> Option<
         let mut skipped = false;
         let mut first = true;
         loop {
-            let text = line_text(buffer, current)?;
-            if !text.is_empty() {
+            let content = buffer.line_content(current)?;
+            if !content.is_empty() {
                 skipped = true;
             }
-            if !first && skipped && starts_paragraph(&text) {
+            // Only empty lines, form feeds and nroff macros start a paragraph.
+            let candidate =
+                content.is_empty() || matches!(content.chars().next(), Some('.' | '\x0c'));
+            if !first && skipped && candidate && starts_paragraph(&line_text(buffer, current)?) {
                 break;
             }
             first = false;

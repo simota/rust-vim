@@ -487,3 +487,13 @@ These are the success criteria from the design document.
 - [x] Forced termination during a write leaves the original file intact (fault injection passed for ordinary saves, direct writes, append, and restoration)
 
 See `docs/design.md` for agreed defaults. Verified on Linux only. Lua 5.4 is vendored. The reference is Vim 8.2.
+
+## Everyday vocabulary ([plan](everyday-vocabulary-plan.md))
+
+- [x] Motions `f` `F` `t` `T` `;` `,` `E` `ge` `gE` `%` `N%` `{` `}` `H` `M` `L`, searches `*` `#` `g*` `g#`
+- [x] Scrolling `Ctrl-F` `Ctrl-B` `Ctrl-E` `Ctrl-Y` `zt` `zz` `zb` `z<CR>` `z.` `z-`
+- [x] Operators `>` `<`, `Ctrl-A` `Ctrl-X`, `gv`, `gi`, Replace mode `R`, Visual `o` `O` `J` `gJ` `~` `U` `r` `p` `P`
+- [x] Text objects `iW` `aW` `i'` `a'` `` i` `` `` a` `` `i[` `a[` `i{` `a{` `iB` `aB` `i<` `a<` `ip` `ap`
+- [x] Options `autoindent` `shiftround` `softtabstop` `smarttab` `nrformats`
+- [x] Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O` `Ctrl-Y` `Ctrl-E`, keyword completion `Ctrl-N` `Ctrl-P` with a menu
+- [ ] Compare the everyday corpus against pinned Vim 8.2.3995 (so far against Vim 9.1)

@@ -15,6 +15,8 @@ Scope is a personal-use terminal editor with Vim's editing model, not a Neovim r
 
 Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/progress.md) for the latest verification results and [docs/human-verification.md](docs/human-verification.md) for items awaiting manual checks.
 
+After M5 the everyday command vocabulary was added ([plan and results](docs/everyday-vocabulary-plan.md)): `f` `F` `t` `T` `;` `,`, `E` `ge` `gE`, `%`, `*` `#`, `H` `M` `L`, `{` `}`, `Ctrl-F` `Ctrl-B` `Ctrl-E` `Ctrl-Y` and the `z` scroll commands, `>` `<`, `Ctrl-A` `Ctrl-X`, `gv`, `gi`, `R`, Visual `o` `J` `~` `U` `r` `p`, the `iW` `i'` `` i` `` `i[` `i{` `i<` `ip` text objects (and their `a` forms), `autoindent`, Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O`, `softtabstop`/`smarttab`, and keyword completion with `Ctrl-N`/`Ctrl-P` and a candidate menu.
+
 | Milestone | Contents |
 | --- | --- |
 | M0 Foundation | Workspace, `Editor` event loop, differential test harness |
@@ -115,6 +117,14 @@ To run it on a Linux host that already has the pinned Vim and the Dockerfile's p
 
 ```sh
 sh scripts/ci.sh
+```
+
+The everyday vocabulary has its own comparisons, which use the `vim` on `PATH` as the reference (see the plan for why that is Vim 9.1 rather than pinned 8.2 so far):
+
+```sh
+cargo build -p rust-vim --examples
+python3 scripts/differential-everyday.py      # 7,600+ key sequences: text, cursor, registers, marks
+python3 scripts/pty-everyday.py               # a real-terminal editing session: saved bytes, scrolling, completion menu
 ```
 
 For a quick local check without the reference Vim:
