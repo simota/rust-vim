@@ -29,6 +29,7 @@ pub(super) fn handles(name: &str) -> bool {
             | "buffers"
             | "files"
             | "args"
+            | "argdedupe"
             | "argdelete"
             | "bdelete"
             | "xit"
@@ -574,9 +575,28 @@ pub(super) fn execute(
             }
             context.show_listing()
         }
-        "argdelete" => {
+        "argdedupe" => {
             if let Some(outcome) = context.no_arguments() {
                 return outcome;
+            }
+            context.editor.deduplicate_arguments();
+            Outcome::Continue
+        }
+        "argdelete" => {
+            let mut args = command.arguments.trim_start_matches([' ', '\t']);
+            if !args.is_empty() {
+                if command.range != RangeSpec::Default {
+                    return context.fail("E474: Invalid argument");
+                }
+                let mut patterns = Vec::new();
+                while !args.is_empty() {
+                    let end = crate::plus_command_word_end(args);
+                    let word = crate::text_part(source, &args[..end]);
+                    patterns.push(crate::dequote_ex_argument(&word, false).unwrap_or(word));
+                    args = args[end..].trim_start_matches(|c: char| c.is_ascii_whitespace());
+                }
+                let result = context.editor.delete_argument_patterns(&patterns);
+                return context.finish(result);
             }
             match super::buffers::argument_range(context.editor, &command.range, 1) {
                 Ok(range) => {

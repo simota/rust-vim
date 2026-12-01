@@ -142,7 +142,7 @@ pub(super) struct PendingSave {
     written_lines: usize,
     recovery: bool,
     append: bool,
-    after_auto_write: Option<AfterAutoWrite>,
+    pub(super) after_auto_write: Option<AfterAutoWrite>,
     pub(super) request: RequestId,
     pub(super) buffer: BufferId,
     batch: Option<SaveBatch>,

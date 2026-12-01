@@ -334,6 +334,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("args", "ar", Split),
     command!("argument", "argu", Split),
     command!("argadd", "arga", Split),
+    command!("argdedupe", "argded", Split),
     command!("argdelete", "argd", Split),
     command!("next", "n", Split),
     command!("previous", "prev", Split),
@@ -891,7 +892,10 @@ fn argument_end(
         || buffer_navigation
         || definition.is_argument_navigation()
         || definition.is_buffer_add()
-        || matches!(definition.name, "quit" | "buffer" | "sbuffer" | "argadd")
+        || matches!(
+            definition.name,
+            "quit" | "buffer" | "sbuffer" | "argadd" | "argdelete"
+        )
     {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
             (start + at, (c != '"').then_some(start + at + 1))

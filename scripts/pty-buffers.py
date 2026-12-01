@@ -33,6 +33,7 @@ CASES = (
     ('batch-workflow', None),
     ('argument-workflow', None),
     ('split-review', None),
+    ('argument-cleanup', None),
 )
 
 
@@ -43,7 +44,7 @@ def observe(case, switch, native):
         source.write_bytes(SOURCE)
         other.write_bytes(OTHER)
         files = ['source']
-        if case in ('startup-workflow', 'argument-workflow', 'split-review'):
+        if case in ('startup-workflow', 'argument-workflow', 'split-review', 'argument-cleanup'):
             (root / '未読 file').write_bytes(b'third file\n')
             files.extend(['other', '未読 file'])
         master, slave = pty.openpty()
@@ -101,6 +102,22 @@ def observe(case, switch, native):
 
         try:
             await_screen(starts('one'))
+            if case == 'argument-cleanup':
+                insert_prefix(b'Z', 'Zone')
+                command('argadd source | argdedupe | argdelete 未読* | snext')
+                await_screen(lambda s: starts('four')(s) and
+                             any(line.startswith('Zone') for line in s['lines']))
+                command('first')
+                await_screen(starts('Zone'))
+                command('last')
+                await_screen(starts('four'))
+                command('wqall')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                assert source.read_bytes() == b'Z' + SOURCE
+                assert other.read_bytes() == OTHER
+                return dict(source=source.read_bytes().decode(), other=other.read_bytes().decode())
+
             if case == 'split-review':
                 insert_prefix(b'Z', 'Zone')
                 command('snext +2')

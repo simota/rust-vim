@@ -656,6 +656,20 @@ pub fn filename_bytes_eq_ignore_case(left: &[u8], right: &[u8]) -> bool {
     }
 }
 
+pub(super) fn folded_filename_key(bytes: &[u8]) -> (Vec<u32>, Vec<u8>) {
+    let text = rv_core::ByteText::from_bytes(bytes);
+    let mut folded = Vec::new();
+    let mut at = 0;
+    while at < text.len() {
+        let Some((value, len)) = read_filename_character(&text, at) else {
+            break;
+        };
+        folded.push(value);
+        at += len;
+    }
+    (folded, text.slice(at..text.len()).to_bytes())
+}
+
 fn read_filename_character(text: &rv_core::ByteText, at: usize) -> Option<(u32, usize)> {
     let Some(character) = text.as_str()[at..].chars().next() else {
         return Some((0, 0));

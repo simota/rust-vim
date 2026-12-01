@@ -58,7 +58,7 @@ pub(super) struct PendingLoad {
     split_file: bool,
     record_departure: bool,
     buffer_switch: Option<BufferId>,
-    argument_index: Option<usize>,
+    pub(super) argument_index: Option<usize>,
     jump_position: Option<crate::jumplist::JumpDestination>,
     edit_scroll: usize,
     edit_echo: Option<crate::CommandLineEcho>,

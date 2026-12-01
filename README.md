@@ -110,6 +110,8 @@ The argument list starts in the order given on the command line. Each window rem
 | `:snext`, `:sprevious`, `:sargument 3`, `:sfirst`, `:slast` | Open an argument in a horizontal split while keeping this window and its position in the list. For example, `:snext +42` opens the next file at line 42. Tab completes command names after `+`. An out-of-range argument leaves the layout intact |
 | `:argadd notes.txt`, `:$argadd notes.txt` | Add one file after the selected entry or at the end, without opening it. With no filename, add the current file |
 | `:2argdelete`, `:2,4argdelete`, `:%argdelete` | Remove entries by number or range. The files and their buffers remain available |
+| `:argdelete *.log build/*` | Remove argument entries matching any of the filename patterns. Escape spaces with a backslash. Use `%` for the current filename. If a pattern is invalid or matches nothing, the list stays intact |
+| `:argdedupe` | Keep the first occurrence of each filename in review order. Windows on a duplicate move to its original list position, keeping their buffers and edits |
 | `:sbuffer 2` (`:sb 2`) | Open buffer 2 in a horizontal split. A buffer name with Tab completion, `#` for the alternate buffer, or no argument for the current buffer also works. `:sb +42 2` starts at line 42 |
 
 For example, open three files from the command line, run `:next`, and then use `:sb #` to view the previous file alongside the current one. Argument navigation uses the same unsaved-change rules as `:buffer`, including keeping edits when using `!`.

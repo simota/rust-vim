@@ -450,6 +450,7 @@ impl Executor {
                             | "tabnew"
                             | "buffer"
                             | "sbuffer"
+                            | "argdelete"
                             | "args"
                             | "wincmd"
                             | "redraw"

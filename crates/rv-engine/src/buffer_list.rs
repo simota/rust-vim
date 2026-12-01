@@ -24,24 +24,166 @@ impl Editor {
         self.add_buffer(path.clone());
         self.argument_list.insert(position, path);
         if !was_empty {
-            for window in self.windows.values_mut() {
-                if window.argument_index >= position {
-                    window.argument_index += 1;
-                }
-            }
+            self.remap_argument_positions(|i| i + usize::from(i >= position));
         }
     }
 
     pub fn delete_arguments(&mut self, range: std::ops::Range<usize>) {
         self.argument_list.drain(range.clone());
         let last = self.argument_list.len().saturating_sub(1);
-        for window in self.windows.values_mut() {
-            let index = window.argument_index;
-            window.argument_index = if index >= range.end {
+        self.remap_argument_positions(|index| {
+            if index >= range.end {
                 index - range.len()
             } else {
                 index.min(range.start).min(last)
-            };
+            }
+        });
+    }
+
+    fn argument_path_key(&self, path: &std::path::Path) -> (Vec<u32>, Vec<u8>) {
+        let full = self
+            .working_directory
+            .as_deref()
+            .unwrap_or(std::path::Path::new(""))
+            .join(path);
+        let normalized: PathBuf = full
+            .components()
+            .filter(|c| *c != std::path::Component::CurDir)
+            .collect();
+        let bytes = normalized.as_os_str().as_encoded_bytes();
+        if self.fileignorecase() {
+            crate::special_register::folded_filename_key(bytes)
+        } else {
+            (Vec::new(), bytes.to_vec())
+        }
+    }
+
+    pub fn deduplicate_arguments(&mut self) {
+        let mut seen = std::collections::HashMap::new();
+        let mut positions = Vec::with_capacity(self.argument_list.len());
+        let mut keep = Vec::with_capacity(self.argument_list.len());
+        for path in &self.argument_list {
+            let next = seen.len();
+            let index = *seen.entry(self.argument_path_key(path)).or_insert(next);
+            positions.push(index);
+            keep.push(index == next);
+        }
+        self.retain_arguments(keep, &positions);
+    }
+
+    pub fn delete_argument_patterns(
+        &mut self,
+        patterns: &[rv_core::ByteText],
+    ) -> Result<(), String> {
+        use rv_core::{Buffer, ByteText};
+        use rv_regex::{CompileOptions, FilePatternError, Regex};
+
+        enum Pattern {
+            Current((Vec<u32>, Vec<u8>)),
+            Filename(Box<Regex>),
+        }
+
+        let mut compiled = Vec::with_capacity(patterns.len());
+        for pattern in patterns {
+            if pattern.as_str() == "%" {
+                let path = self.ex_filename('%').ok_or("E32: No file name")?;
+                compiled.push(Pattern::Current(self.argument_path_key(path)));
+                continue;
+            }
+            let (expression, _) =
+                rv_regex::convert_file_pattern(&pattern.to_bytes(), &mut || Ok(())).map_err(
+                    |e| match e {
+                        FilePatternError::Invalid(msg) => msg.to_owned(),
+                        FilePatternError::Io(err) => err.0,
+                    },
+                )?;
+            let regex = Regex::compile_string_text(
+                &expression,
+                CompileOptions {
+                    ignore_case: self.fileignorecase(),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| {
+                e.native_message()
+                    .unwrap_or("E54: Invalid pattern")
+                    .to_owned()
+            })?;
+            compiled.push(Pattern::Filename(Box::new(regex)));
+        }
+
+        let mut matched = vec![false; patterns.len()];
+        let mut keep = Vec::with_capacity(self.argument_list.len());
+        for path in &self.argument_list {
+            let mut name = None;
+            let mut retain = true;
+            for (pattern, matched) in compiled.iter().zip(&mut matched) {
+                let matches = match pattern {
+                    Pattern::Current(key) => self.argument_path_key(path) == *key,
+                    Pattern::Filename(regex) => {
+                        let snapshot = name.get_or_insert_with(|| {
+                            Buffer::with_empty_buffer(
+                                ByteText::from_bytes(path.as_os_str().as_encoded_bytes()),
+                                false,
+                            )
+                            .snapshot()
+                        });
+                        regex
+                            .find(snapshot, 0, None)
+                            .map_err(|e| e.to_string())?
+                            .is_some()
+                    }
+                };
+                if matches {
+                    *matched = true;
+                    retain = false;
+                }
+            }
+            keep.push(retain);
+        }
+        if let Some(index) = matched.iter().position(|&hit| !hit) {
+            return Err(format!("E480: No match: {}", patterns[index].as_str()));
+        }
+        let mut survivors = 0;
+        let positions: Vec<_> = keep
+            .iter()
+            .map(|&retain| {
+                let index = survivors;
+                survivors += usize::from(retain);
+                index
+            })
+            .collect();
+        self.retain_arguments(keep, &positions);
+        Ok(())
+    }
+
+    fn retain_arguments(&mut self, keep: Vec<bool>, positions: &[usize]) {
+        let mut keep = keep.into_iter();
+        self.argument_list.retain(|_| keep.next().unwrap());
+        let last = self.argument_list.len().saturating_sub(1);
+        self.remap_argument_positions(|i| positions.get(i).copied().unwrap_or(last).min(last));
+    }
+
+    fn remap_argument_positions(&mut self, remap: impl Fn(usize) -> usize) {
+        for window in self.windows.values_mut() {
+            window.argument_index = remap(window.argument_index);
+        }
+        if let Some(index) = self
+            .pending_load
+            .as_mut()
+            .and_then(|load| load.argument_index.as_mut())
+        {
+            *index = remap(*index);
+        }
+        if let Some(crate::saving::AfterAutoWrite::SwitchBuffer {
+            argument_index: Some(index),
+            ..
+        }) = self
+            .pending_save
+            .as_mut()
+            .and_then(|save| save.after_auto_write.as_mut())
+        {
+            *index = remap(*index);
         }
     }
 

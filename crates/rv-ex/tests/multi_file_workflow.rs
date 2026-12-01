@@ -662,3 +662,109 @@ fn failed_split_argument_read_can_retry_without_losing_either_window_position() 
     assert_eq!(editor.argument_index(), 0);
     assert!(editor.is_modified());
 }
+
+#[test]
+fn dedupe_preserves_first_spelling_and_redirects_each_window_to_its_file() {
+    let mut ed = with_arguments();
+    ed.set_working_directory("/project".into());
+    ed.execute_ex("$argadd /project/./first | $argadd FIRST");
+    let original = ed.active_window_id();
+    let effects = ed.execute_ex("snext");
+    load(&mut ed, effects, "second");
+    ed.execute_ex("sargument 3");
+    modify(&mut ed, 'X');
+    ed.execute_ex("set fileignorecase | argded | argdedupe");
+    assert_eq!(
+        ed.argument_list(),
+        [Path::new("first"), Path::new("second")]
+    );
+    assert_eq!(ed.argument_index(), 0);
+    assert!(ed.is_modified());
+    ed.execute_ex("wincmd p");
+    assert_ne!(ed.active_window_id(), original);
+    assert_eq!(ed.argument_index(), 1);
+    assert_eq!(ed.startup_arguments().len(), 3);
+}
+
+#[test]
+fn argument_patterns_remove_noncontiguous_names_without_touching_dirty_buffers() {
+    let mut ed = with_arguments();
+    ed.execute_ex(r"$argadd logs/old.obj | $argadd note\ draft");
+    modify(&mut ed, 'X');
+    ed.execute_ex(r"argdelete *.obj note\ draft % | set number");
+    assert_eq!(ed.argument_list(), [Path::new("second")]);
+    assert_eq!(ed.argument_index(), 0);
+    assert!(ed.is_modified());
+    assert_eq!(ed.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(ed.option("number"), Some(&OptionValue::Bool(true)));
+}
+
+#[test]
+fn invalid_argument_patterns_leave_the_list_and_command_tail_intact() {
+    let mut ed = with_arguments();
+    let before = ed.argument_list().to_vec();
+    for (cmd, error) in [
+        ("argd first missing", "E480"),
+        ("argd first {second", "E220"),
+        ("2argd first", "E474"),
+    ] {
+        ed.execute_ex(&format!("{cmd} | set number"));
+        assert!(
+            ed.message().unwrap().contains(error),
+            "{cmd}: {:?}",
+            ed.message()
+        );
+        assert_eq!(ed.argument_list(), before);
+        assert_eq!(ed.option("number"), Some(&OptionValue::Bool(false)));
+    }
+}
+
+#[test]
+fn cleanup_remaps_an_argument_switch_awaiting_io() {
+    let mut ed = with_arguments();
+    let pending = ed.execute_ex("next");
+    ed.delete_argument_patterns(&["first".into()]).unwrap();
+    load(&mut ed, pending, "second");
+    assert_eq!(ed.argument_index(), 0);
+    assert_eq!(ed.argument_list(), [Path::new("second")]);
+}
+
+#[cfg(unix)]
+#[test]
+fn argument_cleanup_preserves_raw_names_and_quotes_command_separators() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+    let mut ed = new_editor();
+    let raw = Path::new(OsStr::from_bytes(b"draft\xff"));
+    ed.set_startup_arguments(vec![raw.into(), "one|two".into(), raw.into(), "one".into()]);
+    ed.execute_ex(r"argdedupe | argdelete one\|two");
+    assert_eq!(ed.argument_list(), [raw, Path::new("one")]);
+    ed.execute_ex_text(&rv_core::ByteText::from_bytes(b"argdelete draft\xff"));
+    assert_eq!(ed.argument_list(), [Path::new("one")]);
+}
+
+#[test]
+fn dedupe_remaps_an_argument_waiting_for_autowrite() {
+    let mut ed = with_arguments();
+    ed.execute_ex("0argadd first | set autowrite");
+    modify(&mut ed, 'A');
+    let save = save_request(&ed.execute_ex("next"), "first", "A");
+    ed.deduplicate_arguments();
+    let effects = saved(&mut ed, save);
+    load(&mut ed, effects, "second");
+    assert_eq!(ed.argument_index(), 1);
+    assert_eq!(
+        ed.argument_list(),
+        [Path::new("first"), Path::new("second")]
+    );
+}
+
+#[test]
+fn argument_cleanup_handles_empty_lists_and_overlapping_patterns() {
+    let mut ed = with_arguments();
+    ed.execute_ex("argdelete {first,second} se?ond | argdedupe");
+    assert!(ed.argument_list().is_empty());
+    assert_eq!(ed.argument_index(), 0);
+    ed.execute_ex("argadd | argdedupe");
+    assert_eq!(ed.argument_list(), [Path::new("first")]);
+}
