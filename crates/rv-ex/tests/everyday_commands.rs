@@ -529,3 +529,15 @@ fn commands_chain_with_bar() {
     e.execute_ex("sort | 1,2j");
     assert_eq!(e.buffer().text(), "a b\nc");
 }
+
+#[test]
+fn retab_counts_combining_marks_with_their_base_character() {
+    let mut e = editor("e\u{301}\tX");
+    e.set_option("expandtab", OptionValue::Bool(true)).unwrap();
+    e.execute_ex("retab");
+    assert_eq!(e.buffer().text(), "e\u{301}       X");
+    // A mark on a space belongs to the blank run, as in Vim.
+    let mut e = editor("e\u{301} \u{301}\tX");
+    e.execute_ex("retab! 4");
+    assert_eq!(e.buffer().text(), "e\u{301}\t\tX");
+}

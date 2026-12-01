@@ -71,6 +71,9 @@ def retab_cases():
     cases.append(('a  \tb  c\t\td', ':set et\r:retab!\r'))
     cases.append(('a  \tb  c\t\td', ':retab! 4\r'))
     cases.append(('日本\tx', ':retab 3\r'))
+    for text in ['e\u0301\tX', 'e\u0301 \u0301\tX', 'a\u0301\u0302  \tb']:
+        for command in [':set et\r:retab\r', ':retab 4\r', ':retab! 4\r', ':set et\r:retab! 3\r']:
+            cases.append((text, command))
     return cases
 
 

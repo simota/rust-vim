@@ -171,6 +171,9 @@ fn retab_line(
                     vcol += tab_advance(vcol, old_tabstop);
                 }
                 chars.next();
+                // Composing marks ride on the blank (Vim's mb_ptr2len) and
+                // go with the run.
+                while chars.next_if(|&(_, c)| rv_core::is_composing(c)).is_some() {}
                 continue;
             }
             _ => {
@@ -205,6 +208,10 @@ fn retab_line(
                 output.push(c);
                 vcol += width(c);
                 chars.next();
+                // Composing marks take no column of their own.
+                while let Some((_, mark)) = chars.next_if(|&(_, c)| rv_core::is_composing(c)) {
+                    output.push(mark);
+                }
             }
         }
     }
