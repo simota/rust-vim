@@ -89,6 +89,10 @@ impl Editor {
             self.repeat_search(reverse, count, Some(op), register);
             return;
         }
+        if motion.is_extra() {
+            self.operate_extra_motion(op, motion, count, register);
+            return;
+        }
         self.last_motion_kind = motion.kind();
         if let crate::Motion::Mark { name, .. } = motion {
             match self.file_marks.get(&name) {
@@ -225,7 +229,9 @@ impl Editor {
     ) {
         if matches!(
             object,
-            crate::TextObject::InnerParen | crate::TextObject::AroundParen
+            crate::TextObject::InnerParen
+                | crate::TextObject::AroundParen
+                | crate::TextObject::Block { .. }
         ) {
             self.set_pcmark();
         }
@@ -273,6 +279,23 @@ impl Editor {
         }
         if op.is_case() {
             self.case_range(op, result);
+            return;
+        }
+        if op.is_shift() {
+            let mut last = result.range.end.line;
+            if result.kind == crate::MotionKind::Exclusive
+                && result.range.end.byte == 0
+                && last > result.range.start.line
+            {
+                last -= 1;
+            }
+            let amount = std::mem::replace(&mut self.shift_amount, 1);
+            self.shift_lines(
+                op == Operator::ShiftLeft,
+                result.range.start.line,
+                last,
+                amount,
+            );
             return;
         }
         self.operate_range_record(op, result, register, numbered, context);
@@ -537,6 +560,11 @@ impl Editor {
         undo_start: Pos,
         context: OperatorContext,
     ) {
+        if op.is_shift() {
+            let amount = std::mem::replace(&mut self.shift_amount, 1);
+            self.shift_lines(op == Operator::ShiftLeft, first, end - 1, amount);
+            return;
+        }
         if op.is_case() {
             self.case_range(
                 op,
@@ -688,13 +716,20 @@ impl Editor {
         } else {
             self.buffer().len_bytes()
         };
+        // 'autoindent' keeps the first line's indent (Vim's op_delete for OP_CHANGE).
+        let kept_indent = if op == Operator::Change && self.bool_option("autoindent") {
+            let line = self.line_string(first);
+            line[..crate::everyday_edit::indent_bytes(&line)].to_owned()
+        } else {
+            String::new()
+        };
         let (range, text, policy, after) = if op == Operator::Change {
             (
                 start..next,
                 if end < self.buffer().line_count() {
-                    "\n"
+                    format!("{kept_indent}\n")
                 } else {
-                    ""
+                    kept_indent.clone()
                 },
                 MarkPolicy::Linewise {
                     at: first + 1,
@@ -703,7 +738,7 @@ impl Editor {
                 },
                 Pos {
                     line: first,
-                    byte: 0,
+                    byte: kept_indent.len(),
                 },
             )
         } else {
@@ -731,7 +766,7 @@ impl Editor {
 
             (
                 start..next,
-                "",
+                String::new(),
                 MarkPolicy::Linewise {
                     at: first,
                     deleted: end - first,
@@ -796,6 +831,7 @@ impl Editor {
         }
         if op == Operator::Change {
             self.enter_insert('i');
+            self.did_ai = self.bool_option("autoindent");
         }
     }
 

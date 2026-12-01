@@ -172,7 +172,7 @@ impl Editor {
             pattern,
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
-                smart_case: enabled("smartcase"),
+                smart_case: enabled("smartcase") && !self.search_no_smartcase,
                 magic: self.search_pattern_magic,
                 ..Default::default()
             },
@@ -604,8 +604,9 @@ impl Editor {
         register: Option<crate::RegisterName>,
     ) {
         let before = self.windows[self.active_window].cursor;
+        let start = self.search_start_override.take().unwrap_or(before);
         self.remember_search_slot();
-        let mut result = self.find_search_position(before, forward, count.unwrap_or(1));
+        let mut result = self.find_search_position(start, forward, count.unwrap_or(1));
         if forward
             && self.ex_current_line() < 0
             && let Ok(found) = result.as_mut()
@@ -615,11 +616,11 @@ impl Editor {
         if let Ok(found) = &result
             && !found.wrapped
             && !self.search_offset.line
-            && self.normal_search_position(found.target) == before
+            && self.normal_search_position(found.target) == start
         {
             self.set_pcmark();
             result =
-                self.find_search_position(before, forward, count.unwrap_or(1).saturating_add(1));
+                self.find_search_position(start, forward, count.unwrap_or(1).saturating_add(1));
         }
         if let Ok(found) = &result
             && !self.echo_search_count(found.target, forward, found.wrap_for_count(before, forward))
@@ -965,7 +966,7 @@ impl Editor {
             pattern,
             rv_regex::CompileOptions {
                 ignore_case: enabled("ignorecase"),
-                smart_case: enabled("smartcase"),
+                smart_case: enabled("smartcase") && !self.search_no_smartcase,
                 magic: self.search_pattern_magic,
                 ..Default::default()
             },

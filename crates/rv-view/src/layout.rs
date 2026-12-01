@@ -1167,6 +1167,17 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
     editor.set_viewport(top, skip);
 }
 
+/// Scrolls the active window to show the cursor the way a redraw of a valid
+/// screen does (Vim's `update_topline`: scroll a little or recenter), without
+/// drawing. The editor calls it before scrolling commands and `H` `M` `L`.
+pub fn update_topline(editor: &mut Editor) {
+    if uses_classic_layout(editor) {
+        ensure_with_report(editor, true, false, false, measure_editor_line);
+    } else {
+        ensure_cursor_visible(editor);
+    }
+}
+
 pub(super) fn ensure_loaded_startup_cursor(editor: &mut Editor) {
     ensure_with(editor, false, true, measure_editor_line);
 }
@@ -1217,9 +1228,19 @@ fn ensure_with(
     editor: &mut Editor,
     screen_valid: bool,
     loaded_startup: bool,
+    measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
+) {
+    ensure_with_report(editor, screen_valid, loaded_startup, screen_valid, measure);
+}
+
+fn ensure_with_report(
+    editor: &mut Editor,
+    screen_valid: bool,
+    loaded_startup: bool,
+    take_report: bool,
     mut measure: impl FnMut(&Editor, usize, Option<usize>) -> (usize, usize),
 ) {
-    let deferred = screen_valid
+    let deferred = take_report
         .then(|| editor.take_deferred_read_report())
         .flatten();
     if editor.history_output().is_some()
@@ -1918,6 +1939,7 @@ impl Renderer {
             // This is edit_putchar/putcmdline's temporary cell, not buffer text.
             frame.set_cell(col, row, Cell::new(c.to_string(), 1));
         }
+        crate::completion_menu::paint(editor, frame);
         range_question::paint(editor, frame);
         self.acknowledgement.paint(
             editor.history_output().filter(|output| {

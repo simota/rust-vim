@@ -627,6 +627,21 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
             attrs.bold = true;
             attrs.reversed = true;
         }
+        // Vim's default Pmenu and PmenuSel colors.
+        Style::PopupMenu => match color_count {
+            Some(..=7) => attrs.reversed = true,
+            _ => {
+                attrs.foreground = Some(Color::Black);
+                attrs.background = Some(Color::Magenta);
+            }
+        },
+        Style::PopupMenuSelected => match color_count {
+            Some(..=7) => attrs.bold = true,
+            _ => {
+                attrs.foreground = Some(Color::Black);
+                attrs.background = Some(Color::Grey);
+            }
+        },
         Style::EndOfBuffer => match color_count {
             Some(..=1) => attrs.bold = true,
             Some(2..=7 | 9..=15 | 17..=87 | 89..=255) => attrs.foreground = Some(Color::Red),

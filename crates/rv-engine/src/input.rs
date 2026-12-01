@@ -1462,7 +1462,12 @@ impl Editor {
                 }
                 return Vec::new();
             };
-            return self.execute_normal_command(command);
+            self.ctrl_o_command_done |= self.ctrl_o_restart.is_some();
+            let effects = self.execute_normal_command(command);
+            if self.ctrl_o_restart.is_some() {
+                self.resume_insert_after_ctrl_o();
+            }
+            return effects;
         }
         if cursor_changed && self.command_line.is_some() {
             self.command_line_cursor = Some(command_cursor);
@@ -1538,12 +1543,33 @@ impl Editor {
                 self.select_visual_object(object, count.unwrap_or(1))
             }
             Command::EnterVisual { linewise, count } => self.enter_visual(linewise, count),
-            Command::OperateVisual { op, register, .. } => self.operate_visual(op, register),
+            Command::OperateVisual {
+                op,
+                register,
+                count,
+            } => {
+                if op.is_shift() {
+                    self.shift_amount = count.unwrap_or(1).max(1);
+                }
+                self.operate_visual(op, register)
+            }
+            Command::Increment { subtract, count } => {
+                self.increment_number(subtract, count.unwrap_or(1))
+            }
+            Command::Reselect => self.reselect_previous_visual(),
+            Command::InsertAtLastInsert { count } => self.insert_at_last_insert(count),
+            Command::VisualOtherEnd => self.visual_other_end(),
             Command::SetMark { name } => {
                 self.set_mark(name, self.windows[self.active_window].cursor);
             }
             Command::SwapCase { count } => self.swap_case_chars(count.unwrap_or(1)),
+            Command::Join { spaces, .. } if matches!(self.mode, Mode::Visual { .. }) => {
+                self.visual_join(spaces)
+            }
             Command::Join { spaces, count } => self.join_normal(spaces, count),
+            Command::Replace { replacement, .. } if matches!(self.mode, Mode::Visual { .. }) => {
+                self.visual_replace(replacement)
+            }
             Command::Replace { replacement, count } => {
                 self.replace_char(replacement, count.unwrap_or(1))
             }
@@ -1606,6 +1632,11 @@ impl Editor {
                 ..
             } => return self.start_substitute_operator(command, force),
             Command::Put {
+                register, count, ..
+            } if matches!(self.mode, Mode::Visual { .. }) => {
+                self.visual_put(register, count.unwrap_or(1))
+            }
+            Command::Put {
                 before,
                 register,
                 count,
@@ -1648,6 +1679,20 @@ impl Editor {
             Command::Undo { count } => self.undo_changes(false, count.unwrap_or(1), false),
             Command::HalfPageDown { count } => self.half_page_down(count),
             Command::HalfPageUp { count } => self.half_page_up(count),
+            Command::ScrollLines { up, count } => self.scroll_lines(up, count),
+            Command::ScrollPage { forward, count } => {
+                if !self.scroll_page(forward, count) {
+                    self.flush_generated_input();
+                }
+            }
+            Command::ScrollCursor { scroll, count } => self.scroll_cursor(scroll, count),
+            Command::SearchIdent {
+                forward,
+                whole,
+                op,
+                register,
+                count,
+            } => self.search_ident(forward, whole, op, register, count),
             Command::Redo { count } => self.undo_changes(true, count.unwrap_or(1), false),
             Command::EarlierChange { count } => self.move_history(false, count.unwrap_or(1)),
             Command::LaterChange { count } => self.move_history(true, count.unwrap_or(1)),

@@ -215,6 +215,10 @@ fn destination_in_mode(
 
 impl Editor {
     pub(super) fn execute_motion(&mut self, motion: Motion, count: Option<u32>) {
+        if motion.is_extra() {
+            self.execute_extra_motion(motion, count);
+            return;
+        }
         if motion == Motion::LastLineEnd {
             self.execute_motion(Motion::LastLine, count);
             self.execute_motion(Motion::LineEnd, None);
@@ -325,6 +329,17 @@ impl Editor {
             return;
         }
         let key = match motion {
+            Motion::Find { .. }
+            | Motion::RepeatFind { .. }
+            | Motion::WordEndBack
+            | Motion::WordEndBackBig
+            | Motion::MatchPair
+            | Motion::Percent
+            | Motion::ParagraphForward
+            | Motion::ParagraphBack
+            | Motion::ScreenTop
+            | Motion::ScreenMiddle
+            | Motion::ScreenBottom => unreachable!("handled extra motion"),
             Motion::SearchRepeat { .. } => unreachable!("handled search motion"),
             Motion::SpaceRight => unreachable!("handled space motion"),
             Motion::Mark { .. } => unreachable!("handled mark motion"),
@@ -344,6 +359,7 @@ impl Editor {
             Motion::WordBack => 'b',
             Motion::WordBackBig => 'B',
             Motion::WordEnd => 'e',
+            Motion::WordEndBig => 'E',
         };
         if matches!(
             motion,
@@ -352,6 +368,7 @@ impl Editor {
                 | Motion::WordBack
                 | Motion::WordBackBig
                 | Motion::WordEnd
+                | Motion::WordEndBig
         ) {
             let destination = if matches!(self.mode, crate::Mode::Visual { .. }) {
                 crate::word::visual_destination

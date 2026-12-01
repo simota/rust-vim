@@ -9,10 +9,18 @@ pub(super) use visual::select as select_visual;
 struct Cursor<'a> {
     buffer: &'a Buffer,
     pos: Pos,
+    big: bool,
 }
 impl<'a> Cursor<'a> {
     fn new(buffer: &'a Buffer, pos: Pos) -> Self {
-        Self { buffer, pos }
+        Self {
+            buffer,
+            pos,
+            big: false,
+        }
+    }
+    fn with_big(buffer: &'a Buffer, pos: Pos, big: bool) -> Self {
+        Self { buffer, pos, big }
     }
     fn character(self) -> Option<char> {
         self.buffer
@@ -24,7 +32,8 @@ impl<'a> Cursor<'a> {
             .next()
     }
     fn class(self) -> u32 {
-        self.character().map_or(0, crate::word_class)
+        let class = self.character().map_or(0, crate::word_class);
+        if self.big && class != 0 { 1 } else { class }
     }
     fn inc(&mut self) -> i8 {
         let line = self
@@ -160,16 +169,16 @@ impl<'a> Cursor<'a> {
         }
         count % 2 == 1
     }
-    fn find(&mut self, target: char, forward: bool) -> Option<Pos> {
-        let other = if target == '(' { ')' } else { '(' };
+    fn find(&mut self, pair: (char, char), target: char, forward: bool) -> Option<Pos> {
+        let other = if target == pair.0 { pair.1 } else { pair.0 };
         let mut depth = 0;
         let mut quotes = MatchQuotes::default();
         while if forward { self.inc() } else { self.dec() } >= 0 {
-            if forward && target == ')' && !quotes.accept(self) {
+            if forward && target == pair.1 && !quotes.accept(self) {
                 continue;
             }
             let c = self.character();
-            if matches!(c, Some('(' | ')')) && !self.escaped() {
+            if c.is_some_and(|c| c == pair.0 || c == pair.1) && !self.escaped() {
                 if c == Some(other) {
                     depth += 1;
                 } else if c == Some(target) {
@@ -344,11 +353,43 @@ pub(super) fn select(
         TextObject::InnerQuote | TextObject::AroundQuote => {
             quote(buffer, pos, count, object == TextObject::AroundQuote).ok_or(pos)?
         }
-        TextObject::InnerParen | TextObject::AroundParen => {
-            paren(buffer, pos, count, object == TextObject::AroundParen).ok_or(pos)?
+        TextObject::InnerParen | TextObject::AroundParen => paren(
+            buffer,
+            pos,
+            count,
+            object == TextObject::AroundParen,
+            ('(', ')'),
+        )
+        .ok_or(pos)?,
+        TextObject::WordBig { around } => word_sized(buffer, pos, count, around, true)?,
+        TextObject::OtherQuote { quote: q, around } => {
+            quote_char(buffer, pos, count, around, q).ok_or(pos)?
         }
+        TextObject::Block { open, around } => {
+            paren(buffer, pos, count, around, block_pair(open)).ok_or(pos)?
+        }
+        TextObject::Paragraph { around } => paragraph(buffer, pos.line, count, around, None)
+            .map(|(start, end)| {
+                (
+                    Pos {
+                        line: start,
+                        byte: 0,
+                    },
+                    Pos { line: end, byte: 0 },
+                    MotionKind::Linewise,
+                )
+            })
+            .ok_or(pos)?,
     };
     crate::operator_motion::normalize(buffer, start, end, kind, op).ok_or(pos)
+}
+pub(super) fn block_pair(open: char) -> (char, char) {
+    match open {
+        '[' => ('[', ']'),
+        '{' => ('{', '}'),
+        '<' => ('<', '>'),
+        _ => ('(', ')'),
+    }
 }
 fn word(
     buffer: &Buffer,
@@ -356,7 +397,16 @@ fn word(
     count: u32,
     around: bool,
 ) -> Result<(Pos, Pos, MotionKind), Pos> {
-    let mut cursor = Cursor::new(buffer, pos);
+    word_sized(buffer, pos, count, around, false)
+}
+fn word_sized(
+    buffer: &Buffer,
+    pos: Pos,
+    count: u32,
+    around: bool,
+    big: bool,
+) -> Result<(Pos, Pos, MotionKind), Pos> {
+    let mut cursor = Cursor::with_big(buffer, pos, big);
     cursor.back_in_line();
     let mut start = cursor.pos;
     let mut include_white = false;
@@ -391,7 +441,7 @@ fn word(
         }
     }
     if include_white && (cursor.class() != 0 || (cursor.pos.byte == 0 && !inclusive)) {
-        let mut prior = Cursor::new(buffer, start);
+        let mut prior = Cursor::with_big(buffer, start, big);
         if prior.left() {
             prior.back_in_line();
             if prior.class() == 0 && prior.pos.byte > 0 {
@@ -410,6 +460,15 @@ fn word(
     ))
 }
 fn quote(buffer: &Buffer, pos: Pos, count: u32, around: bool) -> Option<(Pos, Pos, MotionKind)> {
+    quote_char(buffer, pos, count, around, '"')
+}
+fn quote_char(
+    buffer: &Buffer,
+    pos: Pos,
+    count: u32,
+    around: bool,
+    q: char,
+) -> Option<(Pos, Pos, MotionKind)> {
     let line = buffer.line_content(pos.line)?;
     let quotes = || {
         line.char_indices()
@@ -418,9 +477,9 @@ fn quote(buffer: &Buffer, pos: Pos, count: u32, around: bool) -> Option<(Pos, Po
                 *slashes = if c == '\\' { *slashes + 1 } else { 0 };
                 Some((byte, c, escaped))
             })
-            .filter(|(_, c, _)| *c == '"')
+            .filter(move |(_, c, _)| *c == q)
     };
-    let (open, close) = if Cursor::new(buffer, pos).character() == Some('"') {
+    let (open, close) = if Cursor::new(buffer, pos).character() == Some(q) {
         let mut pairs = quotes();
         loop {
             let open = pairs.next()?.0;
@@ -469,8 +528,14 @@ fn quote(buffer: &Buffer, pos: Pos, count: u32, around: bool) -> Option<(Pos, Po
     }
     Some((start, end.pos, MotionKind::Exclusive))
 }
-fn paren(buffer: &Buffer, pos: Pos, count: u32, around: bool) -> Option<(Pos, Pos, MotionKind)> {
-    paren_from(buffer, pos, count, around, true)
+fn paren(
+    buffer: &Buffer,
+    pos: Pos,
+    count: u32,
+    around: bool,
+    pair: (char, char),
+) -> Option<(Pos, Pos, MotionKind)> {
+    paren_from(buffer, pos, count, around, true, pair)
 }
 fn paren_from(
     buffer: &Buffer,
@@ -478,26 +543,27 @@ fn paren_from(
     count: u32,
     around: bool,
     skip_opening: bool,
+    pair: (char, char),
 ) -> Option<(Pos, Pos, MotionKind)> {
     let mut from = Cursor::new(buffer, pos);
-    if skip_opening && from.character() == Some('(') {
+    if skip_opening && from.character() == Some(pair.0) {
         from.inc();
     }
     let mut backward = from;
-    let first = backward.find('(', false);
+    let first = backward.find(pair, pair.0, false);
     let forward = first.is_none();
     let open = if let Some(open) = first {
         open
     } else {
-        from.find('(', true)?
+        from.find(pair, pair.0, true)?
     };
     let mut open = Cursor::new(buffer, open);
     for _ in 1..count {
-        let next = open.find('(', forward)?;
+        let next = open.find(pair, pair.0, forward)?;
         open.pos = next;
     }
     let mut end = open;
-    end.find(')', true)?;
+    end.find(pair, pair.1, true)?;
     if around {
         return Some((open.pos, end.pos, MotionKind::Inclusive));
     }
@@ -521,4 +587,143 @@ fn paren_from(
         MotionKind::Exclusive
     };
     Some((start, end.pos, kind))
+}
+
+fn line_white(buffer: &Buffer, line: usize) -> bool {
+    buffer
+        .line_content(line)
+        .is_some_and(|text| text.chars().all(|c| matches!(c, ' ' | '\t')))
+}
+
+fn starts_paragraph(buffer: &Buffer, line: usize) -> bool {
+    buffer.line_content(line).is_some_and(|text| {
+        let first = text.chars().next();
+        let mut text_chars = text.chars();
+        text_chars.next();
+        let rest: String = text_chars.take(2).collect();
+        crate::extra_motion::starts_paragraph_line(first, &rest)
+    })
+}
+
+/// Vim's `current_par(oap, count, include, 'p')`: the first and last line.
+/// `visual` is the Visual anchor line when the selection spans lines.
+pub(super) fn paragraph(
+    buffer: &Buffer,
+    cursor_line: usize,
+    count: u32,
+    include: bool,
+    visual: Option<usize>,
+) -> Option<(usize, usize)> {
+    if let Some(anchor) = visual.filter(|&anchor| anchor == cursor_line) {
+        // A Visual selection of the same area is extended, like "vipip".
+        let found = paragraph_at(buffer, cursor_line, count, include, None)?;
+        return if found == (anchor, cursor_line) {
+            paragraph_at(buffer, cursor_line, count, include, Some((anchor, false)))
+                .map(|(_, end)| (anchor, end))
+        } else {
+            Some(found)
+        };
+    }
+    paragraph_at(
+        buffer,
+        cursor_line,
+        count,
+        include,
+        visual.map(|anchor| (anchor, cursor_line < anchor)),
+    )
+}
+
+fn paragraph_at(
+    buffer: &Buffer,
+    cursor_line: usize,
+    count: u32,
+    include: bool,
+    visual: Option<(usize, bool)>,
+) -> Option<(usize, usize)> {
+    let last = buffer.line_count() - 1;
+    let mut start = cursor_line;
+    if let Some((anchor, backward)) = visual {
+        let edge = if backward { 0 } else { last };
+        let step = |line: usize| if backward { line - 1 } else { line + 1 };
+        for _ in 0..count {
+            if start == edge {
+                return None;
+            }
+            let mut previous_white: Option<bool> = None;
+            for _ in 0..2 {
+                start = step(start);
+                let white = line_white(buffer, start);
+                if previous_white == Some(white) {
+                    start = if backward { start + 1 } else { start - 1 };
+                    break;
+                }
+                while start != edge {
+                    let next = step(start);
+                    if white != line_white(buffer, next)
+                        || (!white && starts_paragraph(buffer, if backward { start } else { next }))
+                    {
+                        break;
+                    }
+                    start = next;
+                }
+                if !include || start == edge {
+                    break;
+                }
+                previous_white = Some(white);
+            }
+        }
+        return Some((anchor, start));
+    }
+    let white_in_front = line_white(buffer, start);
+    while start > 0 {
+        if white_in_front {
+            if !line_white(buffer, start - 1) {
+                break;
+            }
+        } else if line_white(buffer, start - 1) || starts_paragraph(buffer, start) {
+            break;
+        }
+        start -= 1;
+    }
+    let mut end = start;
+    while end <= last && line_white(buffer, end) {
+        end += 1;
+    }
+    // Vim's end_lnum is one before the first non-white line (it may be start - 1).
+    let mut end = end as isize - 1;
+    let mut remaining = count;
+    if !include && white_in_front {
+        remaining -= 1;
+    }
+    let last = last as isize;
+    let white = |line: isize| line_white(buffer, line as usize);
+    let starts = |line: isize| starts_paragraph(buffer, line as usize);
+    while remaining > 0 {
+        remaining -= 1;
+        if end == last {
+            return None;
+        }
+        let do_white = !include && white(end + 1);
+        if include || !do_white {
+            end += 1;
+            while end < last && !white(end + 1) && !starts(end + 1) {
+                end += 1;
+            }
+        }
+        if remaining == 0 && white_in_front && include {
+            break;
+        }
+        if include || do_white {
+            while end < last && white(end + 1) {
+                end += 1;
+            }
+        }
+    }
+    let end = end.max(0) as usize;
+    if !white_in_front && !line_white(buffer, end) && include {
+        while start > 0 && line_white(buffer, start - 1) {
+            start -= 1;
+        }
+    }
+    Some((start, end))
 }

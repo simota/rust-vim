@@ -29,8 +29,35 @@ pub enum Motion {
     WordBack,
     WordBackBig,
     WordEnd,
-    Mark { name: char, linewise: bool },
-    SearchRepeat { reverse: bool },
+    Mark {
+        name: char,
+        linewise: bool,
+    },
+    SearchRepeat {
+        reverse: bool,
+    },
+    /// `f` `F` `t` `T`: the count-th `target` in the line.
+    Find {
+        target: char,
+        forward: bool,
+        till: bool,
+    },
+    /// `;` and `,`: the last `Find` again, `reverse` for `,`.
+    RepeatFind {
+        reverse: bool,
+    },
+    WordEndBig,
+    WordEndBack,
+    WordEndBackBig,
+    /// `%` without a count: the matching bracket, comment end or preprocessor line.
+    MatchPair,
+    /// `N%`: the line at N percent of the buffer.
+    Percent,
+    ParagraphForward,
+    ParagraphBack,
+    ScreenTop,
+    ScreenMiddle,
+    ScreenBottom,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operator {
@@ -40,8 +67,15 @@ pub enum Operator {
     Lowercase,
     Uppercase,
     SwapCase,
+    /// `>`
+    ShiftRight,
+    /// `<`
+    ShiftLeft,
 }
 impl Operator {
+    pub(super) fn is_shift(self) -> bool {
+        matches!(self, Self::ShiftRight | Self::ShiftLeft)
+    }
     pub(super) fn is_case(self) -> bool {
         matches!(self, Self::Lowercase | Self::Uppercase | Self::SwapCase)
     }
@@ -54,6 +88,42 @@ pub enum TextObject {
     AroundQuote,
     InnerParen,
     AroundParen,
+    /// `iW` `aW`.
+    WordBig {
+        around: bool,
+    },
+    /// `i'` `a'` `` i` `` `` a` ``.
+    OtherQuote {
+        quote: char,
+        around: bool,
+    },
+    /// `i[` `a[`, `i{` `a{` (`iB` `aB`), `i<` `a<`.
+    Block {
+        open: char,
+        around: bool,
+    },
+    /// `ip` `ap`.
+    Paragraph {
+        around: bool,
+    },
+}
+impl TextObject {
+    pub(crate) fn keys(self) -> String {
+        match self {
+            Self::InnerWord => "iw".into(),
+            Self::AroundWord => "aw".into(),
+            Self::InnerQuote => "i\"".into(),
+            Self::AroundQuote => "a\"".into(),
+            Self::InnerParen => "i(".into(),
+            Self::AroundParen => "a(".into(),
+            Self::WordBig { around } => format!("{}W", if around { 'a' } else { 'i' }),
+            Self::OtherQuote { quote, around } => {
+                format!("{}{quote}", if around { 'a' } else { 'i' })
+            }
+            Self::Block { open, around } => format!("{}{open}", if around { 'a' } else { 'i' }),
+            Self::Paragraph { around } => format!("{}p", if around { 'a' } else { 'i' }),
+        }
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
@@ -75,6 +145,8 @@ pub enum InsertEntry {
     End,
     OpenBelow,
     OpenAbove,
+    /// `R`
+    Replace,
 }
 impl InsertEntry {
     pub(crate) fn key(self) -> char {
@@ -85,6 +157,7 @@ impl InsertEntry {
             Self::End => 'A',
             Self::OpenBelow => 'o',
             Self::OpenAbove => 'O',
+            Self::Replace => 'R',
         }
     }
 }
@@ -135,6 +208,21 @@ pub enum Command {
     HalfPageUp {
         count: Option<u32>,
     },
+    /// `zt` `zz` `zb` `z<CR>` `z.` `z-`.
+    ScrollCursor {
+        scroll: crate::ZScroll,
+        count: Option<u32>,
+    },
+    /// `Ctrl-E` (`up`) and `Ctrl-Y`.
+    ScrollLines {
+        up: bool,
+        count: Option<u32>,
+    },
+    /// `Ctrl-F` and `Ctrl-B`.
+    ScrollPage {
+        forward: bool,
+        count: Option<u32>,
+    },
     Redo {
         count: Option<u32>,
     },
@@ -158,6 +246,14 @@ pub enum Command {
     Record,
     SetMark {
         name: char,
+    },
+    /// `*` `#` `g*` `g#`: search for the identifier under or after the cursor.
+    SearchIdent {
+        forward: bool,
+        whole: bool,
+        op: Option<Operator>,
+        register: Option<RegisterName>,
+        count: Option<u32>,
     },
     SelectVisualObject {
         object: TextObject,
@@ -191,6 +287,19 @@ pub enum Command {
         count: Option<u32>,
     },
     RepeatSubstituteAll,
+    /// `Ctrl-A` and `Ctrl-X`.
+    Increment {
+        subtract: bool,
+        count: Option<u32>,
+    },
+    /// `gv`.
+    Reselect,
+    /// `gi`.
+    InsertAtLastInsert {
+        count: Option<u32>,
+    },
+    /// Visual `o` and `O`.
+    VisualOtherEnd,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Parse {
@@ -211,6 +320,11 @@ enum Prefix {
     Window,
     G,
     Object(bool),
+    Find {
+        forward: bool,
+        till: bool,
+    },
+    Z,
 }
 #[derive(Default)]
 pub struct Parser {
@@ -383,6 +497,29 @@ impl Parser {
         };
         match std::mem::take(&mut self.prefix) {
             Prefix::Bracket | Prefix::Window => return Parse::Invalid,
+            Prefix::Find { forward, till } => {
+                return if c == '\x1b' || (c.is_ascii_control() && c != '\t') {
+                    Parse::Invalid
+                } else {
+                    self.target(Target::Motion(Motion::Find {
+                        target: c,
+                        forward,
+                        till,
+                    }))
+                };
+            }
+            Prefix::Z => {
+                return if self.operator.is_some() {
+                    Parse::Invalid
+                } else if let Some(scroll) = crate::scroll::ZScroll::from_key(c) {
+                    Parse::Done(Command::ScrollCursor {
+                        scroll,
+                        count: self.count(),
+                    })
+                } else {
+                    Parse::Invalid
+                };
+            }
             Prefix::Replace => {
                 return Parse::Done(Command::Replace {
                     replacement: c.into(),
@@ -424,6 +561,23 @@ impl Parser {
             Prefix::G => {
                 return if c == 'g' {
                     self.target(Target::Motion(Motion::FirstLine))
+                } else if c == 'e' || c == 'E' {
+                    self.target(Target::Motion(if c == 'e' {
+                        Motion::WordEndBack
+                    } else {
+                        Motion::WordEndBackBig
+                    }))
+                } else if c == '*' || c == '#' {
+                    if self.motion_force.is_some() {
+                        return Parse::Invalid;
+                    }
+                    Parse::Done(Command::SearchIdent {
+                        forward: c == '*',
+                        whole: false,
+                        op: self.operator,
+                        register: self.register,
+                        count: self.count(),
+                    })
                 } else if c == '&' {
                     if self.operator.is_some() {
                         self.target(Target::RepeatSubstitute {
@@ -446,7 +600,13 @@ impl Parser {
                     } else {
                         Parse::Invalid
                     }
-                } else if c == 'J' && !visual && self.operator.is_none() {
+                } else if c == 'v' && self.operator.is_none() {
+                    Parse::Done(Command::Reselect)
+                } else if c == 'i' && !visual && self.operator.is_none() {
+                    Parse::Done(Command::InsertAtLastInsert {
+                        count: self.count(),
+                    })
+                } else if c == 'J' && self.operator.is_none() {
                     Parse::Done(Command::Join {
                         spaces: false,
                         count: self.count(),
@@ -471,8 +631,14 @@ impl Parser {
                     (true, 'w') => TextObject::AroundWord,
                     (false, '"') => TextObject::InnerQuote,
                     (true, '"') => TextObject::AroundQuote,
-                    (false, '(' | ')') => TextObject::InnerParen,
-                    (true, '(' | ')') => TextObject::AroundParen,
+                    (false, '(' | ')' | 'b') => TextObject::InnerParen,
+                    (true, '(' | ')' | 'b') => TextObject::AroundParen,
+                    (around, 'W') => TextObject::WordBig { around },
+                    (around, '\'' | '`') => TextObject::OtherQuote { quote: c, around },
+                    (around, '[' | ']') => TextObject::Block { open: '[', around },
+                    (around, '{' | '}' | 'B') => TextObject::Block { open: '{', around },
+                    (around, '<' | '>') => TextObject::Block { open: '<', around },
+                    (around, 'p') => TextObject::Paragraph { around },
                     _ => return Parse::Invalid,
                 };
                 return if visual {
@@ -510,7 +676,7 @@ impl Parser {
             self.prefix = Prefix::Mark(c == '\'');
             return Parse::NeedMore;
         }
-        if c == 'r' && !visual && self.operator.is_none() {
+        if c == 'r' && self.operator.is_none() {
             self.prefix = Prefix::Replace;
             return Parse::NeedMore;
         }
@@ -541,6 +707,36 @@ impl Parser {
         if c == 'g' {
             self.prefix = Prefix::G;
             return Parse::NeedMore;
+        }
+        if matches!(c, 'f' | 'F' | 't' | 'T') {
+            self.prefix = Prefix::Find {
+                forward: c.is_ascii_lowercase(),
+                till: matches!(c, 't' | 'T'),
+            };
+            return Parse::NeedMore;
+        }
+        if c == 'z' && self.operator.is_none() {
+            self.prefix = Prefix::Z;
+            return Parse::NeedMore;
+        }
+        if c == '%' {
+            return self.target(Target::Motion(if self.count().is_some() {
+                Motion::Percent
+            } else {
+                Motion::MatchPair
+            }));
+        }
+        if matches!(c, '*' | '#') {
+            if self.motion_force.is_some() {
+                return Parse::Invalid;
+            }
+            return Parse::Done(Command::SearchIdent {
+                forward: c == '*',
+                whole: true,
+                op: self.operator,
+                register: self.register,
+                count: self.count(),
+            });
         }
         if matches!(c, '[' | ']') {
             self.prefix = Prefix::Bracket;
@@ -587,6 +783,10 @@ impl Parser {
             'x' if visual => Some(Operator::Delete),
             'c' => Some(Operator::Change),
             'y' => Some(Operator::Yank),
+            '>' => Some(Operator::ShiftRight),
+            '<' => Some(Operator::ShiftLeft),
+            '~' if visual => Some(Operator::SwapCase),
+            'U' if visual => Some(Operator::Uppercase),
             _ => None,
         } {
             if visual {
@@ -638,7 +838,14 @@ impl Parser {
             'b' => Some(Motion::WordBack),
             'B' => Some(Motion::WordBackBig),
             'e' => Some(Motion::WordEnd),
+            'E' => Some(Motion::WordEndBig),
             'n' | 'N' => Some(Motion::SearchRepeat { reverse: c == 'N' }),
+            ';' | ',' => Some(Motion::RepeatFind { reverse: c == ',' }),
+            '{' => Some(Motion::ParagraphBack),
+            '}' => Some(Motion::ParagraphForward),
+            'H' => Some(Motion::ScreenTop),
+            'M' => Some(Motion::ScreenMiddle),
+            'L' => Some(Motion::ScreenBottom),
             _ => None,
         };
         if let Some(motion) = motion {
@@ -648,12 +855,42 @@ impl Parser {
             return Parse::Invalid;
         }
         let count = self.count();
+        if let Some(command) = match c {
+            '\x05' | '\x19' => Some(Command::ScrollLines {
+                up: c == '\x05',
+                count,
+            }),
+            '\x06' | '\x02' => Some(Command::ScrollPage {
+                forward: c == '\x06',
+                count,
+            }),
+            _ => None,
+        } {
+            return Parse::Done(command);
+        }
         if visual {
             if c == ':' {
                 return Parse::Done(Command::StartEx);
             }
             if c == 'u' {
                 return Parse::Done(Command::LowercaseVisual { count });
+            }
+            match c {
+                'o' | 'O' => return Parse::Done(Command::VisualOtherEnd),
+                'J' => {
+                    return Parse::Done(Command::Join {
+                        spaces: true,
+                        count,
+                    });
+                }
+                'p' | 'P' => {
+                    return Parse::Done(Command::Put {
+                        before: c == 'P',
+                        register: self.register,
+                        count,
+                    });
+                }
+                _ => {}
             }
             return if matches!(c, 'v' | 'V') {
                 Parse::Done(Command::EnterVisual {
@@ -701,6 +938,14 @@ impl Parser {
                 count,
             },
             '.' => Command::Repeat { count },
+            '\x01' | '\x18' => Command::Increment {
+                subtract: c == '\x18',
+                count,
+            },
+            'R' => Command::EnterInsert {
+                entry: InsertEntry::Replace,
+                count,
+            },
             '&' => Command::RepeatSubstitute { count },
             'u' => Command::Undo { count },
             '\u{12}' => Command::Redo { count },

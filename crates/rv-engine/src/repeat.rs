@@ -1,6 +1,6 @@
 use crate::{
     Command, Editor, InsertEntry, Key, KeySource, Mode, Motion, Operator, QueuedKey, RegisterName,
-    Target, TextObject,
+    Target,
 };
 
 pub(super) struct Change {
@@ -68,7 +68,21 @@ impl Editor {
                     | Operator::Change
                     | Operator::Lowercase
                     | Operator::Uppercase
-                    | Operator::SwapCase,
+                    | Operator::SwapCase
+                    | Operator::ShiftRight
+                    | Operator::ShiftLeft,
+                ..
+            }
+            | Command::Increment { .. }
+            | Command::SearchIdent {
+                op:
+                    Some(
+                        Operator::Delete
+                        | Operator::Change
+                        | Operator::Lowercase
+                        | Operator::Uppercase
+                        | Operator::SwapCase,
+                    ),
                 ..
             }
             | Command::StartSearch {
@@ -95,7 +109,9 @@ impl Editor {
                     | Operator::Change
                     | Operator::Lowercase
                     | Operator::Uppercase
-                    | Operator::SwapCase,
+                    | Operator::SwapCase
+                    | Operator::ShiftRight
+                    | Operator::ShiftLeft,
                 ..
             } => Some(Change {
                 command,
@@ -158,6 +174,7 @@ impl Editor {
             'A' => InsertEntry::End,
             'o' => InsertEntry::OpenBelow,
             'O' => InsertEntry::OpenAbove,
+            'R' => InsertEntry::Replace,
             _ => InsertEntry::Insert,
         };
         self.begin_change(Command::EnterInsert { entry, count: None });
@@ -206,6 +223,8 @@ impl Editor {
             | Command::SwapCase { count: old }
             | Command::Operate { count: old, .. }
             | Command::Put { count: old, .. }
+            | Command::Increment { count: old, .. }
+            | Command::SearchIdent { count: old, .. }
             | Command::StartSearch { count: old, .. } => {
                 if count.is_some() {
                     *old = count;
@@ -217,6 +236,7 @@ impl Editor {
         | Command::DeleteChar { register, .. }
         | Command::Operate { register, .. }
         | Command::Put { register, .. }
+        | Command::SearchIdent { register, .. }
         | Command::StartSearch { register, .. } = &mut command
             && let Some(name) = register
             && ('1'..='8').contains(&name.as_char())
@@ -241,11 +261,30 @@ impl Editor {
                 Operator::Delete => 'd',
                 Operator::Change => 'c',
                 Operator::Yank => 'y',
-                Operator::Lowercase | Operator::Uppercase | Operator::SwapCase => {
-                    unreachable!("case operators use their prefix")
-                }
+                Operator::ShiftRight => '>',
+                Operator::ShiftLeft => '<',
+                Operator::Uppercase => 'U',
+                Operator::SwapCase => '~',
+                Operator::Lowercase => unreachable!("Visual u is LowercaseVisual"),
             }));
             keys
+        } else if let (Command::Replace { replacement, .. }, Some(shape)) = (command, visual) {
+            // Visual r and p are repeated over an area of the same size.
+            self.replay_visual(shape);
+            vec![Key::Char('r'), Key::from_native(replacement)]
+        } else if let (Command::Put { .. }, Some(shape)) = (command, visual) {
+            // Vim's nv_put runs the delete operator for Visual p, and only that
+            // delete is recorded for redo: . deletes an area of the same size.
+            self.replay_visual(shape);
+            vec![Key::Char('d')]
+        } else if let (Command::Join { spaces, .. }, Some(shape)) = (command, visual) {
+            // Visual J and gJ are repeated over an area of the same size.
+            self.replay_visual(shape);
+            if spaces {
+                vec![Key::Char('J')]
+            } else {
+                vec![Key::Char('g'), Key::Char('J')]
+            }
         } else {
             command_keys(command, search.as_ref())
         };
@@ -269,7 +308,27 @@ impl Editor {
             keys.extend_from_slice(&insert);
             keys.push(Key::Escape);
         }
+        self.redo_keeps_find = matches!(
+            command,
+            Command::Operate {
+                target: Target::Motion(Motion::Find { .. }),
+                ..
+            }
+        )
+        .then_some(true);
         self.prepend_script(keys);
+    }
+}
+fn operator_prefix(op: Operator) -> &'static str {
+    match op {
+        Operator::Delete => "d",
+        Operator::Change => "c",
+        Operator::Yank => "y",
+        Operator::Lowercase => "gu",
+        Operator::Uppercase => "gU",
+        Operator::SwapCase => "g~",
+        Operator::ShiftRight => ">",
+        Operator::ShiftLeft => "<",
     }
 }
 fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key> {
@@ -283,8 +342,12 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
         }
         | Command::StartSearch {
             register, count, ..
+        }
+        | Command::SearchIdent {
+            register, count, ..
         } => (register, count),
         Command::EnterInsert { count, .. }
+        | Command::Increment { count, .. }
         | Command::Replace { count, .. }
         | Command::Join { count, .. }
         | Command::SwapCase { count } => (None, count),
@@ -299,6 +362,15 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
         text.push_str(&count.to_string());
     }
     match command {
+        Command::SearchIdent {
+            forward, whole, op, ..
+        } => {
+            text.push_str(operator_prefix(op.expect("operator ident search")));
+            if !whole {
+                text.push('g');
+            }
+            text.push(if forward { '*' } else { '#' });
+        }
         Command::StartSearch { forward, op, .. } => {
             if let Some(op) = op {
                 text.push_str(match op {
@@ -308,6 +380,8 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                     Operator::Lowercase => "gu",
                     Operator::Uppercase => "gU",
                     Operator::SwapCase => "g~",
+                    Operator::ShiftRight => ">",
+                    Operator::ShiftLeft => "<",
                 });
             }
             text.push(if forward { '/' } else { '?' });
@@ -326,6 +400,7 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
             return keys;
         }
         Command::SwapCase { .. } => text.push('~'),
+        Command::Increment { subtract, .. } => text.push(if subtract { '\x18' } else { '\x01' }),
         Command::Join { spaces, .. } => text.push_str(if spaces { "J" } else { "gJ" }),
         Command::DeleteChar { .. } => text.push('x'),
         Command::Put { before, .. } => text.push(if before { 'P' } else { 'p' }),
@@ -338,6 +413,8 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                 Operator::Lowercase => ("gu", 'u'),
                 Operator::Uppercase => ("gU", 'U'),
                 Operator::SwapCase => ("g~", '~'),
+                Operator::ShiftRight => (">", '>'),
+                Operator::ShiftLeft => ("<", '<'),
             };
             text.push_str(prefix);
             match target {
@@ -360,7 +437,32 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                     keys.push(Key::from_terminal_code(*b"@7", 4));
                     return keys;
                 }
+                Target::Motion(Motion::Find {
+                    target,
+                    forward,
+                    till,
+                }) => {
+                    text.push(match (forward, till) {
+                        (true, false) => 'f',
+                        (false, false) => 'F',
+                        (true, true) => 't',
+                        (false, true) => 'T',
+                    });
+                    text.push(target);
+                }
                 Target::Motion(motion) => text.push_str(match motion {
+                    Motion::Find { .. } => unreachable!("handled find motion"),
+                    Motion::RepeatFind { reverse: false } => ";",
+                    Motion::RepeatFind { reverse: true } => ",",
+                    Motion::WordEndBig => "E",
+                    Motion::WordEndBack => "ge",
+                    Motion::WordEndBackBig => "gE",
+                    Motion::MatchPair | Motion::Percent => "%",
+                    Motion::ParagraphForward => "}",
+                    Motion::ParagraphBack => "{",
+                    Motion::ScreenTop => "H",
+                    Motion::ScreenMiddle => "M",
+                    Motion::ScreenBottom => "L",
                     Motion::SearchRepeat { reverse: false } => "n",
                     Motion::SearchRepeat { reverse: true } => "N",
                     Motion::Mark { .. } => unreachable!("handled mark motion"),
@@ -382,14 +484,7 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                     Motion::WordBackBig => "B",
                     Motion::WordEnd => "e",
                 }),
-                Target::TextObject(object) => text.push_str(match object {
-                    TextObject::InnerWord => "iw",
-                    TextObject::AroundWord => "aw",
-                    TextObject::InnerQuote => "i\"",
-                    TextObject::AroundQuote => "a\"",
-                    TextObject::InnerParen => "i(",
-                    TextObject::AroundParen => "a(",
-                }),
+                Target::TextObject(object) => text.push_str(&object.keys()),
             }
         }
         _ => unreachable!("change command"),

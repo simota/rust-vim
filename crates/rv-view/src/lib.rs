@@ -1,10 +1,11 @@
 //! 端末に依存しない画面モデル。
+mod completion_menu;
 mod layout;
 mod wildmenu;
 pub use layout::{
     Renderer, ensure_cursor_visible, prepare_continued_startup_confirmation, render_status_row,
     scroll_substitute_confirmation, scroll_substitute_confirmation_with_ambiwidth,
-    scroll_substitute_confirmation_with_metrics,
+    scroll_substitute_confirmation_with_metrics, update_topline,
 };
 
 pub use rv_core::{DiagnosticSeverity, HighlightKind};
@@ -30,6 +31,10 @@ pub enum Style {
     MessagePrompt,
     ModeMessage,
     SpecialKey,
+    /// Insert completion menu item (Vim's Pmenu).
+    PopupMenu,
+    /// Selected Insert completion menu item (Vim's PmenuSel).
+    PopupMenuSelected,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -990,7 +995,13 @@ fn render_readonly_messages(editor: &Editor, frame: &mut Frame) {
 }
 
 fn insert_mode_label(editor: &Editor) -> &'static str {
-    if editor.paste_enabled() {
+    if editor.replace_mode_active() {
+        if editor.paste_enabled() {
+            "-- REPLACE (paste) --"
+        } else {
+            "-- REPLACE --"
+        }
+    } else if editor.paste_enabled() {
         "-- INSERT (paste) --"
     } else {
         "-- INSERT --"

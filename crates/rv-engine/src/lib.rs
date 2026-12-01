@@ -72,7 +72,14 @@ pub use shell::{
 mod line_operation;
 mod line_transfer;
 pub use line_transfer::LineTransfer;
+mod everyday_edit;
+mod extra_motion;
 mod half_page;
+mod insert_completion;
+mod insert_keys;
+pub use insert_completion::InsertCompletionMenu;
+mod scroll;
+pub use scroll::ZScroll;
 mod normal_case;
 mod normal_join;
 mod operator;
@@ -739,6 +746,27 @@ pub struct Editor {
     substitute_pattern_magic: bool,
     search_highlights: Option<search_highlights::HighlightState>,
     search_forward: bool,
+    last_find: extra_motion::LastFind,
+    redo_keeps_find: Option<bool>,
+    search_no_smartcase: bool,
+    search_start_override: Option<Pos>,
+    viewport_sync: Option<fn(&mut Editor)>,
+    gv_end_of_line: bool,
+    /// Vim's did_ai: the line holds only an autoindent nothing was typed after.
+    did_ai: bool,
+    insert_register_pending: bool,
+    insert_register_literal: bool,
+    /// A space was typed in this insertion (Vim's inserted_space).
+    inserted_space: bool,
+    /// After Ctrl-O: re-enter Insert mode after the next command; true when
+    /// the cursor was at the end of the line.
+    ctrl_o_restart: Option<bool>,
+    ctrl_o_keep_cursor: bool,
+    ctrl_o_command_done: bool,
+    insert_completion: Option<insert_completion::InsertCompletion>,
+    /// Replace mode (`R`): the characters each typed key replaced, `None` for appended ones.
+    replace_stack: Option<Vec<Option<rv_core::ByteText>>>,
+    shift_amount: u32,
     search_input: Option<search::SearchInput>,
     search_offset: search::SearchOffset,
     next_request: u64,
@@ -948,6 +976,22 @@ impl Default for Editor {
             substitute_pattern_magic: true,
             search_highlights: None,
             search_forward: true,
+            last_find: Default::default(),
+            redo_keeps_find: None,
+            search_no_smartcase: false,
+            search_start_override: None,
+            viewport_sync: None,
+            gv_end_of_line: false,
+            did_ai: false,
+            insert_register_pending: false,
+            insert_register_literal: false,
+            inserted_space: false,
+            ctrl_o_restart: None,
+            ctrl_o_keep_cursor: false,
+            ctrl_o_command_done: false,
+            insert_completion: None,
+            replace_stack: None,
+            shift_amount: 1,
             search_input: None,
             search_offset: Default::default(),
             next_request: 0,
@@ -994,6 +1038,17 @@ impl Editor {
         editor.windows[editor.active_window].context_marks = [Some(pos), Some(Pos::default())];
         editor
     }
+    /// Installs the host's function that scrolls the active window so the
+    /// cursor is visible (the view's equivalent of Vim's `update_topline`).
+    /// Scrolling commands and `H` `M` `L` call it before they read the top line.
+    pub fn set_viewport_sync(&mut self, sync: fn(&mut Editor)) {
+        self.viewport_sync = Some(sync);
+    }
+    pub(crate) fn sync_viewport(&mut self) {
+        if let Some(sync) = self.viewport_sync {
+            sync(self);
+        }
+    }
     pub fn set_viewport(&mut self, topline: usize, top_screen_row: usize) {
         let topline = topline.min(self.buffer().line_count() - 1);
         let window = &mut self.windows[self.active_window];
@@ -1013,6 +1068,10 @@ impl Editor {
     }
     pub fn mode(&self) -> Mode {
         self.mode
+    }
+    /// Insert mode was entered with `R`.
+    pub fn replace_mode_active(&self) -> bool {
+        self.mode == Mode::Insert && self.replace_stack.is_some()
     }
     pub fn active_window_id(&self) -> WindowId {
         self.active_window
@@ -1114,6 +1173,9 @@ impl Editor {
         let mode = self.mode;
         let mut effects = self.handle_event(event);
         effects.extend(self.finish_substitute_operator());
+        if self.ctrl_o_restart.is_some() {
+            self.resume_insert_after_ctrl_o();
+        }
         if self.unreported_move.is_some() && !self.unreported_move_is_visible() {
             self.unreported_move = None;
         }

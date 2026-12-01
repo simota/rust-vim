@@ -303,6 +303,7 @@ impl Editor {
     }
     pub(super) fn store_search_pattern(&mut self, pattern: rv_core::ByteText, magic: bool) {
         self.search_pattern_magic = magic;
+        self.search_no_smartcase = false;
         self.search_pattern = (!pattern.is_empty()).then_some(pattern);
         self.remember_search_slot();
     }

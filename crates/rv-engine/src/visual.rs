@@ -103,6 +103,10 @@ impl Editor {
         {
             let id = self.windows[self.active_window].buffer;
             self.buffers[id].set_visual_marks(anchor, cursor, kind == VisualKind::Line);
+            self.gv_end_of_line = matches!(
+                self.windows[self.active_window].desired_column,
+                Some(crate::motion::Column::End)
+            );
         }
         self.mode = Mode::Normal;
         self.windows[self.active_window].desired_column = None;
@@ -273,10 +277,42 @@ impl Editor {
         let Some((anchor, cursor, kind)) = self.visual_selection() else {
             return;
         };
+        if let crate::TextObject::Paragraph { around } = object {
+            let visual = (anchor.line != cursor.line).then_some(anchor.line);
+            let fresh = anchor == cursor && kind == VisualKind::Character;
+            let probe = if fresh { None } else { Some(anchor.line) };
+            match crate::text_object::paragraph(self.buffer(), cursor.line, count, around, probe) {
+                Some((start, end)) => {
+                    let kind = if visual.is_some() {
+                        kind
+                    } else {
+                        VisualKind::Line
+                    };
+                    let anchor = if visual.is_some() {
+                        anchor
+                    } else {
+                        Pos {
+                            line: start,
+                            byte: 0,
+                        }
+                    };
+                    self.mode = Mode::Visual {
+                        anchor,
+                        kind,
+                        replay: false,
+                    };
+                    self.set_cursor(Pos { line: end, byte: 0 });
+                }
+                None => self.flush_generated_input(),
+            }
+            return;
+        }
         if anchor == cursor
             && matches!(
                 object,
-                crate::TextObject::InnerParen | crate::TextObject::AroundParen
+                crate::TextObject::InnerParen
+                    | crate::TextObject::AroundParen
+                    | crate::TextObject::Block { .. }
             )
         {
             self.set_pcmark();

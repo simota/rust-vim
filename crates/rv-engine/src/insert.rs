@@ -51,7 +51,12 @@ impl Editor {
         {
             return None;
         }
-        let start = if pos.byte > 0 {
+        let start = if pos.byte > 0 && matches!(key, Key::Char('\x17' | '\x15')) {
+            Pos {
+                byte: self.insert_word_deletion_start(pos, key == Key::Char('\x15'))?,
+                ..pos
+            }
+        } else if pos.byte > 0 {
             self.previous_pos(pos)?
         } else if pos.line > 0 && self.backspace_allows(b'o') {
             let line = pos.line - 1;
@@ -89,6 +94,11 @@ impl Editor {
         self.insert_undo_saved = false;
         self.insert_count = 1;
         self.insert_open_line = matches!(entry, 'o' | 'O');
+        self.did_ai = false;
+        self.inserted_space = false;
+        self.insert_register_pending = false;
+        self.insert_completion = None;
+        self.replace_stack = (entry == 'R').then(Vec::new);
         let pos = self.windows[self.active_window].cursor;
         let content = self.buffer().line_content(pos.line).expect("cursor line");
         let byte = match entry {
@@ -123,6 +133,42 @@ impl Editor {
                     line: pos.line,
                     byte: 0,
                 });
+                if self.bool_option("autoindent") {
+                    let text = self.line_string(pos.line + 1);
+                    let width = crate::everyday_edit::indent_width(&text, self.tab_width());
+                    let indent = crate::everyday_edit::indent_string(
+                        width,
+                        self.tab_width(),
+                        self.bool_option("expandtab"),
+                    );
+                    if !indent.is_empty() {
+                        let at = self
+                            .buffer()
+                            .pos_to_byte(Pos {
+                                line: pos.line,
+                                byte: 0,
+                            })
+                            .expect("opened line");
+                        let cursor = self.windows[self.active_window].cursor;
+                        self.with_context_marks(|buffer| {
+                            buffer.apply(Transaction {
+                                undo_save: rv_core::UndoSave::Continue,
+                                mark_policy: rv_core::MarkPolicy::Text,
+                                edits: vec![rv_core::Edit {
+                                    range: at..at,
+                                    text: indent.clone().into(),
+                                }],
+                                cursor_before: cursor,
+                                cursor_after: cursor,
+                            })
+                        });
+                        self.set_cursor(Pos {
+                            line: pos.line,
+                            byte: indent.len(),
+                        });
+                    }
+                    self.did_ai = true;
+                }
             }
         }
         if matches!(entry, 'o' | 'O') {
@@ -136,6 +182,11 @@ impl Editor {
     }
 
     fn insert_arrow(&mut self, key: Key) {
+        // Replace-mode history is tied to the cursor; after a move, Backspace
+        // only moves left instead of restoring characters elsewhere.
+        if let Some(stack) = self.replace_stack.as_mut() {
+            stack.clear();
+        }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
         let desired = self.windows[self.active_window].desired_column;
@@ -275,6 +326,10 @@ impl Editor {
             }
             return;
         }
+        if std::mem::take(&mut self.insert_register_pending) {
+            self.insert_register(key);
+            return;
+        }
         if matches!(
             key,
             Key::Char('\x16' | '\x11') | Key::Control('\x16' | '\x11')
@@ -339,6 +394,9 @@ impl Editor {
     }
 
     fn insert_resolved_key(&mut self, key: Key, quoted: bool, literal_prefix: Option<&ByteText>) {
+        if !quoted && self.completion_key(key) {
+            return;
+        }
         if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
             || key.line_edge().is_some()
             || key.horizontal_word().is_some()
@@ -355,13 +413,26 @@ impl Editor {
             }),
             key => key,
         };
+        if !quoted
+            && let Key::Char(c) = key
+            && self.insert_control_key(c)
+        {
+            return;
+        }
+        if !quoted && key == Key::Backspace && self.insert_control_key('\x08') {
+            return;
+        }
+        if key == Key::Char(' ') {
+            self.inserted_space = true;
+        }
         if (matches!(key, Key::Enter | Key::Native(_))
             || matches!(key, Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c')))
             && self.reject_unmodifiable()
         {
             return;
         }
-        let deletes = matches!(key, Key::Backspace | Key::Char('\x08')) || is_insert_delete(key);
+        let deletes = matches!(key, Key::Backspace | Key::Char('\x08' | '\x17' | '\x15'))
+            || is_insert_delete(key);
         if deletes
             && self
                 .insert_deletion(key, self.windows[self.active_window].cursor)
@@ -385,6 +456,22 @@ impl Editor {
                 .expect("insert start");
             self.begin_insert_change('i');
             self.insert_recording = Some(Vec::new());
+        }
+        if self.replace_stack.is_some()
+            && matches!(key, Key::Backspace | Key::Char('\x08'))
+            && self.replace_backspace()
+        {
+            return;
+        }
+        if key == Key::Escape && std::mem::take(&mut self.did_ai) && !self.insert_arrow_used {
+            self.remove_untouched_autoindent();
+        }
+        // Vim's ins_bs() keeps did_ai unless it joins lines.
+        let keeps_ai = matches!(key, Key::Enter | Key::Escape)
+            || (matches!(key, Key::Backspace | Key::Char('\x08' | '\x17' | '\x15'))
+                && self.windows[self.active_window].cursor.byte > 0);
+        if !keeps_ai {
+            self.did_ai = false;
         }
         if key == Key::Escape {
             let arrow_used = self.insert_arrow_used;
@@ -418,6 +505,7 @@ impl Editor {
                 return;
             }
             self.insert_count = 1;
+            self.replace_stack = None;
             let id = self.windows[self.active_window].buffer;
             let start = self.buffer().native_mark_position(self.insert_start);
             let end = self.windows[self.active_window].cursor;
@@ -442,6 +530,9 @@ impl Editor {
                 quoted,
                 literal_prefix,
             );
+            if deletes && self.windows[self.active_window].cursor.byte <= 1 {
+                self.did_ai = false;
+            }
             if self.buffer().version() != version
                 && let Some(record) = self.insert_recording.as_mut()
             {
@@ -487,13 +578,15 @@ impl Editor {
         let (range, text) = match key {
             Key::Escape => {
                 self.mode = Mode::Normal;
-                if let Some(previous) = self.previous_pos(pos) {
+                if !self.ctrl_o_keep_cursor
+                    && let Some(previous) = self.previous_pos(pos)
+                {
                     self.set_cursor(previous);
                 }
                 return;
             }
             Key::Backspace
-            | Key::Char('\x08')
+            | Key::Char('\x08' | '\x17' | '\x15')
             | Key::Special {
                 name: [b'k', b'D'],
                 modifiers: 0,
@@ -503,26 +596,94 @@ impl Editor {
                 };
                 (range, rv_core::ByteText::default())
             }
-            Key::Enter => (native..native, "\n".into()),
+            Key::Enter => {
+                let opening_above =
+                    matches!(policy, rv_core::MarkPolicy::Linewise { at, .. } if at == pos.line);
+                if self.bool_option("autoindent") && !opening_above {
+                    // Vim's open_line(): copy the indent, drop the blanks the
+                    // cursor moves to the new line, and empty a line that only
+                    // holds an untouched autoindent.
+                    let text = self.line_string(pos.line);
+                    // Vim measures the indent of the line truncated at the cursor.
+                    let width =
+                        crate::everyday_edit::indent_width(&text[..pos.byte], self.tab_width());
+                    let indent = crate::everyday_edit::indent_string(
+                        width,
+                        self.tab_width(),
+                        self.bool_option("expandtab"),
+                    );
+                    let after_blanks = text[pos.byte..]
+                        .bytes()
+                        .take_while(|b| matches!(b, b' ' | b'\t'))
+                        .count();
+                    let before = if self.did_ai {
+                        text[..pos.byte].trim_end_matches([' ', '\t']).len()
+                    } else {
+                        pos.byte
+                    };
+                    let start = self
+                        .buffer()
+                        .native_position(Pos {
+                            byte: before,
+                            ..pos
+                        })
+                        .expect("autoindent start");
+                    let end = self
+                        .buffer()
+                        .native_position(Pos {
+                            byte: pos.byte + after_blanks,
+                            ..pos
+                        })
+                        .expect("autoindent end");
+                    self.did_ai = true;
+                    (start..end, format!("\n{indent}").into())
+                } else {
+                    (native..native, "\n".into())
+                }
+            }
             Key::Native(value) => (
                 native..native,
                 literal_prefix
                     .cloned()
                     .unwrap_or_else(|| ByteText::from(value)),
             ),
-            Key::Char('\t')
-                if self.option("expandtab") == Some(&crate::OptionValue::Bool(true)) =>
-            {
-                let line = self.buffer().line_content(pos.line).expect("cursor line");
+            Key::Char('\t') if self.special_tab(pos) => {
+                // Vim's ins_tab() with 'expandtab', 'softtabstop' or 'smarttab'.
+                let text = self.line_string(pos.line);
                 let metrics = crate::TextMetrics {
                     columns: 0,
                     ..self.text_metrics()
                 };
+                let line = self.buffer().line_content(pos.line).expect("cursor line");
                 let column = crate::motion::column_of(line, pos.byte, metrics);
-                (
-                    native..native,
-                    " ".repeat(metrics.tab_padding(column)).into(),
-                )
+                let in_indent = text[..pos.byte].bytes().all(|b| matches!(b, b' ' | b'\t'));
+                let step = if self.bool_option("smarttab") && in_indent {
+                    self.shift_width()
+                } else if self.soft_tab_stop() != 0 {
+                    self.soft_tab_stop()
+                } else {
+                    self.tab_width()
+                };
+                let target = column + step - column % step;
+                if self.bool_option("expandtab") {
+                    (native..native, " ".repeat(target - column).into())
+                } else {
+                    let run = text[..pos.byte].trim_end_matches([' ', '\t']).len();
+                    let start_column = crate::motion::column_of(line, run, metrics);
+                    let ts = self.tab_width();
+                    let mut blanks = String::new();
+                    let mut at = start_column;
+                    while at + (ts - at % ts) <= target {
+                        blanks.push('\t');
+                        at += ts - at % ts;
+                    }
+                    blanks.push_str(&" ".repeat(target - at));
+                    let start = self
+                        .buffer()
+                        .native_position(Pos { byte: run, ..pos })
+                        .expect("tab run");
+                    (start..native, blanks.into())
+                }
             }
             Key::Char(c) if !c.is_ascii_control() || matches!(c, '\t' | '\x0c') => {
                 (native..native, c.to_string().into())
@@ -540,6 +701,19 @@ impl Editor {
         if self.reject_unmodifiable() {
             return;
         }
+        let mut range = range;
+        if self.replace_stack.is_some() && range.start == range.end && !text.is_empty() {
+            let replaced = (text.as_str() != "\n")
+                .then(|| self.replaced_unit(pos))
+                .flatten();
+            if let Some((end, original)) = &replaced {
+                range.end = *end;
+                let _ = original;
+            }
+            if let Some(stack) = self.replace_stack.as_mut() {
+                stack.push(replaced.map(|(_, original)| original));
+            }
+        }
         let start = range.start;
         // Vim leaves '.' at the start of the line a deletion joined away, and
         // moves the insert start only when that line held it.
@@ -551,7 +725,7 @@ impl Editor {
         let after = if text.contains('\n') {
             rv_core::NativePos {
                 line: start.line + 1,
-                column: 0,
+                column: text.native_offset(text.len()) - 1,
             }
         } else {
             rv_core::NativePos {
@@ -807,5 +981,164 @@ impl Editor {
             .expect("paste start");
         self.buffers[id].set_change_mark(start);
         self.set_cursor(prepared.cursor_after);
+    }
+}
+
+impl Editor {
+    /// The native end and text of the character Replace mode overwrites at
+    /// `pos`, or `None` at the end of the line.
+    fn replaced_unit(&self, pos: Pos) -> Option<(rv_core::NativePos, ByteText)> {
+        let line = self.buffer().line_content(pos.line)?;
+        if pos.byte >= line.len_bytes() {
+            return None;
+        }
+        let end = line.editing_next_boundary(pos.byte)?;
+        let start_abs = self.buffer().pos_to_byte(pos)?;
+        let end_pos = Pos {
+            line: pos.line,
+            byte: end,
+        };
+        let end_abs = self.buffer().pos_to_byte(end_pos)?;
+        Some((
+            self.buffer().native_position(end_pos)?,
+            self.buffer().byte_text(start_abs..end_abs),
+        ))
+    }
+
+    /// Backspace in Replace mode: restores what the last typed character
+    /// replaced. Returns false when the ordinary deletion should run (the
+    /// character was appended or was a line break).
+    fn replace_backspace(&mut self) -> bool {
+        let Some(stack) = self.replace_stack.as_mut() else {
+            return false;
+        };
+        let pos = self.windows[self.active_window].cursor;
+        match stack.pop() {
+            None => {
+                // Before the start of the replacement only the cursor moves.
+                let line = self.buffer().line_content(pos.line).expect("cursor line");
+                if let Some(byte) = line.previous_boundary(pos.byte) {
+                    self.set_cursor(Pos { byte, ..pos });
+                }
+                true
+            }
+            Some(None) => false,
+            Some(Some(original)) => {
+                let line = self.buffer().line_content(pos.line).expect("cursor line");
+                let Some(previous) = line.previous_boundary(pos.byte) else {
+                    return true;
+                };
+                let start = Pos {
+                    byte: previous,
+                    ..pos
+                };
+                let (Some(start_abs), Some(end_abs)) = (
+                    self.buffer().pos_to_byte(start),
+                    self.buffer().pos_to_byte(pos),
+                ) else {
+                    return true;
+                };
+                self.with_context_marks(|buffer| {
+                    buffer.apply(Transaction {
+                        undo_save: rv_core::UndoSave::Continue,
+                        mark_policy: rv_core::MarkPolicy::Text,
+                        edits: vec![rv_core::Edit {
+                            range: start_abs..end_abs,
+                            text: original,
+                        }],
+                        cursor_before: pos,
+                        cursor_after: start,
+                    })
+                });
+                if let Some(record) = self.insert_recording.as_mut() {
+                    record.push(Key::Backspace);
+                }
+                self.set_cursor(start);
+                true
+            }
+        }
+    }
+}
+
+impl Editor {
+    /// Vim's stop_insert(): an autoindent nothing was typed after is removed.
+    fn remove_untouched_autoindent(&mut self) {
+        let pos = self.windows[self.active_window].cursor;
+        let mut text = self.line_string(pos.line);
+        let mut cur = pos.byte.min(text.len());
+        let mut deleted = 0..0;
+        let cc = loop {
+            if cur >= text.len() && cur > 0 {
+                cur = text.floor_char_boundary(cur - 1);
+            }
+            match text[cur..].chars().next() {
+                Some(c @ (' ' | '\t')) => {
+                    text.remove(cur);
+                    deleted = if deleted.is_empty() {
+                        cur..cur + 1
+                    } else {
+                        cur.min(deleted.start)..deleted.end.max(cur + 1)
+                    };
+                    let _ = c;
+                }
+                other => break other,
+            }
+        };
+        if let Some(c) = cc
+            && cur + c.len_utf8() >= text.len()
+        {
+            cur += c.len_utf8();
+        }
+        if !deleted.is_empty() {
+            let line_start = self
+                .buffer()
+                .pos_to_byte(Pos {
+                    line: pos.line,
+                    byte: 0,
+                })
+                .expect("insert line");
+            let old_len = self
+                .buffer()
+                .line_content(pos.line)
+                .expect("line")
+                .len_bytes();
+            let removed = old_len - text.len();
+            let start = deleted.start;
+            self.with_context_marks(|buffer| {
+                buffer.apply(Transaction {
+                    undo_save: rv_core::UndoSave::Continue,
+                    mark_policy: rv_core::MarkPolicy::Text,
+                    edits: vec![rv_core::Edit {
+                        range: line_start + start..line_start + start + removed,
+                        text: ByteText::default(),
+                    }],
+                    cursor_before: pos,
+                    cursor_after: Pos { byte: start, ..pos },
+                })
+            });
+        }
+        self.windows[self.active_window].cursor = Pos { byte: cur, ..pos };
+    }
+}
+
+impl Editor {
+    pub(crate) fn soft_tab_stop(&self) -> usize {
+        match self.int_option("softtabstop") {
+            0 => 0,
+            value if value < 0 => self.shift_width(),
+            value => value as usize,
+        }
+    }
+
+    /// Whether Tab needs ins_tab()'s special handling instead of a literal tab.
+    fn special_tab(&self, pos: Pos) -> bool {
+        if self.bool_option("expandtab") || self.soft_tab_stop() != 0 {
+            return true;
+        }
+        let text = self.line_string(pos.line);
+        let in_indent = text[..pos.byte.min(text.len())]
+            .bytes()
+            .all(|b| matches!(b, b' ' | b'\t'));
+        self.bool_option("smarttab") && in_indent && self.shift_width() != self.tab_width()
     }
 }

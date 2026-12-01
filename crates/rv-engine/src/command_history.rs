@@ -132,6 +132,16 @@ impl History {
     }
 }
 impl Editor {
+    /// Adds a search pattern to the history, as `*` and `#` do.
+    pub(super) fn add_search_history(&mut self, pattern: &ByteText, delimiter: char) {
+        let capacity = match self.option("history") {
+            Some(OptionValue::Int(n)) => *n as usize,
+            _ => 50,
+        };
+        self.command_history.begin(capacity, delimiter);
+        self.command_history.remember(pattern, delimiter);
+        self.command_history.browse = None;
+    }
     pub(super) fn begin_command_history(&mut self) {
         self.command_line_rows = 1;
         self.completion_body_scroll = 0;
