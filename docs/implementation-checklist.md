@@ -497,3 +497,15 @@ See `docs/design.md` for agreed defaults. Verified on Linux only. Lua 5.4 is ven
 - [x] Options `autoindent` `shiftround` `softtabstop` `smarttab` `nrformats`
 - [x] Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O` `Ctrl-Y` `Ctrl-E`, keyword completion `Ctrl-N` `Ctrl-P` with a menu
 - [ ] Compare the everyday corpus against pinned Vim 8.2.3995 (so far against Vim 9.1)
+
+## Everyday Ex commands
+
+- [x] Line editing `:sort` (`!` `i` `n` `x` `o` `b` `f` `u` `r` `/pattern/`), `:join[!] [count]`, `:>` `:<` with repeats and counts, `:retab[!] [N]`; one undo step each, marks kept on their lines ([`differential-everyday-ex.py`](../scripts/differential-everyday-ex.py): 677 sequences match Vim 9.1 in text, cursor, registers, marks, and the cursor after undo)
+- [x] Marks `:mark` `:k` (first non-blank, as in Vim) and `:delmarks` (`a-c` ranges, `!`)
+- [x] `:nohlsearch` until the next search, `:s`, `/` register write or `:set hlsearch`
+- [x] Listings `:registers`/`:display` (type, name, content with `^J`), `:marks`, `:ls`/`:buffers`/`:files` (`!` shows unlisted buffers)
+- [x] Buffer list `:bnext` `:bNext` `:bprevious` `:bfirst` `:brewind` `:blast` with counts and `!`, `:bdelete[!] [N|name]` (unlists and unloads; `:buffer N` lists the buffer again)
+- [x] `:xit`/`:exit` and `:update` write only when modified; `:qall[!]`/`:quitall` checks every buffer (E162)
+- [x] Windows and tabs `:new` `:vnew` `:close[!]` (E444) `:only[!]` (E445) `:tabclose[!]` (E784) `:tabonly[!]`
+- [ ] `:wall`, `:wqall`, `:xall` (saving a buffer outside the current window needs a save path that is not tied to the active window)
+- [ ] Compare the listings and buffer commands against Vim in a real terminal

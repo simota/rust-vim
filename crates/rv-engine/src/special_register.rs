@@ -127,6 +127,7 @@ impl Editor {
     }
 
     pub(super) fn note_buffer_used(&mut self, buffer: BufferId) {
+        self.unlisted_buffers.remove(&buffer);
         self.buffer_last_used
             .insert(buffer, self.buffer_clock_seconds);
     }
@@ -302,6 +303,7 @@ impl Editor {
         matches!(self.option("magic"), Some(crate::OptionValue::Bool(true)))
     }
     pub(super) fn store_search_pattern(&mut self, pattern: rv_core::ByteText, magic: bool) {
+        self.resume_search_highlights();
         self.search_pattern_magic = magic;
         self.search_no_smartcase = false;
         self.search_pattern = (!pattern.is_empty()).then_some(pattern);

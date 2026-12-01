@@ -1,0 +1,580 @@
+//! Execution of the everyday Ex commands implemented in
+//! `rv_engine::ex_everyday`, plus the commands that are spelled in terms of
+//! existing ones (`:xit`, `:update`, `:bnext`, `:new`, ...).
+
+use crate::{ParsedCommand, RangeSpec};
+use rv_engine::{ByteText, Editor, Effect, ExSilence, MessageLine, SortNumber, SortOptions};
+
+pub(super) fn handles(name: &str) -> bool {
+    matches!(
+        name,
+        "sort"
+            | "join"
+            | ">"
+            | "<"
+            | "retab"
+            | "nohlsearch"
+            | "registers"
+            | "display"
+            | "marks"
+            | "mark"
+            | "k"
+            | "delmarks"
+            | "ls"
+            | "buffers"
+            | "files"
+            | "bnext"
+            | "bNext"
+            | "bprevious"
+            | "bfirst"
+            | "brewind"
+            | "blast"
+            | "bdelete"
+            | "xit"
+            | "exit"
+            | "update"
+            | "qall"
+            | "quitall"
+            | "close"
+            | "only"
+            | "new"
+            | "vnew"
+            | "tabclose"
+            | "tabonly"
+    )
+}
+
+/// How many addresses the command was given (Vim's `addr_count`), before
+/// the executor resolves them.
+pub(super) fn address_count(range: &RangeSpec<'_>) -> usize {
+    match range {
+        RangeSpec::Default => 0,
+        RangeSpec::Whole => 2,
+        RangeSpec::Addresses { addresses, .. } => addresses.len(),
+    }
+}
+
+/// What the executor loop does after one of these commands.
+pub(super) enum Outcome {
+    /// Run the remaining commands on the line.
+    Continue,
+    /// Stop with this result.
+    Return(Result<Vec<Effect>, String>),
+    /// Execute this text in place of the command and the rest of the line.
+    Rewrite(ByteText),
+}
+
+struct Context<'a, 'b> {
+    editor: &'a mut Editor,
+    command: &'a ParsedCommand<'b>,
+    input: &'b str,
+    source: &'a ByteText,
+    remaining: &'b str,
+    messages: &'a mut Vec<MessageLine>,
+    silence: ExSilence,
+}
+
+impl Context<'_, '_> {
+    fn fail(&mut self, error: impl Into<String>) -> Outcome {
+        if self.silence == ExSilence::MessagesAndErrors {
+            self.editor.clear_message();
+            return Outcome::Continue;
+        }
+        Outcome::Return(Err(super::report_command_error(
+            self.editor,
+            self.messages,
+            error.into(),
+        )))
+    }
+
+    fn finish(&mut self, result: Result<(), String>) -> Outcome {
+        match result {
+            Ok(()) => Outcome::Continue,
+            Err(error) => self.fail(error),
+        }
+    }
+
+    fn arguments(&self) -> &str {
+        self.command.arguments
+    }
+
+    fn no_arguments(&mut self) -> Option<Outcome> {
+        if self.arguments().trim().is_empty() {
+            None
+        } else {
+            let error = format!("E488: Trailing characters: {}", self.arguments().trim());
+            Some(self.fail(error))
+        }
+    }
+
+    /// 1-based inclusive lines of the evaluated range.
+    fn lines(&self, whole_by_default: bool) -> (usize, usize) {
+        let count = self.editor.buffer().line_count();
+        let current = self.editor.cursor().0 + 1;
+        match &self.command.range {
+            RangeSpec::Default if whole_by_default => (1, count),
+            RangeSpec::Default => (current, current),
+            RangeSpec::Whole => (1, count),
+            RangeSpec::Addresses { addresses, .. } => {
+                let line = |address: &crate::Address| match address.base {
+                    crate::AddressBase::Line(line) => {
+                        (line as i64 + address.offset).clamp(1, count as i64) as usize
+                    }
+                    _ => current,
+                };
+                let first = addresses.first().map_or(current, line);
+                let last = addresses.last().map_or(current, line);
+                (first.min(last), first.max(last))
+            }
+        }
+    }
+
+    /// The text that selected this command up to its name: modifiers and range.
+    fn prefix(&self) -> &str {
+        let start = self.command.arguments.as_ptr() as usize - self.input.as_ptr() as usize;
+        let head = self.input[..start].trim_end_matches([' ', '\t']);
+        let head = head.strip_suffix('!').unwrap_or(head);
+        head.trim_end_matches(|c: char| c.is_ascii_alphabetic())
+    }
+
+    /// `replacement` followed by the rest of the command line.
+    fn rewrite(&self, replacement: &str, keep_arguments: bool) -> Outcome {
+        let mut text = ByteText::from(self.prefix());
+        text.push_text(&replacement.into());
+        if keep_arguments && !self.arguments().is_empty() {
+            text.push(' ');
+            text.push_text(&crate::text_part(self.source, self.arguments()));
+        }
+        if !self.remaining.is_empty() {
+            let separator = if self.command.terminator == Some('\n') {
+                "\n"
+            } else {
+                " | "
+            };
+            text.push_text(&separator.into());
+            text.push_text(&crate::text_part(self.source, self.remaining));
+        }
+        Outcome::Rewrite(text)
+    }
+
+    fn bang(&self) -> &'static str {
+        if self.command.force { "!" } else { "" }
+    }
+
+    /// A count argument: `:join 3`, `:> 2`.
+    fn count(&mut self, text: &str) -> Result<Option<usize>, String> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let digits = text.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 {
+            return Err(format!("E488: Trailing characters: {text}"));
+        }
+        if !text[digits..].trim().is_empty() {
+            return Err(format!(
+                "E488: Trailing characters: {}",
+                text[digits..].trim()
+            ));
+        }
+        match text[..digits].parse::<usize>() {
+            Ok(0) => Err("E939: Positive count required".into()),
+            Ok(count) => Ok(Some(count)),
+            Err(_) => Ok(Some(usize::MAX)),
+        }
+    }
+
+    fn show_listing(&mut self) -> Outcome {
+        if self
+            .editor
+            .defer_paged_ex_text(&crate::text_part(self.source, self.remaining))
+        {
+            return Outcome::Return(Ok(Vec::new()));
+        }
+        Outcome::Continue
+    }
+}
+
+fn sort_options(
+    arguments: &str,
+    force: bool,
+) -> Result<(SortOptions, Option<(usize, usize)>), String> {
+    let mut options = SortOptions {
+        reverse: force,
+        ..SortOptions::default()
+    };
+    let mut pattern = None;
+    let mut chars = arguments.char_indices();
+    while let Some((at, c)) = chars.next() {
+        let number = match c {
+            ' ' | '\t' => continue,
+            '"' => break,
+            'i' => {
+                options.ignore_case = true;
+                continue;
+            }
+            'r' => {
+                options.use_match = true;
+                continue;
+            }
+            'u' => {
+                options.unique = true;
+                continue;
+            }
+            'n' => SortNumber::Decimal,
+            'x' => SortNumber::Hex,
+            'o' => SortNumber::Octal,
+            'b' => SortNumber::Binary,
+            'f' => SortNumber::Float,
+            c if c.is_ascii_alphabetic() => {
+                return Err(format!("E474: Invalid argument: {}", &arguments[at..]));
+            }
+            delimiter if pattern.is_none() => {
+                let start = at + delimiter.len_utf8();
+                let mut end = None;
+                while let Some((at, c)) = chars.next() {
+                    if c == '\\' {
+                        chars.next();
+                    } else if c == delimiter {
+                        end = Some(at);
+                        break;
+                    }
+                }
+                let Some(end) = end else {
+                    return Err("E682: Invalid search pattern or delimiter".into());
+                };
+                pattern = Some((start, end));
+                continue;
+            }
+            _ => return Err(format!("E488: Trailing characters: {}", &arguments[at..])),
+        };
+        if options.number.is_some_and(|previous| previous != number) {
+            return Err("E474: Invalid argument".into());
+        }
+        options.number = Some(number);
+    }
+    Ok((options, pattern))
+}
+
+/// Where in the command line the command sits.
+pub(super) struct Invocation<'a> {
+    /// Addresses given before evaluation (Vim's `addr_count`).
+    pub(super) address_count: usize,
+    /// This command's text, from modifiers and range on.
+    pub(super) input: &'a str,
+    /// The commands after it on the line.
+    pub(super) remaining: &'a str,
+    pub(super) silence: ExSilence,
+}
+
+pub(super) fn execute(
+    editor: &mut Editor,
+    command: &ParsedCommand<'_>,
+    invocation: Invocation<'_>,
+    source: &ByteText,
+    messages: &mut Vec<MessageLine>,
+) -> Outcome {
+    let Invocation {
+        address_count,
+        input,
+        remaining,
+        silence,
+    } = invocation;
+    let mut context = Context {
+        editor,
+        command,
+        input,
+        source,
+        remaining,
+        messages,
+        silence,
+    };
+    let context = &mut context;
+    let force = command.force;
+    match command.command.name {
+        "sort" => {
+            let (mut options, pattern) = match sort_options(context.arguments(), force) {
+                Ok(parsed) => parsed,
+                Err(error) => return context.fail(error),
+            };
+            if let Some((start, end)) = pattern {
+                options.pattern = Some(crate::text_part(
+                    context.source,
+                    &context.arguments()[start..end],
+                ));
+            }
+            let (first, last) = context.lines(true);
+            let result = context.editor.sort_lines(first - 1, last - 1, &options);
+            context.finish(result)
+        }
+        "join" => {
+            let (mut first, mut last) = context.lines(false);
+            let count = match context.count(command.arguments) {
+                Ok(count) => count,
+                Err(error) => return context.fail(error),
+            };
+            let line_count = context.editor.buffer().line_count();
+            if let Some(count) = count {
+                first = last;
+                last = last.saturating_add(count - 1).min(line_count);
+            }
+            if first == last {
+                // `:2,2join` and `:5join 1` do nothing; `:join` and `:join 1`
+                // take the next line too (Vim counts the count as an address).
+                if address_count + usize::from(count.is_some()) < 2 && last < line_count {
+                    last += 1;
+                }
+            }
+            let result = context.editor.join_lines(first - 1, last - 1, !force);
+            context.finish(result)
+        }
+        ">" | "<" => {
+            let symbol = command.command.name.chars().next().expect("shift symbol");
+            let repeated = command
+                .arguments
+                .chars()
+                .take_while(|&c| c == symbol || c == ' ' || c == '\t')
+                .filter(|&c| c == symbol)
+                .count();
+            let rest_at = command
+                .arguments
+                .char_indices()
+                .find(|&(_, c)| c != symbol && c != ' ' && c != '\t')
+                .map_or(command.arguments.len(), |(at, _)| at);
+            let (mut first, mut last) = context.lines(false);
+            match context.count(&command.arguments[rest_at..]) {
+                Ok(Some(count)) => {
+                    first = last;
+                    last = last
+                        .saturating_add(count - 1)
+                        .min(context.editor.buffer().line_count());
+                }
+                Ok(None) => {}
+                Err(error) => return context.fail(error),
+            }
+            let amount = u32::try_from(repeated + 1).unwrap_or(u32::MAX);
+            let result = context
+                .editor
+                .shift_lines_ex(first - 1, last - 1, symbol == '<', amount);
+            context.finish(result)
+        }
+        "retab" => {
+            let argument = command.arguments.trim();
+            let tabstop = if argument.is_empty() {
+                None
+            } else {
+                match argument.parse::<usize>() {
+                    Ok(value) if value <= 9999 => Some(value),
+                    _ => return context.fail(format!("E475: Invalid argument: {argument}")),
+                }
+            };
+            let (first, last) = context.lines(true);
+            let result = context
+                .editor
+                .retab_lines(first - 1, last - 1, tabstop, force);
+            context.finish(result)
+        }
+        "nohlsearch" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            context.editor.suppress_search_highlights();
+            Outcome::Continue
+        }
+        "registers" | "display" => {
+            if silence != ExSilence::Inherit {
+                return Outcome::Continue;
+            }
+            let names: String = command
+                .arguments
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            context.editor.show_registers(&names, context.messages);
+            context.show_listing()
+        }
+        "marks" => {
+            if silence != ExSilence::Inherit {
+                return Outcome::Continue;
+            }
+            let names: String = command
+                .arguments
+                .chars()
+                .filter(|c| !c.is_whitespace())
+                .collect();
+            match context.editor.show_marks(&names, context.messages) {
+                Ok(()) => context.show_listing(),
+                Err(error) => context.fail(error),
+            }
+        }
+        "delmarks" => {
+            let result = context.editor.delete_marks(command.arguments, force);
+            context.finish(result)
+        }
+        "mark" | "k" => {
+            let (_, last) = context.lines(false);
+            let result = context.editor.set_line_mark(command.arguments, last - 1);
+            context.finish(result)
+        }
+        "ls" | "buffers" | "files" => {
+            if silence != ExSilence::Inherit {
+                return Outcome::Continue;
+            }
+            context.editor.show_buffers(force, context.messages);
+            context.show_listing()
+        }
+        "bnext" | "bNext" | "bprevious" | "bfirst" | "brewind" | "blast" => {
+            let name = command.command.name;
+            let count = if matches!(name, "bnext" | "bNext" | "bprevious") {
+                match context.count(command.arguments) {
+                    Ok(count) => count.unwrap_or(1),
+                    Err(error) => return context.fail(error),
+                }
+            } else {
+                if let Some(outcome) = context.no_arguments() {
+                    return outcome;
+                }
+                1
+            };
+            let listed = context.editor.listed_buffer_numbers();
+            if listed.is_empty() {
+                return context.fail("E85: There is no listed buffer");
+            }
+            let current = context
+                .editor
+                .ex_filename_buffer('%')
+                .and_then(|id| context.editor.buffer_number(id))
+                .unwrap_or(listed[0]);
+            let target = match name {
+                "bfirst" | "brewind" => listed[0],
+                "blast" => *listed.last().expect("listed buffer"),
+                _ => {
+                    let length = listed.len();
+                    // Position of the current buffer, or where it would be.
+                    let position = listed.iter().position(|&n| n >= current).unwrap_or(length);
+                    let exact = listed.get(position) == Some(&current);
+                    let steps = count % length;
+                    if name == "bnext" {
+                        let base = if exact {
+                            position
+                        } else {
+                            position + length - 1
+                        };
+                        listed[(base + steps) % length]
+                    } else {
+                        listed[(position + length - steps % length) % length]
+                    }
+                }
+            };
+            context.rewrite(&format!("buffer{} {target}", context.bang()), false)
+        }
+        "bdelete" => {
+            let arguments = crate::text_part(context.source, command.arguments);
+            let target = match super::buffers::target(context.editor, &command.range, &arguments) {
+                Ok(target) => target,
+                Err(error) => {
+                    let error = error.as_str().to_owned();
+                    return context.fail(error);
+                }
+            };
+            match context.editor.delete_buffer(target, force) {
+                Ok(effects) if effects.is_empty() => Outcome::Continue,
+                Ok(effects) => {
+                    if let Some(Effect::LoadFile { request, .. }) = effects
+                        .iter()
+                        .find(|effect| matches!(effect, Effect::LoadFile { .. }))
+                        && !context.remaining.is_empty()
+                    {
+                        let rest = crate::text_part(context.source, context.remaining);
+                        let _ = context.editor.defer_ex_after_load(*request, rest);
+                    }
+                    Outcome::Return(Ok(effects))
+                }
+                Err(error) => context.fail(error),
+            }
+        }
+        "xit" | "exit" => {
+            if context.editor.is_modified() {
+                context.rewrite(&format!("wq{}", context.bang()), true)
+            } else {
+                context.rewrite(&format!("quit{}", context.bang()), false)
+            }
+        }
+        "update" => {
+            if context.editor.is_modified() {
+                context.rewrite(&format!("write{}", context.bang()), true)
+            } else {
+                Outcome::Continue
+            }
+        }
+        "qall" | "quitall" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            match context.editor.quit_all(force) {
+                Ok(effects) => Outcome::Return(Ok(effects)),
+                Err(error) => context.fail(error),
+            }
+        }
+        "close" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            match context.editor.close_window(force) {
+                Ok(effects) if effects.is_empty() => Outcome::Continue,
+                Ok(effects) => Outcome::Return(Ok(effects)),
+                Err(error) => context.fail(error),
+            }
+        }
+        "only" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            let result = context.editor.only_window(force);
+            context.finish(result)
+        }
+        "new" | "vnew" => {
+            let split = if command.command.name == "new" {
+                "split"
+            } else {
+                "vsplit"
+            };
+            if command.arguments.trim().is_empty() {
+                context.rewrite(&format!("{split} | enew"), false)
+            } else {
+                context.rewrite(split, true)
+            }
+        }
+        "tabclose" | "tabonly" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            let result = if command.command.name == "tabclose" {
+                context.editor.close_tab(force)
+            } else {
+                context.editor.only_tab(force)
+            };
+            context.finish(result)
+        }
+        name => unreachable!("not an everyday command: {name}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_sort_flags_and_pattern() {
+        let (options, pattern) = sort_options(" n u /\\d\\+/ ", true).unwrap();
+        assert!(options.reverse && options.unique);
+        assert_eq!(options.number, Some(SortNumber::Decimal));
+        assert_eq!(pattern, Some((6, 10)));
+        assert!(sort_options("q", false).is_err());
+        assert!(sort_options("n x", false).is_err());
+        assert!(sort_options("/abc", false).is_err());
+        let (options, pattern) = sort_options("ir /x/ \" comment", false).unwrap();
+        assert!(options.ignore_case && options.use_match);
+        assert_eq!(pattern, Some((4, 5)));
+    }
+}

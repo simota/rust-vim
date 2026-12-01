@@ -74,6 +74,31 @@ impl CommandDef {
                 | "noremap"
                 | "unmap"
                 | "mapclear"
+                | "sort"
+                | "join"
+                | "retab"
+                | "delmarks"
+                | "ls"
+                | "buffers"
+                | "files"
+                | "bnext"
+                | "bNext"
+                | "bprevious"
+                | "bfirst"
+                | "brewind"
+                | "blast"
+                | "bdelete"
+                | "xit"
+                | "exit"
+                | "update"
+                | "qall"
+                | "quitall"
+                | "close"
+                | "only"
+                | "new"
+                | "vnew"
+                | "tabclose"
+                | "tabonly"
         )
     }
     fn uses_line_addresses(&self) -> bool {
@@ -96,6 +121,13 @@ impl CommandDef {
                     | "vglobal"
                     | "normal"
                     | "!"
+                    | "sort"
+                    | "join"
+                    | ">"
+                    | "<"
+                    | "retab"
+                    | "mark"
+                    | "k"
             )
     }
     fn accepts_range(&self) -> bool {
@@ -125,6 +157,16 @@ impl CommandDef {
                     | "tabnew"
                     | "wincmd"
                     | "!"
+                    | "sort"
+                    | "join"
+                    | ">"
+                    | "<"
+                    | "retab"
+                    | "mark"
+                    | "k"
+                    | "bdelete"
+                    | "new"
+                    | "vnew"
             )
     }
 }
@@ -226,6 +268,39 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("cnoremap", "cno", Split, literal),
     command!("cunmap", "cu", Split, literal),
     command!("cmapclear", "cmapc", Split),
+    command!("sort", "sor", Split, literal),
+    command!("join", "j", Split),
+    command!(">", ">", Split),
+    command!("<", "<", Split),
+    command!("retab", "ret", Split),
+    command!("nohlsearch", "noh", Split),
+    command!("registers", "reg", Split, literal),
+    command!("display", "di", Split, literal),
+    command!("marks", "marks", Split, literal),
+    command!("mark", "ma", Split),
+    command!("k", "k", Split),
+    command!("delmarks", "delm", Split, literal),
+    command!("ls", "ls", Split),
+    command!("buffers", "buffers", Split),
+    command!("files", "files", Split),
+    command!("bnext", "bn", Split),
+    command!("bNext", "bN", Split),
+    command!("bprevious", "bp", Split),
+    command!("bfirst", "bf", Split),
+    command!("brewind", "br", Split),
+    command!("blast", "bl", Split),
+    command!("bdelete", "bd", Split),
+    command!("xit", "x", Split),
+    command!("exit", "exi", Split),
+    command!("update", "up", Split),
+    command!("qall", "qa", Split),
+    command!("quitall", "quita", Split),
+    command!("close", "clo", Split),
+    command!("only", "on", Split),
+    command!("new", "new", Split),
+    command!("vnew", "vne", Split),
+    command!("tabclose", "tabc", Split),
+    command!("tabonly", "tabo", Split),
 ];
 
 pub fn resolve_command(name: &str) -> Option<&'static CommandDef> {
@@ -249,7 +324,9 @@ fn command_name_len(text: &str) -> usize {
             b'r' => byte(2) != b'e',
             _ => false,
         };
-    if compact_substitute || text.starts_with(['!', '&', '~', '#']) {
+    // `:k{a-z}` needs no space; `:ke...` is a different command.
+    let mark_command = byte(0) == b'k' && byte(1) != b'e' && byte(1).is_ascii_alphabetic();
+    if compact_substitute || mark_command || text.starts_with(['!', '&', '~', '#', '>', '<']) {
         1
     } else {
         bytes
@@ -604,7 +681,18 @@ fn argument_end(
     }
     let has_filename = matches!(
         definition.name,
-        "write" | "wq" | "read" | "edit" | "split" | "vsplit" | "tabnew"
+        "write"
+            | "wq"
+            | "read"
+            | "edit"
+            | "split"
+            | "vsplit"
+            | "tabnew"
+            | "xit"
+            | "exit"
+            | "update"
+            | "new"
+            | "vnew"
     );
     if has_filename {
         // Native consumes ++opt before looking for shell, bar or comment syntax.

@@ -91,7 +91,7 @@ impl AfterAutoWrite {
     }
 }
 
-pub(super) const NO_WRITE_SINCE_LAST_CHANGE: &str =
+pub(crate) const NO_WRITE_SINCE_LAST_CHANGE: &str =
     "E37: No write since last change (add ! to override)";
 
 pub(super) struct PendingSave {
