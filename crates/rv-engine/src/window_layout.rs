@@ -10,6 +10,8 @@ pub enum Layout {
 }
 
 pub(super) struct TabPage {
+    // The creating window key remains unique even after its pane closes.
+    identity: WindowId,
     pub(super) layout: Layout,
     pub(super) window: WindowId,
     size_preference: WindowId,
@@ -19,6 +21,7 @@ pub(super) struct TabPage {
 impl TabPage {
     pub(super) fn new(window: WindowId) -> Self {
         Self {
+            identity: window,
             layout: Layout::Leaf(window),
             window,
             size_preference: window,
@@ -644,6 +647,7 @@ impl Editor {
         let next = if let Some(next) = self.tabs[self.active_tab].layout.remove_window(window) {
             next
         } else if self.tabs.len() > 1 {
+            self.previous_tab = None;
             self.tabs.remove(self.active_tab);
             self.active_tab = self.active_tab.min(self.tabs.len() - 1);
             self.tabs[self.active_tab].window
@@ -737,9 +741,41 @@ impl Editor {
         self.active_tab
     }
 
+    pub fn move_current_tab(&mut self, index: usize) -> Result<(), String> {
+        if index >= self.tabs.len() {
+            return Err("E16: Invalid range".into());
+        }
+        if index != self.active_tab {
+            let page = self.tabs.remove(self.active_tab);
+            self.tabs.insert(index, page);
+            self.active_tab = index;
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        }
+        Ok(())
+    }
+
+    pub fn navigate_tabs(&mut self, forward: bool, count: Option<usize>) -> Result<(), String> {
+        let tabs = self.tab_count();
+        let target = if forward {
+            match count {
+                Some(n) => n.checked_sub(1).ok_or("E16: Invalid range")?,
+                None => (self.active_tab + 1) % tabs,
+            }
+        } else {
+            (self.active_tab + tabs - count.unwrap_or(1) % tabs) % tabs
+        };
+        self.select_tab(target)
+    }
+
+    pub fn previous_tab_index(&self) -> Option<usize> {
+        let previous = self.previous_tab?;
+        self.tabs.iter().position(|page| page.identity == previous)
+    }
+
     pub fn select_tab(&mut self, index: usize) -> Result<(), String> {
         let window = self.tabs.get(index).ok_or("E16: Invalid range")?.window;
         if index != self.active_tab {
+            self.previous_tab = Some(self.tabs[self.active_tab].identity);
             self.tabs[self.active_tab].window = self.active_window;
             self.active_tab = index;
             self.active_window = window;
@@ -784,6 +820,7 @@ impl Editor {
         self.record_window_jump_from(new, source);
         self.tabs[self.active_tab].window = source;
         let previous_tab_line = self.tab_line_rows();
+        self.previous_tab = Some(self.tabs[self.active_tab].identity);
         self.tabs.insert(position, TabPage::new(new));
         self.active_tab = position;
         self.active_window = new;

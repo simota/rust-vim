@@ -1567,6 +1567,15 @@ impl Editor {
             Command::Increment { subtract, count } => {
                 self.increment_number(subtract, count.unwrap_or(1))
             }
+            Command::PreviousTab => {
+                if let Some(index) = self.previous_tab_index() {
+                    self.select_tab(index).expect("existing tab");
+                }
+            }
+            Command::NavigateTabs { forward, count } => {
+                // Out-of-range Normal-mode tab numbers leave focus in place.
+                let _ = self.navigate_tabs(forward, count.map(|n| n as usize));
+            }
             Command::Reselect => self.reselect_previous_visual(),
             Command::InsertAtLastInsert { count } => self.insert_at_last_insert(count),
             Command::VisualOtherEnd => self.visual_other_end(),

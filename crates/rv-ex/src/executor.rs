@@ -3,6 +3,7 @@ mod everyday;
 mod file_options;
 mod mapping;
 mod print;
+mod tabs;
 use rv_engine::ByteText;
 use std::path::{Path, PathBuf};
 
@@ -341,7 +342,16 @@ impl Executor {
             let edit = name == "edit";
             let split = matches!(name, "split" | "vsplit");
             let create_window = split || name == "tabnew";
-            let tab_move = matches!(name, "tabnext" | "tabprevious" | "tabNext");
+            let tab_navigation = matches!(
+                name,
+                "tabnext"
+                    | "tabprevious"
+                    | "tabNext"
+                    | "tabmove"
+                    | "tabfirst"
+                    | "tabrewind"
+                    | "tablast"
+            );
             let buffer_navigation = command.command.is_buffer_navigation();
             let buffer_listing = command.command.is_buffer_listing();
             let buffer_add = command.command.is_buffer_add();
@@ -393,7 +403,7 @@ impl Executor {
                 && !write_all
                 && !edit
                 && !create_window
-                && !tab_move
+                && !tab_navigation
                 && !file_transition
                 && !add_file
                 && !matches!(name, "clearjumps" | "jumps" | "wincmd" | "redraw")
@@ -858,6 +868,7 @@ impl Executor {
                 && !create_window
                 && !buffer_switch
                 && !argument_add
+                && !tab_navigation
                 && command.range != RangeSpec::Default
             {
                 return Err("このコマンドの範囲指定はまだ実行できません".into());
@@ -940,28 +951,11 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if tab_move {
-                let arguments = command.arguments.trim();
-                let count = if arguments.is_empty() {
-                    None
-                } else {
-                    match arguments.parse::<usize>() {
-                        Ok(count) if count > 0 => Some(count),
-                        _ if silence == ExSilence::MessagesAndErrors => return Ok(Vec::new()),
-                        _ => return Err("E474: Invalid argument".into()),
-                    }
-                };
-                let current = editor.active_tab_index();
-                let tabs = editor.tab_count();
-                let target = if name == "tabnext" {
-                    count.map_or((current + 1) % tabs, |count| count - 1)
-                } else {
-                    (current + tabs - count.unwrap_or(1) % tabs) % tabs
-                };
-                if let Err(error) = editor.select_tab(target)
+            if tab_navigation {
+                if let Err(error) = tabs::execute(editor, &command)
                     && silence != ExSilence::MessagesAndErrors
                 {
-                    return Err(error);
+                    return Err(report_command_error(editor, &mut messages, error));
                 }
                 input = remaining;
                 resolved.clear();

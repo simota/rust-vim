@@ -163,6 +163,11 @@ impl InsertEntry {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
+    PreviousTab,
+    NavigateTabs {
+        forward: bool,
+        count: Option<u32>,
+    },
     Move {
         motion: Motion,
         count: Option<u32>,
@@ -604,6 +609,13 @@ impl Parser {
                     Parse::Done(Command::Reselect)
                 } else if c == 'i' && !visual && self.operator.is_none() {
                     Parse::Done(Command::InsertAtLastInsert {
+                        count: self.count(),
+                    })
+                } else if !visual && self.operator.is_none() && c == '\t' {
+                    Parse::Done(Command::PreviousTab)
+                } else if !visual && self.operator.is_none() && matches!(c, 't' | 'T') {
+                    Parse::Done(Command::NavigateTabs {
+                        forward: c == 't',
                         count: self.count(),
                     })
                 } else if c == 'J' && self.operator.is_none() {

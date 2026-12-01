@@ -1215,6 +1215,7 @@ impl Editor {
         }
         self.tabs.remove(index);
         if active {
+            self.previous_tab = None;
             self.active_tab = index.min(self.tabs.len() - 1);
         } else if index < self.active_tab {
             self.active_tab -= 1;

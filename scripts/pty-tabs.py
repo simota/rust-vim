@@ -23,6 +23,10 @@ CASES = (
     ('$tabnew other', ' source  other ', True),
     ('0tabnew other', ' other  source ', True),
     ('tabnew other | tabprevious | tabnext', ' source  other ', True),
+    ('tabnew other | tabmove 0 | tablast | tabfirst', ' other  source ', True),
+    ('tabnew other | tabmove - | tabnext + | tabnext -', ' other  source ', True),
+    ('tabnew other | tabfirst | tabmove # | tabnext #', ' other  source ', True),
+    ('tabnew other | tabfirst | normal! gt', ' source  other ', True),
     ('tabnew', ' source  [No Name] ', False),
 )
 

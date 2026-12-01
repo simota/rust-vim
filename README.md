@@ -98,6 +98,19 @@ Buffer navigation follows the same rules as `:buffer` for unsaved changes and th
 
 To switch freely between files while editing, use `:set hidden`. Both batch write commands keep failed buffers modified and save the other eligible buffers. Give an unnamed buffer a name with `:write filename` before retrying. Append `!` to allow writes to readonly files, using the same override rules as `:write!`. Press `Ctrl-C` to stop the remaining writes. A write already in progress can still finish.
 
+### Organizing tabs
+
+Use `:tabnew file` to open another tab. In Normal mode, `gt` visits the next
+tab, `3gt` selects tab 3, and `2gT` goes back two tabs with wraparound.
+`:tabfirst` (or `:tabrewind`) and `:tablast` select either end.
+`:tabnext +2` visits the tab two places to the right.
+
+Move the current tab and all its splits with `:tabmove -` or `:tabmove +2`.
+`:tabmove 0` puts it first, `:tabmove` puts it last, and `:tabmove 2`
+inserts it after the original second tab. Numeric prefix addresses such as
+`:0tabmove` also work. Use `:tabnext #` or `g<Tab>` to return to the last visited
+tab, or `:tabmove #` to put the current tab directly after it.
+
 ### Reviewing an ordered set of files
 
 The argument list starts in the order given on the command line. Each window remembers its position in that list. Use it to review a set of files while keeping other buffers open.

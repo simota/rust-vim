@@ -1,4 +1,4 @@
-use rv_engine::{Editor, Effect, Layout};
+use rv_engine::{Editor, Effect, Event, Key, Layout};
 use rv_ex::Executor;
 use std::rc::Rc;
 
@@ -114,4 +114,99 @@ fn tabnew_addresses_are_evaluated_against_tabs_not_buffer_lines() {
             assert_eq!(editor.tab_count(), 2);
         }
     }
+}
+
+#[test]
+fn move_preserves_the_active_split_and_dirty_buffer_through_navigation() {
+    let mut ed = editor();
+    ed.execute_ex("split");
+    let split = ed.active_window_id();
+    for key in [Key::Char('i'), Key::Char('!'), Key::Escape] {
+        ed.handle(Event::Key(key));
+    }
+    assert!(ed.is_modified());
+    ed.execute_ex("tabnew | tabnew | tabrewind");
+    let layout = ed.tab_layout(0).unwrap().clone();
+    ed.execute_ex("tabmove");
+    assert_eq!(ed.active_tab_index(), 2);
+    assert_eq!(ed.tab_layout(2), Some(&layout));
+    assert_eq!(ed.active_window_id(), split);
+    assert!(ed.is_modified());
+    for key in "gt".chars() {
+        ed.handle(Event::Key(Key::Char(key)));
+    }
+    assert_eq!(ed.active_tab_index(), 0);
+    for key in "2gt".chars() {
+        ed.handle(Event::Key(Key::Char(key)));
+    }
+    assert_eq!(ed.active_tab_index(), 1);
+    for key in "2gT".chars() {
+        ed.handle(Event::Key(Key::Char(key)));
+    }
+    assert_eq!(ed.active_window_id(), split);
+    assert_eq!(ed.buffer().text(), "!one\ntwo");
+}
+
+#[test]
+fn tab_positions_use_tab_numbers_and_reject_invalid_moves_atomically() {
+    for (command, expected) in [
+        ("tabmove 1", 1),
+        ("tabmove +2", 3),
+        ("tabmove -", 0),
+        ("-tabmove", 0),
+        ("0tabmove", 0),
+        ("$tabmove", 3),
+        ("3tabmove", 2),
+        ("3-1tabmove", 1),
+        ("tabnext +2", 3),
+        ("-tabnext", 0),
+        ("tabnext $", 3),
+        ("tablast", 3),
+    ] {
+        let mut ed = editor();
+        ed.execute_ex("tabnew | tabnew | tabnew | tabnext 2");
+        ed.execute_ex(command);
+        assert_eq!(ed.message(), None, "{command}");
+        assert_eq!(ed.active_tab_index(), expected, "{command}");
+    }
+    let mut ed = editor();
+    ed.execute_ex("tabnew");
+    let window = ed.active_window_id();
+    for cmd in [
+        "tabmove +",
+        "tabmove -3",
+        "tabmove +0",
+        "tabmove 99",
+        "tabmove ++1",
+        "%tabmove",
+        "99tabmove 0",
+        "1-1tabmove",
+        "tabfirst extra",
+    ] {
+        ed.execute_ex(&format!("{cmd} | tabfirst"));
+        assert!(ed.message().unwrap().starts_with('E'), "{cmd}");
+        assert_eq!(ed.active_window_id(), window);
+        assert_eq!(ed.active_tab_index(), 1);
+    }
+    ed.execute_ex("silent! tabmove 9 | tabfirst");
+    assert_eq!(ed.active_tab_index(), 0);
+}
+
+#[test]
+fn last_visited_tab_survives_reordering_and_closing_its_original_pane() {
+    let mut ed = editor();
+    ed.execute_ex("split | wincmd p | close");
+    let first = ed.active_window_id();
+    ed.execute_ex("tabnew | tabnew | tabnext 1 | tabmove #");
+    assert_eq!(ed.active_tab_index(), 2);
+    assert_eq!(ed.active_window_id(), first);
+    ed.execute_ex("tabnext #");
+    assert_eq!(ed.active_tab_index(), 1);
+    for c in ['g', '\t'] {
+        ed.handle(Event::Key(Key::Char(c)));
+    }
+    assert_eq!(ed.active_window_id(), first);
+    ed.execute_ex("tabclose | tabnext #");
+    assert!(ed.message().unwrap().starts_with("E475"));
+    assert_eq!(ed.tab_count(), 2);
 }
