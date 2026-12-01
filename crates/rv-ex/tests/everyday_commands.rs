@@ -557,3 +557,50 @@ fn bdelete_of_the_initial_empty_buffer_keeps_a_listed_buffer() {
     assert_eq!(e.message(), None);
     assert_eq!(e.buffer().text(), "hello");
 }
+
+#[test]
+fn alignment_formats_a_range_by_display_cells_and_undoes_it_together() {
+    let mut e = editor("outside\n old  \n界\n a\tb\n   \nabcdefghijklm");
+    e.execute_ex("set expandtab tabstop=4 textwidth=12");
+    e.execute_ex("2,6ce");
+    assert_eq!(
+        e.buffer().text(),
+        "outside\n    old  \n     界\n    a\tb\n   \nabcdefghijklm"
+    );
+    e.execute_ex("undo");
+    assert_eq!(
+        e.buffer().text(),
+        "outside\n old  \n界\n a\tb\n   \nabcdefghijklm"
+    );
+    e.execute_ex("2,6ri 12");
+    assert_eq!(
+        e.buffer().text(),
+        "outside\n         old  \n          界\n      a\tb\n   \nabcdefghijklm"
+    );
+}
+
+#[test]
+fn alignment_supports_chains_single_lines_blank_lines_and_tab_indents() {
+    let mut e = editor("a\n\nz");
+    e.execute_ex("set tabstop=4 noexpandtab");
+    e.execute_ex("%le 5 | 2left | 3right 9");
+    assert_eq!(e.buffer().text(), "\t a\n\n\t\tz");
+    e.execute_ex("left");
+    assert_eq!(e.buffer().text(), "a\n\n\t\tz");
+    e.execute_ex("set expandtab | center");
+    assert_eq!(
+        e.buffer().text().lines().next().unwrap(),
+        format!("{}a", " ".repeat(39))
+    );
+}
+
+#[test]
+fn alignment_rejects_invalid_width_and_protects_unmodifiable_buffers() {
+    let mut e = editor("one\ntwo");
+    e.execute_ex("right 999999999999999999999 | delete");
+    assert!(e.message().unwrap().contains("E475"));
+    e.execute_ex("set nomodifiable | %center 8");
+    assert!(e.message().unwrap().contains("E21"));
+    assert_eq!(e.buffer().text(), "one\ntwo");
+    assert!(!e.is_modified());
+}

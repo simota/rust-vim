@@ -72,6 +72,11 @@ rust-vim [-u <config>] [-i <viminfo>] [--] [file ...]
 
 The default configuration file is `~/.config/rust-vim/init.vim`, and the default history file is `~/.viminfo`. Configuration uses Vim's Ex command syntax.
 
+To format headings or columns of text, use `:center 40` on the current line,
+`:2,8right 24` on a range, or `:%left 4` to set a common indent. Center and
+right alignment use `textwidth` by default (80 when unset). Widths are in
+display cells and support up to 65535 columns. One `u` undoes the range edit.
+
 ### Working with multiple files
 
 Run `rust-vim first.txt second.txt third.txt` to open the first file and add the remaining files to the buffer list. Each file is read when you first switch to its buffer.

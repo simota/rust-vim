@@ -61,6 +61,19 @@ def shift_cases():
     return cases
 
 
+def alignment_cases():
+    text = 'title\n 日本  \n  a\tb\tc\n\t\nlong unbroken line\ne\u0301'
+    cases = []
+    for command in ['left', 'left 3', 'center', 'center 7', 'right', 'right 9']:
+        for prefix in ['', '2,5', '%']:
+            for suffix in ['', 'u']:
+                cases.append((text, f':set ts=4 tw=16 et\rjj:{prefix}{command}\r{suffix}'))
+    for selection in ['llVjj', 'jjllVkk', 'lvjj']:
+        for action in ['ri 16\r', 'ce 16\ru', '\x1b']:
+            cases.append((text, f'{selection}:{action}'))
+    return cases
+
+
 def retab_cases():
     cases = []
     for options in ['', ':set et\r', ':set ts=4\r', ':set ts=4 et\r', ':set ts=2\r']:
@@ -91,7 +104,7 @@ def mark_cases():
 
 
 GROUPS = {'sort': sort_cases, 'join': join_cases, 'shift': shift_cases, 'retab': retab_cases,
-          'mark': mark_cases}
+          'mark': mark_cases, 'alignment': alignment_cases}
 
 
 def run(case):

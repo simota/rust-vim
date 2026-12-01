@@ -9,6 +9,13 @@
 use crate::{BufferId, Editor, Effect, MessageLine, OptionValue, WindowId};
 use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Alignment {
+    Left,
+    Center,
+    Right,
+}
+
 /// The numeric interpretation `:sort n`, `x`, `o`, `b`, and `f` select.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SortNumber {
@@ -464,6 +471,80 @@ impl Editor {
             amount,
         );
         self.first_non_blank(last);
+        Ok(())
+    }
+
+    /// Align inclusive zero-based lines using unwrapped display columns.
+    pub fn align_lines(
+        &mut self,
+        first: usize,
+        last: usize,
+        alignment: Alignment,
+        width: Option<u16>,
+    ) -> Result<(), String> {
+        self.ensure_modifiable()?;
+        let width = match (alignment, width) {
+            (Alignment::Left, width) => usize::from(width.unwrap_or(0)),
+            (_, Some(n)) if n > 0 => usize::from(n),
+            _ => match self.int_option("textwidth") {
+                0 => 80,
+                n => u16::try_from(n)
+                    .map(usize::from)
+                    .map_err(|_| "E475: Invalid argument: textwidth")?,
+            },
+        };
+        let metrics = crate::TextMetrics {
+            tabstop: self.tabstop(),
+            ambiwidth: self.ambiwidth(),
+            ..Default::default()
+        };
+        let cursor = self.windows[self.active_window].cursor;
+        self.with_context_marks(|buffer| buffer.save_undo_lines(first, last - first + 1, cursor));
+        for index in first..=last {
+            let indent = if alignment == Alignment::Left {
+                width
+            } else {
+                let line = self.buffer().line_content(index).expect("addressed line");
+                let mut column = 0;
+                let mut leading = 0;
+                let mut end = 0;
+                let mut first_tab = None;
+                for (byte, g) in line.graphemes() {
+                    let blank = matches!(g.as_ref(), " " | "\t");
+                    if g == "\t" && end > 0 {
+                        first_tab.get_or_insert(column);
+                    }
+                    column += metrics.cells(line, byte, &g, column).width;
+                    if !blank {
+                        end = column;
+                    } else if end == 0 {
+                        leading = column;
+                    }
+                }
+                if end == 0 {
+                    continue;
+                }
+                let content_width = end - leading;
+                if alignment == Alignment::Center {
+                    width.saturating_sub(content_width) / 2
+                } else if let Some(tab) = first_tab.filter(|&tab| tab < end) {
+                    // Moving the first internal tab across a stop shifts the
+                    // entire suffix by one tabstop, including subsequent tabs.
+                    let stop = metrics.tabstop.get();
+                    let prefix = tab - leading;
+                    let end_at_zero = end - (tab / stop - prefix / stop) * stop;
+                    if end_at_zero > width {
+                        0
+                    } else {
+                        (width - end_at_zero) / stop * stop + stop - 1 - prefix % stop
+                    }
+                } else {
+                    width.saturating_sub(content_width)
+                }
+            };
+            self.set_line_indent(index, indent);
+        }
+        self.first_non_blank(cursor.line);
         Ok(())
     }
 

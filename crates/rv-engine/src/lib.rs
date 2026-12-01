@@ -41,7 +41,7 @@ mod delete;
 mod emacs_keys;
 mod ex;
 mod ex_everyday;
-pub use ex_everyday::{SortNumber, SortOptions};
+pub use ex_everyday::{Alignment, SortNumber, SortOptions};
 mod ex_global;
 mod ex_normal;
 pub use ex_global::GlobalOptions;

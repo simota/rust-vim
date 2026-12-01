@@ -183,6 +183,9 @@ impl CommandDef {
                     | "join"
                     | ">"
                     | "<"
+                    | "left"
+                    | "center"
+                    | "right"
                     | "retab"
                     | "mark"
                     | "k"
@@ -232,6 +235,9 @@ impl CommandDef {
                     | "join"
                     | ">"
                     | "<"
+                    | "left"
+                    | "center"
+                    | "right"
                     | "retab"
                     | "mark"
                     | "k"
@@ -394,6 +400,9 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("join", "j", Split),
     command!(">", ">", Split),
     command!("<", "<", Split),
+    command!("left", "le", Split),
+    command!("center", "ce", Split),
+    command!("right", "ri", Split),
     command!("retab", "ret", Split),
     command!("nohlsearch", "noh", Split),
     command!("registers", "reg", Split, literal),

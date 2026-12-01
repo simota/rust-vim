@@ -3,7 +3,9 @@
 //! existing ones (`:xit`, `:update`, `:new`, ...).
 
 use crate::{ParsedCommand, RangeSpec};
-use rv_engine::{ByteText, Editor, Effect, ExSilence, MessageLine, SortNumber, SortOptions};
+use rv_engine::{
+    Alignment, ByteText, Editor, Effect, ExSilence, MessageLine, SortNumber, SortOptions,
+};
 
 pub(super) fn handles(name: &str) -> bool {
     matches!(
@@ -12,6 +14,9 @@ pub(super) fn handles(name: &str) -> bool {
             | "join"
             | ">"
             | "<"
+            | "left"
+            | "center"
+            | "right"
             | "retab"
             | "nohlsearch"
             | "registers"
@@ -471,6 +476,26 @@ pub(super) fn execute(
             let result = context
                 .editor
                 .shift_lines_ex(first - 1, last - 1, symbol == '<', amount);
+            context.finish(result)
+        }
+        name @ ("left" | "center" | "right") => {
+            let alignment = match name {
+                "left" => Alignment::Left,
+                "center" => Alignment::Center,
+                _ => Alignment::Right,
+            };
+            let argument = command.arguments.trim();
+            let width = if argument.is_empty() {
+                None
+            } else if let Ok(width) = argument.parse::<u16>() {
+                Some(width)
+            } else {
+                return context.fail(format!("E475: Invalid argument: {argument}"));
+            };
+            let (first, last) = context.lines(false);
+            let result = context
+                .editor
+                .align_lines(first - 1, last - 1, alignment, width);
             context.finish(result)
         }
         "retab" => {
