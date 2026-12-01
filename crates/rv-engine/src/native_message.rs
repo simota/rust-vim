@@ -291,6 +291,34 @@ pub fn arabic_display(line: rv_core::Line<'_>, byte: usize, display: &str) -> Op
     arabic_display_decoded(line, byte, display)
 }
 
+/// `arabic_display` for a caller that holds `source`, the stored grapheme that
+/// starts at `byte`. Without raw bytes its first byte is the native lead byte,
+/// so the precheck needs no random access into the line.
+pub fn arabic_display_grapheme(
+    line: rv_core::Line<'_>,
+    byte: usize,
+    source: &str,
+    display: &str,
+) -> Option<String> {
+    if !line.has_raw_bytes() {
+        debug_assert_eq!(
+            line.native_byte_at(byte),
+            source
+                .as_bytes()
+                .first()
+                .map(|&b| if b == 0 { 10 } else { b }),
+            "source grapheme must start at {byte}"
+        );
+        if !matches!(
+            source.as_bytes().first(),
+            Some(0xd8..=0xdb | 0xe0 | 0xf0 | 0xf8 | 0xfc)
+        ) {
+            return None;
+        }
+    }
+    arabic_display(line, byte, display)
+}
+
 fn arabic_display_decoded(line: rv_core::Line<'_>, byte: usize, display: &str) -> Option<String> {
     let (base, end) = line.native_character(byte)?;
     if !(0x600..=0x6ff).contains(&base) || char::from_u32(base).is_some_and(crate::is_composing) {

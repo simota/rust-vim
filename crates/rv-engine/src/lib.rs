@@ -58,8 +58,8 @@ pub use pastetoggle::decode_pastetoggle;
 mod native_message;
 mod print_screen;
 pub use native_message::{
-    arabic_display, format_highlighted_message, format_native_error, format_native_message,
-    truncate_native_message,
+    arabic_display, arabic_display_grapheme, format_highlighted_message, format_native_error,
+    format_native_message, truncate_native_message,
 };
 pub mod quickfix;
 mod shell;

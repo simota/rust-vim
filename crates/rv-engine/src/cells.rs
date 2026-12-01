@@ -11,6 +11,10 @@ pub enum Ambiwidth {
 }
 impl Ambiwidth {
     pub fn width(self, text: &str) -> usize {
+        // Printable ASCII is one cell each, never ambiguous and never U+00AD.
+        if text.bytes().all(|byte| matches!(byte, b' '..=b'~')) {
+            return text.len();
+        }
         let width = text.width() + text.chars().filter(|&ch| ch == '\u{ad}').count();
         match self {
             Self::Single => width,
@@ -140,7 +144,8 @@ fn text_cells_with_metrics(
 ) -> TextCells {
     let alias = line.raw_utf8_at(byte).map(|(value, _)| value);
     let raw = line.raw_byte_at(byte);
-    let shaped = crate::arabic_display(line, byte, &line.decoded_grapheme(byte, text.into()));
+    let shaped =
+        crate::arabic_display_grapheme(line, byte, text, &line.decoded_grapheme(byte, text.into()));
     let width = if let Some(shaped) = shaped {
         metrics.ambiwidth.width(&shaped)
     } else if let Some(value) = alias {
@@ -189,4 +194,50 @@ fn text_cells_with_metrics(
 /// 固定Vimのutf_printableにある非表示区間。非スカラーの上限外u32は1セル。
 pub fn native_unprintable(value: u32) -> bool {
     matches!(value, 0x070f | 0x180b..=0x180e | 0x200b..=0x200f | 0x202a..=0x202e | 0x2060..=0x206f | 0xd800..=0xdfff | 0xfeff | 0xfff9..=0xfffb | 0xfffe..=0xffff)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The general computation, without the printable ASCII shortcut.
+    fn general_width(ambiwidth: Ambiwidth, text: &str) -> usize {
+        let width = text.width() + text.chars().filter(|&ch| ch == '\u{ad}').count();
+        width
+            + match ambiwidth {
+                Ambiwidth::Single => 0,
+                Ambiwidth::Double => text
+                    .chars()
+                    .filter(|&ch| {
+                        let code = u32::from(ch);
+                        let at = ambiguous::AMBIGUOUS.partition_point(|&(_, end)| end < code);
+                        (ch.width() == Some(1) || ch == '\u{ad}')
+                            && ambiguous::AMBIGUOUS
+                                .get(at)
+                                .is_some_and(|&(start, _)| start <= code)
+                    })
+                    .count(),
+            }
+    }
+
+    #[test]
+    fn ascii_shortcut_matches_general_width() {
+        let mut texts: Vec<String> = (0..=0x7fu8).map(|b| char::from(b).to_string()).collect();
+        texts.extend(
+            [
+                "", "abc", "a b~", "\r\n", "a\tb", "\u{7f}x", "é", "a\u{ad}", "日本", "a\u{301}",
+                "±x",
+            ]
+            .map(String::from),
+        );
+        for text in &texts {
+            for ambiwidth in [Ambiwidth::Single, Ambiwidth::Double] {
+                assert_eq!(
+                    ambiwidth.width(text),
+                    general_width(ambiwidth, text),
+                    "{text:?} {ambiwidth:?}"
+                );
+            }
+        }
+    }
 }

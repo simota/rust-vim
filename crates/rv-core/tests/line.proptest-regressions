@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4da3836a7c91c966cf8f613b2ec1bf04fc263f6622816a2ccab32c2d95da2924 # shrinks to pieces = ["\r\n"], repeat = 1, starts = []
+cc 99ff149d6d97884d9d753294c38ca44d6d8f161cf26796a0cc848a897b4d11f7 # shrinks to pieces = ["🇯", "a", "x\r", "a", "\u{200d}", "x\r", "x\r", "\u{200d}", "x\r", "🇯", "\u{200d}", "a", "a", "x\r", "\u{200d}", "🇯", "\u{200d}", "\u{200d}", "a", "🇯", "\u{200d}", "\u{200d}", "🇯", "a", "x\r", "🇯", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a", "a"], repeat = 15, starts = []

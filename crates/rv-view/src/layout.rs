@@ -193,11 +193,14 @@ impl Painter<'_> {
             self.put(self.col, Cell::new(">", 1));
             self.col += 1;
         } else {
-            let mut cell = Cell::new(text, width);
-            cell.native_codepoint = native;
-            self.put(self.col, cell);
-            for offset in 1..width {
-                self.put(self.col + offset, Cell::new("", 0));
+            // A measuring painter keeps no cells; skip building them.
+            if !self.frame.is_empty() || self.syntax_glyph.is_some() {
+                let mut cell = Cell::new(text, width);
+                cell.native_codepoint = native;
+                self.put(self.col, cell);
+                for offset in 1..width {
+                    self.put(self.col + offset, Cell::new("", 0));
+                }
             }
             self.col += width;
         }
@@ -1039,8 +1042,15 @@ fn expansion(line: Line<'_>, byte: usize, grapheme: &str) -> bool {
 }
 
 fn display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, str> {
+    // Only the lead byte is needed for the shaping precheck; keep it before
+    // plain_display consumes the source grapheme.
+    let mut lead = [0; 4];
+    let source = grapheme
+        .chars()
+        .next()
+        .map_or("", |c| &*c.encode_utf8(&mut lead));
     let display = plain_display(line, byte, grapheme);
-    rv_engine::arabic_display(line, byte, &display).map_or(display, Cow::Owned)
+    rv_engine::arabic_display_grapheme(line, byte, source, &display).map_or(display, Cow::Owned)
 }
 
 fn plain_display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow<'a, str> {
@@ -1069,7 +1079,8 @@ fn plain_display<'a>(line: Line<'_>, byte: usize, grapheme: Cow<'a, str>) -> Cow
         Cow::Owned(format!("<{:02x}>", first as u32))
     } else {
         let grapheme = line.decoded_grapheme(byte, grapheme);
-        if grapheme.width() == 0 {
+        // Printable ASCII is never zero width; skip the width lookup for it.
+        if !matches!(grapheme.as_bytes(), [b' '..=b'~']) && grapheme.width() == 0 {
             Cow::Owned(format!(" {grapheme}"))
         } else {
             grapheme
