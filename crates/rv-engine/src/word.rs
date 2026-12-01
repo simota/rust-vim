@@ -1,6 +1,6 @@
 //! Vim 8.2.3995 utf_class_buf/emoji_allの分類区間を基準にした既定文字クラス。
 //! 分類表の出典とライセンスは docs/third-party.md と licenses/Vim.txt を参照。
-use rv_core::{Buffer, Pos};
+use rv_core::{Buffer, Line, Pos};
 
 pub use rv_core::word_class;
 
@@ -8,6 +8,9 @@ const EMPTY: u32 = u32::MAX;
 struct Walker<'a> {
     buffer: &'a Buffer,
     line: usize,
+    /// `buffer.line_content(line)`, kept so each step does not slice the
+    /// rope again; long lines made that cost proportional to their length.
+    text: Option<Line<'a>>,
     byte: usize,
     past_end: bool,
     big: bool,
@@ -17,6 +20,7 @@ impl<'a> Walker<'a> {
         Self {
             buffer,
             line: pos.line,
+            text: buffer.line_content(pos.line),
             byte: pos.byte,
             past_end: false,
             big: false,
@@ -27,8 +31,12 @@ impl<'a> Walker<'a> {
         walker.past_end = true;
         walker
     }
+    fn set_line(&mut self, line: usize) {
+        self.line = line;
+        self.text = self.buffer.line_content(line);
+    }
     fn step(&mut self, forward: bool) -> bool {
-        let text = self.buffer.line_content(self.line).expect("walker line");
+        let text = self.text.expect("walker line");
         if forward {
             if let Some(next) = text.editing_next_boundary(self.byte) {
                 if next == text.len_bytes()
@@ -39,7 +47,7 @@ impl<'a> Walker<'a> {
                 }
                 self.byte = next;
             } else if self.line + 1 < self.buffer.line_count() {
-                self.line += 1;
+                self.set_line(self.line + 1);
                 self.byte = 0;
             } else {
                 return false;
@@ -47,15 +55,15 @@ impl<'a> Walker<'a> {
         } else if let Some(previous) = text.editing_previous_boundary(self.byte) {
             self.byte = previous;
         } else if self.line > 0 {
-            self.line -= 1;
-            self.byte = self.buffer.line_content(self.line).unwrap().len_bytes();
+            self.set_line(self.line - 1);
+            self.byte = self.text.unwrap().len_bytes();
         } else {
             return false;
         }
         true
     }
     fn class(&self) -> u32 {
-        let text = self.buffer.line_content(self.line).expect("walker line");
+        let text = self.text.expect("walker line");
         let class = if text.is_empty() {
             EMPTY
         } else {
@@ -197,8 +205,7 @@ pub(super) fn operator_destination(
             }
             let final_step = iteration + 1 == count;
             let at_end = |walker: &Walker<'_>| {
-                walker.pos().byte > 0
-                    && walker.pos().byte == buffer.line_content(walker.line).unwrap().len_bytes()
+                walker.pos().byte > 0 && walker.pos().byte == walker.text.unwrap().len_bytes()
             };
             if final_step && (class == EMPTY || at_end(&walker)) {
                 break;
@@ -256,8 +263,7 @@ fn normal_words(walker: &mut Walker<'_>, key: char, count: u32) -> bool {
                 if !walker.step(true)
                     || (last_line
                         && walker.class() == 0
-                        && walker.pos().byte
-                            == walker.buffer.line_content(walker.line).unwrap().len_bytes())
+                        && walker.pos().byte == walker.text.unwrap().len_bytes())
                 {
                     return false;
                 }
