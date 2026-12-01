@@ -907,7 +907,13 @@ fn argedit_completes_the_initial_command_and_later_filenames() {
     };
     assert_eq!(start, input.find("setl").unwrap());
     assert!(matches.iter().any(|m| m.as_str() == "setlocal"));
-    for input in [r"arge +2 first\ file 日", r"argadd first\ file 日"] {
+    for input in [
+        r"arge +2 first\ file 日",
+        r"argadd first\ file 日",
+        r"args +2 first 日",
+        r"next first 日",
+        r"snext first 日",
+    ] {
         let CommandLineCompletion::Files { start, pattern, .. } =
             Executor.complete_command_line(&ed, input)
         else {
@@ -932,4 +938,87 @@ fn argadd_batch_keeps_raw_names_as_separate_entries() {
             .collect::<Vec<_>>(),
         [b"raw\xff".as_slice(), b"two names", b"raw\xfe"]
     );
+}
+
+#[test]
+fn replace_argument_list_then_visit_the_next_file() {
+    for command in ["args", "next"] {
+        let mut ed = with_arguments();
+        let effects = ed.execute_ex(&format!(
+            r"{command} +2 draft\ notes ## appendix | set number"
+        ));
+        load(&mut ed, effects, "draft notes");
+        assert_eq!(ed.cursor().0, 1);
+        assert_eq!(
+            ed.argument_list(),
+            ["draft notes", "first", "second", "first", "appendix"].map(Path::new)
+        );
+        assert_eq!(ed.argument_index(), 0);
+        assert_eq!(ed.option("number"), Some(&OptionValue::Bool(true)));
+        let effects = ed.execute_ex("last");
+        load(&mut ed, effects, "appendix");
+        assert_eq!(ed.argument_index(), 4);
+    }
+}
+
+#[test]
+fn replacement_waits_for_a_successful_autowrite() {
+    let mut ed = with_arguments();
+    let old = ed.argument_list().to_vec();
+    modify(&mut ed, 'X');
+    ed.execute_ex("args draft appendix | set number");
+    assert!(ed.message().unwrap().contains("E37"));
+    assert_eq!(ed.argument_list(), old);
+    ed.execute_ex("set autowrite");
+    for fail in [true, false] {
+        let effects = ed.execute_ex("next draft appendix | set number");
+        let request = save_request(&effects, "first", "X");
+        assert_eq!(ed.argument_list(), old);
+        if fail {
+            ed.handle(Event::FileSaved {
+                request: request.0,
+                result: Err(IoError("write failed".into())),
+            });
+            assert!(ed.is_modified());
+            assert_eq!(ed.argument_list(), old);
+            assert_eq!(ed.option("number"), Some(&OptionValue::Bool(false)));
+        } else {
+            let effects = saved(&mut ed, request);
+            load(&mut ed, effects, "draft");
+            assert_eq!(ed.argument_list(), ["draft", "appendix"].map(Path::new));
+            assert_eq!(ed.option("number"), Some(&OptionValue::Bool(true)));
+        }
+    }
+}
+
+#[test]
+fn replace_arguments_in_a_split_preserves_the_dirty_source() {
+    let mut ed = with_arguments();
+    ed.execute_ex("last");
+    assert_eq!(ed.argument_index(), 2);
+    let original = ed.active_window_id();
+    modify(&mut ed, 'X');
+    let effects = ed.execute_ex("snext draft appendix | set number");
+    load(&mut ed, effects, "draft");
+    assert_ne!(ed.active_window_id(), original);
+    assert_eq!(ed.argument_index(), 0);
+    assert_eq!(ed.option("number"), Some(&OptionValue::Bool(true)));
+    ed.execute_ex("wincmd p");
+    assert_eq!(ed.active_window_id(), original);
+    assert_eq!(ed.argument_index(), 1);
+    assert!(ed.is_modified());
+    assert_eq!(ed.argument_list(), ["draft", "appendix"].map(Path::new));
+}
+
+#[test]
+fn forced_replacement_skips_autowrite_and_reloads_even_the_current_file() {
+    for first in ["first", "new"] {
+        let mut ed = with_arguments();
+        modify(&mut ed, 'X');
+        ed.execute_ex("set autowrite");
+        let effects = ed.execute_ex(&format!("args! {first} tail"));
+        load(&mut ed, effects, first);
+        assert!(!ed.is_modified());
+        assert_eq!(ed.argument_list(), [first, "tail"].map(Path::new));
+    }
 }

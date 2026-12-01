@@ -426,7 +426,16 @@ fn complete_impl(
         };
         let file_arguments = (matches!(
             parsed.command.name,
-            "write" | "wq" | "edit" | "read" | "!" | "argadd" | "argedit"
+            "write"
+                | "wq"
+                | "edit"
+                | "read"
+                | "!"
+                | "argadd"
+                | "argedit"
+                | "args"
+                | "next"
+                | "snext"
         ) || parsed.command.is_buffer_add())
         .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize);
         let plus_command = file_arguments
@@ -468,7 +477,8 @@ fn complete_impl(
         }
         let named_buffer = matches!(parsed.command.name, "buffer" | "sbuffer");
         if named_buffer
-            || parsed.command.is_argument_navigation()
+            || (parsed.command.is_argument_navigation()
+                && !matches!(parsed.command.name, "next" | "snext"))
             || parsed.command.is_buffer_navigation()
         {
             let original_start =

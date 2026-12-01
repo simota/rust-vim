@@ -35,6 +35,7 @@ CASES = (
     ('split-review', None),
     ('argument-cleanup', None),
     ('argument-batch-edit', None),
+    ('argument-replacement', None),
 )
 
 
@@ -103,14 +104,15 @@ def observe(case, switch, native):
 
         try:
             await_screen(starts('one'))
-            if case == 'argument-batch-edit':
+            if case in ('argument-batch-edit', 'argument-replacement'):
                 third = root / '未読 file'
                 third.write_bytes(b'third file\n')
-                command(r'argedit +2 other 未読\ file')
+                cmd = 'args' if case == 'argument-replacement' else 'argedit'
+                command(cmd + r' +2 other 未読\ file')
                 await_screen(lambda s: starts('four')(s) and s['cursor'][1] == 1)
                 os.write(master, b'iZ\x1b')
                 await_screen(lambda s: any(line.startswith('Zfive') for line in s['lines']))
-                command('snext')
+                command(r'snext 未読\ file' if case == 'argument-replacement' else 'snext')
                 await_screen(lambda s: starts('third file')(s) and
                              any(line.startswith('Zfive') for line in s['lines']))
                 command('wqall')

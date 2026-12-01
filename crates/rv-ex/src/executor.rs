@@ -345,7 +345,19 @@ impl Executor {
             let buffer_navigation = command.command.is_buffer_navigation();
             let buffer_listing = command.command.is_buffer_listing();
             let buffer_add = command.command.is_buffer_add();
-            let argument_edit = name == "argedit";
+            let replacement = matches!(name, "args" | "next" | "snext") && {
+                let args = command.arguments;
+                let files = if args.starts_with('+') && !args.starts_with("++") {
+                    crate::plus_command_tail(args, crate::plus_command_word_end(args))
+                } else {
+                    args
+                };
+                if files.is_empty() && name == "args" {
+                    command.arguments = files;
+                }
+                !files.is_empty()
+            };
+            let argument_edit = name == "argedit" || replacement;
             let argument_add = name == "argadd" || argument_edit;
             let add_file = buffer_add || argument_add;
             let argument_navigation = command.command.is_argument_navigation();
@@ -795,7 +807,7 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if everyday::handles(name) {
+            if everyday::handles(name) && !replacement {
                 let invocation = everyday::Invocation {
                     address_count,
                     input,
@@ -1743,7 +1755,9 @@ impl Executor {
                 command.arguments = target.trim_start_matches([' ', '\t']);
             }
             let mut filename_diagnostic = None;
-            let argument_position = if argument_add {
+            let argument_position = if replacement {
+                Some(0)
+            } else if argument_add {
                 match buffers::argument_range(editor, &command.range, 0) {
                     Ok(range) => Some(*range.end()),
                     Err(_) if suppress_file_errors => {
@@ -1756,6 +1770,7 @@ impl Executor {
             } else {
                 None
             };
+            let mut replacement_paths = None;
             let path = if matches!(name, "read" | "edit" | "write" | "wq")
                 || create_window
                 || add_file
@@ -1802,10 +1817,14 @@ impl Executor {
                         path
                     }
                     Filename::Arguments(paths, diagnostic) => {
-                        editor.add_arguments(
-                            argument_position.expect("argument insertion position"),
-                            paths,
-                        );
+                        if replacement {
+                            replacement_paths = Some(paths);
+                        } else {
+                            editor.add_arguments(
+                                argument_position.expect("argument insertion position"),
+                                paths,
+                            );
+                        }
                         filename_diagnostic = diagnostic;
                         None
                     }
@@ -1873,6 +1892,11 @@ impl Executor {
                 continue;
             }
             let operation = match name {
+                _ if replacement => FileCommand::ReplaceArguments {
+                    paths: replacement_paths.expect("resolved argument list"),
+                    split: name == "snext",
+                    force: command.force,
+                },
                 "argedit" => FileCommand::Argument {
                     index: argument_position.expect("argument insertion position"),
                     force: command.force,

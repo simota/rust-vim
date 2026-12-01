@@ -7,7 +7,8 @@ pub(super) enum Context {
     Command(usize),
 }
 pub(super) fn has_plus_command(command: &str, text: &str) -> bool {
-    matches!(command, "edit" | "argedit") && skip_initial_option(text).starts_with('+')
+    matches!(command, "edit" | "argedit" | "args" | "next" | "snext")
+        && skip_initial_option(text).starts_with('+')
 }
 pub(super) fn is_shell_context(command: &str, force: bool, text: &str) -> bool {
     command == "!"
@@ -60,7 +61,8 @@ pub(super) fn complete(
         };
         skip_prefix(&mut text, &mut start, end);
     }
-    let plus_command = matches!(command, "edit" | "argedit") && text.as_str().starts_with('+');
+    let plus_command = matches!(command, "edit" | "argedit" | "args" | "next" | "snext")
+        && text.as_str().starts_with('+');
     if plus_command {
         let end = crate::plus_command_word_end(text.as_str());
         if end == text.len() {

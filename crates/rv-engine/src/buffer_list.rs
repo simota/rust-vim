@@ -35,6 +35,16 @@ impl Editor {
         }
     }
 
+    pub(super) fn replace_arguments(&mut self, paths: Vec<PathBuf>) {
+        let last = paths.len() - 1;
+        for path in &paths {
+            self.add_buffer(path.clone());
+        }
+        self.argument_list = paths;
+        self.remap_argument_positions(|index| index.min(last));
+        self.windows[self.active_window].argument_index = 0;
+    }
+
     pub fn delete_arguments(&mut self, range: std::ops::Range<usize>) {
         self.argument_list.drain(range.clone());
         let last = self.argument_list.len().saturating_sub(1);

@@ -1021,7 +1021,7 @@ impl Editor {
         self.enter_buffer_at_discarding(target, silence, None, discard, None)
     }
 
-    fn enter_buffer_at_discarding(
+    pub(super) fn enter_buffer_at_discarding(
         &mut self,
         target: BufferId,
         silence: ExSilence,

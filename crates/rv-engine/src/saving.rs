@@ -35,6 +35,11 @@ pub enum FileCommand {
         index: usize,
         force: bool,
     },
+    ReplaceArguments {
+        paths: Vec<PathBuf>,
+        split: bool,
+        force: bool,
+    },
     SplitArgument {
         index: usize,
     },
@@ -84,6 +89,7 @@ pub(super) enum AfterAutoWrite {
     Quit(crate::WindowId, crate::ExSilence),
     Edit(Option<PathBuf>, crate::FileIoOptions, crate::ExSilence),
     EmptyBuffer(crate::ExSilence),
+    ReplaceArguments(Vec<PathBuf>, crate::ExSilence),
     SwitchBuffer {
         target: BufferId,
         force: bool,
@@ -98,6 +104,7 @@ impl AfterAutoWrite {
         match self {
             Self::Quit(_, silence)
             | Self::Edit(_, _, silence)
+            | Self::ReplaceArguments(_, silence)
             | Self::EmptyBuffer(silence)
             | Self::SwitchBuffer { silence, .. } => *silence,
             Self::Shell(..) => crate::ExSilence::Inherit,
@@ -415,6 +422,55 @@ impl Editor {
                     Some(index),
                 )
             }
+            FileCommand::ReplaceArguments {
+                paths,
+                split,
+                force,
+            } => {
+                if paths.is_empty() {
+                    return Err("E471: Argument required".into());
+                }
+                if self.pending_load.is_some() || self.pending_save.is_some() {
+                    return Err("ファイルのI/O完了をお待ちください".into());
+                }
+                let silence = silence.with_parent(self.ex_silence());
+                if split {
+                    self.split_file_command(
+                        crate::SplitDirection::Horizontal,
+                        None,
+                        None,
+                        silence,
+                    )?;
+                } else if !force
+                    && self.is_modified()
+                    && !self.keep_hidden_buffers()
+                    && !self.current_buffer_is_shared()
+                {
+                    if self.autowrite_all()
+                        || self.global_option("autowrite") == Some(&crate::OptionValue::Bool(true))
+                    {
+                        return self
+                            .begin_autowrite(AfterAutoWrite::ReplaceArguments(paths, silence));
+                    }
+                    return Err(self.unsaved_file_change_error());
+                }
+                let target = self.name_buffer(paths[0].clone());
+                self.replace_arguments(paths);
+                if force && !split {
+                    if target == self.windows[self.active_window].buffer {
+                        return self.edit_command(None, true, silence);
+                    }
+                    let discard = !self.current_buffer_is_shared() && !self.keep_hidden_buffers();
+                    return self.enter_buffer_at_discarding(
+                        target,
+                        silence,
+                        None,
+                        discard,
+                        Some(0),
+                    );
+                }
+                self.switch_buffer(target, false, silence, Some(0))
+            }
             FileCommand::SplitArgument { index } => {
                 let path = self
                     .argument_list
@@ -644,6 +700,16 @@ impl Editor {
                 .map(|effects| {
                     self.configure_file_effects(effects, crate::FileIoOptions::default())
                 }),
+            AfterAutoWrite::ReplaceArguments(paths, silence) => self
+                .execute_file_command_configured_with_silence(
+                    FileCommand::ReplaceArguments {
+                        paths,
+                        split: false,
+                        force: false,
+                    },
+                    FileIoOptions::default(),
+                    silence,
+                ),
             AfterAutoWrite::EmptyBuffer(silence) => {
                 let report = self.message.clone();
                 self.execute_empty_file_with_silence(false, silence)

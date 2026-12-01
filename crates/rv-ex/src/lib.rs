@@ -882,7 +882,7 @@ fn argument_end(
     let buffer_navigation = definition.is_buffer_navigation();
     if (matches!(
         definition.name,
-        "edit" | "argedit" | "split" | "vsplit" | "tabnew" | "buffer" | "sbuffer"
+        "edit" | "args" | "argedit" | "split" | "vsplit" | "tabnew" | "buffer" | "sbuffer"
     ) || buffer_navigation
         || definition.is_argument_navigation()
         || definition.is_buffer_add())
@@ -897,7 +897,7 @@ fn argument_end(
         || definition.is_buffer_add()
         || matches!(
             definition.name,
-            "quit" | "buffer" | "sbuffer" | "argadd" | "argedit" | "argdelete"
+            "quit" | "buffer" | "sbuffer" | "args" | "argadd" | "argedit" | "argdelete"
         )
     {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
