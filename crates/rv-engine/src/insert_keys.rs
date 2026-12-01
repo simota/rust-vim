@@ -138,11 +138,17 @@ impl Editor {
         if pos.byte == 0 {
             return false;
         }
+        let smarttab = self.bool_option("smarttab");
+        let soft_tab_stop = self.soft_tab_stop();
+        if !smarttab && soft_tab_stop == 0 {
+            // Neither rule applies; skip copying the line.
+            return false;
+        }
         let text = self.line_string(pos.line);
         let in_indent = text[..pos.byte].bytes().all(|b| matches!(b, b' ' | b'\t'));
-        let smart = self.bool_option("smarttab") && in_indent;
+        let smart = smarttab && in_indent;
         let previous = text[..pos.byte].chars().next_back();
-        let soft = self.soft_tab_stop() != 0
+        let soft = soft_tab_stop != 0
             && (previous == Some('\t')
                 || (previous == Some(' ') && (!self.inserted_space || self.insert_arrow_used)));
         if !(smart || soft) || self.reject_unmodifiable() {
@@ -152,7 +158,7 @@ impl Editor {
         let ts = if smart {
             self.shift_width()
         } else {
-            self.soft_tab_stop()
+            soft_tab_stop
         };
         let metrics = crate::TextMetrics {
             columns: 0,

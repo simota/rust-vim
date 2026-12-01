@@ -255,10 +255,48 @@ impl Frame {
         &self.syntax_viewports
     }
 
+    /// Reset to the state of `Frame::new(cols, rows)`, keeping syntax viewport
+    /// tracking. Reuses the existing cell text allocations, since a frame is
+    /// redrawn from blank on every render.
     fn reset_for_body(&mut self, cols: u16, rows: u16) {
-        let track = self.collect_syntax_viewports;
-        *self = Self::new(cols, rows);
-        self.collect_syntax_viewports = track;
+        let Self {
+            cols: frame_cols,
+            rows: frame_rows,
+            cells,
+            cursor,
+            cursor_base_style,
+            cursor_pending_wrap,
+            preserve_on_resize,
+            terminal_scrolls,
+            startup_viewport,
+            overflow_rows,
+            wrapped_rows,
+            ruler_viewport,
+            ruler_virtual_column,
+            collect_syntax_viewports: _,
+            syntax_viewports,
+        } = self;
+        *frame_cols = cols;
+        *frame_rows = rows;
+        let blank = Cell::default();
+        let count = usize::from(cols) * usize::from(rows);
+        cells.truncate(count);
+        for cell in cells.iter_mut() {
+            cell.clone_from(&blank);
+        }
+        cells.resize(count, blank);
+        *cursor = None;
+        *cursor_base_style = Style::Normal;
+        *cursor_pending_wrap = false;
+        *preserve_on_resize = false;
+        terminal_scrolls.clear();
+        *startup_viewport = None;
+        *overflow_rows = 0..0;
+        wrapped_rows.clear();
+        wrapped_rows.resize(usize::from(rows), false);
+        *ruler_viewport = None;
+        *ruler_virtual_column = None;
+        syntax_viewports.clear();
     }
 
     pub fn terminal_scrolls(&self) -> &[i32] {
@@ -331,6 +369,28 @@ impl Frame {
     pub fn set_cell(&mut self, col: u16, row: u16, cell: Cell) {
         if col < self.cols && row < self.rows {
             self.cells[usize::from(row) * usize::from(self.cols) + usize::from(col)] = cell;
+        }
+    }
+
+    /// Same as `set_cell` with a cell built from these parts, but reuses the
+    /// existing cell's text allocation.
+    pub(crate) fn set_cell_parts(
+        &mut self,
+        col: u16,
+        row: u16,
+        text: &str,
+        width: u16,
+        native_codepoint: Option<u32>,
+        style: Style,
+    ) {
+        if col < self.cols && row < self.rows {
+            let cell =
+                &mut self.cells[usize::from(row) * usize::from(self.cols) + usize::from(col)];
+            cell.text.clear();
+            cell.text.push_str(text);
+            cell.native_codepoint = native_codepoint;
+            cell.width = width;
+            cell.style = style;
         }
     }
 
@@ -1329,6 +1389,33 @@ mod frame_clone_tests {
             let mut empty = None;
             source.store_in(&mut empty);
             assert_eq!(empty.as_ref(), Some(source));
+        }
+    }
+
+    #[test]
+    fn reset_for_body_matches_a_new_frame() {
+        for (cols, rows) in [(80, 24), (10, 3), (120, 40), (0, 0), (1, 1)] {
+            for seed in 0..4 {
+                for track in [false, true] {
+                    let mut frame = sample([80, 10, 120, 0][usize::from(seed)], 24, seed);
+                    frame.scroll_rows(i32::from(seed) - 1);
+                    frame.set_pending_wrap_cursor(0);
+                    frame.track_syntax_viewports(track);
+                    frame.startup_viewport = Some((1, 2));
+                    frame.overflow_rows = 3..5;
+                    frame.wrapped_rows.fill(true);
+                    frame.ruler_viewport = Some(4..9);
+                    frame.ruler_virtual_column = Some(7);
+                    frame
+                        .syntax_viewports
+                        .push((rv_engine::BufferId::default(), 0..usize::from(seed)));
+                    frame.reset_for_body(cols, rows);
+                    let mut expected = Frame::new(cols, rows);
+                    expected.track_syntax_viewports(track);
+                    assert_eq!(frame, expected, "{cols}x{rows} seed={seed} track={track}");
+                    assert_eq!(frame.collect_syntax_viewports, track);
+                }
+            }
         }
     }
 }

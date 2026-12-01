@@ -97,7 +97,7 @@ impl Painter<'_> {
         if width > self.columns() - self.col
             && width <= self.metrics.columns_on_row(self.row - self.line_start + 1)
         {
-            self.put(self.col, Cell::new(">", 1));
+            self.put(self.col, ">", 1, None);
             self.wrap();
         }
     }
@@ -142,7 +142,7 @@ impl Painter<'_> {
                 self.columns()
             };
             for col in from..to {
-                self.put(col, Cell::new(" ", 1));
+                self.put(col, " ", 1, None);
             }
             if row < end_row {
                 self.wrap();
@@ -152,16 +152,17 @@ impl Painter<'_> {
         self.col = end_col;
     }
 
-    fn put(&mut self, col: u16, mut cell: Cell) {
-        if self.style != Style::Normal {
-            cell.style = self.style;
-        }
+    /// Paint one cell with the painter's style, as `Cell::new(text, width)`
+    /// with `native` as its native code point.
+    fn put(&mut self, col: u16, text: &str, width: u16, native: Option<u32>) {
         if self.row >= self.visible_from && self.row - self.skip < self.height {
             let x = col + self.gutter(self.row - self.line_start);
             // The first visible row retains its number gutter even when it
             // starts at a wrap that otherwise uses the entire screen width.
             if self.row != self.visible_from || x >= self.left {
-                self.frame.set_cell(x, (self.row - self.skip) as u16, cell);
+                let y = (self.row - self.skip) as u16;
+                self.frame
+                    .set_cell_parts(x, y, text, width, native, self.style);
                 if let Some(bytes) = &self.syntax_glyph {
                     if let Some(line) = self.syntax_line.as_mut() {
                         line.end = bytes.end;
@@ -190,16 +191,14 @@ impl Painter<'_> {
             return;
         }
         if width > self.columns() {
-            self.put(self.col, Cell::new(">", 1));
+            self.put(self.col, ">", 1, None);
             self.col += 1;
         } else {
             // A measuring painter keeps no cells; skip building them.
             if !self.frame.is_empty() || self.syntax_glyph.is_some() {
-                let mut cell = Cell::new(text, width);
-                cell.native_codepoint = native;
-                self.put(self.col, cell);
+                self.put(self.col, text, width, native);
                 for offset in 1..width {
-                    self.put(self.col + offset, Cell::new("", 0));
+                    self.put(self.col + offset, "", 0, None);
                 }
             }
             self.col += width;
@@ -888,7 +887,14 @@ fn draw_line_from(
             base_style
         };
         let metrics = painter.metrics;
-        let cells = metrics.cells(text, byte, &grapheme, native_col);
+        // A lone printable ASCII byte without raw bytes is one cell with no
+        // head padding, expansion or shaping; skip the general lookups.
+        let ascii = !text.has_raw_bytes() && matches!(grapheme.as_bytes(), [b' '..=b'~']);
+        let cells = if ascii {
+            rv_engine::TextCells { width: 1, head: 0 }
+        } else {
+            metrics.cells(text, byte, &grapheme, native_col)
+        };
         if cursor_byte == Some(byte) {
             let offset = if grapheme == "\t" && painter.tab_end {
                 cells.width - 1
@@ -914,7 +920,8 @@ fn draw_line_from(
         }
 
         let native_start = native_col;
-        native_col += if !metrics.fits_on_screen_row(native_col + cells.head, cells.width)
+        native_col += if !ascii
+            && !metrics.fits_on_screen_row(native_col + cells.head, cells.width)
             && !expansion(text, byte, &grapheme)
         {
             1
@@ -936,9 +943,14 @@ fn draw_line_from(
                 painter.paint_tab(spaces);
                 logical_col += spaces;
             } else {
-                let expanded = expansion(text, byte, &grapheme);
-                let display = display(text, byte, grapheme);
-                let width = metrics.ambiwidth.width(&display).max(1) as u16;
+                let expanded = !ascii && expansion(text, byte, &grapheme);
+                let (display, width) = if ascii {
+                    (grapheme, 1)
+                } else {
+                    let display = display(text, byte, grapheme);
+                    let width = metrics.ambiwidth.width(&display).max(1) as u16;
+                    (display, width)
+                };
                 if expanded
                     && (text.raw_utf8_at(byte).is_some() || width > painter.columns() - painter.col)
                 {
@@ -1024,7 +1036,7 @@ fn draw_line_from(
     if highlights.is_some_and(|paint| paint.base_style == Style::CursorLine) {
         painter.style = Style::CursorLine;
         for column in painter.col..painter.columns() {
-            painter.put(column, Cell::new(" ", 1));
+            painter.put(column, " ", 1, None);
         }
     }
 }
@@ -1701,7 +1713,12 @@ pub struct Renderer {
     startup_command_line: bool,
     history_viewport_identity: std::rc::Weak<()>,
     intro_dismissed: bool,
+    /// Line measurements of one viewport preparation, keyed by line, cursor
+    /// and tab_end; cleared before each use and kept only for its capacity.
+    measured: Vec<(MeasureKey, (usize, usize))>,
 }
+/// A line, an optional cursor byte in it, and tab_end.
+type MeasureKey = (usize, Option<usize>, bool);
 impl Renderer {
     /// The first command typed at an initial hit-return starts on a blank screen.
     pub fn begin_startup_command_line(&mut self) {
@@ -1815,10 +1832,17 @@ impl Renderer {
             {
                 editor.set_viewport(top, 0);
             }
+            // The viewport passes measure the same lines repeatedly; text,
+            // metrics and mode stay fixed for the duration of this call.
+            self.measured.clear();
             ensure_with(editor, screen_valid, false, |editor, line, cursor| {
-                if editor.presentation_buffer().line_content(line).is_some() {
+                let key = (line, cursor, tab_end(editor));
+                if let Some(&(_, size)) = self.measured.iter().find(|(known, _)| *known == key) {
+                    return size;
+                }
+                let size = if editor.presentation_buffer().line_content(line).is_some() {
                     self.index
-                        .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
+                        .measure(editor.presentation_buffer(), line, cursor, key.2)
                 } else {
                     measure(
                         editor
@@ -1827,9 +1851,11 @@ impl Renderer {
                             .expect("unreported move line"),
                         editor.presentation_text_metrics(),
                         cursor,
-                        tab_end(editor),
+                        key.2,
                     )
-                }
+                };
+                self.measured.push((key, size));
+                size
             });
         }
         let viewport = editor.presentation_viewport();
