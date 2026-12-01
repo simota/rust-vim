@@ -116,6 +116,8 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:grep pattern files` | Run `grepprg` (default `grep -n $* /dev/null`) and jump to the first match. `:grep!` does not jump |
 | `:make [args]` | Run `makeprg` (default `make`) and jump to the first error. `:make!` does not jump. With `autowrite` the buffer is saved first |
 | `:cnext`, `:cprevious` | Go to the next or previous entry (`:cn 3` moves three). `:cnfile` and `:cpfile` go to the next or previous file |
+| `:cabove`, `:cbelow` | From the editing cursor, jump to the previous or next line with a diagnostic in this file. For example, `:2cbelow` skips to the second such line |
+| `:cbefore`, `:cafter` | Jump by diagnostic position, including other columns on the same line. A count selects the Nth entry in that direction. These commands also work on combined lists from `:grepadd` and `:caddfile` |
 | `:cc 4`, `:cfirst`, `:clast` | Go to entry 4, the first entry, or the last entry |
 | `:colder`, `:cnewer` | Switch to the previous or next result list. A count moves several lists. Use `:cc` to jump to the entry you last selected in that list |
 | `:chistory`, `:3chistory` | Show the retained lists with their source commands and entry counts, or select list 3 directly |

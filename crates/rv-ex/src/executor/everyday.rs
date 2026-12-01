@@ -45,7 +45,11 @@ pub(super) fn handles(name: &str) -> bool {
 pub(super) fn is_quickfix(name: &str) -> bool {
     matches!(
         name,
-        "cc" | "cnext"
+        "cc" | "cabove"
+            | "cbelow"
+            | "cbefore"
+            | "cafter"
+            | "cnext"
             | "cNext"
             | "cprevious"
             | "cfirst"
@@ -275,6 +279,22 @@ impl Context<'_, '_> {
             return Err("E16: Invalid range".into());
         }
         Ok(Some(number as usize))
+    }
+
+    fn quickfix_numeric_count(&mut self, address_count: usize) -> Result<Option<usize>, String> {
+        match &self.command.range {
+            RangeSpec::Whole => Err("E16: Invalid range".into()),
+            RangeSpec::Addresses { addresses, .. }
+                if addresses
+                    .iter()
+                    .any(|a| !matches!(a.base, crate::AddressBase::Line(_))) =>
+            {
+                Err("E16: Invalid range".into())
+            }
+            _ => self
+                .quickfix_number(address_count)
+                .map(|count| count.map(|n| n.max(1))),
+        }
     }
 
     fn show_listing(&mut self) -> Outcome {
@@ -657,6 +677,21 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
                 .quickfix_jump(QuickfixMove::Number(number), force);
             context.effects(result)
         }
+        "cabove" | "cbelow" | "cbefore" | "cafter" => {
+            use rv_engine::quickfix::QuickfixDirection;
+            let count = match context.quickfix_numeric_count(address_count) {
+                Ok(count) => count.unwrap_or(1),
+                Err(error) => return context.fail(error),
+            };
+            let direction = match name {
+                "cabove" => QuickfixDirection::Above,
+                "cbelow" => QuickfixDirection::Below,
+                "cbefore" => QuickfixDirection::Before,
+                _ => QuickfixDirection::After,
+            };
+            let result = context.editor.quickfix_from_cursor(direction, count);
+            context.effects(result)
+        }
         "cnext" | "cNext" | "cprevious" | "cnfile" | "cNfile" | "cpfile" => {
             let count = match context.quickfix_number(address_count) {
                 Ok(count) => count.unwrap_or(1),
@@ -672,19 +707,9 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
             context.effects(result)
         }
         "colder" | "cnewer" | "chistory" => {
-            let count = match &context.command.range {
-                RangeSpec::Whole => return context.fail("E16: Invalid range"),
-                RangeSpec::Addresses { addresses, .. }
-                    if addresses
-                        .iter()
-                        .any(|a| !matches!(a.base, crate::AddressBase::Line(_))) =>
-                {
-                    return context.fail("E16: Invalid range");
-                }
-                _ => match context.quickfix_number(address_count) {
-                    Ok(count) => count.map(|n| n.max(1)),
-                    Err(error) => return context.fail(error),
-                },
+            let count = match context.quickfix_numeric_count(address_count) {
+                Ok(count) => count,
+                Err(error) => return context.fail(error),
             };
             if name == "chistory" && count.is_none() {
                 if context.silence == ExSilence::Inherit {

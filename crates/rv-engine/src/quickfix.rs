@@ -130,6 +130,14 @@ pub enum QuickfixMove {
 pub const E42: &str = "E42: No Errors";
 pub const E553: &str = "E553: No more items";
 
+#[derive(Clone, Copy)]
+pub enum QuickfixDirection {
+    Above,
+    Below,
+    Before,
+    After,
+}
+
 impl QuickfixState {
     pub(super) fn replace_buffer(&mut self, displaced: BufferId, replacement: BufferId) {
         for list in self
@@ -686,6 +694,52 @@ impl Editor {
         let old_index = self.quickfix.current.index;
         let index = self.nth_valid_entry(count.max(1), forward, file)?;
         self.quickfix_jump_to(index, old_index, force)
+    }
+
+    pub fn quickfix_from_cursor(
+        &mut self,
+        direction: QuickfixDirection,
+        count: usize,
+    ) -> Result<Vec<Effect>, String> {
+        let window = &self.windows[self.active_window];
+        let by_line = matches!(
+            direction,
+            QuickfixDirection::Above | QuickfixDirection::Below
+        );
+        let forward = matches!(
+            direction,
+            QuickfixDirection::Below | QuickfixDirection::After
+        );
+        let cursor = (
+            window.cursor.line + 1,
+            if by_line { 0 } else { window.cursor.byte + 1 },
+        );
+        let mut locations = Vec::new();
+        let mut has_location = false;
+        for (index, item) in self.quickfix.current.items.iter().enumerate() {
+            if !item.valid || item.buffer != Some(window.buffer) || item.lnum == 0 {
+                continue;
+            }
+            has_location = true;
+            let position = (item.lnum, if by_line { 0 } else { item.col });
+            if (forward && position > cursor) || (!forward && position < cursor) {
+                locations.push((position, index + 1));
+            }
+        }
+        if locations.is_empty() {
+            return Err(if has_location { E553 } else { E42 }.into());
+        }
+        locations.sort_unstable();
+        if by_line {
+            locations.dedup_by_key(|entry| entry.0);
+        }
+        let steps = count.clamp(1, locations.len());
+        let offset = if forward {
+            steps - 1
+        } else {
+            locations.len() - steps
+        };
+        self.quickfix_jump_to(locations[offset].1, self.quickfix.current.index, false)
     }
 
     fn nth_valid_entry(&self, count: usize, forward: bool, file: bool) -> Result<usize, String> {

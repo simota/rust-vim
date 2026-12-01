@@ -479,3 +479,79 @@ fn restoring_history_updates_the_quickfix_cursor_in_another_tab() {
     ex(&mut ed, &files, "col");
     assert_eq!(ed.cursor(), (3, 0));
 }
+
+#[test]
+fn relative_navigation_uses_cursor_even_after_results_are_appended_out_of_order() {
+    let (mut editor, mut files) = editor();
+    files.0.insert(
+        "columns",
+        "a.c:2:3: one\na.c:2:5: two\na.c:2:5: duplicate\nb.c:2: other\n",
+    );
+    files.0.insert("more", "a.c:4: last\njunk\na.c:1: first\n");
+    ex(&mut editor, &files, "cfile columns");
+    ex(&mut editor, &files, "caddfile more");
+    for (command, index, line, col) in [
+        ("caf", 2, 2, 5),
+        ("cbe", 1, 2, 3),
+        ("2cafter", 3, 2, 5),
+        ("cbel", 5, 4, 1),
+        ("cabo", 1, 2, 3),
+        ("99cabove", 7, 1, 1),
+        ("cbelow 99", 5, 4, 1),
+        ("cbefore", 5, 4, 1),
+    ] {
+        ex(&mut editor, &files, command);
+        assert_eq!(
+            (editor.quickfix_index(), editor.cursor()),
+            (index, (line - 1, col - 1)),
+            "{command}"
+        );
+    }
+    editor.handle(Event::Key(Key::Char('g')));
+    editor.handle(Event::Key(Key::Char('g')));
+    ex(&mut editor, &files, "cafter");
+    assert_eq!((editor.quickfix_index(), editor.cursor()), (1, (1, 2)));
+}
+
+#[test]
+fn relative_navigation_errors_preserve_selection_and_stop_the_command_chain() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cbelow");
+    assert!(editor.message().unwrap().contains("E42"));
+    ex(&mut editor, &files, "cgetfile err");
+    ex(&mut editor, &files, "cbelow");
+    assert!(editor.message().unwrap().contains("E42"));
+    ex(&mut editor, &files, "cc 7");
+    for (command, error) in [
+        ("cbelow | cc 1", "E553"),
+        ("cafter!", "E477"),
+        ("cabove invalid", "E488"),
+        ("$cbelow", "E16"),
+    ] {
+        ex(&mut editor, &files, command);
+        assert!(
+            editor.message().unwrap().contains(error),
+            "{command}: {:?}",
+            editor.message()
+        );
+        assert_eq!(editor.quickfix_index(), 7);
+    }
+}
+
+#[test]
+fn column_steps_use_utf8_byte_positions_in_the_restored_list() {
+    let (mut editor, mut files) = editor();
+    files.0.insert("a.c", "語文末\n");
+    files
+        .0
+        .insert("unicode", "a.c:1:1: start\na.c:1:4: middle\na.c:1:7: end\n");
+    ex(&mut editor, &files, "cfile unicode");
+    ex(&mut editor, &files, "cafter");
+    assert_eq!(editor.cursor(), (0, 3));
+    ex(&mut editor, &files, "cgetfile none");
+    ex(&mut editor, &files, "colder");
+    ex(&mut editor, &files, "cafter");
+    assert_eq!((editor.quickfix_index(), editor.cursor()), (3, (0, 6)));
+    ex(&mut editor, &files, "cbefore");
+    assert_eq!((editor.quickfix_index(), editor.cursor()), (2, (0, 3)));
+}

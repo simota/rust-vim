@@ -34,6 +34,7 @@ PROJECT = {
     'c.h': 'extern int value;\n',
     'err': 'a.c:3: first\njunk line\na.c:4:12: second\nb.c:2: warning: third\nb.c:9: beyond\n'
            'missing.c:1: nofile\na.c:1:1: back to a\n',
+    'positions': 'a.c:2:1: first\na.c:3:5: value\na.c:3:9: name\na.c:4:5: return\n',
     'long': 'a.c:2: ' + 'a very long message that keeps going ' * 4 + 'end\n',
     'none': 'junk\nmore junk\n',
     'Makefile': 'all:\n\t@echo "a.c:3:9: error: wrong value"\n\t@echo "b.c:2: warning: unused"\n'
@@ -95,6 +96,10 @@ for name, commands in {
     'clist-current': ['cnext', 'cnext', 'clist'],
 }.items():
     CASES['nav-' + name] = nav(*commands)
+CASES['nav-from-cursor'] = [
+    cmd('cfile positions'), 'G', cmd('cabo'), cmd('caf'), cmd('2cbe'), cmd('caf'), 'rX', cmd('update'),
+    cmd('2cbel'), cmd('cbelow'), cmd('cc'), cmd('copen'),
+]
 CASES['nav-ctrl-o'] = nav('cnext', 'cnext') + ['\x0f', '\x0f']
 CASES['nav-then-edit'] = nav('cnext') + ['x', cmd('cnext')]
 CASES['bar-continuation'] = [cmd('cfile err | cnext')]

@@ -236,6 +236,10 @@ impl CommandDef {
                     | "cnewer"
                     | "chistory"
                     | "cc"
+                    | "cabove"
+                    | "cbelow"
+                    | "cbefore"
+                    | "cafter"
                     | "cnext"
                     | "cNext"
                     | "cprevious"
@@ -402,6 +406,10 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("tabclose", "tabc", Split),
     command!("tabonly", "tabo", Split),
     command!("cc", "cc", Split),
+    command!("cabove", "cabo", Split),
+    command!("cbelow", "cbel", Split),
+    command!("cbefore", "cbe", Split),
+    command!("cafter", "caf", Split),
     command!("cnext", "cn", Split),
     command!("cNext", "cN", Split),
     command!("cprevious", "cp", Split),
