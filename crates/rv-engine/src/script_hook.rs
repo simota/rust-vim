@@ -85,14 +85,30 @@ impl Editor {
     }
 
     pub(super) fn run_script_hook(&mut self, event: ScriptEvent) -> Result<(), String> {
+        self.run_buffer_script_hook(event, self.windows[self.active_window].buffer)
+    }
+
+    pub(super) fn run_buffer_script_hook(
+        &mut self,
+        event: ScriptEvent,
+        buffer: crate::BufferId,
+    ) -> Result<(), String> {
         let Some(hook) = self.script_hook.as_ref().cloned() else {
             return Ok(());
         };
         self.script_file_event |= matches!(event, ScriptEvent::BufRead | ScriptEvent::BufWrite);
-        let buffer = self.windows[self.active_window].buffer;
         let snapshot = self.buffers[buffer].snapshot();
-        let (line, byte) = self.cursor();
-        let cursor = Pos { line, byte };
+        let active = self.windows[self.active_window].buffer == buffer;
+        let cursor = if active {
+            self.windows[self.active_window].cursor
+        } else {
+            self.windows
+                .values()
+                .find(|pane| pane.buffer == buffer)
+                .map(|pane| pane.cursor)
+                .or_else(|| self.buffers[buffer].mark('"'))
+                .unwrap_or_default()
+        };
         let edits = hook
             .run(ScriptContext {
                 event,
@@ -105,7 +121,9 @@ impl Editor {
         if edits.is_empty() {
             return Ok(());
         }
-        self.ensure_modifiable()?;
+        if self.buffer_options[&buffer]["modifiable"] != crate::OptionValue::Bool(true) {
+            return Err("E21: Cannot make changes, 'modifiable' is off".into());
+        }
         let edits: Vec<_> = edits
             .into_iter()
             .map(|edit| Edit {
@@ -116,7 +134,7 @@ impl Editor {
         if snapshot.edit_coordinates(&edits).is_none() {
             return Err(format!("Lua {}: 無効な編集範囲です", event.name()));
         }
-        self.with_context_marks(|text| {
+        self.with_buffer_context_marks(buffer, |text| {
             let joined = text.undo_group_is_open();
             text.apply(Transaction {
                 edits,
@@ -133,7 +151,9 @@ impl Editor {
                 text.close_undo_group();
             }
         });
-        self.set_cursor(cursor);
+        if active {
+            self.set_cursor(cursor);
+        }
         Ok(())
     }
 }

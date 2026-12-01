@@ -869,6 +869,11 @@ impl Editor {
             } else {
                 pane_position(&self.windows[self.active_window], id)
                     .or_else(|| self.buffers[id].mark('"'))
+                    .or_else(|| {
+                        self.initial_buffer_lines
+                            .get(&id)
+                            .map(|&line| Pos { line, byte: 0 })
+                    })
                     .map_or(if loaded { 1 } else { 0 }, |pos| pos.line + 1)
             };
             line.extend(format!("line {cursor_line}").into_bytes());

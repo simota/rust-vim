@@ -142,13 +142,14 @@ impl Editor {
             self.no_eol_lines.remove(&buffer);
         }
     }
-    pub(super) fn write_endofline(&self, end: usize, binary: bool) -> bool {
-        !((end == self.buffer().line_count() && !self.file_options().endofline)
-            || (binary
-                && self
-                    .no_eol_lines
-                    .get(&self.windows[self.active_window].buffer)
-                    == Some(&end)))
+    pub(super) fn write_endofline(
+        &self,
+        buffer: crate::BufferId,
+        end: usize,
+        binary: bool,
+    ) -> bool {
+        !((end == self.buffers[buffer].line_count() && !self.file_options_for(buffer).endofline)
+            || (binary && self.no_eol_lines.get(&buffer) == Some(&end)))
     }
     pub fn binary(&self) -> bool {
         self.binary_for(self.windows[self.active_window].buffer)
@@ -242,20 +243,22 @@ impl Editor {
                     ..
                 } => {
                     options.binary = overrides.binary.unwrap_or(options.binary);
-                    options.format.format = overrides.format.unwrap_or(if options.binary {
-                        FileFormat::Unix
-                    } else {
-                        self.file_options().format
-                    });
                     if let Some(encoding) = overrides.encoding.clone() {
                         options.format.encoding = encoding;
                     }
                     if let Some(pending) =
                         self.pending_save.as_ref().filter(|p| p.request == *request)
                     {
-                        options.format.endofline = self
-                            .write_endofline(pending.end_line, options.binary)
-                            && !snapshot.is_empty_buffer();
+                        options.format.format = overrides.format.unwrap_or_else(|| {
+                            if options.binary {
+                                FileFormat::Unix
+                            } else {
+                                self.file_options_for(pending.buffer).format
+                            }
+                        });
+                        options.format.endofline =
+                            self.write_endofline(pending.buffer, pending.end_line, options.binary)
+                                && !snapshot.is_empty_buffer();
                         self.pending_save
                             .as_mut()
                             .expect("matching pending save")

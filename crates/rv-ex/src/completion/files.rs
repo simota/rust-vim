@@ -40,6 +40,13 @@ pub(super) fn complete(
         start += arguments.len() - skip_initial_option(arguments).len();
     }
     let mut text = original.slice(start..original.len());
+    if matches!(command, "badd" | "balt") && text.as_str().starts_with('+') {
+        let end = crate::plus_command_word_end(text.as_str());
+        if end == text.len() {
+            return Context::Completion(CommandLineCompletion::Literal);
+        }
+        skip_prefix(&mut text, &mut start, end);
+    }
     // Vim consumes a second bang here for completion. Execution may use it for shell history.
     let skip_bang = command != "!" || original.as_str()[..start].ends_with('!');
     if shell && skip_bang && text.as_str().starts_with('!') {

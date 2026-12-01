@@ -2015,6 +2015,7 @@ impl Editor {
                 } else {
                     self.new_buffer(String::new())
                 };
+                let initial_line = self.initial_buffer_lines.remove(&target);
                 let empty = empty_buffer.unwrap_or_else(|| {
                     loaded.text.is_empty() && (!loaded.options.endofline || loaded.is_empty_file())
                 });
@@ -2154,13 +2155,16 @@ impl Editor {
                 } else if let Some(cursor) = switched_cursor {
                     self.buffers[target].editing_floor_pos(cursor)
                 } else if pending.edit {
-                    let row = if pending.edit_from_first_line
-                        || self.has_edit_command_after_load(request)
-                    {
+                    let row = if self.has_edit_command_after_load(request) {
+                        0
+                    } else if let Some(line) = initial_line {
+                        line
+                    } else if pending.edit_from_first_line {
                         0
                     } else {
-                        cursor.line.min(self.buffers[target].line_count() - 1)
-                    };
+                        cursor.line
+                    }
+                    .min(self.buffers[target].line_count() - 1);
                     crate::motion::destination(
                         &self.buffers[target],
                         Pos { line: row, byte: 0 },

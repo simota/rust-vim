@@ -58,6 +58,14 @@ impl CommandDef {
         matches!(self.name, "buffers" | "files" | "ls")
     }
 
+    fn is_buffer_add(&self) -> bool {
+        matches!(self.name, "badd" | "balt")
+    }
+
+    fn is_write_all(&self) -> bool {
+        matches!(self.name, "wall" | "wqall" | "xall")
+    }
+
     /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
     pub fn accepts_bang(&self) -> bool {
         matches!(
@@ -65,6 +73,9 @@ impl CommandDef {
             "write"
                 | "quit"
                 | "wq"
+                | "wall"
+                | "wqall"
+                | "xall"
                 | "edit"
                 | "enew"
                 | "read"
@@ -203,8 +214,10 @@ macro_rules! command {
 
 pub const COMMANDS: &[CommandDef] = &[
     command!("write", "w", Split),
+    command!("wall", "wa", Split),
     command!("quit", "q", Split),
     command!("wq", "wq", Split),
+    command!("wqall", "wqa", Split),
     command!("edit", "e", Split),
     command!("enew", "ene", Split),
     command!("read", "r", Split),
@@ -228,6 +241,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("undolist", "undol", Split),
     command!("undo", "u", Split),
     command!("buffer", "b", Split),
+    command!("badd", "bad", Split),
+    command!("balt", "balt", Split),
     command!("split", "sp", Split),
     command!("vsplit", "vs", Split),
     command!("wincmd", "winc", Split),
@@ -305,6 +320,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("bmodified", "bm", Split),
     command!("bdelete", "bd", Split),
     command!("xit", "x", Split),
+    command!("xall", "xa", Split),
     command!("exit", "exi", Split),
     command!("update", "up", Split),
     command!("qall", "qa", Split),
@@ -708,7 +724,7 @@ fn argument_end(
             | "new"
             | "vnew"
     );
-    if has_filename {
+    if has_filename || definition.name == "wqall" {
         // Native consumes ++opt before looking for shell, bar or comment syntax.
         while text[start..].starts_with("++") {
             start += if text[start..].starts_with("++edit") {
@@ -728,13 +744,18 @@ fn argument_end(
     if (matches!(
         definition.name,
         "edit" | "split" | "vsplit" | "tabnew" | "buffer"
-    ) || buffer_navigation)
+    ) || buffer_navigation
+        || definition.is_buffer_add())
         && text[start..].starts_with('+')
     {
         let arguments = &text[start..];
         start = text.len() - plus_command_tail(arguments, plus_command_word_end(arguments)).len();
     }
-    if has_filename || buffer_navigation || matches!(definition.name, "quit" | "buffer") {
+    if has_filename
+        || buffer_navigation
+        || definition.is_buffer_add()
+        || matches!(definition.name, "quit" | "buffer")
+    {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
             (start + at, (c != '"').then_some(start + at + 1))
         });

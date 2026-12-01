@@ -79,12 +79,18 @@ Run `rust-vim first.txt second.txt third.txt` to open the first file and add the
 | Command | Effect |
 | --- | --- |
 | `:ls` (`:buffers`, `:files`) | Show buffer numbers, names, and state. Use `:ls!` to include unlisted buffers. Combine filters, such as `:ls h+` for hidden buffers with unsaved changes. Available filters are `%` (current), `#` (alternate), `a` (active), `h` (hidden), `+` (modified), `-` (not modifiable), `=` (readonly), and `u` (unlisted) |
+| `:badd [+line] file` | Add a file to the buffer list without reading it or leaving the current buffer. For example, `:badd +12 notes.txt` starts at line 12 when you first open that buffer |
+| `:balt [+line] file` | Add the file and make it the alternate buffer in this window. Use `:buffer #` to open it |
 | `:buffer 2` | Switch to buffer 2 from the list |
 | `:bnext`, `:bprevious` | Move through the buffer list in number order, wrapping around at either end. For example, `:bnext 2` moves two places |
 | `:bfirst`, `:blast` | Switch to the first or last buffer |
 | `:bmodified` | Switch to the next buffer with unsaved changes, then use `:write` to save it |
+| `:wall` (`:wa`) | Write all changed named buffers, including hidden buffers. The current window, buffer, and cursor stay in place |
+| `:wqall` (`:wqa`, `:xall`, `:xa`) | Write all changed buffers and exit when every change has been saved |
 
 Buffer navigation follows the same rules as `:buffer` for unsaved changes and the `hidden` and `autowrite` options. Append `!` to a navigation command to leave a modified buffer while retaining its edits.
+
+To switch freely between files while editing, use `:set hidden`. Both batch write commands keep failed buffers modified and save the other eligible buffers. Give an unnamed buffer a name with `:write filename` before retrying. Append `!` to allow writes to readonly files, using the same override rules as `:write!`. Press `Ctrl-C` to stop the remaining writes. A write already in progress can still finish.
 
 ### Language servers
 
