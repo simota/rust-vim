@@ -56,11 +56,14 @@ pub(super) fn is_quickfix(name: &str) -> bool {
             | "cpfile"
             | "clist"
             | "cfile"
+            | "caddfile"
+            | "caddbuffer"
             | "cgetfile"
             | "cbuffer"
             | "cgetbuffer"
             | "copen"
             | "cclose"
+            | "cbottom"
             | "cwindow"
     )
 }
@@ -623,7 +626,11 @@ pub(super) fn execute(
 }
 
 fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> Outcome {
-    use rv_engine::quickfix::{QuickfixMove, QuickfixSource};
+    use rv_engine::quickfix::{QuickfixMove, QuickfixSource, QuickfixUpdate};
+    let update = match name {
+        "caddfile" | "caddbuffer" => QuickfixUpdate::Append,
+        _ => QuickfixUpdate::Replace,
+    };
     let force = context.command.force;
     match name {
         "cc" | "crewind" | "cfirst" | "clast" => {
@@ -655,6 +662,13 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
             let result = context.editor.quickfix_step(movement, count, force);
             context.effects(result)
         }
+        "cbottom" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            context.editor.quickfix_bottom();
+            Outcome::Continue
+        }
         "copen" | "cwindow" | "cclose" => {
             let height = match context.quickfix_number(address_count) {
                 Ok(height) => height,
@@ -680,7 +694,7 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
                 Err(error) => context.fail(error),
             }
         }
-        "cfile" | "cgetfile" => {
+        "cfile" | "cgetfile" | "caddfile" => {
             let argument = context.arguments().trim_matches([' ', '\t']).to_owned();
             if !argument.is_empty() {
                 let value = rv_engine::OptionValue::Str(argument.clone().into());
@@ -692,7 +706,7 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
                 Some(rv_engine::OptionValue::Str(value)) => std::path::PathBuf::from(value.clone()),
                 _ => std::path::PathBuf::from("errors.err"),
             };
-            let result = context.editor.read_quickfix(
+            let result = context.editor.read_quickfix_with_update(
                 QuickfixSource::File {
                     path,
                     remove: false,
@@ -700,11 +714,12 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
                 "errorformat",
                 name == "cfile",
                 force,
+                update,
             );
             context.effects(result)
         }
         _ => {
-            // :cbuffer and :cgetbuffer
+            // :cbuffer, :cgetbuffer and :caddbuffer
             let arguments = context.arguments().trim().to_owned();
             let buffer = if arguments.is_empty() {
                 context.editor.ex_filename_buffer('%')
@@ -722,17 +737,25 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
             let (first, last) = if context.command.range == RangeSpec::Default {
                 (1, context.editor.quickfix_buffer_line_count(buffer))
             } else {
-                context.lines(true)
+                match crate::address::resolve(
+                    context.editor,
+                    &context.command.range,
+                    context.source,
+                ) {
+                    Ok(range) => (range.first, range.last),
+                    Err(error) => return context.fail(error),
+                }
             };
             let lines = match context.editor.quickfix_buffer_lines(buffer, first, last) {
                 Ok(lines) => lines,
                 Err(error) => return context.fail(error),
             };
-            let result = context.editor.read_quickfix(
+            let result = context.editor.read_quickfix_with_update(
                 QuickfixSource::Lines(lines),
                 "errorformat",
                 name == "cbuffer",
                 force,
+                update,
             );
             context.effects(result)
         }

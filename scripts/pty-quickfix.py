@@ -152,6 +152,12 @@ CASES['copen-new-list'] = [cmd('cgetfile err'), cmd('copen'), cmd('wincmd k'), c
 CASES['copen-modify'] = [cmd('cgetfile err'), cmd('copen'), 'x']
 CASES['copen-quit'] = [cmd('cgetfile err'), cmd('copen'), cmd('q')]
 CASES['make-copen'] = [cmd('make'), CR, cmd('copen')]
+CASES['append-file'] = nav('cc 4', 'caddfile err', 'clast')
+CASES['append-buffer'] = [cmd(c) for c in ('edit err', '1,2cgetbuffer', '4,5cad', 'clast')]
+CASES['append-grep'] = nav('cc 4', 'grepadd! value a.c') + [CR, cmd('clast')]
+CASES['append-grep-jump'] = [cmd('cgetfile err'), cmd('edit b.c'), cmd('grepa value %'), CR]
+CASES['append-bottom'] = nav('copen 3', 'wincmd k', 'caddf err', 'cbo', 'cc')
+CASES['append-window'] = nav('cc 4', 'copen 3', 'wincmd k', 'caddf err', 'clast') + ['A fixed' + E, cmd('write')]
 CASES['grep-cwindow'] = [cmd('grep value *.c'), CR, cmd('cwindow'), 'j' + CR]
 CASES['config-options'] = [cmd('set makeprg? errorformat? grepformat? grepprg? shellpipe?'), CR, cmd('make'), CR]
 CASES['set-default'] = [cmd('set makeprg=foo efm=%m'), cmd('set makeprg& efm&'), cmd('set makeprg? efm?'), CR]

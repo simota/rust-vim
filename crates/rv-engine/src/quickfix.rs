@@ -38,7 +38,21 @@ struct Item {
     valid: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum QuickfixUpdate {
+    Replace,
+    Append,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum QuickfixProgram {
+    Make,
+    Grep,
+    GrepAdd,
+}
+
 struct PendingRead {
+    update: QuickfixUpdate,
     request: RequestId,
     jump: bool,
     force: bool,
@@ -56,9 +70,9 @@ struct PendingJump {
 
 /// A `:make` or `:grep` whose shell command is running.
 struct PendingProgram {
+    program: QuickfixProgram,
     command: std::ffi::OsString,
     temp: PathBuf,
-    grep: bool,
     jump: bool,
     wrote: bool,
     previous_shell_command: Option<std::ffi::OsString>,
@@ -172,6 +186,21 @@ impl Editor {
         force: bool,
         silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
+        let program = if grep {
+            QuickfixProgram::Grep
+        } else {
+            QuickfixProgram::Make
+        };
+        self.run_quickfix_tool(program, command, force, silence)
+    }
+
+    pub fn run_quickfix_tool(
+        &mut self,
+        program: QuickfixProgram,
+        command: &std::ffi::OsStr,
+        force: bool,
+        silence: crate::ExSilence,
+    ) -> Result<Vec<Effect>, String> {
         use std::os::unix::ffi::{OsStrExt, OsStringExt};
         let directory = self
             .quickfix
@@ -224,9 +253,9 @@ impl Editor {
             && (self.autowrite_all()
                 || self.option("autowrite") == Some(&crate::OptionValue::Bool(true)));
         self.quickfix.pending_program = Some(PendingProgram {
+            program,
             command: command.clone(),
             temp,
-            grep,
             jump: !force,
             wrote,
             previous_shell_command: self.last_shell_command.clone(),
@@ -254,18 +283,23 @@ impl Editor {
         let program = self.quickfix.pending_program.take().expect("program");
         self.last_shell_command = program.previous_shell_command;
         let effects = self
-            .read_quickfix(
+            .read_quickfix_with_update(
                 QuickfixSource::File {
                     path: program.temp,
                     remove: true,
                 },
-                if program.grep {
+                if program.program != QuickfixProgram::Make {
                     "grepformat"
                 } else {
                     "errorformat"
                 },
                 program.jump,
                 false,
+                if program.program == QuickfixProgram::GrepAdd {
+                    QuickfixUpdate::Append
+                } else {
+                    QuickfixUpdate::Replace
+                },
             )
             .unwrap_or_default();
         if let Some(pending) = self.quickfix.pending_read.as_mut() {
@@ -290,6 +324,17 @@ impl Editor {
         jump: bool,
         force: bool,
     ) -> Result<Vec<Effect>, String> {
+        self.read_quickfix_with_update(source, format_option, jump, force, QuickfixUpdate::Replace)
+    }
+
+    pub fn read_quickfix_with_update(
+        &mut self,
+        source: QuickfixSource,
+        format_option: &str,
+        jump: bool,
+        force: bool,
+        update: QuickfixUpdate,
+    ) -> Result<Vec<Effect>, String> {
         if self.quickfix.pending_read.is_some() {
             return Err("前のコマンドの完了をお待ちください".into());
         }
@@ -301,6 +346,7 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         self.quickfix.pending_read = Some(PendingRead {
+            update,
             request,
             jump,
             force,
@@ -351,7 +397,7 @@ impl Editor {
         let mut effects = Vec::new();
         let succeeded = match result {
             Ok(entries) => {
-                self.set_quickfix_list(entries);
+                self.update_quickfix_list(entries, pending.update);
                 if pending.jump && !self.quickfix.items.is_empty() {
                     self.quickfix.jump_after_program = pending.after_program;
                     let jump = self.quickfix_jump(QuickfixMove::Number(0), pending.force);
@@ -384,7 +430,7 @@ impl Editor {
         effects
     }
 
-    fn set_quickfix_list(&mut self, entries: Vec<QuickfixEntry>) {
+    fn update_quickfix_list(&mut self, entries: Vec<QuickfixEntry>, update: QuickfixUpdate) {
         let directory = self.working_directory.clone();
         let mut items = Vec::with_capacity(entries.len());
         for entry in entries {
@@ -422,15 +468,29 @@ impl Editor {
             });
         }
         let first_valid = items.iter().position(|item| item.valid);
-        self.quickfix.nonevalid = first_valid.is_none();
-        self.quickfix.index = if items.is_empty() {
-            0
+        let extending = update == QuickfixUpdate::Append && !self.quickfix.items.is_empty();
+        if extending {
+            if items.is_empty() {
+                return;
+            }
+            self.quickfix.nonevalid &= first_valid.is_none();
+            self.quickfix.items.extend(items);
         } else {
-            first_valid.map_or(1, |at| at + 1)
-        };
-        self.quickfix.items = items;
+            self.quickfix.nonevalid = first_valid.is_none();
+            self.quickfix.index = if items.is_empty() {
+                0
+            } else {
+                first_valid.map_or(1, |at| at + 1)
+            };
+            self.quickfix.items = items;
+        }
         self.quickfix.pending_jump = None;
         self.refresh_quickfix_buffer();
+        if extending && self.quickfix.window_buffer.is_some() {
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        } else if !extending {
+            self.sync_quickfix_windows();
+        }
     }
 
     /// `:cc`, `:cnext`, `:cprevious`, `:cnfile`, `:cpfile`, ... (`qf_jump()`).
@@ -609,8 +669,10 @@ impl Editor {
         };
         self.relist_buffer(jump.target);
         self.quickfix_goto_line(&item);
-        if self.sync_quickfix_windows() {
-            // The window shows the entry; Vim prints no message then.
+        if !self.quickfix_windows().is_empty() {
+            if jump.index != jump.old_index {
+                self.sync_quickfix_windows();
+            }
             return;
         }
         let total = self.quickfix.items.len();
@@ -829,6 +891,12 @@ impl Editor {
             .buffers
             .get(buffer)
             .ok_or("E681: Buffer is not loaded")?;
+        if !self.windows.values().any(|window| window.buffer == buffer)
+            && !self.files.contains_key(&buffer)
+            && text.version() == 0
+        {
+            return Err("E681: Buffer is not loaded".into());
+        }
         let count = text.line_count();
         if first < 1 || last > count || first > last {
             return Err("E16: Invalid range".into());
@@ -986,8 +1054,7 @@ impl Editor {
         line
     }
 
-    /// Fill the `[Quickfix List]` buffer from the list and put the cursor
-    /// of every quickfix window on the current entry.
+    /// Fill the shared `[Quickfix List]` buffer from the current entries.
     fn refresh_quickfix_buffer(&mut self) {
         let Some(buffer) = self.quickfix.window_buffer else {
             return;
@@ -1002,13 +1069,17 @@ impl Editor {
         self.buffers[buffer].set_journal_recording(false);
         self.saved_versions
             .insert(buffer, self.buffers[buffer].state_version());
-        self.sync_quickfix_windows();
     }
 
-    /// Put the quickfix windows' cursors on the current entry
-    /// (`qf_win_pos_update()`); `true` when a window shows it.
-    fn sync_quickfix_windows(&mut self) -> bool {
-        let line = self.quickfix.index.saturating_sub(1);
+    fn sync_quickfix_windows(&mut self) {
+        self.position_quickfix_windows(self.quickfix.index.saturating_sub(1));
+    }
+
+    pub fn quickfix_bottom(&mut self) {
+        self.position_quickfix_windows(self.quickfix.items.len().saturating_sub(1));
+    }
+
+    fn position_quickfix_windows(&mut self, line: usize) {
         let areas = self.window_areas();
         let mut shown = false;
         for window in self.quickfix_windows() {
@@ -1030,7 +1101,6 @@ impl Editor {
         if shown {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
-        shown
     }
 
     /// `:copen [height]`: go to the quickfix window, opening it below all
@@ -1080,6 +1150,7 @@ impl Editor {
             }
         }
         self.refresh_quickfix_buffer();
+        self.sync_quickfix_windows();
         self.clamp_active_window_cursor();
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         Ok(Vec::new())

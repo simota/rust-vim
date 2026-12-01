@@ -121,6 +121,11 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:copen`, `:cclose`, `:cwindow` | Open or close a window below the others with one line per entry. Press Enter on a line to go there |
 | `:cfile file`, `:cgetfile file` | Read an error file, jumping to the first error with `:cfile` |
 | `:cbuffer`, `:cgetbuffer` | Read the lines of the current buffer (or a range of them) as errors |
+| `:caddfile [file]`, `:[range]caddbuffer [bufnr]` | Append errors from a file or loaded buffer. Both keep the current entry and editing position |
+| `:cbottom` | Scroll the open quickfix window to the last entry while keeping editing focus and the current error selection |
+| `:grepadd[!] pattern files` | Append matches using `grepprg` and `grepformat`. Use `!` to stay at the editing position |
+
+For example, run `:grep! TODO src/*.rs`, then `:grepadd! FIXME tests/*.rs` and `:copen` to review both sets of matches in order. If a build log is open in another buffer, `:caddbuffer 3` adds its diagnostics from buffer 3 to the same list. Entries are kept in input order, including duplicates.
 
 For example, `:set makeprg=cargo\ build\ --quiet\ --message-format=short` reports Rust compiler errors as `file:line:col: message`, which the default `errorformat` reads. `%` and `#` in the arguments expand to the current and alternate file names, so `:grep TODO %` searches the current file. Jumping to another file follows the rules for unsaved changes of `:buffer`, except that `!` discards the changes when `hidden` is off, as in Vim.
 

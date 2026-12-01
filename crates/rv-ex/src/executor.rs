@@ -353,7 +353,7 @@ impl Executor {
             let file_transition = buffer_switch || matches!(name, "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
-            let quickfix_program = matches!(name, "make" | "grep");
+            let quickfix_program = matches!(name, "make" | "grep" | "grepadd");
             let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
             let suppress_file_errors = (name == "read"
@@ -1169,7 +1169,7 @@ impl Executor {
                 let text = if quickfix_program {
                     let start = command.arguments.as_ptr() as usize - input.as_ptr() as usize;
                     let line = crate::text_part(source, &input[start..]);
-                    let replaced = editor.quickfix_program_text(name == "grep", line.as_str());
+                    let replaced = editor.quickfix_program_text(name != "make", line.as_str());
                     let (program, rest) = split_program_bar(&replaced);
                     program_rest = Some(rv_engine::ByteText::from(rest));
                     rv_engine::ByteText::from(program.as_str())
@@ -1190,7 +1190,13 @@ impl Executor {
                 let ready = matches!(&expansion, crate::shell::Expansion::Ready(..));
                 let effects = match expansion {
                     crate::shell::Expansion::Ready(value, _) if quickfix_program => {
-                        editor.run_quickfix_program(name == "grep", &value, command.force, silence)
+                        use rv_engine::quickfix::QuickfixProgram;
+                        let program = match name {
+                            "make" => QuickfixProgram::Make,
+                            "grep" => QuickfixProgram::Grep,
+                            _ => QuickfixProgram::GrepAdd,
+                        };
+                        editor.run_quickfix_tool(program, &value, command.force, silence)
                     }
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         if command.range == RangeSpec::Default {

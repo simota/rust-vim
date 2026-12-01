@@ -313,3 +313,66 @@ fn makeprg_is_global_local_like_vim() {
         [" 3 a.c:3 col 2: second", " 7 a.c:4 col 1: back to a"]
     );
 }
+
+#[test]
+fn append_logs_preserves_selection_and_failed_reads_preserve_the_list() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "caddf none");
+    ex(&mut editor, &files, "cc 2");
+    ex(&mut editor, &files, "caddfile err");
+    assert_eq!((editor.quickfix_index(), editor.quickfix_len()), (2, 9));
+    ex(&mut editor, &files, "cn");
+    assert_eq!((state(&editor).0.as_str(), state(&editor).1), ("a.c", 2));
+    ex(&mut editor, &files, "caddfile missing | clast");
+    assert!(editor.message().unwrap().starts_with("E40:"));
+    assert_eq!((editor.quickfix_index(), editor.quickfix_len()), (3, 9));
+    ex(&mut editor, &files, "cgetfile none");
+    assert_eq!((editor.quickfix_index(), editor.quickfix_len()), (1, 2));
+}
+
+#[test]
+fn append_buffer_range_and_then_jump_to_the_combined_last_entry() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "edit err");
+    ex(&mut editor, &files, "1,2cad");
+    ex(&mut editor, &files, "$-1,$caddbuffer | clast");
+    assert_eq!((editor.quickfix_index(), editor.quickfix_len()), (4, 4));
+    assert_eq!((state(&editor).0.as_str(), state(&editor).1), ("a.c", 4));
+    ex(&mut editor, &files, "99cad");
+    assert!(editor.message().unwrap().starts_with("E16:"));
+    ex(&mut editor, &files, "cad!");
+    assert!(editor.message().unwrap().starts_with("E477:"));
+    assert_eq!(editor.quickfix_len(), 4);
+}
+
+#[test]
+fn append_rejects_an_unloaded_numbered_buffer() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "badd err");
+    ex(&mut editor, &files, "cad 2");
+    assert_eq!(editor.message(), Some("E681: Buffer is not loaded"));
+    assert_eq!(editor.quickfix_len(), 0);
+}
+
+#[test]
+fn bottom_previews_the_last_row_until_enter_selects_it() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cfile err");
+    let editing_window = editor.active_window_id();
+    ex(&mut editor, &files, "cbottom");
+    assert_eq!(editor.window_areas().len(), 1);
+    ex(&mut editor, &files, "copen 3");
+    ex(&mut editor, &files, "wincmd k");
+    ex(&mut editor, &files, "caddfile err | cbo");
+    assert_eq!(editor.active_window_id(), editing_window);
+    assert_eq!(editor.quickfix_index(), 1);
+    ex(&mut editor, &files, "wincmd j");
+    assert_eq!(editor.cursor(), (13, 0));
+    ex(&mut editor, &files, "caddfile err");
+    assert_eq!(editor.cursor(), (13, 0));
+    assert_eq!(editor.quickfix_len(), 21);
+    let effects = editor.handle(Event::Key(Key::Enter));
+    run(&mut editor, &files, effects);
+    assert_eq!(editor.quickfix_index(), 14);
+    assert_eq!(state(&editor).1, 4);
+}

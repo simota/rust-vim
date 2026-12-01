@@ -155,6 +155,7 @@ impl CommandDef {
                 | "cgetbuffer"
                 | "make"
                 | "grep"
+                | "grepadd"
         )
     }
     fn uses_line_addresses(&self) -> bool {
@@ -242,6 +243,7 @@ impl CommandDef {
                     | "cNfile"
                     | "cpfile"
                     | "cbuffer"
+                    | "caddbuffer"
                     | "cgetbuffer"
                     | "copen"
                     | "cwindow"
@@ -408,13 +410,17 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("cNfile", "cNf", Split),
     command!("cpfile", "cpf", Split),
     command!("clist", "cl", Split),
+    command!("caddfile", "caddf", Split),
+    command!("caddbuffer", "cad", Split),
     command!("cgetfile", "cg", Split),
     command!("cbuffer", "cb", Split),
     command!("cgetbuffer", "cgetb", Split),
+    command!("cbottom", "cbo", Split),
     command!("copen", "cope", Split),
     command!("cclose", "ccl", Split),
     command!("cwindow", "cw", Split),
     command!("make", "mak", Split, literal),
+    command!("grepadd", "grepa", Split, literal),
     command!("grep", "gr", Split, literal),
 ];
 
