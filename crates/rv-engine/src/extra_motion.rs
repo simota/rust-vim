@@ -781,6 +781,12 @@ impl Editor {
             self.set_pcmark();
         }
         let mut next = reached.pos;
+        if matches!(motion, Motion::ScreenTop | Motion::ScreenBottom) {
+            let line = self.correct_screen_line(next.line);
+            if line != next.line {
+                next = self.first_nonblank_of(line);
+            }
+        }
         if !matches!(self.mode, crate::Mode::Visual { .. }) {
             let line = self.buffer().line_content(next.line).expect("motion line");
             if next.byte >= line.len_bytes() {

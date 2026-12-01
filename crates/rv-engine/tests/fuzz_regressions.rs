@@ -189,3 +189,29 @@ fn b17_the_startup_position_is_in_the_jump_list() {
     keys(&mut editor, "G\x0f\x0fx");
     assert_eq!(editor.buffer().text(), "b\ncd");
 }
+
+#[test]
+fn b20_visual_inner_block_grows_from_a_single_position_as_in_8_2() {
+    for (text, input, expected) in [
+        ("x [a[b]c] y", "5lvi[d", "x [] y"),
+        ("x {a{b}c} y", "5lvi{d", "x {} y"),
+        ("x <a<b>c> y", "5lvi<d", "x <> y"),
+        ("x (a(b)c) y", "5lvi(d", "x () y"),
+        ("x [a[bb]c] y", "5lvi[d", "x [a[]c] y"),
+    ] {
+        assert_eq!(
+            run(text, input).buffer().text(),
+            expected,
+            "{text:?} {input:?}"
+        );
+    }
+}
+
+#[test]
+fn b21_a_repeated_characterwise_visual_join_starts_at_the_replayed_end() {
+    // The join fails on the last line; the cursor goes to the replayed end
+    // (column 0), which is before the old cursor.
+    let editor = run("日本語 テキスト\nかな", "vjJ.");
+    assert_eq!(editor.buffer().text(), "日本語 テキスト かな");
+    assert_eq!(editor.cursor(), (0, 0));
+}

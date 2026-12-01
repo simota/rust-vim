@@ -113,6 +113,7 @@ impl Editor {
             return;
         }
         let initial = output.len();
+        self.push_listing_echo(output);
         let pane = &self.windows[self.active_window];
         let list = &pane.jumps;
         output.push(" jump line  col file/text".to_owned().into());

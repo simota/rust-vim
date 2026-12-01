@@ -184,10 +184,10 @@ fn paren(
                 cursor.decl();
             }
         }
-        // Vim 9.1 does not grow a block whose inner area is a single position;
-        // the original parentheses keep the verified 8.2 behavior.
-        let single = pair.0 != '(' && start == cursor.pos;
-        if !around && !single && order(start) >= order(first) && order(cursor.pos) <= order(last) {
+        // current_block(): an inner area that is not bigger than the Visual
+        // area grows to the next enclosing block, for every pair, even when
+        // it is a single position (pinned 8.2.3995; Vim 9.1 stops there).
+        if !around && order(start) >= order(first) && order(cursor.pos) <= order(last) {
             count = count.checked_add(1)?;
             continue;
         }

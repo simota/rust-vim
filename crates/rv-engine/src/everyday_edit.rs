@@ -129,9 +129,11 @@ impl Editor {
         }
         let first = start.line;
         let start_column = self.buffer().native_byte_column(start).unwrap_or(0);
-        // The cursor is on oap->start when op_shift() saves the lines for
-        // undo, so undo returns there.
-        self.with_context_marks(|buffer| buffer.save_undo_lines(first, last - first + 1, start));
+        // op_shift() saves the lines for undo with the cursor where the
+        // caller left it: on oap->start for an operator, on the first
+        // non-blank of the first line for `:>`.
+        let cursor = self.windows[self.active_window].cursor;
+        self.with_context_marks(|buffer| buffer.save_undo_lines(first, last - first + 1, cursor));
         let width = self.shift_width();
         let round = self.bool_option("shiftround");
         let amount = amount as usize;
@@ -581,12 +583,19 @@ impl Editor {
     /// The position Vim's do_pending_operator() gives `oap->start` (and the
     /// cursor) for an operator applied to the current Visual area: the anchor
     /// when it precedes the cursor, in column 0 for linewise Visual, and the
-    /// cursor itself otherwise. A repeated Visual operation (`.`) starts
-    /// where the cursor was, which is the replayed area's anchor.
+    /// cursor itself otherwise. A repeated Visual operation (`.`) starts at
+    /// the earlier of the old cursor (the replayed area's anchor) and the
+    /// replayed end: linewise redo keeps the cursor column, characterwise
+    /// redo moves it with coladvance(), possibly before the anchor.
     pub(super) fn visual_operator_start(&self) -> Option<Pos> {
         let (anchor, cursor, kind) = self.visual_selection()?;
         Some(if matches!(self.mode, Mode::Visual { replay: true, .. }) {
-            anchor
+            if kind == VisualKind::Line || (anchor.line, anchor.byte) <= (cursor.line, cursor.byte)
+            {
+                anchor
+            } else {
+                cursor
+            }
         } else {
             // oap->start = VIsual, moved to column 0 for linewise Visual
             // before it is compared with the cursor.

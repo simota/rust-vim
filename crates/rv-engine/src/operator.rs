@@ -290,6 +290,8 @@ impl Editor {
                 last -= 1;
             }
             let amount = std::mem::replace(&mut self.shift_amount, 1);
+            // do_pending_operator() puts the cursor on oap->start first.
+            self.set_cursor(result.range.start);
             self.shift_lines(op == Operator::ShiftLeft, result.range.start, last, amount);
             return;
         }
@@ -565,6 +567,7 @@ impl Editor {
                     byte: 0,
                 }
             };
+            self.set_cursor(start);
             self.shift_lines(op == Operator::ShiftLeft, start, end - 1, amount);
             return;
         }
