@@ -426,7 +426,7 @@ fn complete_impl(
         };
         let file_arguments = (matches!(
             parsed.command.name,
-            "write" | "wq" | "edit" | "read" | "!" | "argadd"
+            "write" | "wq" | "edit" | "read" | "!" | "argadd" | "argedit"
         ) || parsed.command.is_buffer_add())
         .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize);
         let plus_command = file_arguments

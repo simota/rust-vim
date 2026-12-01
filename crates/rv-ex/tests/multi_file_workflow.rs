@@ -768,3 +768,168 @@ fn argument_cleanup_handles_empty_lists_and_overlapping_patterns() {
     ed.execute_ex("argadd | argdedupe");
     assert_eq!(ed.argument_list(), [Path::new("first")]);
 }
+
+#[test]
+fn batch_argadd_keeps_order_quoted_names_and_all_window_positions() {
+    let mut ed = with_arguments();
+    ed.execute_ex("slast");
+    ed.execute_ex(r"0argadd A B\ C name\|qall | set number");
+    assert_eq!(
+        ed.argument_list(),
+        ["A", "B C", "name|qall", "first", "second", "first"].map(Path::new)
+    );
+    assert_eq!(ed.argument_index(), 5);
+    ed.execute_ex("wincmd p");
+    assert_eq!(ed.argument_index(), 3);
+    ed.execute_ex("$argadd ##");
+    assert_eq!(ed.argument_list().len(), 12);
+    assert_eq!(ed.argument_list()[..6], ed.argument_list()[6..]);
+}
+
+#[test]
+fn argedit_registers_a_batch_and_enters_only_the_first_at_the_requested_line() {
+    let mut ed = with_arguments();
+    let effects = ed.execute_ex("0arge +2 draft appendix | set number");
+    load(&mut ed, effects, "draft");
+    assert_eq!(ed.cursor().0, 1);
+    assert_eq!(ed.argument_index(), 0);
+    assert_eq!(ed.argument_list()[1], Path::new("appendix"));
+    assert_eq!(ed.option("number"), Some(&OptionValue::Bool(true)));
+    let effects = ed.execute_ex("snext");
+    load(&mut ed, effects, "appendix");
+}
+
+#[test]
+fn refused_argedit_keeps_the_batch_ready_for_retry_and_retains_changes() {
+    let mut ed = new_editor();
+    modify(&mut ed, 'X');
+    ed.execute_ex("arge draft next | set number");
+    assert!(ed.message().unwrap().contains("E37"));
+    assert_eq!(ed.argument_list(), ["draft", "next"].map(Path::new));
+    assert_eq!(ed.option("number"), Some(&OptionValue::Bool(false)));
+    assert!(ed.is_modified());
+    let effects = ed.execute_ex("sfirst");
+    load(&mut ed, effects, "draft");
+}
+
+#[test]
+fn batch_argadd_resolves_every_word_before_inserting_any() {
+    let mut ed = with_arguments();
+    let before = ed.argument_list().to_vec();
+    for fail in [true, false] {
+        let effects = ed.execute_ex(r"$argadd fixed a* middle b* | set number");
+        let [
+            Effect::ExpandFilename {
+                request, pattern, ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("first glob: {effects:?}");
+        };
+        assert_eq!(pattern, Path::new("a*"));
+        let effects = ed.handle(Event::FilenameResolved {
+            request: *request,
+            result: Ok("a file".into()),
+        });
+        let [
+            Effect::ExpandFilename {
+                request, pattern, ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("second glob: {effects:?}");
+        };
+        assert_eq!(pattern, Path::new("b*"));
+        assert_eq!(ed.argument_list(), before);
+        let result = if fail {
+            Err(IoError("lookup failed".into()))
+        } else {
+            Ok("b|qall".into())
+        };
+        ed.handle(Event::FilenameResolved {
+            request: *request,
+            result,
+        });
+        if fail {
+            assert_eq!(ed.argument_list(), before);
+            assert_eq!(ed.option("number"), Some(&OptionValue::Bool(false)));
+        }
+    }
+    assert_eq!(
+        &ed.argument_list()[3..],
+        ["fixed", "a file", "middle", "b|qall"].map(Path::new)
+    );
+    assert_eq!(ed.option("number"), Some(&OptionValue::Bool(true)));
+}
+
+#[test]
+fn invalid_argedit_does_not_change_the_argument_list() {
+    let mut ed = with_arguments();
+    let before = ed.argument_list().to_vec();
+    for (command, error) in [
+        ("arge", "E471"),
+        ("9arge draft", "E16"),
+        ("arge ++enc=utf-8 draft", "E474"),
+    ] {
+        ed.execute_ex(command);
+        assert!(
+            ed.message().unwrap().contains(error),
+            "{command}: {:?}",
+            ed.message()
+        );
+        assert_eq!(ed.argument_list(), before);
+    }
+}
+
+#[test]
+fn argedit_autowrites_then_runs_the_initial_command_without_inserting_twice() {
+    let mut ed = with_arguments();
+    modify(&mut ed, 'X');
+    ed.execute_ex("set autowrite");
+    let effects = ed.execute_ex(r"arge +2 new\ file appendix | set number");
+    let request = save_request(&effects, "first", "X");
+    let effects = saved(&mut ed, request);
+    load(&mut ed, effects, "new file");
+    assert_eq!(ed.argument_list().len(), 5);
+    assert_eq!(ed.argument_index(), 1);
+    assert_eq!(ed.cursor().0, 1);
+    assert_eq!(ed.option("number"), Some(&OptionValue::Bool(true)));
+}
+
+#[test]
+fn argedit_completes_the_initial_command_and_later_filenames() {
+    let ed = new_editor();
+    let input = "arge +setl";
+    let CommandLineCompletion::Matches { start, matches } =
+        Executor.complete_command_line(&ed, input)
+    else {
+        panic!("expected command completion");
+    };
+    assert_eq!(start, input.find("setl").unwrap());
+    assert!(matches.iter().any(|m| m.as_str() == "setlocal"));
+    for input in [r"arge +2 first\ file 日", r"argadd first\ file 日"] {
+        let CommandLineCompletion::Files { start, pattern, .. } =
+            Executor.complete_command_line(&ed, input)
+        else {
+            panic!("expected path completion for {input}");
+        };
+        assert_eq!(start, input.find('日').unwrap());
+        assert_eq!(pattern.as_str(), "日");
+    }
+}
+
+#[test]
+fn argadd_batch_keeps_raw_names_as_separate_entries() {
+    use std::os::unix::ffi::OsStrExt;
+    let mut ed = new_editor();
+    ed.execute_ex_text(&rv_core::ByteText::from_bytes(
+        b"argadd raw\xff two\\ names raw\xfe",
+    ));
+    assert_eq!(
+        ed.argument_list()
+            .iter()
+            .map(|p| p.as_os_str().as_bytes())
+            .collect::<Vec<_>>(),
+        [b"raw\xff".as_slice(), b"two names", b"raw\xfe"]
+    );
+}

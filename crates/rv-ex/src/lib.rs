@@ -102,6 +102,7 @@ impl CommandDef {
                 | "buffer"
                 | "sbuffer"
                 | "args"
+                | "argedit"
                 | "split"
                 | "vsplit"
                 | "tabnew"
@@ -224,6 +225,7 @@ impl CommandDef {
                     | "next"
                     | "previous"
                     | "Next"
+                    | "argedit"
                     | "argadd"
                     | "argdelete"
                     | "split"
@@ -333,6 +335,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("sbmodified", "sbm", Split),
     command!("args", "ar", Split),
     command!("argument", "argu", Split),
+    command!("argedit", "arge", Split),
     command!("argadd", "arga", Split),
     command!("argdedupe", "argded", Split),
     command!("argdelete", "argd", Split),
@@ -879,7 +882,7 @@ fn argument_end(
     let buffer_navigation = definition.is_buffer_navigation();
     if (matches!(
         definition.name,
-        "edit" | "split" | "vsplit" | "tabnew" | "buffer" | "sbuffer"
+        "edit" | "argedit" | "split" | "vsplit" | "tabnew" | "buffer" | "sbuffer"
     ) || buffer_navigation
         || definition.is_argument_navigation()
         || definition.is_buffer_add())
@@ -894,7 +897,7 @@ fn argument_end(
         || definition.is_buffer_add()
         || matches!(
             definition.name,
-            "quit" | "buffer" | "sbuffer" | "argadd" | "argdelete"
+            "quit" | "buffer" | "sbuffer" | "argadd" | "argedit" | "argdelete"
         )
     {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {

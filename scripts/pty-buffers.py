@@ -34,6 +34,7 @@ CASES = (
     ('argument-workflow', None),
     ('split-review', None),
     ('argument-cleanup', None),
+    ('argument-batch-edit', None),
 )
 
 
@@ -102,6 +103,23 @@ def observe(case, switch, native):
 
         try:
             await_screen(starts('one'))
+            if case == 'argument-batch-edit':
+                third = root / '未読 file'
+                third.write_bytes(b'third file\n')
+                command(r'argedit +2 other 未読\ file')
+                await_screen(lambda s: starts('four')(s) and s['cursor'][1] == 1)
+                os.write(master, b'iZ\x1b')
+                await_screen(lambda s: any(line.startswith('Zfive') for line in s['lines']))
+                command('snext')
+                await_screen(lambda s: starts('third file')(s) and
+                             any(line.startswith('Zfive') for line in s['lines']))
+                command('wqall')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                assert source.read_bytes() == SOURCE and third.read_bytes() == b'third file\n'
+                assert other.read_bytes() == b'four\nZfive\nsix\n'
+                return dict(other=other.read_bytes().decode())
+
             if case == 'argument-cleanup':
                 insert_prefix(b'Z', 'Zone')
                 command('argadd source | argdedupe | argdelete 未読* | snext')

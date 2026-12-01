@@ -345,11 +345,14 @@ impl Executor {
             let buffer_navigation = command.command.is_buffer_navigation();
             let buffer_listing = command.command.is_buffer_listing();
             let buffer_add = command.command.is_buffer_add();
-            let argument_add = name == "argadd";
+            let argument_edit = name == "argedit";
+            let argument_add = name == "argadd" || argument_edit;
             let add_file = buffer_add || argument_add;
             let argument_navigation = command.command.is_argument_navigation();
-            let buffer_switch =
-                matches!(name, "buffer" | "sbuffer") || buffer_navigation || argument_navigation;
+            let buffer_switch = matches!(name, "buffer" | "sbuffer")
+                || buffer_navigation
+                || argument_navigation
+                || argument_edit;
             let file_transition = buffer_switch || matches!(name, "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
@@ -1696,6 +1699,18 @@ impl Executor {
             } else {
                 None
             };
+            if argument_edit && command.arguments.starts_with("++") {
+                if suppress_file_errors {
+                    input = remaining;
+                    resolved.clear();
+                    continue;
+                }
+                return Err(report_command_error(
+                    editor,
+                    &mut messages,
+                    "E474: Invalid argument".into(),
+                ));
+            }
             let plus_command =
                 if (edit || create_window || buffer_switch) && command.arguments.starts_with('+') {
                     let end = crate::plus_command_word_end(command.arguments);
@@ -1752,17 +1767,23 @@ impl Executor {
                     "write" | "wq" => editor.file_alias_candidates(true),
                     _ => Vec::new(),
                 };
-                let path = filename(
-                    editor,
-                    &crate::text_part(source, command.arguments),
-                    &resolved,
-                    |path| {
-                        !candidates.is_empty()
-                            && (editor.fileignorecase()
-                                || !editor.is_known_buffer_path(path, write))
-                    },
-                    name == "read",
-                );
+                let words = crate::text_part(source, command.arguments);
+                let mut answers = resolved.iter();
+                let path = if argument_position.is_some() {
+                    argument_filenames(editor, &words, &mut answers, argument_edit)
+                } else {
+                    filename(
+                        editor,
+                        &words,
+                        &mut answers,
+                        |path| {
+                            !candidates.is_empty()
+                                && (editor.fileignorecase()
+                                    || !editor.is_known_buffer_path(path, write))
+                        },
+                        name == "read",
+                    )
+                };
                 let path = match path {
                     Err(_) if (edit || add_file) && suppress_file_errors => {
                         editor.clear_message();
@@ -1779,6 +1800,14 @@ impl Executor {
                     Filename::Ready(path, diagnostic) => {
                         filename_diagnostic = diagnostic;
                         path
+                    }
+                    Filename::Arguments(paths, diagnostic) => {
+                        editor.add_arguments(
+                            argument_position.expect("argument insertion position"),
+                            paths,
+                        );
+                        filename_diagnostic = diagnostic;
+                        None
                     }
                     path => {
                         let effects = match path {
@@ -1803,7 +1832,7 @@ impl Executor {
                             Filename::Environment(path) => {
                                 editor.expand_ex_filename_environment(path, pending_input, resolved)
                             }
-                            Filename::Ready(..) => unreachable!(),
+                            Filename::Ready(..) | Filename::Arguments(..) => unreachable!(),
                         }?;
                         if write
                             || (name == "read" || edit || create_window || add_file)
@@ -1820,25 +1849,18 @@ impl Executor {
             } else {
                 None
             };
-            if add_file {
-                let result = if let Some(position) = argument_position {
-                    path.or_else(|| editor.ex_filename('%').map(Path::to_path_buf))
-                        .ok_or("E32: No file name")
-                        .map(|path| editor.add_argument(position, path))
-                } else {
-                    path.ok_or("E471: Argument required").map(|path| {
+            if buffer_add || name == "argadd" {
+                if buffer_add {
+                    if let Some(path) = path {
                         editor.add_file_buffer(path, initial_buffer_line, name == "balt");
-                    })
-                };
-                if let Err(error) = result
-                    && !suppress_file_errors
-                {
-                    return Err(report_source_command_error(
-                        editor,
-                        &mut messages,
-                        error.into(),
-                        &crate::text_part(source, input),
-                    ));
+                    } else if !suppress_file_errors {
+                        return Err(report_source_command_error(
+                            editor,
+                            &mut messages,
+                            "E471: Argument required".into(),
+                            &crate::text_part(source, input),
+                        ));
+                    }
                 }
                 if let Some(diagnostic) = filename_diagnostic {
                     editor.report_ex_diagnostic(
@@ -1851,6 +1873,10 @@ impl Executor {
                 continue;
             }
             let operation = match name {
+                "argedit" => FileCommand::Argument {
+                    index: argument_position.expect("argument insertion position"),
+                    force: command.force,
+                },
                 _ if buffer_switch => {
                     let arguments = crate::text_part(source, command.arguments);
                     let dequoted = crate::dequote_ex_argument(&arguments, false);
@@ -2273,6 +2299,7 @@ fn report_command_error(
 }
 
 enum Filename {
+    Arguments(Vec<PathBuf>, Option<rv_engine::FilenameDiagnostic>),
     Ready(Option<PathBuf>, Option<rv_engine::FilenameDiagnostic>),
     Match(PathBuf),
     Resolve(PathBuf),
@@ -2281,10 +2308,68 @@ enum Filename {
     Expand(PathBuf),
 }
 
+fn argument_filenames(
+    editor: &Editor,
+    source: &ByteText,
+    resolved: &mut std::slice::Iter<'_, PathBuf>,
+    edit: bool,
+) -> Result<Filename, String> {
+    let mut paths = Vec::new();
+    let mut rest = source.as_str().trim_start_matches([' ', '\t']);
+    if rest.is_empty() {
+        if edit {
+            return Err("E471: Argument required".into());
+        }
+        paths.push(editor.ex_filename('%').ok_or("E32: No file name")?.into());
+    }
+    let mut diagnostic = None;
+    while !rest.is_empty() {
+        let mut quoted = false;
+        let mut chars = rest.char_indices();
+        let mut end = rest.len();
+        while let Some((at, c)) = chars.next() {
+            match c {
+                '\\' => {
+                    chars.next();
+                }
+                '`' => quoted = !quoted,
+                ' ' | '\t' if !quoted => {
+                    end = at;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let word = &rest[..end];
+        if word == "##" {
+            if editor.argument_list().is_empty() {
+                return Err(crate::filename::EMPTY_FILENAME.into());
+            }
+            paths.extend_from_slice(editor.argument_list());
+        } else {
+            match filename(
+                editor,
+                &crate::text_part(source, word),
+                resolved,
+                |_| false,
+                false,
+            )? {
+                Filename::Ready(Some(path), warning) => {
+                    paths.push(path);
+                    diagnostic = warning.or(diagnostic);
+                }
+                pending => return Ok(pending),
+            }
+        }
+        rest = rest[end..].trim_start_matches([' ', '\t']);
+    }
+    Ok(Filename::Arguments(paths, diagnostic))
+}
+
 fn filename(
     editor: &Editor,
     source: &ByteText,
-    resolved: &[PathBuf],
+    resolved: &mut std::slice::Iter<'_, PathBuf>,
     match_alias: impl Fn(&Path) -> bool,
     read: bool,
 ) -> Result<Filename, String> {
@@ -2301,7 +2386,6 @@ fn filename(
         None
     };
     let to_path = |text: &ByteText| PathBuf::from(OsString::from_vec(text.to_bytes()));
-    let mut resolved = resolved.iter();
     let mut diagnostic = None;
     if argument.is_empty() {
         return Ok(Filename::Ready(None, None));
@@ -2408,7 +2492,7 @@ fn filename(
                         editor,
                         &value,
                         &source.slice(suffix_at..source.len()),
-                        &mut resolved,
+                        resolved,
                         unnamed,
                     )? {
                         crate::filename::Modified::Ready(value, used, message) => {
@@ -2431,11 +2515,10 @@ fn filename(
                 for _ in suffix[..used].chars() {
                     chars.next();
                 }
-                let value =
-                    match crate::filename::expand_replacement_environment(value, &mut resolved) {
-                        Ok(expanded) => expanded,
-                        Err(path) => return Ok(Filename::Environment(path)),
-                    };
+                let value = match crate::filename::expand_replacement_environment(value, resolved) {
+                    Ok(expanded) => expanded,
+                    Err(path) => return Ok(Filename::Environment(path)),
+                };
                 if argument_list {
                     pattern.push_text(&ByteText::from_bytes(&value));
                     path.push_text(&ByteText::from_bytes(
@@ -2469,9 +2552,9 @@ fn filename(
             }
         }
     }
-    let ready = |value: PathBuf, diagnostic, matched: Option<&PathBuf>| {
+    let ready = |value: PathBuf, diagnostic, resolved: &mut std::slice::Iter<'_, PathBuf>| {
         if match_alias(&value) {
-            match matched {
+            match resolved.next() {
                 Some(path) => Filename::Ready(Some(path.clone()), diagnostic),
                 None => Filename::Match(value),
             }
@@ -2481,17 +2564,17 @@ fn filename(
     };
     if needs_expansion {
         return Ok(match resolved.next() {
-            Some(value) => ready(value.clone(), diagnostic, resolved.next()),
+            Some(value) => ready(value.clone(), diagnostic, resolved),
             None => Filename::Expand(to_path(&pattern)),
         });
     }
     if expand_tilde && (path.as_str() == "~" || path.as_str().starts_with("~/")) {
         return Ok(match resolved.next() {
-            Some(value) => ready(value.clone(), diagnostic, resolved.next()),
+            Some(value) => ready(value.clone(), diagnostic, resolved),
             None => Filename::Modify(to_path(&path), ":p".into()),
         });
     }
-    Ok(ready(to_path(&path), diagnostic, resolved.next()))
+    Ok(ready(to_path(&path), diagnostic, resolved))
 }
 
 fn absolute_address(line: i64) -> String {

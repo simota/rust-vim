@@ -20,11 +20,18 @@ impl Editor {
     }
 
     pub fn add_argument(&mut self, position: usize, path: PathBuf) {
+        self.add_arguments(position, vec![path]);
+    }
+
+    pub fn add_arguments(&mut self, position: usize, paths: Vec<PathBuf>) {
         let was_empty = self.argument_list.is_empty();
-        self.add_buffer(path.clone());
-        self.argument_list.insert(position, path);
+        for path in &paths {
+            self.add_buffer(path.clone());
+        }
+        let count = paths.len();
+        self.argument_list.splice(position..position, paths);
         if !was_empty {
-            self.remap_argument_positions(|i| i + usize::from(i >= position));
+            self.remap_argument_positions(|i| if i >= position { i + count } else { i });
         }
     }
 
