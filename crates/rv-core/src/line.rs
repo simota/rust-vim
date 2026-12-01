@@ -285,7 +285,11 @@ impl<'a> Line<'a> {
     }
 
     pub fn is_char_boundary(self, byte: usize) -> bool {
-        self.slice.get_byte_slice(byte..byte).is_some()
+        // Ropey never splits a character across chunks, so the chunk holding
+        // `byte` decides; this avoids building an empty slice to find out.
+        self.slice
+            .try_chunk_at_byte(byte)
+            .is_ok_and(|(chunk, start, ..)| chunk.is_char_boundary(byte - start))
     }
     fn resolve<T>(
         self,
@@ -488,6 +492,28 @@ mod unmapped_line_tests {
                     .unmapped_line(index)
                     .map(|line| (line.slice.to_string(), line.start));
                 prop_assert_eq!(actual, expected);
+            }
+        }
+
+        #[test]
+        fn char_boundaries_match_empty_slices(
+            pieces in proptest::collection::vec(
+                prop_oneof![Just("a"), Just("é"), Just("日"), Just("😀"), Just("\n")],
+                0..300,
+            ),
+            copies in 1usize..8,
+            line in 0usize..4,
+        ) {
+            let buffer = Buffer::new(pieces.concat().repeat(copies));
+            let Some(text) = buffer.unmapped_line(line) else {
+                return Ok(());
+            };
+            for byte in 0..text.len_bytes() + 3 {
+                prop_assert_eq!(
+                    text.is_char_boundary(byte),
+                    text.slice.get_byte_slice(byte..byte).is_some(),
+                    "byte {}", byte
+                );
             }
         }
     }
