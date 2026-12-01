@@ -372,6 +372,28 @@ impl Frame {
         }
     }
 
+    /// Same as `set_cell` with a cell built from these parts, but reuses the
+    /// existing cell's text allocation.
+    pub(crate) fn set_cell_parts(
+        &mut self,
+        col: u16,
+        row: u16,
+        text: &str,
+        width: u16,
+        native_codepoint: Option<u32>,
+        style: Style,
+    ) {
+        if col < self.cols && row < self.rows {
+            let cell =
+                &mut self.cells[usize::from(row) * usize::from(self.cols) + usize::from(col)];
+            cell.text.clear();
+            cell.text.push_str(text);
+            cell.native_codepoint = native_codepoint;
+            cell.width = width;
+            cell.style = style;
+        }
+    }
+
     pub fn cursor(&self) -> Option<(u16, u16)> {
         self.cursor
     }

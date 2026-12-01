@@ -97,7 +97,7 @@ impl Painter<'_> {
         if width > self.columns() - self.col
             && width <= self.metrics.columns_on_row(self.row - self.line_start + 1)
         {
-            self.put(self.col, Cell::new(">", 1));
+            self.put(self.col, ">", 1, None);
             self.wrap();
         }
     }
@@ -142,7 +142,7 @@ impl Painter<'_> {
                 self.columns()
             };
             for col in from..to {
-                self.put(col, Cell::new(" ", 1));
+                self.put(col, " ", 1, None);
             }
             if row < end_row {
                 self.wrap();
@@ -152,16 +152,17 @@ impl Painter<'_> {
         self.col = end_col;
     }
 
-    fn put(&mut self, col: u16, mut cell: Cell) {
-        if self.style != Style::Normal {
-            cell.style = self.style;
-        }
+    /// Paint one cell with the painter's style, as `Cell::new(text, width)`
+    /// with `native` as its native code point.
+    fn put(&mut self, col: u16, text: &str, width: u16, native: Option<u32>) {
         if self.row >= self.visible_from && self.row - self.skip < self.height {
             let x = col + self.gutter(self.row - self.line_start);
             // The first visible row retains its number gutter even when it
             // starts at a wrap that otherwise uses the entire screen width.
             if self.row != self.visible_from || x >= self.left {
-                self.frame.set_cell(x, (self.row - self.skip) as u16, cell);
+                let y = (self.row - self.skip) as u16;
+                self.frame
+                    .set_cell_parts(x, y, text, width, native, self.style);
                 if let Some(bytes) = &self.syntax_glyph {
                     if let Some(line) = self.syntax_line.as_mut() {
                         line.end = bytes.end;
@@ -190,16 +191,14 @@ impl Painter<'_> {
             return;
         }
         if width > self.columns() {
-            self.put(self.col, Cell::new(">", 1));
+            self.put(self.col, ">", 1, None);
             self.col += 1;
         } else {
             // A measuring painter keeps no cells; skip building them.
             if !self.frame.is_empty() || self.syntax_glyph.is_some() {
-                let mut cell = Cell::new(text, width);
-                cell.native_codepoint = native;
-                self.put(self.col, cell);
+                self.put(self.col, text, width, native);
                 for offset in 1..width {
-                    self.put(self.col + offset, Cell::new("", 0));
+                    self.put(self.col + offset, "", 0, None);
                 }
             }
             self.col += width;
@@ -1024,7 +1023,7 @@ fn draw_line_from(
     if highlights.is_some_and(|paint| paint.base_style == Style::CursorLine) {
         painter.style = Style::CursorLine;
         for column in painter.col..painter.columns() {
-            painter.put(column, Cell::new(" ", 1));
+            painter.put(column, " ", 1, None);
         }
     }
 }
