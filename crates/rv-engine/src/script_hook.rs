@@ -85,12 +85,17 @@ impl Editor {
     }
 
     pub(super) fn run_script_hook(&mut self, event: ScriptEvent) -> Result<(), String> {
-        self.run_buffer_script_hook(event, self.windows[self.active_window].buffer)
+        self.run_buffer_script_hook(
+            event,
+            self.active_window,
+            self.windows[self.active_window].buffer,
+        )
     }
 
     pub(super) fn run_buffer_script_hook(
         &mut self,
         event: ScriptEvent,
+        window: crate::WindowId,
         buffer: crate::BufferId,
     ) -> Result<(), String> {
         let Some(hook) = self.script_hook.as_ref().cloned() else {
@@ -98,9 +103,9 @@ impl Editor {
         };
         self.script_file_event |= matches!(event, ScriptEvent::BufRead | ScriptEvent::BufWrite);
         let snapshot = self.buffers[buffer].snapshot();
-        let active = self.windows[self.active_window].buffer == buffer;
-        let cursor = if active {
-            self.windows[self.active_window].cursor
+        let in_window = self.windows[window].buffer == buffer;
+        let cursor = if in_window {
+            self.windows[window].cursor
         } else {
             self.windows
                 .values()
@@ -134,7 +139,7 @@ impl Editor {
         if snapshot.edit_coordinates(&edits).is_none() {
             return Err(format!("Lua {}: 無効な編集範囲です", event.name()));
         }
-        self.with_buffer_context_marks(buffer, |text| {
+        self.with_buffer_context_marks(window, buffer, |text| {
             let joined = text.undo_group_is_open();
             text.apply(Transaction {
                 edits,
@@ -151,8 +156,8 @@ impl Editor {
                 text.close_undo_group();
             }
         });
-        if active {
-            self.set_cursor(cursor);
+        if in_window {
+            self.set_window_cursor(window, cursor);
         }
         Ok(())
     }

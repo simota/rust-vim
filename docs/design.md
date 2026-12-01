@@ -464,6 +464,21 @@ pub enum Layout {
 
 `Window` holds a buffer ID, cursor, `topline`, jump list, and window-local options. A separate signed context stores the 0 or negative current line that Vim can leave after Ex exceptions, keeping the text cursor Pos within the buffer. Marks belong to the buffer. Multiple windows into one buffer have independent cursors and share marks.
 
+A window belongs to exactly one tab layout. Closing a window by ID repairs the
+selection, previous window and sizing preference on its owning page. Closing
+the last window on a background page removes that page and preserves the
+foreground selection. A save that should close a window records its ID when
+the write starts. Completion checks that the window still shows the saved
+buffer and that its version matches before closing it.
+
+Foreground file loads use the requesting window and buffer as the destination
+for read initialization and completion. If the editor has switched views, it
+cancels the load and its trailing Ex commands. A reload triggered by an
+external file change belongs to the buffer and can finish in another window
+showing that buffer. If its last view disappears or its text changes while
+the read is pending, the editor drops the result and allows a later focus
+check to observe the change again.
+
 In a single window, the global integer `laststatus` (`ls`, default 1) shows the default status line above the command line when set to 2, allocating 1 row from the text area. Draw the filename and modified and readonly indicators. If width is insufficient, abbreviate the beginning with `<`. Cursor display and half-page movement use the allocated text height.
 
 ### Rendering pipeline

@@ -171,6 +171,64 @@ fn autoread_reloads_an_unmodified_buffer_after_focus_returns() {
 }
 
 #[test]
+fn autoread_preserves_an_edit_made_before_the_disk_response_arrives() {
+    let mut editor = editor();
+    editor.execute_ex("set autoread");
+    let request = check(&mut editor);
+    let reload = editor.handle(Event::FileStat {
+        request,
+        result: Ok(Some(meta(17, 2))),
+    });
+    editor.shift_lines_ex(0, 0, false, 1).unwrap();
+    let edited = editor.buffer().text();
+    assert!(editor.is_modified());
+    load_response(&mut editor, reload, "changed external", meta(17, 2));
+    assert_eq!(editor.buffer().text(), edited);
+    assert!(editor.is_modified());
+    let request = check(&mut editor);
+    editor.handle(Event::FileStat {
+        request,
+        result: Ok(Some(meta(17, 2))),
+    });
+    assert!(editor.file_change_warning().unwrap().contains("W12:"));
+}
+
+#[test]
+fn autoread_completion_after_closing_its_tab_keeps_the_remaining_buffer() {
+    let mut editor = editor();
+    editor.execute_ex("set autoread | tabnew");
+    let focused = editor.active_window_id();
+    let request = check(&mut editor);
+    let reload = editor.handle(Event::FileStat {
+        request,
+        result: Ok(Some(meta(17, 2))),
+    });
+    editor.close_tab_at(0, false).unwrap();
+    load_response(&mut editor, reload, "changed external", meta(17, 2));
+    assert_eq!(editor.active_window_id(), focused);
+    assert!(editor.buffer().is_empty_buffer());
+    assert!(!editor.command_is_pending());
+}
+
+#[test]
+fn autoread_uses_the_surviving_view_when_a_shared_buffer_loses_its_original_tab() {
+    let mut editor = editor();
+    editor.execute_ex("set autoread | split | wincmd T");
+    let survivor = editor.active_window_id();
+    editor.select_tab(0).unwrap();
+    let request = check(&mut editor);
+    let reload = editor.handle(Event::FileStat {
+        request,
+        result: Ok(Some(meta(17, 2))),
+    });
+    editor.close_tab_at(0, false).unwrap();
+    load_response(&mut editor, reload, "changed external", meta(17, 2));
+    assert_eq!(editor.active_window_id(), survivor);
+    assert_eq!(editor.buffer().text(), "changed external");
+    assert!(!editor.is_modified());
+}
+
+#[test]
 fn interrupt_closes_the_external_change_prompt_without_editing() {
     let mut editor = editor();
     let request = check(&mut editor);

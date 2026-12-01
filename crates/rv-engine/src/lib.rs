@@ -1134,16 +1134,21 @@ impl Editor {
         (pos.line, pos.byte)
     }
     pub fn set_cursor(&mut self, pos: Pos) {
-        let pos = if self.mode == Mode::Insert && self.buffer().native_position(pos).is_some() {
+        self.set_window_cursor(self.active_window, pos);
+    }
+    fn set_window_cursor(&mut self, window: WindowId, pos: Pos) {
+        let pane = &mut self.windows[window];
+        let buffer = &self.buffers[pane.buffer];
+        let pos = if self.mode == Mode::Insert && buffer.native_position(pos).is_some() {
             pos
         } else {
-            self.buffer().editing_floor_pos(pos)
+            buffer.editing_floor_pos(pos)
         };
-        if self.windows[self.active_window].cursor.line != pos.line {
-            self.windows[self.active_window].ex_line_context = None;
+        if pane.cursor.line != pos.line {
+            pane.ex_line_context = None;
         }
-        self.windows[self.active_window].cursor = pos;
-        self.windows[self.active_window].desired_column = None;
+        pane.cursor = pos;
+        pane.desired_column = None;
     }
     pub fn command_line_redraw_generation(&self) -> u64 {
         self.command_line_redraw_generation

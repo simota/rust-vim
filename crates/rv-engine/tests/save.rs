@@ -100,6 +100,43 @@ fn write_quit_waits_for_success_and_failure_keeps_dirty_buffer() {
     );
 }
 #[test]
+fn write_quit_closes_its_original_window_after_focus_changes() {
+    for target_already_closed in [false, true] {
+        let mut editor = editor();
+        let sibling = editor.active_window_id();
+        let target = editor
+            .split_window(rv_engine::SplitDirection::Horizontal, None)
+            .unwrap();
+        let Effect::SaveFile {
+            request, snapshot, ..
+        } = keys(&mut editor, ":wq\n").remove(0)
+        else {
+            panic!("expected save request");
+        };
+        if target_already_closed {
+            assert!(editor.close_window(false).unwrap().is_empty());
+        } else {
+            editor.focus_window(rv_engine::WindowFocus::Previous, None);
+        }
+        assert_eq!(editor.active_window_id(), sibling);
+        let effects = editor.handle(Event::FileSaved {
+            request,
+            result: Ok(SavedMeta {
+                report: None,
+                new_file: false,
+                meta: FileMeta {
+                    modified: None,
+                    len: 4,
+                },
+                version: snapshot.version(),
+            }),
+        });
+        assert!(effects.is_empty());
+        assert_eq!(editor.active_window_id(), sibling);
+        assert!(editor.window(target).is_none());
+    }
+}
+#[test]
 fn unnamed_write_requires_name_and_force_is_explicit() {
     let mut editor = Editor::default();
     assert!(keys(&mut editor, ":w\n").is_empty());

@@ -1015,7 +1015,7 @@ impl Editor {
         }
         for window in self.buffer_windows(target) {
             if window != self.active_window && self.windows.len() > 1 {
-                self.close_window_with(window, false);
+                self.close_window_preserving_changes(window);
             }
         }
         self.unlisted_buffers.insert(target);
@@ -1133,10 +1133,8 @@ impl Editor {
         Ok(vec![Effect::Quit])
     }
 
-    /// Removes `window` from the current tab page; its buffer is unloaded
-    /// only when no other window shows it, 'hidden' is off, and it is not
-    /// modified (a forced close leaves a modified buffer hidden).
-    pub(super) fn close_window_with(&mut self, window: WindowId, _force: bool) -> Vec<Effect> {
+    /// A forced :close can hide a changed buffer. Only :quit! discards it.
+    pub(super) fn close_window_preserving_changes(&mut self, window: WindowId) -> Vec<Effect> {
         let buffer = self.windows[window].buffer;
         let unload = !self.keep_hidden_buffers() && !self.buffer_is_modified(buffer);
         self.remove_window(window, unload)
@@ -1161,7 +1159,7 @@ impl Editor {
         if !force && self.window_needs_write(window, &[window]) {
             return Err(self.unsaved_file_change_error());
         }
-        Ok(self.close_window_with(window, force))
+        Ok(self.close_window_preserving_changes(window))
     }
 
     /// `:only[!]`: closes every other window of the current tab page.
@@ -1178,7 +1176,7 @@ impl Editor {
                 kept = true;
                 continue;
             }
-            self.close_window_with(window, force);
+            self.close_window_preserving_changes(window);
         }
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         if kept {
@@ -1213,16 +1211,7 @@ impl Editor {
         }
         let previous_tab_line = self.tab_line_rows();
         let active = index == self.active_tab;
-        if !active {
-            self.tabs[self.active_tab].window = self.active_window;
-        }
-        self.tabs.remove(index);
-        if active {
-            self.previous_tab = None;
-            self.active_tab = index.min(self.tabs.len() - 1);
-        } else if index < self.active_tab {
-            self.active_tab -= 1;
-        }
+        self.remove_tab_page(index);
         let hidden = self.keep_hidden_buffers();
         for window in windows {
             let pane = self.windows.remove(window).expect("closed tab window");
@@ -1233,12 +1222,6 @@ impl Editor {
             {
                 self.unload_buffer(buffer);
             }
-        }
-        if active {
-            let next = self.tabs[self.active_tab].window;
-            self.active_window = next;
-            self.clamp_active_window_cursor();
-            self.note_buffer_used(self.windows[next].buffer);
         }
         self.update_tab_line(previous_tab_line);
         if active {

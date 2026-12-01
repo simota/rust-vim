@@ -105,6 +105,35 @@ fn finish_load(editor: &mut Editor, effects: &[rv_engine::Effect], file: &str, t
     });
 }
 
+#[test]
+fn closing_a_loading_split_cancels_the_load_and_its_ex_continuation() {
+    let mut editor = editor();
+    let source = editor.active_window_id();
+    let effects = editor.execute_ex("split incoming | delete");
+    editor.close_window(false).unwrap();
+    finish_load(&mut editor, &effects, "incoming", "from disk");
+    assert_eq!(editor.active_window_id(), source);
+    assert_eq!(editor.buffer().text(), "one\ntwo\nthree");
+    assert!(!editor.command_is_pending());
+}
+
+#[test]
+fn leaving_a_loading_split_does_not_run_its_trailing_edit_in_the_new_focus() {
+    let mut editor = editor();
+    let source = editor.active_window_id();
+    let effects = editor.execute_ex("split incoming | delete");
+    let split = editor.active_window_id();
+    editor.focus_window(rv_engine::WindowFocus::Previous, None);
+    assert_eq!(editor.active_window_id(), source);
+    finish_load(&mut editor, &effects, "incoming", "from disk");
+    assert_eq!(editor.buffer().text(), "one\ntwo\nthree");
+    assert_eq!(
+        editor.window(split).unwrap().buffer_id(),
+        editor.window(source).unwrap().buffer_id()
+    );
+    assert!(!editor.command_is_pending());
+}
+
 fn editor_with_modified_file() -> Editor {
     let mut editor = editor();
     let effects = editor.open_file("source".into());

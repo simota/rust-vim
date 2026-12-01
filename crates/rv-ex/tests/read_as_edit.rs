@@ -177,6 +177,28 @@ fn shell_read_adopts_only_requested_tempfile_metadata() {
 }
 
 #[test]
+fn leaving_a_pending_read_does_not_apply_late_file_options_to_its_buffer() {
+    let mut e = editor(true);
+    e.execute_ex("split");
+    let effects = e.execute_ex("read ++edit ++ff=dos source");
+    let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    e.focus_window(rv_engine::WindowFocus::Previous, None);
+    e.handle(Event::FileReadInitialized {
+        request: *request,
+        format: FileFormat::Dos,
+    });
+    e.handle(Event::FileLoadedConfigured {
+        request: *request,
+        result: Ok(loaded("new", options())),
+        empty_buffer: false,
+    });
+    assert_eq!(e.file_options(), FileOptions::default());
+    assert_eq!(e.buffer().text(), "base");
+}
+
+#[test]
 fn pre_open_format_changes_are_owned_by_the_pending_read() {
     let mut e = editor(true);
     let effects = e.execute_ex("read ++edit source");

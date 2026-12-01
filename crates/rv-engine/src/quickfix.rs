@@ -877,7 +877,7 @@ impl Editor {
                 }
                 Err(message) => {
                     if let Some(window) = opened_window {
-                        self.close_window_with(window, false);
+                        self.close_window_preserving_changes(window);
                     }
                     self.quickfix.current.index = old_index;
                     return Err(message);
@@ -935,7 +935,7 @@ impl Editor {
                     && self.is_quickfix_buffer(current)
                     && self.current_buffer_is_shared()
                 {
-                    self.close_window_with(self.active_window, false);
+                    self.close_window_preserving_changes(self.active_window);
                 }
             }
             return;
@@ -1463,7 +1463,7 @@ impl Editor {
             if self.windows.len() == 1 {
                 return Err("E444: Cannot close last window".into());
             }
-            effects.extend(self.close_window_with(window, true));
+            effects.extend(self.close_window_preserving_changes(window));
         }
         Ok(effects)
     }

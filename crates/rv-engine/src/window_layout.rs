@@ -27,6 +27,28 @@ impl TabPage {
             previous: None,
         }
     }
+
+    /// Detach a leaf and repair references within this page. A sole leaf stays
+    /// attached: the editor decides whether to remove that page or quit.
+    fn detach_window(&mut self, window: WindowId) -> bool {
+        if self.layout == Layout::Leaf(window) {
+            return false;
+        }
+        let next = self
+            .layout
+            .remove_window(window)
+            .expect("window belongs to tab");
+        if self.window == window {
+            self.window = next;
+        }
+        if self.previous == Some(window) {
+            self.previous = None;
+        }
+        if self.size_preference == window {
+            self.size_preference = self.window;
+        }
+        true
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -765,6 +787,34 @@ impl Editor {
         self.window_buffer_is_shared(self.active_window)
     }
 
+    pub(super) fn window_tab(&self, window: WindowId) -> Option<usize> {
+        self.tabs.iter().position(|tab| tab.layout.contains(window))
+    }
+
+    fn restore_tab_window(&mut self) {
+        self.active_window = self.tabs[self.active_tab].window;
+        self.clamp_active_window_cursor();
+        self.note_buffer_used(self.windows[self.active_window].buffer);
+    }
+
+    /// Remove a page when another page will remain. Window disposal and
+    /// buffer unloading depend on the command that requested the close.
+    pub(super) fn remove_tab_page(&mut self, index: usize) {
+        let page = self.tabs.remove(index);
+        if index == self.active_tab {
+            self.previous_tab = None;
+            self.active_tab = index.min(self.tabs.len() - 1);
+            self.restore_tab_window();
+        } else {
+            if index < self.active_tab {
+                self.active_tab -= 1;
+            }
+            if self.previous_tab == Some(page.identity) {
+                self.previous_tab = None;
+            }
+        }
+    }
+
     pub(super) fn window_buffer_is_shared(&self, window: WindowId) -> bool {
         let buffer = self.windows[window].buffer;
         self.windows
@@ -785,34 +835,31 @@ impl Editor {
     /// other window shows it.
     pub(super) fn remove_window(&mut self, window: WindowId, unload: bool) -> Vec<crate::Effect> {
         let previous_tab_line = self.tab_line_rows();
-        let next = if let Some(next) = self.tabs[self.active_tab].layout.remove_window(window) {
-            next
+        let owner = self
+            .window_tab(window)
+            .expect("live window belongs to a tab");
+        let active_page = owner == self.active_tab;
+        let detached = self.tabs[owner].detach_window(window);
+        if detached {
+            if window == self.active_window {
+                self.restore_tab_window();
+            }
         } else if self.tabs.len() > 1 {
-            self.previous_tab = None;
-            self.tabs.remove(self.active_tab);
-            self.active_tab = self.active_tab.min(self.tabs.len() - 1);
-            self.tabs[self.active_tab].window
+            self.remove_tab_page(owner);
         } else {
             return vec![crate::Effect::Quit];
-        };
+        }
         let buffer = self.windows.remove(window).expect("closed window").buffer;
-        if self.tabs[self.active_tab].previous == Some(window) {
-            self.tabs[self.active_tab].previous = None;
-        }
-        if self.active_window == window {
-            self.active_window = next;
-            self.tabs[self.active_tab].window = next;
-            self.clamp_active_window_cursor();
-            self.note_buffer_used(self.windows[next].buffer);
-        }
-        if self.tabs[self.active_tab].size_preference == window {
-            self.tabs[self.active_tab].size_preference = self.active_window;
-        }
         if unload && !self.windows.values().any(|pane| pane.buffer == buffer) {
             self.unload_buffer(buffer);
         }
         self.update_tab_line(previous_tab_line);
-        self.reset_active_tab_scroll();
+        if detached {
+            self.reset_tab_scroll(owner);
+        } else if active_page {
+            self.reset_active_tab_scroll();
+        }
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         Vec::new()
     }
 
@@ -934,14 +981,14 @@ impl Editor {
     }
 
     pub fn select_tab(&mut self, index: usize) -> Result<(), String> {
-        let window = self.tabs.get(index).ok_or("E16: Invalid range")?.window;
+        if index >= self.tabs.len() {
+            return Err("E16: Invalid range".into());
+        }
         if index != self.active_tab {
             self.previous_tab = Some(self.tabs[self.active_tab].identity);
             self.tabs[self.active_tab].window = self.active_window;
             self.active_tab = index;
-            self.active_window = window;
-            self.clamp_active_window_cursor();
-            self.note_buffer_used(self.windows[window].buffer);
+            self.restore_tab_window();
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
         Ok(())
@@ -1003,18 +1050,11 @@ impl Editor {
         });
         let window = self.active_window;
         let source = &mut self.tabs[self.active_tab];
-        let Some(next) = source.layout.remove_window(window) else {
+        if !source.detach_window(window) {
             if silence == crate::ExSilence::Inherit {
                 self.report_text_cursor_message("Already only one window".into());
             }
             return;
-        };
-        source.window = next;
-        if source.size_preference == window {
-            source.size_preference = next;
-        }
-        if source.previous == Some(window) {
-            source.previous = None;
         }
         self.reset_active_tab_scroll();
         self.insert_tab(position, window);

@@ -96,7 +96,7 @@ impl Editor {
         self.reset_tab_scroll(self.active_tab);
     }
 
-    fn reset_tab_scroll(&mut self, tab: usize) {
+    pub(super) fn reset_tab_scroll(&mut self, tab: usize) {
         for area in self.tab_window_areas(tab) {
             self.windows[area.window].scroll = default_scroll(area.rows);
         }

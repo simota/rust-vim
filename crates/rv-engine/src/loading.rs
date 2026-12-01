@@ -48,6 +48,7 @@ pub struct DeferredReadReport {
 }
 
 pub(super) struct PendingLoad {
+    pub(super) stat_reload_version: Option<u64>,
     request: RequestId,
     buffer: BufferId,
     window: WindowId,
@@ -83,6 +84,11 @@ pub(super) struct PendingLoad {
     startup_read_done: Option<startup_read::StartupReadDone>,
 }
 impl PendingLoad {
+    fn is_at_active_view(&self, editor: &Editor) -> bool {
+        editor.active_window == self.window
+            && editor.windows[editor.active_window].buffer == self.buffer
+    }
+
     fn is_startup_argument(&self) -> bool {
         self.startup_put.is_some()
             || self.startup_insert.is_some()
@@ -838,7 +844,11 @@ impl Editor {
         if let Some((buffer, read_edit, binary)) = self
             .pending_load
             .as_ref()
-            .filter(|pending| pending.request == request && pending.after.is_some())
+            .filter(|pending| {
+                pending.request == request
+                    && pending.after.is_some()
+                    && pending.is_at_active_view(self)
+            })
             .map(|pending| (pending.buffer, pending.read_edit, pending.binary_override))
         {
             if read_edit {
@@ -1856,6 +1866,7 @@ impl Editor {
             None
         };
         self.pending_load = Some(PendingLoad {
+            stat_reload_version: None,
             request,
             buffer: self.windows[self.active_window].buffer,
             window: self.active_window,
@@ -1932,41 +1943,63 @@ impl Editor {
         diagnostic: Option<String>,
         read_report: bool,
     ) -> Vec<Effect> {
-        let Some(view) = self.file_stat_reload_view(request) else {
+        if !self.is_pending_load(request) {
+            return Vec::new();
+        }
+        let mut pending = self.pending_load.take().expect("matching load request");
+        let Some(version) = pending.stat_reload_version else {
+            // A foreground load can be followed by Ex commands that act on
+            // the current buffer. Cancel the whole operation if its view changed.
+            if !pending.is_at_active_view(self) {
+                self.message = (pending.silence != ExSilence::MessagesAndErrors)
+                    .then(|| "読み込み先のウィンドウが変わったため、読み込みを中止しました".into());
+                self.flush_generated_input();
+                self.settle_quickfix_jump();
+                if self
+                    .pending_ex
+                    .as_ref()
+                    .is_some_and(|ex| ex.request == request)
+                {
+                    return self.finish_ex_io(request, false, Vec::new());
+                }
+                return self.drain_input();
+            }
             return self.finish_load_at_active_view(
-                request,
+                pending,
                 result,
                 empty_buffer,
                 diagnostic,
                 read_report,
             );
         };
+        let Some(window) = self
+            .reload_window(pending.buffer, pending.window)
+            .filter(|_| self.buffers[pending.buffer].version() == version)
+        else {
+            self.forget_file_observation(pending.buffer);
+            self.clear_message();
+            return self.drain_input();
+        };
+        pending.window = window;
+        let tab = self.window_tab(window).expect("window tab");
         let previous = (self.active_tab, self.active_window);
-        (self.active_tab, self.active_window) = view;
+        (self.active_tab, self.active_window) = (tab, window);
         let mut effects =
-            self.finish_load_at_active_view(request, result, empty_buffer, diagnostic, read_report);
+            self.finish_load_at_active_view(pending, result, empty_buffer, diagnostic, read_report);
         (self.active_tab, self.active_window) = previous;
-        self.finish_file_stat_reload(request);
         effects.extend(self.drain_input());
         effects
     }
 
     fn finish_load_at_active_view(
         &mut self,
-        request: RequestId,
+        mut pending: PendingLoad,
         result: Result<Loaded, IoError>,
         empty_buffer: Option<bool>,
         diagnostic: Option<String>,
         read_report: bool,
     ) -> Vec<Effect> {
-        if self
-            .pending_load
-            .as_ref()
-            .is_none_or(|pending| pending.request != request)
-        {
-            return Vec::new();
-        }
-        let mut pending = self.pending_load.take().expect("matching load request");
+        let request = pending.request;
         if let Some(after) = pending.after {
             return self.finish_read(
                 pending,
@@ -2334,7 +2367,7 @@ impl Editor {
             if pending.edit && !succeeded {
                 self.flush_generated_input();
             }
-            if self.file_stat_reload_view(request).is_some() {
+            if pending.stat_reload_version.is_some() {
                 Vec::new()
             } else {
                 self.drain_input()

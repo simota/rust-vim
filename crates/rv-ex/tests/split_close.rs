@@ -1,9 +1,115 @@
-use rv_engine::{Editor, Event, Key, Layout};
+use rv_engine::{Editor, Event, FileCommand, Key, Layout};
 use rv_ex::Executor;
 use std::rc::Rc;
 
 fn editor() -> Editor {
     Editor::with_text("one\ntwo".into()).with_ex_handler(Rc::new(Executor))
+}
+
+#[test]
+fn quitting_a_background_split_updates_its_own_tabs_selected_window() {
+    let mut editor = editor();
+    let sibling = editor.active_window_id();
+    editor.execute_ex("split");
+    let target = editor.active_window_id();
+    editor.execute_ex("tabnew | setlocal scroll=3");
+    let foreground = editor.active_window_id();
+
+    let effects = editor
+        .execute_file_command(FileCommand::QuitWindow {
+            window: target,
+            force: false,
+        })
+        .unwrap();
+    assert!(effects.is_empty());
+    assert_eq!(editor.tab_count(), 2);
+    assert_eq!(editor.active_window_id(), foreground);
+    assert_eq!(
+        editor.option("scroll"),
+        Some(&rv_engine::OptionValue::Int(3))
+    );
+    assert_eq!(editor.tab_layout(0), Some(&Layout::Leaf(sibling)));
+    assert!(editor.window(target).is_none());
+    editor.execute_ex("tabnext #");
+    assert_eq!(editor.active_window_id(), sibling);
+    assert_eq!(editor.buffer().text(), "one\ntwo");
+}
+
+#[test]
+fn quitting_the_only_window_of_a_background_tab_keeps_the_foreground_layout() {
+    let mut editor = editor();
+    let target = editor.active_window_id();
+    editor.execute_ex("tabnew | split");
+    let foreground = editor.active_window_id();
+    let panes: Vec<_> = editor
+        .window_areas()
+        .iter()
+        .map(|area| area.window)
+        .collect();
+
+    let effects = editor
+        .execute_file_command(FileCommand::QuitWindow {
+            window: target,
+            force: false,
+        })
+        .unwrap();
+    assert!(effects.is_empty());
+    assert_eq!(editor.tab_count(), 1);
+    assert_eq!(editor.active_tab_index(), 0);
+    assert_eq!(editor.active_window_id(), foreground);
+    assert_eq!(
+        editor
+            .window_areas()
+            .iter()
+            .map(|area| area.window)
+            .collect::<Vec<_>>(),
+        panes
+    );
+    assert!(editor.window(target).is_none());
+    assert_eq!(editor.previous_tab_index(), None);
+}
+
+#[test]
+fn autowrite_quit_closes_the_requested_window_after_switching_tabs() {
+    let mut editor = editor();
+    let sibling = editor.active_window_id();
+    let effects = editor.execute_ex("split other");
+    load(&mut editor, &effects, "saved");
+    let target = editor.active_window_id();
+    editor.execute_ex("tabnew");
+    let foreground = editor.active_window_id();
+    editor.execute_ex("tabprevious | set autowriteall");
+    for key in [Key::Char('A'), Key::Char('!'), Key::Escape] {
+        editor.handle(Event::Key(key));
+    }
+    let effects = editor.execute_ex("quit");
+    let [
+        rv_engine::Effect::SaveFile {
+            request, snapshot, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected save, got {effects:?}");
+    };
+    assert_eq!(snapshot.text(), "saved!");
+    editor.select_tab(1).unwrap();
+    let effects = editor.handle(Event::FileSaved {
+        request: *request,
+        result: Ok(rv_core::SavedMeta {
+            version: snapshot.version(),
+            meta: rv_core::FileMeta {
+                modified: None,
+                len: 7,
+            },
+            report: None,
+            new_file: false,
+        }),
+    });
+    assert!(effects.is_empty());
+    assert_eq!(editor.tab_count(), 2);
+    assert_eq!(editor.active_window_id(), foreground);
+    assert_eq!(editor.tab_layout(0), Some(&Layout::Leaf(sibling)));
+    assert!(editor.window(target).is_none());
 }
 
 #[test]

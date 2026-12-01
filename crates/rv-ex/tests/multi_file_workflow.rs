@@ -510,6 +510,31 @@ impl ScriptHook for StampWrite {
 }
 
 #[test]
+fn addressed_quit_runs_the_write_hook_in_the_target_windows_context() {
+    let mut editor = new_editor().with_script_hook(Rc::new(StampWrite));
+    let target = editor.active_window_id();
+    modify(&mut editor, 'A');
+    let cursor = rv_core::Pos { line: 0, byte: 2 };
+    editor.set_cursor(cursor);
+    editor.execute_ex("set autowriteall");
+    let effects = editor.execute_ex("split second");
+    load(&mut editor, effects, "second");
+    let foreground = editor.active_window_id();
+    let foreground_cursor = editor.cursor();
+
+    let effects = editor.execute_ex("2quit");
+    let (request, _) = save_request(&effects, "first", "first: Aone");
+    editor.handle(Event::FileSaved {
+        request,
+        result: Err(IoError("failed".into())),
+    });
+    assert_eq!(editor.active_window_id(), foreground);
+    assert_eq!(editor.cursor(), foreground_cursor);
+    assert_eq!(editor.window(target).unwrap().cursor(), cursor);
+    assert_eq!(editor.buffer().text(), "one\n  two\nthree");
+}
+
+#[test]
 fn wall_passes_the_hidden_buffers_snapshot_and_path_to_the_write_hook() {
     let mut editor = dirty_buffers().with_script_hook(Rc::new(StampWrite));
     let first = editor.execute_ex("wall");

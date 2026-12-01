@@ -86,7 +86,7 @@ pub struct StartupWriteError {
 }
 
 pub(super) enum AfterAutoWrite {
-    Quit(crate::WindowId, crate::ExSilence),
+    Quit(crate::ExSilence),
     Edit(Option<PathBuf>, crate::FileIoOptions, crate::ExSilence),
     EmptyBuffer(crate::ExSilence),
     ReplaceArguments(Vec<PathBuf>, crate::ExSilence),
@@ -102,7 +102,7 @@ pub(super) enum AfterAutoWrite {
 impl AfterAutoWrite {
     fn save_silence(&self) -> crate::ExSilence {
         match self {
-            Self::Quit(_, silence)
+            Self::Quit(silence)
             | Self::Edit(_, _, silence)
             | Self::ReplaceArguments(_, silence)
             | Self::EmptyBuffer(silence)
@@ -163,7 +163,7 @@ pub(super) struct PendingSave {
     output_format: rv_core::FileFormat,
     output_endofline: bool,
     fileencoding: std::ffi::OsString,
-    quit: bool,
+    quit_window: Option<crate::WindowId>,
     associate: bool,
     adopt_name: bool,
     deferred_mark_start: Option<usize>,
@@ -289,7 +289,7 @@ impl Editor {
         if let Some(save) = self.pending_save.as_mut() {
             save.batch = None;
             if save.after_auto_write.take().is_some() {
-                save.quit = false;
+                save.quit_window = None;
             }
         }
         if self
@@ -312,7 +312,7 @@ impl Editor {
             .as_mut()
             .filter(|save| save.request == ex.request)
         {
-            save.quit = false;
+            save.quit_window = None;
             save.prior_output = None;
         }
         if ex.is_expansion() {
@@ -534,13 +534,10 @@ impl Editor {
         if !self.autowrite_all() {
             return Err(self.unsaved_file_change_error());
         }
-        let previous = std::mem::replace(&mut self.active_window, window);
-        let result = self.begin_autowrite(AfterAutoWrite::Quit(
+        self.begin_window_autowrite(
             window,
-            silence.with_parent(self.ex_silence()),
-        ));
-        self.active_window = previous;
-        result
+            AfterAutoWrite::Quit(silence.with_parent(self.ex_silence())),
+        )
     }
 
     fn check_quit_hidden_buffers(&mut self, window: crate::WindowId) -> Result<(), String> {
@@ -572,9 +569,9 @@ impl Editor {
         )
     }
 
-    fn can_autowrite(&self) -> bool {
-        let buffer = self.windows[self.active_window].buffer;
-        self.buffer_names.contains_key(&buffer) && !self.readonly()
+    fn can_autowrite(&self, buffer: BufferId) -> bool {
+        self.buffer_names.contains_key(&buffer)
+            && self.buffer_options[&buffer]["readonly"] != crate::OptionValue::Bool(true)
     }
 
     pub(super) fn maybe_autowrite_for_shell(
@@ -584,7 +581,7 @@ impl Editor {
         silence: crate::ExSilence,
     ) -> Option<Vec<Effect>> {
         if self.is_modified()
-            && self.can_autowrite()
+            && self.can_autowrite(self.windows[self.active_window].buffer)
             && (self.autowrite_all()
                 || matches!(
                     self.option("autowrite"),
@@ -603,15 +600,34 @@ impl Editor {
     }
 
     pub(super) fn begin_autowrite(&mut self, after: AfterAutoWrite) -> Result<Vec<Effect>, String> {
+        self.begin_window_autowrite(self.active_window, after)
+    }
+
+    fn begin_window_autowrite(
+        &mut self,
+        window: crate::WindowId,
+        after: AfterAutoWrite,
+    ) -> Result<Vec<Effect>, String> {
         if self.pending_load.is_some()
             || self.pending_save.is_some()
             || self.pending_shell.is_some()
         {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
-        let save = if self.can_autowrite() {
-            let quit = matches!(after, AfterAutoWrite::Quit(..));
-            self.write_command(None, false, quit, None, false, after.save_silence())
+        let buffer = self.windows[window].buffer;
+        let save = if self.can_autowrite(buffer) {
+            self.write_buffer(
+                window,
+                buffer,
+                WriteRequest {
+                    path: None,
+                    force: false,
+                    quit: matches!(after, AfterAutoWrite::Quit(_)),
+                    lines: None,
+                    append: false,
+                },
+                after.save_silence(),
+            )
         } else {
             Err(self.unsaved_file_change_error())
         };
@@ -631,18 +647,16 @@ impl Editor {
         &mut self,
         request: RequestId,
         after: AfterAutoWrite,
+        window: crate::WindowId,
         succeeded: bool,
         current: bool,
     ) -> Vec<Effect> {
         let shell = matches!(after, AfterAutoWrite::Shell(..));
         let save_error = (!succeeded).then(|| self.message.clone()).flatten();
-        let modified = match after {
-            AfterAutoWrite::Quit(window, _) => self
-                .windows
-                .get(window)
-                .is_none_or(|pane| self.buffer_is_modified(pane.buffer)),
-            _ => self.is_modified(),
-        };
+        let modified = self
+            .windows
+            .get(window)
+            .is_none_or(|pane| self.buffer_is_modified(pane.buffer));
         let forced_switch = matches!(after, AfterAutoWrite::SwitchBuffer { force: true, .. });
         if !current || (!shell && !forced_switch && (!succeeded || modified)) {
             if current && let AfterAutoWrite::Edit(path, ..) = &after {
@@ -681,7 +695,7 @@ impl Editor {
             return self.finish_ex_io(request, false, Vec::new());
         }
         let result = match after {
-            AfterAutoWrite::Quit(window, _) => self
+            AfterAutoWrite::Quit(_) => self
                 .check_quit_hidden_buffers(window)
                 .map(|()| self.finish_window_quit(window, false)),
             AfterAutoWrite::Edit(path, options, silence) => self
@@ -753,6 +767,7 @@ impl Editor {
         silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
         self.write_buffer(
+            self.active_window,
             self.windows[self.active_window].buffer,
             WriteRequest {
                 path,
@@ -767,6 +782,7 @@ impl Editor {
 
     fn write_buffer(
         &mut self,
+        window: crate::WindowId,
         buffer: BufferId,
         write: WriteRequest,
         silence: ExSilence,
@@ -782,7 +798,7 @@ impl Editor {
             append,
         } = write;
         let readonly = self.buffer_options[&buffer]["readonly"] == crate::OptionValue::Bool(true);
-        let current_id = self.windows[self.active_window].buffer;
+        let current_id = self.windows[window].buffer;
         if self.script_ex_active
             && buffer == current_id
             && self.startup_buffer_name(buffer).is_some()
@@ -803,7 +819,7 @@ impl Editor {
                 && self.find_named_buffer(&path) != Some(current_id)
             {
                 let alternate = self.name_buffer(path);
-                self.windows[self.active_window].alternate = Some(alternate);
+                self.windows[window].alternate = Some(alternate);
             }
             return Err(self.write_refusal("E749: empty buffer", silence));
         }
@@ -863,7 +879,7 @@ impl Editor {
             options.format.format = rv_core::FileFormat::Unix;
         }
         if whole && !append {
-            self.run_buffer_script_hook(crate::ScriptEvent::BufWrite, buffer)?;
+            self.run_buffer_script_hook(crate::ScriptEvent::BufWrite, window, buffer)?;
             lines.end = self.buffers[buffer].line_count();
         }
         let snapshot = self.buffers[buffer]
@@ -884,7 +900,7 @@ impl Editor {
         }
         if !same_name && self.cpoptions_contains(b'A') {
             let alternate = self.name_buffer(path.clone());
-            self.windows[self.active_window].alternate = Some(alternate);
+            self.windows[window].alternate = Some(alternate);
         }
         self.pending_save = Some(PendingSave {
             initialized: false,
@@ -911,7 +927,7 @@ impl Editor {
             options: format,
             output_format: options.format.format,
             output_endofline: options.format.endofline,
-            quit,
+            quit_window: quit.then_some(window),
             associate: same_name,
             adopt_name,
             deferred_mark_start: defer_marks.then_some(lines.start),
@@ -980,7 +996,12 @@ impl Editor {
                 lines: None,
                 append: false,
             };
-            match self.write_buffer(buffer, write, ExSilence::MessagesAndErrors) {
+            match self.write_buffer(
+                self.active_window,
+                buffer,
+                write,
+                ExSilence::MessagesAndErrors,
+            ) {
                 Ok(effects) => {
                     let effects = self.configure_file_effects(effects, batch.overrides.clone());
                     let pending = self.pending_save.as_mut().expect("batch save request");
@@ -1061,7 +1082,7 @@ impl Editor {
             output_format: options.format,
             output_endofline: options.endofline,
             options,
-            quit: false,
+            quit_window: None,
             associate: true,
             adopt_name: false,
             deferred_mark_start: None,
@@ -1143,10 +1164,8 @@ impl Editor {
         }
         let mut pending = self.pending_save.take().expect("matching save request");
         let mut batch = pending.batch.take();
-        let window = match pending.after_auto_write {
-            Some(AfterAutoWrite::Quit(window, _)) => window,
-            _ => self.active_window,
-        };
+        let quit = pending.quit_window.is_some();
+        let window = pending.quit_window.unwrap_or(self.active_window);
         let current = self
             .windows
             .get(window)
@@ -1160,7 +1179,7 @@ impl Editor {
                 }
                 succeeded = true;
                 let wrapped_report = pending.command_line_scroll > 0
-                    && !pending.quit
+                    && !quit
                     && !pending.range_opened
                     && pending.prior_output.is_none()
                     && pending.after_auto_write.is_none();
@@ -1211,7 +1230,7 @@ impl Editor {
                         self.startup_write_report = Some(StartupWriteReport {
                             path: pending.path.clone(),
                             details,
-                            quits_after_write: pending.quit,
+                            quits_after_write: quit,
                         });
                     }
                     Some(report)
@@ -1223,7 +1242,7 @@ impl Editor {
                         request,
                         &self.file_report_text(&pending.path),
                         report,
-                        pending.quit,
+                        quit,
                         pending.range_opened,
                     );
                 }
@@ -1307,15 +1326,18 @@ impl Editor {
                 } else {
                     self.clear_message();
                 }
-                if pending.quit && pending.after_auto_write.is_none() && current {
-                    if pending.force || !self.is_modified() || self.current_buffer_is_shared() {
-                        if let Err(error) = self.check_quit_hidden_buffers(self.active_window) {
+                if quit && pending.after_auto_write.is_none() && current {
+                    if pending.force
+                        || !self.buffer_is_modified(pending.buffer)
+                        || self.window_buffer_is_shared(window)
+                    {
+                        if let Err(error) = self.check_quit_hidden_buffers(window) {
                             if pending.silence != crate::ExSilence::MessagesAndErrors {
                                 self.report_text_cursor_message(error);
                             }
                             return self.finish_ex_io(request, false, Vec::new());
                         }
-                        let effects = self.finish_window_quit(self.active_window, false);
+                        let effects = self.finish_window_quit(window, false);
                         return self.finish_ex_io(request, true, effects);
                     }
                     if pending.silence != crate::ExSilence::MessagesAndErrors {
@@ -1372,7 +1394,7 @@ impl Editor {
                     self.startup_write_error = Some(StartupWriteError {
                         diagnostic,
                         opening: None,
-                        quit: pending.quit,
+                        quit,
                     });
                     self.report_text_cursor_message_lines(vec![line]);
                 } else if self.range_confirmation_io == Some(request) {
@@ -1455,7 +1477,7 @@ impl Editor {
                     self.startup_write_error = Some(StartupWriteError {
                         diagnostic,
                         opening,
-                        quit: pending.quit,
+                        quit,
                     });
                 }
                 if pending.silence == crate::ExSilence::Messages {
@@ -1490,7 +1512,7 @@ impl Editor {
                     && self.range_confirmation_io == Some(request)
                     && let Some((_, diagnostic)) = &write_message
                 {
-                    if pending.range_opened && !pending.quit {
+                    if pending.range_opened && !quit {
                         self.overwrite_range_write_question();
                     }
                     self.report_text_cursor_message_lines(vec![self.file_message_line(diagnostic)]);
@@ -1503,7 +1525,7 @@ impl Editor {
                         self.file_message_line(&diagnostic),
                     ];
                     if (directory || opening_error.is_some())
-                        && pending.quit
+                        && quit
                         && let Some(mut prior) = pending.prior_output.take()
                     {
                         prior.lines.extend(messages);
@@ -1535,7 +1557,7 @@ impl Editor {
             };
         }
         if let Some(after) = pending.after_auto_write {
-            return self.finish_autowrite(request, after, succeeded, current);
+            return self.finish_autowrite(request, after, window, succeeded, current);
         }
         if succeeded && let Some(mut prior) = pending.prior_output {
             prior.scroll = Some(if pending.silence == crate::ExSilence::Inherit {

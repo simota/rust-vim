@@ -29,7 +29,6 @@ pub(super) struct FileStatus {
     seen: HashMap<BufferId, ObservedFile>,
     changes: VecDeque<FileChange>,
     prompt: Option<FilePrompt>,
-    reload: Option<(RequestId, usize, WindowId)>,
 }
 
 struct FilePrompt {
@@ -184,39 +183,36 @@ impl Editor {
     }
 
     fn reload_reported_file(&mut self, request: StatRequest) -> Vec<Effect> {
-        let window = if self.windows[self.active_window].buffer == request.buffer {
-            self.active_window
-        } else if let Some((window, _)) = self
-            .windows
-            .iter()
-            .find(|(_, pane)| pane.buffer == request.buffer)
-        {
-            window
-        } else {
+        let Some(window) = self.reload_window(request.buffer, self.active_window) else {
             return Vec::new();
         };
-        let tab = self
-            .tabs
-            .iter()
-            .position(|tab| tab.layout.contains(window))
-            .expect("window tab");
+        let tab = self.window_tab(window).expect("window tab");
         let previous = (self.active_tab, self.active_window);
         (self.active_tab, self.active_window) = (tab, window);
         let effects = self.start_load(request.path, true, None);
         (self.active_tab, self.active_window) = previous;
-        self.file_status.reload = Some((RequestId(self.next_request), tab, window));
+        self.pending_load
+            .as_mut()
+            .expect("started load")
+            .stat_reload_version = Some(self.buffers[request.buffer].version());
         effects
     }
 
-    pub(super) fn file_stat_reload_view(&self, request: RequestId) -> Option<(usize, WindowId)> {
-        self.file_status
-            .reload
-            .and_then(|(expected, tab, window)| (request == expected).then_some((tab, window)))
+    pub(super) fn reload_window(&self, buffer: BufferId, preferred: WindowId) -> Option<WindowId> {
+        if self
+            .windows
+            .get(preferred)
+            .is_some_and(|pane| pane.buffer == buffer)
+        {
+            Some(preferred)
+        } else {
+            self.windows
+                .iter()
+                .find_map(|(id, pane)| (pane.buffer == buffer).then_some(id))
+        }
     }
 
-    pub(super) fn finish_file_stat_reload(&mut self, request: RequestId) {
-        if self.file_stat_reload_view(request).is_some() {
-            self.file_status.reload = None;
-        }
+    pub(super) fn forget_file_observation(&mut self, buffer: BufferId) {
+        self.file_status.seen.remove(&buffer);
     }
 }
