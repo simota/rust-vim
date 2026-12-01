@@ -126,3 +126,47 @@ Peak RSS when opening each 100 MB file and typing 200 keys stayed at 213–214 M
 PTY p99 and maximum input latencies are not statistically distinguishable between the two binaries on this host. Across repeated runs the base binary's own p99 moved by about 1 ms, and single outliers above 8 ms appeared for both binaries. The deterministic instruction counts above are the evidence for the input improvement.
 
 Remaining known costs: the first `$` on the 100 MB single line still takes about 17 s here, because each grapheme goes through several random-access rope lookups (`RopeSlice::byte`) during the first index build. Opening a file still copies the decoded text once (`&str` to `String`) before building the rope.
+
+## Rendering, measuring and editing efficiency pass
+
+Measured on 2026-12-01 on the same kind of shared 4-vCPU Linux VM (rustc 1.97.0; the code also builds with the CI toolchain 1.92.0). Compare only within this section. The base is 8164013. As in the previous pass, the base and optimized binaries ran alternately in each round of `scripts/performance.py`, and per-key instruction counts come from callgrind (`(Ir after 300 keys − Ir after 100 keys) / 200`, 2 MB fixtures, X/Backspace alternating).
+
+Changes:
+
+- Line index and line drawing: a lone printable ASCII byte in a buffer without raw bytes always takes one cell with no head padding, expansion or shaping, so the per-grapheme width/display/expansion/shaping lookups are skipped for it. A test renders the same text with and without a raw byte elsewhere in the buffer (which forces the general path) and compares cells, styles and cursor.
+- Frames: the persistent frame is reset in place instead of being rebuilt with `Frame::new` (1,920 `String` allocations per render on 80×24), and the painter writes text into existing cells instead of allocating a `Cell` per glyph.
+- Short lines (below the index stride) are measured with the index walk instead of the painter, mirroring the painter's cursor column including its zero-width rule; one viewport preparation reuses the measurement of a line it has already measured.
+- `Buffer::line_content` locates a line with one chunk lookup and slices once; `Line::is_char_boundary` checks the chunk holding the byte instead of building an empty slice.
+- UTF-8 files are validated with encoding_rs's SIMD check (same validity rules as `str::from_utf8`).
+- Backspace returns before copying the cursor line when neither 'softtabstop' nor 'smarttab' is set (it copied the whole line on every Backspace).
+- Word motions keep the current `Line` instead of re-slicing the rope for every character.
+
+| Condition (100 MB, PTY) | Base mean / p50 / p99 (ms) | Optimized mean / p50 / p99 (ms) |
+| --- | ---: | ---: |
+| Open ASCII lines (n=20) | 255.4 / 250.5 / 315.8 | 258.2 / 253.1 / 312.9 |
+| Open Unicode lines (n=20) | 339.1 / 342.7 / 376.0 | 265.0 / 264.3 / 295.7 |
+| Open single line (n=20) | 296.2 / 291.1 / 341.0 | 289.4 / 286.5 / 334.8 |
+| Input ASCII start (n=400) | 0.430 / 0.369 / 0.872 | 0.252 / 0.245 / 0.567 |
+| Input ASCII end (n=400) | 0.721 / 0.692 / 1.218 | 0.293 / 0.258 / 0.566 |
+| Input Unicode start (n=400) | 0.361 / 0.345 / 0.558 | 0.213 / 0.185 / 0.370 |
+| Input Unicode end (n=400) | 0.777 / 0.613 / 2.398 | 0.471 / 0.455 / 1.306 |
+| Input single-line start (n=400) | 31.569 / 2.377 / 77.087 | 0.595 / 0.529 / 1.221 |
+| Input single-line end (n=400) | 32.832 / 2.371 / 90.348 | 0.201 / 0.189 / 0.401 |
+| Startup (n=100) | 3.418 / 3.279 / 5.490 | 3.441 / 3.327 / 4.517 |
+
+A separate 500-sample startup comparison (base 3.410 ms, optimized 3.368 ms mean; Mann–Whitney p = 0.79) and a 60-sample ASCII open comparison (253.8 vs 249.4 ms; p = 0.15) found no significant difference. The single-line input rows were bimodal in the base because every Backspace copied the 100 MB line (about 50 ms); their base p50 falls on the boundary between the two modes.
+
+| Per-key instructions (callgrind) | Base | Optimized | Change |
+| --- | ---: | ---: | ---: |
+| ASCII lines, start | 3,673,630 | 1,818,274 | −50.5% |
+| ASCII lines, end | 9,492,407 | 2,802,376 | −70.5% |
+| Unicode lines, start | 2,854,302 | 1,706,774 | −40.2% |
+| Unicode lines, end | 6,641,772 | 3,046,617 | −54.1% |
+| Single line, start | 5,390,232 | 3,003,030 | −44.3% |
+| Single line, end (after `$`) | 4,804,704 | 1,980,825 | −58.8% |
+
+Other operations on the single-line fixture: the first `$` on the 100 MB line fell from 3.7–4.0 s to 0.78–0.91 s; `e`, `b`, `W` and `B` across a 10 MB word fell from 5.5–7.1 s to 1.2–2.0 s. Opening each 100 MB file and typing 200 keys used 0.308 → 0.260 s user CPU (ASCII), 0.388 → 0.272 s (Unicode) and 5.755 → 1.195 s user plus 3.901 → 0.188 s system (single line).
+
+Peak RSS (`ru_maxrss`) for opening the 100 MB ASCII file and typing 200 keys rose from 213.87 to 214.28 MB (+0.19%, 12 runs each). Valgrind massif shows the same peak heap (42,759,603 bytes on a 20 MB file) and 33 kB less allocator overhead. After typing, anonymous memory was 145 kB lower, while file-backed resident pages of the executable were 159 kB higher, consistent with the added fast-path code.
+
+Not changed: undo and `~` on the 100 MB single line still take about 1.5 s, because the edit invalidates the long-line index and the next frame rebuilds it. With 'softtabstop' or 'smarttab' set, Backspace still copies the cursor line, as do Enter with 'autoindent' and Tab with 'expandtab', 'softtabstop' or 'smarttab'. On lines of at least 1,024 bytes the indexed measure puts the cursor one row lower than the scanning painter when it sits on a zero-width shaped character (an alef after lam) at a wrap boundary; short lines follow the painter.
