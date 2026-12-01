@@ -887,7 +887,14 @@ fn draw_line_from(
             base_style
         };
         let metrics = painter.metrics;
-        let cells = metrics.cells(text, byte, &grapheme, native_col);
+        // A lone printable ASCII byte without raw bytes is one cell with no
+        // head padding, expansion or shaping; skip the general lookups.
+        let ascii = !text.has_raw_bytes() && matches!(grapheme.as_bytes(), [b' '..=b'~']);
+        let cells = if ascii {
+            rv_engine::TextCells { width: 1, head: 0 }
+        } else {
+            metrics.cells(text, byte, &grapheme, native_col)
+        };
         if cursor_byte == Some(byte) {
             let offset = if grapheme == "\t" && painter.tab_end {
                 cells.width - 1
@@ -913,7 +920,8 @@ fn draw_line_from(
         }
 
         let native_start = native_col;
-        native_col += if !metrics.fits_on_screen_row(native_col + cells.head, cells.width)
+        native_col += if !ascii
+            && !metrics.fits_on_screen_row(native_col + cells.head, cells.width)
             && !expansion(text, byte, &grapheme)
         {
             1
@@ -935,9 +943,14 @@ fn draw_line_from(
                 painter.paint_tab(spaces);
                 logical_col += spaces;
             } else {
-                let expanded = expansion(text, byte, &grapheme);
-                let display = display(text, byte, grapheme);
-                let width = metrics.ambiwidth.width(&display).max(1) as u16;
+                let expanded = !ascii && expansion(text, byte, &grapheme);
+                let (display, width) = if ascii {
+                    (grapheme, 1)
+                } else {
+                    let display = display(text, byte, grapheme);
+                    let width = metrics.ambiwidth.width(&display).max(1) as u16;
+                    (display, width)
+                };
                 if expanded
                     && (text.raw_utf8_at(byte).is_some() || width > painter.columns() - painter.col)
                 {
