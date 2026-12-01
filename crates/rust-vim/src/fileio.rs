@@ -274,8 +274,13 @@ fn decode_utf8(
     bom: bool,
     bad: rv_engine::BadCharBehavior,
 ) -> Option<(rv_core::ByteText, bool)> {
-    if let Ok(text) = std::str::from_utf8(input) {
-        return Some((text.into(), false));
+    // Same validity rules as `str::from_utf8`, validated with SIMD where the
+    // CPU supports it. Valid input is returned borrowed, so nothing extra is
+    // copied before the conversion below.
+    if let Some(text) =
+        encoding_rs::UTF_8.decode_without_bom_handling_and_without_replacement(input)
+    {
+        return Some((text.as_ref().into(), false));
     }
     let mut text = rv_core::ByteText::from("");
     let mut at = 0;
@@ -938,5 +943,67 @@ mod startup_read_tests {
         };
         assert_eq!(loaded.text.as_str(), "abc");
         assert!(!empty_buffer);
+    }
+}
+
+#[cfg(test)]
+mod decode_utf8_tests {
+    use super::decode_utf8;
+
+    #[test]
+    fn the_valid_utf8_check_accepts_exactly_what_std_accepts() {
+        let mut inputs: Vec<Vec<u8>> = [
+            &b""[..],
+            b"plain ascii\n",
+            "日本語 e\u{301} 😀\t\u{10ffff}\u{feff}".as_bytes(),
+            b"\xc0\x80",         // overlong NUL
+            b"\xc1\xbf",         // overlong ASCII
+            b"\xe0\x80\x80",     // overlong three-byte
+            b"\xed\xa0\x80",     // surrogate
+            b"\xf4\x90\x80\x80", // above U+10FFFF
+            b"\xf8\x88\x80\x80\x80",
+            b"\xfc\x84\x80\x80\x80\x80",
+            b"\xe6\x97", // truncated at the end
+            b"\x80",     // lone continuation
+            b"\xff\xfe",
+        ]
+        .iter()
+        .map(|bytes| bytes.to_vec())
+        .collect();
+        // The same cases past the 64-byte SIMD threshold and at its edges.
+        for prefix in [63, 64, 65, 200] {
+            for case in inputs.clone() {
+                let mut long = "あ".repeat(prefix / 3).into_bytes();
+                long.resize(prefix, b'x');
+                long.extend(&case);
+                long.extend(b"tail");
+                inputs.push(long);
+            }
+        }
+        for input in &inputs {
+            for bom in [false, true] {
+                for bad in [
+                    rv_engine::BadCharBehavior::Keep,
+                    rv_engine::BadCharBehavior::Drop,
+                    rv_engine::BadCharBehavior::Replace(b'?'),
+                ] {
+                    let decoded = decode_utf8(input, bom, bad);
+                    if let Ok(text) = std::str::from_utf8(input) {
+                        let (decoded, replaced) = decoded.expect("valid UTF-8 decodes");
+                        assert_eq!(decoded.as_str(), text);
+                        assert_eq!(decoded.raw_offsets().len(), 0);
+                        assert!(!replaced);
+                    } else {
+                        // Invalid input goes through the byte-preserving fallback.
+                        assert!(
+                            decoded.as_ref().is_none_or(|(text, replaced)| {
+                                *replaced || text.raw_offsets().len() > 0
+                            }),
+                            "{input:?}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }
