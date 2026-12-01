@@ -74,6 +74,13 @@ nnoremap <C-e> $
 nnoremap <C-f> <C-d><C-d>
 nnoremap <C-b> <C-u><C-u>
 
+" Everyday Ex commands: clear search highlighting, walk and list buffers
+nnoremap <Space>h :nohlsearch<CR>
+nnoremap <Space>b :ls<CR>
+nnoremap [b :bprevious<CR>
+nnoremap ]b :bnext<CR>
+nnoremap <Space>d :bdelete<CR>
+
 " LSP commands (with the lsp feature and RUST_VIM_LSP_SERVER set)
 nnoremap <Space>gd :lspdefinition<CR>
 nnoremap <Space>k :lsphover<CR>

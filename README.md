@@ -17,6 +17,8 @@ Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/pro
 
 After M5 the everyday command vocabulary was added ([plan and results](docs/everyday-vocabulary-plan.md)): `f` `F` `t` `T` `;` `,`, `E` `ge` `gE`, `%`, `*` `#`, `H` `M` `L`, `{` `}`, `Ctrl-F` `Ctrl-B` `Ctrl-E` `Ctrl-Y` and the `z` scroll commands, `>` `<`, `Ctrl-A` `Ctrl-X`, `gv`, `gi`, `R`, Visual `o` `J` `~` `U` `r` `p`, the `iW` `i'` `` i` `` `i[` `i{` `i<` `ip` text objects (and their `a` forms), `autoindent`, Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O`, `softtabstop`/`smarttab`, and keyword completion with `Ctrl-N`/`Ctrl-P` and a candidate menu.
 
+The everyday Ex commands followed: `:sort` (with `!`, `i`, `n`, `x`, `o`, `b`, `f`, `u`, `r` and `/pattern/`), `:join`, `:>` and `:<`, `:retab`, `:mark`/`:k` and `:delmarks`, `:nohlsearch`, the listings `:registers`/`:display`, `:marks` and `:ls`/`:buffers`/`:files`, buffer navigation `:bnext`, `:bprevious`/`:bNext`, `:bfirst`/`:brewind`, `:blast` and `:bdelete`, `:xit`/`:exit`, `:update`, `:qall`/`:quitall`, and the window commands `:new`, `:vnew`, `:close`, `:only`, `:tabclose` and `:tabonly`.
+
 | Milestone | Contents |
 | --- | --- |
 | M0 Foundation | Workspace, `Editor` event loop, differential test harness |
@@ -125,6 +127,7 @@ The everyday vocabulary has its own comparisons, which use the `vim` on `PATH` a
 cargo build -p rust-vim --examples
 python3 scripts/differential-everyday.py      # 7,600+ key sequences: text, cursor, registers, marks
 python3 scripts/pty-everyday.py               # a real-terminal editing session: saved bytes, scrolling, completion menu
+python3 scripts/differential-everyday-ex.py   # 670+ :sort, :join, :>, :<, :retab, :mark, :delmarks sequences, undo included
 ```
 
 For a quick local check without the reference Vim:
