@@ -273,8 +273,47 @@ struct Lexer<'a> {
     case: Case,
     upper: bool,
     string_mode: bool,
+    /// 'isfname' for `\f`/`\F`; `None` keeps them unsupported.
+    filename: Option<rv_core::KeywordSet>,
 }
 impl Lexer<'_> {
+    /// `\f` (or `\F` without digits): the 'isfname' bytes plus every
+    /// character from U+0100, as `:help 'isfname'` documents.
+    fn filename_class(&self, c: char, newline: bool) -> Option<Expr> {
+        let set = self.filename?;
+        let mut items = Vec::new();
+        let mut start: Option<u32> = None;
+        for code in 1..=256u32 {
+            let member = code < 256
+                && set.contains(char::from_u32(code).expect("Latin1"))
+                && !(c == 'F' && (0x30..=0x39).contains(&code));
+            match (member, start) {
+                (true, None) => start = Some(code),
+                (false, Some(first)) => {
+                    let last = code - 1;
+                    let (first, last) = (
+                        char::from_u32(first).expect("Latin1"),
+                        char::from_u32(last).expect("Latin1"),
+                    );
+                    items.push(if first == last {
+                        ClassItem::Char(first)
+                    } else {
+                        ClassItem::Range(first, last)
+                    });
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        items.push(ClassItem::Range('\u{100}', char::MAX));
+        Some(Expr::Class {
+            negated: false,
+            items,
+            newline,
+            case_sensitive: true,
+            native_width: None,
+        })
+    }
     fn native_literal(&mut self, value: rv_core::NativeCodepoint, start: usize) -> Token {
         let source = self.native.as_ref().expect("Native source");
         let original = source.original(start);
@@ -900,6 +939,9 @@ impl Lexer<'_> {
                             '[' => self.class(true)?,
                             '^' => Expr::StartLine,
                             '$' => Expr::EndLine,
+                            'f' | 'F' if self.filename.is_some() => {
+                                self.filename_class(c, true).expect("filename set")
+                            }
                             c => self.builtin(c, true).ok_or_else(|| {
                                 if "fFiIkKpPZ".contains(c) {
                                     self.unsupported("未対応の_構文です")
@@ -923,6 +965,12 @@ impl Lexer<'_> {
                     }
                     c if self.builtin(c, false).is_some() => {
                         emit!(Token::Atom(self.builtin(c, false).unwrap()));
+                        continue;
+                    }
+                    'f' | 'F' if self.filename.is_some() => {
+                        emit!(Token::Atom(
+                            self.filename_class(c, false).expect("filename set")
+                        ));
                         continue;
                     }
                     'f' | 'F' | 'i' | 'I' | 'k' | 'K' | 'p' | 'P' | 'Z' => {
@@ -1262,7 +1310,15 @@ pub fn parse_string_text(pattern: &rv_core::ByteText) -> Result<Ast, Error> {
     }
 }
 pub(super) fn parse_mode(pattern: &str, string_mode: bool, magic: bool) -> Result<Ast, Error> {
-    parse_source(pattern, string_mode, magic, None)
+    parse_source(pattern, string_mode, magic, None, None)
+}
+pub(super) fn parse_mode_with_filename(
+    pattern: &str,
+    string_mode: bool,
+    magic: bool,
+    filename: Option<rv_core::KeywordSet>,
+) -> Result<Ast, Error> {
+    parse_source(pattern, string_mode, magic, None, filename)
 }
 pub(super) fn parse_text_mode(
     pattern: &rv_core::ByteText,
@@ -1274,6 +1330,7 @@ pub(super) fn parse_text_mode(
         string_mode,
         magic,
         Some(crate::pattern_source::PatternSource::new(pattern)),
+        None,
     )
 }
 fn parse_source<'a>(
@@ -1281,6 +1338,7 @@ fn parse_source<'a>(
     string_mode: bool,
     magic: bool,
     native: Option<crate::pattern_source::PatternSource<'a>>,
+    filename: Option<rv_core::KeywordSet>,
 ) -> Result<Ast, Error> {
     let mut lexer = Lexer {
         text: pattern,
@@ -1290,6 +1348,7 @@ fn parse_source<'a>(
         case: Case::Options,
         upper: false,
         string_mode,
+        filename,
     };
     let (tokens, offsets) = lexer.tokens()?;
     let mut parser = Parser {

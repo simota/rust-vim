@@ -289,7 +289,8 @@ impl Editor {
             self.range_confirmation_deferred = None;
         }
         let message = self.message.clone();
-        let effects = self.drain_input();
+        let mut effects = self.finish_quickfix_program();
+        effects.extend(self.drain_input());
         if self.message.is_none() {
             self.message = message;
         }

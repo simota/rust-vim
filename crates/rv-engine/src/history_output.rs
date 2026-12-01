@@ -170,6 +170,10 @@ enum EditedBodyRestore {
 pub struct HistoryOutput {
     display_identity: Rc<()>,
     starts_on_blank_screen: bool,
+    /// The screen behind the output was cleared and not redrawn (the
+    /// output of a shell command was acknowledged): the lines stay at the
+    /// bottom of an empty screen.
+    pub(crate) ends_on_blank_screen: bool,
     pub(super) opening_file_report: bool,
     kept_message: Option<String>,
     kept_text_message: Option<rv_core::ByteText>,
@@ -193,7 +197,7 @@ pub struct HistoryOutput {
     print_newlines: bool,
     print_cursor: Option<(usize, usize)>,
     undolist: bool,
-    continuing_ex_output: bool,
+    pub(crate) continuing_ex_output: bool,
     screen_changes: Vec<HistoryScreenChange>,
     track_screen_changes: bool,
     positioned_replay: Option<PositionedReplay>,
@@ -291,6 +295,9 @@ impl HistoryOutput {
     }
     pub fn starts_on_blank_screen(&self) -> bool {
         self.starts_on_blank_screen
+    }
+    pub fn ends_on_blank_screen(&self) -> bool {
+        self.ends_on_blank_screen
     }
     pub fn opening_file_report(&self) -> bool {
         self.opening_file_report
@@ -1070,6 +1077,7 @@ impl HistoryOutput {
         Self {
             display_identity: Rc::new(()),
             starts_on_blank_screen: false,
+            ends_on_blank_screen: false,
             opening_file_report: false,
             kept_message: None,
             kept_text_message: None,
@@ -1443,6 +1451,9 @@ impl Editor {
         if !std::mem::take(&mut output.continuing_ex_output) && !output.retains_visible_body() {
             return Vec::new();
         }
+        if output.ends_on_blank_screen {
+            self.quickfix.blank_output_carry = true;
+        }
         output.message_lines().map_or_else(
             || output.raw_lines().iter().cloned().map(Into::into).collect(),
             |lines| lines.to_vec(),
@@ -1690,6 +1701,11 @@ impl Editor {
             self.ambiwidth(),
             self.message_paging_enabled(),
         ));
+        if std::mem::take(&mut self.quickfix.blank_output_carry) {
+            // The output continues one shown on the cleared screen after
+            // :make (see `settle_quickfix_jump()`).
+            self.history_output.as_mut().unwrap().ends_on_blank_screen = true;
+        }
         if print {
             let output = self.history_output.as_mut().unwrap();
             output.print_newlines = true;

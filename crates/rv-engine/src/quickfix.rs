@@ -1,0 +1,1150 @@
+//! The quickfix list: `errorformat` parsing, navigation and the commands
+//! that fill it.
+
+pub mod errorformat;
+
+pub use errorformat::{ErrorFormat, QuickfixEntry, QuickfixFs, parse_lines, split_error_lines};
+
+use crate::{BufferId, Editor, Effect, MessageLine, Pos, RequestId};
+use std::path::PathBuf;
+
+/// Where an error list is read from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QuickfixSource {
+    /// An error file (`:cfile`, the output of `:make`/`:grep`).
+    File {
+        path: PathBuf,
+        /// Delete the file after reading it (the temporary file of `:make`).
+        remove: bool,
+    },
+    /// Lines of a buffer (`:cbuffer`).
+    Lines(Vec<String>),
+}
+
+/// One entry of the quickfix list, with its file turned into a buffer.
+#[derive(Clone, Debug)]
+struct Item {
+    buffer: Option<BufferId>,
+    module: String,
+    lnum: usize,
+    end_lnum: usize,
+    col: usize,
+    end_col: usize,
+    vcol: bool,
+    pattern: String,
+    nr: i64,
+    kind: u8,
+    text: String,
+    valid: bool,
+}
+
+struct PendingRead {
+    request: RequestId,
+    jump: bool,
+    force: bool,
+    /// Read after `:make`/`:grep`; whether the buffer was written first.
+    after_program: Option<bool>,
+}
+
+struct PendingJump {
+    target: BufferId,
+    index: usize,
+    old_index: usize,
+    origin: (BufferId, usize),
+    after_program: Option<bool>,
+}
+
+/// A `:make` or `:grep` whose shell command is running.
+struct PendingProgram {
+    command: std::ffi::OsString,
+    temp: PathBuf,
+    grep: bool,
+    jump: bool,
+    wrote: bool,
+    previous_shell_command: Option<std::ffi::OsString>,
+}
+
+#[derive(Default)]
+pub(crate) struct QuickfixState {
+    pending_program: Option<PendingProgram>,
+    jump_after_program: Option<bool>,
+    /// The next message output continues one on a cleared screen.
+    pub(crate) blank_output_carry: bool,
+    /// The `[Quickfix List]` buffer, once a quickfix window was opened.
+    window_buffer: Option<BufferId>,
+    temp_directory: Option<PathBuf>,
+    temp_counter: u64,
+    items: Vec<Item>,
+    /// 1-based index of the current entry; 0 when the list is empty.
+    index: usize,
+    nonevalid: bool,
+    pending_read: Option<PendingRead>,
+    pending_jump: Option<PendingJump>,
+}
+
+/// How `:cc`, `:cnext` and friends move through the list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuickfixMove {
+    /// `:cc N` (0: the current entry), `:crewind`, `:cfirst`, `:clast`.
+    Number(usize),
+    Next,
+    Previous,
+    NextFile,
+    PreviousFile,
+}
+
+pub const E42: &str = "E42: No Errors";
+pub const E553: &str = "E553: No more items";
+
+impl QuickfixState {
+    pub(crate) fn read_pending(&self) -> bool {
+        self.pending_read.is_some()
+    }
+}
+
+fn type_label(kind: u8, nr: i64) -> String {
+    let label = match kind {
+        b'W' | b'w' => " warning".to_owned(),
+        b'I' | b'i' => " info".to_owned(),
+        b'N' | b'n' => " note".to_owned(),
+        b'E' | b'e' => " error".to_owned(),
+        0 if nr > 0 => " error".to_owned(),
+        0 | 1 => String::new(),
+        c => format!(" {}", char::from(c)),
+    };
+    if nr <= 0 {
+        label
+    } else {
+        format!("{label} {nr:3}")
+    }
+}
+
+/// Vim's `qf_fmt_text()`: a newline and the blanks after it become one space.
+fn format_text(text: &str) -> String {
+    let mut out = String::new();
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\n' {
+            out.push(' ');
+            while chars
+                .next_if(|&c| c == ' ' || c == '\t' || c == '\n')
+                .is_some()
+            {}
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn skip_white(text: &str) -> &str {
+    text.trim_start_matches([' ', '\t'])
+}
+
+impl Editor {
+    /// The private directory for temporary files (Vim's `vim_tempname()`),
+    /// created by the host.
+    pub fn set_temp_directory(&mut self, directory: PathBuf) {
+        self.quickfix.temp_directory = Some(directory);
+    }
+
+    /// The command line `:make`/`:grep` would run for `arguments`: the
+    /// program option with `$*` replaced, or followed by a space and the
+    /// arguments (Vim's `replace_makeprg()`).
+    pub fn quickfix_program_text(&self, grep: bool, arguments: &str) -> String {
+        let program = self.quickfix_option(if grep { "grepprg" } else { "makeprg" });
+        let arguments = skip_white(arguments);
+        if program.contains("$*") {
+            program.replace("$*", arguments)
+        } else {
+            format!("{program} {arguments}")
+        }
+    }
+
+    /// Run `:make`/`:grep` with its expanded command line: through the
+    /// shell with 'shellpipe' into a temporary file, then read the file with
+    /// 'errorformat' (or 'grepformat') and, without `!`, jump to the first
+    /// entry (Vim's `ex_make()`).
+    pub fn run_quickfix_program(
+        &mut self,
+        grep: bool,
+        command: &std::ffi::OsStr,
+        force: bool,
+        silence: crate::ExSilence,
+    ) -> Result<Vec<Effect>, String> {
+        use std::os::unix::ffi::{OsStrExt, OsStringExt};
+        let directory = self
+            .quickfix
+            .temp_directory
+            .clone()
+            .ok_or("E482: Can't create file for the error list")?;
+        self.quickfix.temp_counter += 1;
+        let temp = directory.join(self.quickfix.temp_counter.to_string());
+        let mut full = command.as_bytes().to_vec();
+        let pipe = self.quickfix_option("shellpipe");
+        if !pipe.is_empty() {
+            let temp_bytes = temp.as_os_str().as_bytes();
+            let mut placeholder = None;
+            let bytes = pipe.as_bytes();
+            let mut at = 0;
+            while at < bytes.len() {
+                if bytes[at] == b'%' && bytes.get(at + 1) == Some(&b's') {
+                    placeholder = Some(at);
+                    break;
+                }
+                at += if bytes[at] == b'%' && bytes.get(at + 1) == Some(&b'%') {
+                    2
+                } else {
+                    1
+                };
+            }
+            if let Some(at) = placeholder {
+                full.push(b' ');
+                full.extend(bytes[..at].to_vec().replace_percent());
+                full.extend_from_slice(temp_bytes);
+                full.extend(bytes[at + 2..].to_vec().replace_percent());
+            } else {
+                full.push(b' ');
+                full.extend_from_slice(bytes);
+                full.push(b' ');
+                full.extend_from_slice(temp_bytes);
+            }
+        }
+        let command = std::ffi::OsString::from_vec(full);
+        // `:make` runs its command as is; `start_shell()` would replace `!`
+        // with the previous command, so quote each one.
+        let mut quoted = Vec::new();
+        for &byte in command.as_bytes() {
+            if byte == b'!' {
+                quoted.push(b'\\');
+            }
+            quoted.push(byte);
+        }
+        let wrote = self.is_modified()
+            && (self.autowrite_all()
+                || self.option("autowrite") == Some(&crate::OptionValue::Bool(true)));
+        self.quickfix.pending_program = Some(PendingProgram {
+            command: command.clone(),
+            temp,
+            grep,
+            jump: !force,
+            wrote,
+            previous_shell_command: self.last_shell_command.clone(),
+        });
+        let result = self.execute_shell_os_with_silence(
+            &std::ffi::OsString::from_vec(quoted),
+            None,
+            silence,
+        );
+        if result.is_err() {
+            self.quickfix.pending_program = None;
+        }
+        result
+    }
+
+    /// Called when a plain shell command finished: read the error list of a
+    /// `:make`/`:grep` that ran it.
+    pub(super) fn finish_quickfix_program(&mut self) -> Vec<Effect> {
+        let Some(program) = self.quickfix.pending_program.as_ref() else {
+            return Vec::new();
+        };
+        if self.last_shell_command.as_ref() != Some(&program.command) {
+            return Vec::new();
+        }
+        let program = self.quickfix.pending_program.take().expect("program");
+        self.last_shell_command = program.previous_shell_command;
+        let effects = self
+            .read_quickfix(
+                QuickfixSource::File {
+                    path: program.temp,
+                    remove: true,
+                },
+                if program.grep {
+                    "grepformat"
+                } else {
+                    "errorformat"
+                },
+                program.jump,
+                false,
+            )
+            .unwrap_or_default();
+        if let Some(pending) = self.quickfix.pending_read.as_mut() {
+            pending.after_program = Some(program.wrote);
+        }
+        effects
+    }
+
+    fn quickfix_option(&self, name: &str) -> String {
+        match self.option(name) {
+            Some(crate::OptionValue::Str(value)) => value.to_string_lossy().into_owned(),
+            _ => String::new(),
+        }
+    }
+
+    /// Start reading an error list. With `jump` the first entry is shown
+    /// when the list arrives (`:cfile`, `:cbuffer`, `:make`).
+    pub fn read_quickfix(
+        &mut self,
+        source: QuickfixSource,
+        format_option: &str,
+        jump: bool,
+        force: bool,
+    ) -> Result<Vec<Effect>, String> {
+        if self.quickfix.pending_read.is_some() {
+            return Err("前のコマンドの完了をお待ちください".into());
+        }
+        let errorformat = self.quickfix_option(format_option);
+        let isfname = self.quickfix_option("isfname");
+        self.next_request = self
+            .next_request
+            .checked_add(1)
+            .expect("request ID overflow");
+        let request = RequestId(self.next_request);
+        self.quickfix.pending_read = Some(PendingRead {
+            request,
+            jump,
+            force,
+            after_program: None,
+        });
+        Ok(vec![Effect::ReadQuickfix {
+            request,
+            source,
+            errorformat,
+            isfname,
+            directory: self.working_directory.clone().unwrap_or_default(),
+        }])
+    }
+
+    pub fn quickfix_read_request(&self) -> Option<RequestId> {
+        self.quickfix
+            .pending_read
+            .as_ref()
+            .map(|pending| pending.request)
+    }
+
+    /// Run the rest of an Ex line after the error list has been read.
+    pub fn defer_ex_after_quickfix(
+        &mut self,
+        request: RequestId,
+        command: rv_core::ByteText,
+    ) -> Result<(), String> {
+        if self.quickfix_read_request() != Some(request) {
+            return Err("Exの継続をquickfix要求へ結び付けられません".into());
+        }
+        self.defer_ex_after_request(request, command)
+    }
+
+    pub(super) fn finish_quickfix_read(
+        &mut self,
+        request: RequestId,
+        result: Result<Vec<QuickfixEntry>, String>,
+    ) -> Vec<Effect> {
+        if self
+            .quickfix
+            .pending_read
+            .as_ref()
+            .is_none_or(|pending| pending.request != request)
+        {
+            return Vec::new();
+        }
+        let pending = self.quickfix.pending_read.take().expect("pending read");
+        let mut effects = Vec::new();
+        let succeeded = match result {
+            Ok(entries) => {
+                self.set_quickfix_list(entries);
+                if pending.jump && !self.quickfix.items.is_empty() {
+                    self.quickfix.jump_after_program = pending.after_program;
+                    let jump = self.quickfix_jump(QuickfixMove::Number(0), pending.force);
+                    self.quickfix.jump_after_program = None;
+                    match jump {
+                        Ok(jump) => effects = jump,
+                        Err(message) => self.report_text_cursor_message(message),
+                    }
+                }
+                true
+            }
+            Err(message) => {
+                if !message.is_empty() {
+                    self.report_text_cursor_message(message);
+                }
+                false
+            }
+        };
+        if let Some(load) = effects.iter().find_map(|effect| match effect {
+            Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
+                Some(*request)
+            }
+            _ => None,
+        }) {
+            self.transfer_ex_after_autowrite(request, load);
+            return effects;
+        }
+        let mut effects = self.finish_ex_io(request, succeeded, effects);
+        effects.extend(self.drain_input());
+        effects
+    }
+
+    fn set_quickfix_list(&mut self, entries: Vec<QuickfixEntry>) {
+        let directory = self.working_directory.clone();
+        let mut items = Vec::with_capacity(entries.len());
+        for entry in entries {
+            let buffer = entry.filename.map(|name| {
+                // Keep names relative to the working directory, as `:edit`
+                // does, so that listings show them like Vim's short names.
+                let path = match &directory {
+                    Some(directory) if name.is_absolute() => {
+                        let name = crate::quickfix::normalize(&name);
+                        name.strip_prefix(directory)
+                            .map_or(name.clone(), PathBuf::from)
+                    }
+                    _ => crate::quickfix::normalize(&name),
+                };
+                let existing = self.find_named_buffer(&path);
+                existing.unwrap_or_else(|| {
+                    let id = self.name_buffer(path);
+                    self.unlisted_buffers.insert(id);
+                    id
+                })
+            });
+            items.push(Item {
+                buffer,
+                module: entry.module,
+                lnum: entry.lnum,
+                end_lnum: entry.end_lnum,
+                col: entry.col,
+                end_col: entry.end_col,
+                vcol: entry.vcol,
+                pattern: entry.pattern,
+                nr: entry.nr,
+                kind: entry.kind,
+                text: entry.text,
+                valid: entry.valid,
+            });
+        }
+        let first_valid = items.iter().position(|item| item.valid);
+        self.quickfix.nonevalid = first_valid.is_none();
+        self.quickfix.index = if items.is_empty() {
+            0
+        } else {
+            first_valid.map_or(1, |at| at + 1)
+        };
+        self.quickfix.items = items;
+        self.quickfix.pending_jump = None;
+        self.refresh_quickfix_buffer();
+    }
+
+    /// `:cc`, `:cnext`, `:cprevious`, `:cnfile`, `:cpfile`, ... (`qf_jump()`).
+    pub fn quickfix_jump(
+        &mut self,
+        movement: QuickfixMove,
+        force: bool,
+    ) -> Result<Vec<Effect>, String> {
+        if self.quickfix.items.is_empty() {
+            return Err(E42.into());
+        }
+        let old_index = self.quickfix.index;
+        let index = match movement {
+            QuickfixMove::Number(0) => old_index,
+            QuickfixMove::Number(number) => number.clamp(1, self.quickfix.items.len()),
+            QuickfixMove::Next | QuickfixMove::NextFile => {
+                self.nth_valid_entry(1, true, movement == QuickfixMove::NextFile)?
+            }
+            QuickfixMove::Previous | QuickfixMove::PreviousFile => {
+                self.nth_valid_entry(1, false, movement == QuickfixMove::PreviousFile)?
+            }
+        };
+        self.quickfix_jump_to(index, old_index, force)
+    }
+
+    /// `:cnext N` and friends: `count` steps, stopping early without an
+    /// error once at least one step was taken (`get_nth_valid_entry()`).
+    pub fn quickfix_step(
+        &mut self,
+        movement: QuickfixMove,
+        count: usize,
+        force: bool,
+    ) -> Result<Vec<Effect>, String> {
+        if self.quickfix.items.is_empty() {
+            return Err(E42.into());
+        }
+        let (forward, file) = match movement {
+            QuickfixMove::Number(_) => return self.quickfix_jump(movement, force),
+            QuickfixMove::Next => (true, false),
+            QuickfixMove::NextFile => (true, true),
+            QuickfixMove::Previous => (false, false),
+            QuickfixMove::PreviousFile => (false, true),
+        };
+        let old_index = self.quickfix.index;
+        let index = self.nth_valid_entry(count.max(1), forward, file)?;
+        self.quickfix_jump_to(index, old_index, force)
+    }
+
+    fn nth_valid_entry(&self, count: usize, forward: bool, file: bool) -> Result<usize, String> {
+        let items = &self.quickfix.items;
+        let mut index = self.quickfix.index;
+        for step in 0..count {
+            let old_buffer = items[index - 1].buffer;
+            let mut at = index;
+            let found = loop {
+                if forward {
+                    if at == items.len() {
+                        break None;
+                    }
+                    at += 1;
+                } else {
+                    if at == 1 {
+                        break None;
+                    }
+                    at -= 1;
+                }
+                let item = &items[at - 1];
+                if (!self.quickfix.nonevalid && !item.valid) || (file && item.buffer == old_buffer)
+                {
+                    continue;
+                }
+                break Some(at);
+            };
+            match found {
+                Some(at) => index = at,
+                None if step == 0 => return Err(E553.into()),
+                None => break,
+            }
+        }
+        Ok(index)
+    }
+
+    fn quickfix_jump_to(
+        &mut self,
+        index: usize,
+        old_index: usize,
+        force: bool,
+    ) -> Result<Vec<Effect>, String> {
+        self.quickfix.index = index;
+        let item = self.quickfix.items[index - 1].clone();
+        if self.is_quickfix_buffer(self.windows[self.active_window].buffer) {
+            // Without a file there is nowhere to go, but the index moves.
+            if item.buffer.is_none() {
+                self.sync_quickfix_windows();
+                return Ok(Vec::new());
+            }
+            self.leave_quickfix_window();
+        }
+        let window = self.active_window;
+        let current = self.windows[window].buffer;
+        let jump = PendingJump {
+            target: item.buffer.unwrap_or(current),
+            index,
+            old_index,
+            origin: (current, self.windows[window].cursor.line),
+            after_program: self.quickfix.jump_after_program,
+        };
+        if let Some(target) = item.buffer.filter(|&target| target != current) {
+            match self.quickfix_switch_buffer(target, force) {
+                Ok(effects) => {
+                    self.quickfix.pending_jump = Some(jump);
+                    self.settle_quickfix_jump();
+                    return Ok(effects);
+                }
+                Err(message) => {
+                    self.quickfix.index = old_index;
+                    return Err(message);
+                }
+            }
+        }
+        self.set_pcmark();
+        self.quickfix.pending_jump = Some(jump);
+        self.settle_quickfix_jump();
+        Ok(Vec::new())
+    }
+
+    /// Vim's `getfile()` for a quickfix jump: with `!` the changes of the
+    /// current buffer are discarded unless 'hidden' keeps it.
+    fn quickfix_switch_buffer(
+        &mut self,
+        target: BufferId,
+        force: bool,
+    ) -> Result<Vec<Effect>, String> {
+        if self.pending_load.is_some() || self.pending_save.is_some() {
+            return Err("ファイルのI/O完了をお待ちください".into());
+        }
+        let silence = crate::ExSilence::Inherit.with_parent(self.ex_silence());
+        let discard =
+            self.is_modified() && !self.current_buffer_is_shared() && !self.keep_hidden_buffers();
+        if discard && !force {
+            return self.switch_buffer(target, false, silence);
+        }
+        if matches!(self.mode, crate::Mode::Visual { .. }) {
+            self.leave_visual();
+        }
+        let effects = self.enter_buffer_discarding(target, silence, discard)?;
+        Ok(self.configure_file_effects(effects, crate::FileIoOptions::default()))
+    }
+
+    /// Finish a jump once its buffer is shown: place the cursor like
+    /// `qf_jump_goto_line()` and print `(N of M): text`.
+    pub(super) fn settle_quickfix_jump(&mut self) {
+        if self.history_output.is_none() && !self.command_is_pending() {
+            self.quickfix.blank_output_carry = false;
+        }
+        let Some(jump) = self.quickfix.pending_jump.as_ref() else {
+            return;
+        };
+        let current = self.windows[self.active_window].buffer;
+        if current != jump.target {
+            if self.pending_load.is_none() && self.pending_save.is_none() {
+                // The switch failed (or was refused after an autowrite).
+                if self.quickfix.index == jump.index {
+                    self.quickfix.index = jump.old_index;
+                }
+                self.quickfix.pending_jump = None;
+            }
+            return;
+        }
+        if self.pending_load.is_some() {
+            return;
+        }
+        let jump = self.quickfix.pending_jump.take().expect("pending jump");
+        let Some(item) = self.quickfix.items.get(jump.index - 1).cloned() else {
+            return;
+        };
+        self.relist_buffer(jump.target);
+        self.quickfix_goto_line(&item);
+        if self.sync_quickfix_windows() {
+            // The window shows the entry; Vim prints no message then.
+            return;
+        }
+        let total = self.quickfix.items.len();
+        let message = format!(
+            "({} of {}){}: {}",
+            jump.index,
+            total,
+            type_label(item.kind, item.nr),
+            format_text(skip_white(&item.text))
+        );
+        let display = crate::format_native_message(message.as_bytes(), false)
+            .display()
+            .to_owned();
+        let display = if self.short_message(b'T') {
+            let room = usize::from(self.message_footer_columns().saturating_sub(1));
+            crate::native_message::truncate_native_message(
+                display.as_bytes(),
+                room,
+                self.ambiwidth(),
+            )
+            .as_str()
+            .to_owned()
+        } else {
+            display
+        };
+        // After the shell output of :make, Vim has not redrawn the screen
+        // yet when the cursor stays put (the message scrolls) or when the
+        // autowrite report scrolled before the command: the message then
+        // waits for Enter below the cleared screen.
+        let moved = (current, self.windows[self.active_window].cursor.line) != jump.origin;
+        // Commands after it on the line add their output below it.
+        let continued = self.input.has_ex_continuation();
+        if let Some(wrote) = jump.after_program
+            && (wrote || !moved || continued)
+        {
+            self.show_message_output(vec![display]);
+            if let Some(output) = self.history_output.as_mut() {
+                output.ends_on_blank_screen = true;
+                output.continuing_ex_output = continued;
+            }
+        } else {
+            self.report_text_cursor_message(display);
+        }
+    }
+
+    fn quickfix_goto_line(&mut self, item: &Item) {
+        self.clear_ex_line_context();
+        let buffer = self.buffer();
+        if !item.pattern.is_empty() {
+            let options = rv_regex::CompileOptions {
+                ignore_case: self.option("ignorecase") == Some(&crate::OptionValue::Bool(true)),
+                smart_case: self.option("smartcase") == Some(&crate::OptionValue::Bool(true)),
+                ..Default::default()
+            };
+            if let Ok(regex) = rv_regex::Regex::compile(&item.pattern, options)
+                && let Ok(Some(found)) = regex.find(&buffer.snapshot(), 0, None)
+            {
+                let pos = buffer.byte_to_pos(found.range.start).unwrap_or_default();
+                self.set_cursor(pos);
+                self.windows[self.active_window].desired_column = None;
+                self.clamp_normal_cursor();
+            }
+            return;
+        }
+        let mut line = self.windows[self.active_window].cursor.line;
+        if item.lnum > 0 {
+            line = item.lnum.min(buffer.line_count()) - 1;
+        }
+        if item.col > 0 {
+            if item.vcol {
+                self.set_cursor(Pos { line, byte: 0 });
+                self.execute_motion(
+                    crate::Motion::Column,
+                    Some(u32::try_from(item.col).unwrap_or(u32::MAX)),
+                );
+            } else {
+                let len = buffer.line_content(line).map_or(0, |text| text.len_bytes());
+                let byte = (item.col - 1).min(len);
+                let pos = buffer.editing_floor_pos(Pos { line, byte });
+                self.set_cursor(pos);
+            }
+            self.windows[self.active_window].desired_column = None;
+            self.clamp_normal_cursor();
+        } else {
+            self.first_non_blank(line);
+        }
+    }
+
+    /// `:clist[!] [range]`.
+    pub fn list_quickfix(
+        &mut self,
+        arguments: &str,
+        all: bool,
+        output: &mut Vec<MessageLine>,
+    ) -> Result<(), String> {
+        if self.quickfix.items.is_empty() {
+            return Err(E42.into());
+        }
+        let initial = output.len();
+        let total = i64::try_from(self.quickfix.items.len()).unwrap_or(i64::MAX);
+        let mut rest = skip_white(arguments);
+        let plus = rest.starts_with('+');
+        if plus {
+            rest = &rest[1..];
+        }
+        let (mut first, mut last) = (1i64, -1i64);
+        let trailing = || format!("E488: Trailing characters: {arguments}");
+        if !list_range(&mut rest, &mut first, &mut last) || !rest.is_empty() {
+            return Err(trailing());
+        }
+        if plus {
+            let current = i64::try_from(self.quickfix.index).unwrap_or(i64::MAX);
+            last = current + first;
+            first = current;
+        } else {
+            if first < 0 {
+                first = if -first > total { 0 } else { first + total + 1 };
+            }
+            if last < 0 {
+                last = if -last > total { 0 } else { last + total + 1 };
+            }
+        }
+        let all = all || self.quickfix.nonevalid;
+        // Every entry starts on a new line, so the typed command stays
+        // visible above the listing (as for `:set all`).
+        if output.is_empty()
+            && !self.global_is_active()
+            && self.input_context().is_some()
+            && let Some(echo) = self.take_option_listing_echo()
+        {
+            output.push(echo);
+        }
+        let echo_lines = output.len();
+        for (at, item) in self.quickfix.items.iter().enumerate() {
+            let number = i64::try_from(at + 1).unwrap_or(i64::MAX);
+            if !(item.valid || all) || number < first || number > last {
+                continue;
+            }
+            let name = item.buffer.and_then(|buffer| {
+                self.buffer_number(buffer)
+                    .and_then(|number| self.buffer_name_by_number(number))
+                    .map(|path| {
+                        self.format_status_file_name(Some(path))
+                            .to_string_lossy()
+                            .into_owned()
+                    })
+            });
+            let mut line = if !item.module.is_empty() {
+                format!("{number:2} {}", item.module)
+            } else if let Some(name) = &name {
+                format!("{number:2} {name}")
+            } else {
+                format!("{number:2}")
+            };
+            if item.lnum != 0 {
+                line.push(':');
+                line.push_str(&item.lnum.to_string());
+                if item.end_lnum > 0 && item.lnum != item.end_lnum {
+                    line.push_str(&format!("-{}", item.end_lnum));
+                }
+                if item.col > 0 {
+                    line.push_str(&format!(" col {}", item.col));
+                    if item.end_col > 0 && item.col != item.end_col {
+                        line.push_str(&format!("-{}", item.end_col));
+                    }
+                }
+            }
+            line.push_str(&type_label(item.kind, item.nr));
+            line.push(':');
+            if !item.pattern.is_empty() {
+                line.push_str(&format_text(&item.pattern));
+                line.push(':');
+            }
+            line.push(' ');
+            let text = if name.is_some() || item.lnum != 0 {
+                skip_white(&item.text)
+            } else {
+                &item.text
+            };
+            line.push_str(&format_text(text));
+            let display = crate::format_native_message(line.as_bytes(), false)
+                .display()
+                .to_owned();
+            output.push(MessageLine::new(line.into_bytes(), display));
+        }
+        if output.len() > echo_lines {
+            self.show_print_output(output.clone(), self.cursor(), initial != 0);
+        } else {
+            output.truncate(initial);
+        }
+        Ok(())
+    }
+
+    pub fn quickfix_index(&self) -> usize {
+        self.quickfix.index
+    }
+
+    pub fn quickfix_len(&self) -> usize {
+        self.quickfix.items.len()
+    }
+
+    pub fn quickfix_buffer_line_count(&self, buffer: BufferId) -> usize {
+        self.buffers
+            .get(buffer)
+            .map_or(0, rv_core::Buffer::line_count)
+    }
+
+    /// Lines `first..=last` (1-based) of a buffer for `:cbuffer`.
+    pub fn quickfix_buffer_lines(
+        &self,
+        buffer: BufferId,
+        first: usize,
+        last: usize,
+    ) -> Result<Vec<String>, String> {
+        let text = self
+            .buffers
+            .get(buffer)
+            .ok_or("E681: Buffer is not loaded")?;
+        let count = text.line_count();
+        if first < 1 || last > count || first > last {
+            return Err("E16: Invalid range".into());
+        }
+        Ok((first - 1..last)
+            .map(|line| {
+                text.line_content(line)
+                    .map(|content| content.chunks().collect())
+                    .unwrap_or_default()
+            })
+            .collect())
+    }
+}
+
+/// Vim's `get_list_range()`; `false` on a malformed range.
+fn list_range(text: &mut &str, first: &mut i64, last: &mut i64) -> bool {
+    fn number(text: &mut &str) -> Option<i64> {
+        let negative = text.starts_with('-');
+        let digits_start = usize::from(negative);
+        let digits = text[digits_start..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        if digits == 0 && !negative {
+            return None;
+        }
+        let value: i64 = text[digits_start..digits_start + digits]
+            .parse()
+            .unwrap_or(0);
+        *text = &text[digits_start + digits..];
+        Some(if negative { -value } else { value })
+    }
+    *text = skip_white(text);
+    let mut given = false;
+    if text.starts_with('-') || text.starts_with(|c: char| c.is_ascii_digit()) {
+        match number(text) {
+            Some(value) if value <= i64::from(i32::MAX) => *first = value,
+            _ => return false,
+        }
+        given = true;
+    }
+    *text = skip_white(text);
+    if let Some(rest) = text.strip_prefix(',') {
+        *text = skip_white(rest);
+        if text.starts_with('-') || text.starts_with(|c: char| c.is_ascii_digit()) {
+            if let Some(value) = number(text) {
+                *last = value;
+                *text = skip_white(text);
+            }
+        } else if !given {
+            return false;
+        }
+    } else if given {
+        *last = *first;
+    }
+    true
+}
+
+/// Remove `.` and `..` components the way Vim's full path names do.
+pub(crate) fn normalize(path: &std::path::Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+trait ReplacePercent {
+    fn replace_percent(self) -> Vec<u8>;
+}
+
+impl ReplacePercent for Vec<u8> {
+    /// `printf()` turns `%%` into `%`.
+    fn replace_percent(self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(self.len());
+        let mut at = 0;
+        while at < self.len() {
+            out.push(self[at]);
+            at += if self[at] == b'%' && self.get(at + 1) == Some(&b'%') {
+                2
+            } else {
+                1
+            };
+        }
+        out
+    }
+}
+
+/// Default height of the quickfix window (Vim's `QF_WINHEIGHT`).
+const WINDOW_HEIGHT: usize = 10;
+
+impl Editor {
+    pub fn is_quickfix_buffer(&self, buffer: BufferId) -> bool {
+        self.quickfix.window_buffer == Some(buffer)
+    }
+
+    /// The windows of the current tab page that show the quickfix list.
+    fn quickfix_windows(&self) -> Vec<crate::WindowId> {
+        let Some(buffer) = self.quickfix.window_buffer else {
+            return Vec::new();
+        };
+        self.window_areas()
+            .iter()
+            .map(|area| area.window)
+            .filter(|&window| self.windows[window].buffer == buffer)
+            .collect()
+    }
+
+    /// One line of the quickfix window (Vim's `qf_buf_add_line()`).
+    fn quickfix_window_line(&self, item: &Item) -> String {
+        let mut line = if !item.module.is_empty() {
+            item.module.clone()
+        } else {
+            item.buffer
+                .and_then(|buffer| {
+                    self.buffer_number(buffer)
+                        .and_then(|number| self.buffer_name_by_number(number))
+                })
+                .map(|path| {
+                    self.format_status_file_name(Some(path))
+                        .to_string_lossy()
+                        .into_owned()
+                })
+                .unwrap_or_default()
+        };
+        line.push('|');
+        if item.lnum > 0 {
+            line.push_str(&item.lnum.to_string());
+            if item.end_lnum > 0 && item.lnum != item.end_lnum {
+                line.push_str(&format!("-{}", item.end_lnum));
+            }
+            if item.col > 0 {
+                line.push_str(&format!(" col {}", item.col));
+                if item.end_col > 0 && item.col != item.end_col {
+                    line.push_str(&format!("-{}", item.end_col));
+                }
+            }
+            line.push_str(&type_label(item.kind, item.nr));
+        } else if !item.pattern.is_empty() {
+            line.push_str(&format_text(&item.pattern));
+        }
+        line.push_str("| ");
+        let text = if line.len() > 3 {
+            skip_white(&item.text)
+        } else {
+            &item.text
+        };
+        line.push_str(&format_text(text));
+        line
+    }
+
+    /// Fill the `[Quickfix List]` buffer from the list and put the cursor
+    /// of every quickfix window on the current entry.
+    fn refresh_quickfix_buffer(&mut self) {
+        let Some(buffer) = self.quickfix.window_buffer else {
+            return;
+        };
+        let lines: Vec<String> = self
+            .quickfix
+            .items
+            .iter()
+            .map(|item| self.quickfix_window_line(item))
+            .collect();
+        self.buffers[buffer] = rv_core::Buffer::new(lines.join("\n"));
+        self.buffers[buffer].set_journal_recording(false);
+        self.saved_versions
+            .insert(buffer, self.buffers[buffer].state_version());
+        self.sync_quickfix_windows();
+    }
+
+    /// Put the quickfix windows' cursors on the current entry
+    /// (`qf_win_pos_update()`); `true` when a window shows it.
+    fn sync_quickfix_windows(&mut self) -> bool {
+        let line = self.quickfix.index.saturating_sub(1);
+        let areas = self.window_areas();
+        let mut shown = false;
+        for window in self.quickfix_windows() {
+            shown = true;
+            let height = areas
+                .iter()
+                .find(|area| area.window == window)
+                .map_or(1, |area| usize::from(area.rows).max(1));
+            let pane = &mut self.windows[window];
+            pane.cursor = Pos { line, byte: 0 };
+            pane.desired_column = None;
+            if line < pane.topline {
+                pane.topline = line;
+            } else if line >= pane.topline + height {
+                pane.topline = line + 1 - height;
+            }
+            pane.top_screen_row = 0;
+        }
+        if shown {
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        }
+        shown
+    }
+
+    /// `:copen [height]`: go to the quickfix window, opening it below all
+    /// other windows when there is none.
+    pub fn open_quickfix_window(&mut self, height: Option<usize>) -> Result<Vec<Effect>, String> {
+        if matches!(self.mode, crate::Mode::Visual { .. }) {
+            self.leave_visual();
+        }
+        if let Some(&window) = self.quickfix_windows().first() {
+            if window != self.active_window {
+                self.focus_quickfix_window(window);
+            }
+        } else {
+            let size = u16::try_from(height.unwrap_or(WINDOW_HEIGHT)).unwrap_or(u16::MAX);
+            let reused = self.quickfix.window_buffer;
+            let buffer = match reused {
+                Some(buffer) => buffer,
+                None => {
+                    let buffer = self.new_buffer(String::new());
+                    self.unlisted_buffers.insert(buffer);
+                    self.buffer_options
+                        .get_mut(&buffer)
+                        .expect("buffer options")
+                        .insert("modifiable", crate::OptionValue::Bool(false));
+                    self.quickfix.window_buffer = Some(buffer);
+                    buffer
+                }
+            };
+            let original = self.windows[self.active_window].buffer;
+            let window = self.split_window_bottom(size)?;
+            self.ensure_window_options(window, buffer);
+            let pane = &mut self.windows[window];
+            pane.buffer = buffer;
+            pane.alternate = Some(original);
+            pane.topline = 0;
+            pane.top_screen_row = 0;
+            pane.ex_line_context = None;
+            self.note_buffer_used(buffer);
+            if reused.is_some() {
+                self.refresh_quickfix_buffer();
+                let total = self.buffers[buffer].line_count();
+                let line = self.quickfix.index.max(1);
+                self.report_text_cursor_message(format!(
+                    "\"[Quickfix List]\" line {line} of {total} --{}%-- col 1",
+                    line * 100 / total.max(1)
+                ));
+            }
+        }
+        self.refresh_quickfix_buffer();
+        self.clamp_active_window_cursor();
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        Ok(Vec::new())
+    }
+
+    fn focus_quickfix_window(&mut self, window: crate::WindowId) {
+        let tab = &mut self.tabs[self.active_tab];
+        tab.previous = Some(self.active_window);
+        tab.window = window;
+        self.active_window = window;
+        self.clamp_active_window_cursor();
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+    }
+
+    /// `:cclose`: close the quickfix windows of the current tab page.
+    pub fn close_quickfix_window(&mut self) -> Result<Vec<Effect>, String> {
+        let mut effects = Vec::new();
+        for window in self.quickfix_windows() {
+            if self.window_areas().len() == 1 {
+                return Err("E444: Cannot close last window".into());
+            }
+            effects.extend(self.close_window_with(window, true));
+        }
+        Ok(effects)
+    }
+
+    /// `:cwindow [height]`: open the quickfix window when the list has
+    /// valid entries, close it otherwise.
+    pub fn quickfix_cwindow(&mut self, height: Option<usize>) -> Result<Vec<Effect>, String> {
+        if self.quickfix.items.is_empty() || self.quickfix.nonevalid {
+            if !self.quickfix_windows().is_empty() {
+                return self.close_quickfix_window();
+            }
+            Ok(Vec::new())
+        } else if self.quickfix_windows().is_empty() {
+            self.open_quickfix_window(height)
+        } else {
+            Ok(Vec::new())
+        }
+    }
+
+    /// `<CR>` in the quickfix window: jump to the entry under the cursor.
+    pub(super) fn quickfix_window_enter(&mut self) -> Vec<Effect> {
+        let line = self.windows[self.active_window].cursor.line + 1;
+        match self.quickfix_jump(QuickfixMove::Number(line), false) {
+            Ok(effects) => effects,
+            Err(message) => {
+                self.report_text_cursor_message(message);
+                Vec::new()
+            }
+        }
+    }
+
+    /// Leave the quickfix window for the window a jump shows its file in:
+    /// the previous window, or the one above (`qf_jump_to_usable_window()`).
+    fn leave_quickfix_window(&mut self) {
+        let previous = self.tabs[self.active_tab].previous.filter(|&window| {
+            self.windows.contains_key(window)
+                && self.window_areas().iter().any(|area| area.window == window)
+                && !self.is_quickfix_buffer(self.windows[window].buffer)
+        });
+        if let Some(window) = previous {
+            self.focus_quickfix_window(window);
+        } else {
+            self.focus_window(crate::WindowFocus::Up, None);
+        }
+    }
+}

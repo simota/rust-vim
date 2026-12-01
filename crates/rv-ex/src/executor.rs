@@ -349,6 +349,7 @@ impl Executor {
             let file_transition = buffer_switch || matches!(name, "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
+            let quickfix_program = matches!(name, "make" | "grep");
             let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
             let suppress_file_errors = (name == "read"
@@ -379,6 +380,7 @@ impl Executor {
                 && !matches!(name, "clearjumps" | "jumps" | "wincmd" | "redraw")
                 && !history
                 && !shell
+                && !quickfix_program
                 && !global
                 && !everyday::handles(name)
             {
@@ -1151,12 +1153,22 @@ impl Executor {
                     Err(error) => return Err(error),
                 }
             }
-            if shell {
-                let expansion = crate::shell::expand(
-                    editor,
-                    &crate::text_part(source, command.arguments),
-                    &resolved,
-                );
+            if shell || quickfix_program {
+                // Vim replaces `$*` in 'makeprg'/'grepprg' with the rest of
+                // the whole line before it looks for `|`, so a bar can end
+                // up inside or after the program's own arguments.
+                let mut program_rest = None;
+                let text = if quickfix_program {
+                    let start = command.arguments.as_ptr() as usize - input.as_ptr() as usize;
+                    let line = crate::text_part(source, &input[start..]);
+                    let replaced = editor.quickfix_program_text(name == "grep", line.as_str());
+                    let (program, rest) = split_program_bar(&replaced);
+                    program_rest = Some(rv_engine::ByteText::from(rest));
+                    rv_engine::ByteText::from(program.as_str())
+                } else {
+                    crate::text_part(source, command.arguments)
+                };
+                let expansion = crate::shell::expand(editor, &text, &resolved);
                 let expansion = match expansion {
                     Err(_) if suppress_shell_errors => {
                         input = remaining;
@@ -1169,6 +1181,9 @@ impl Executor {
                 };
                 let ready = matches!(&expansion, crate::shell::Expansion::Ready(..));
                 let effects = match expansion {
+                    crate::shell::Expansion::Ready(value, _) if quickfix_program => {
+                        editor.run_quickfix_program(name == "grep", &value, command.force, silence)
+                    }
                     crate::shell::Expansion::Ready(value, diagnostic) => {
                         if command.range == RangeSpec::Default {
                             editor.execute_shell_os_with_silence(&value, diagnostic, silence)
@@ -1198,8 +1213,11 @@ impl Executor {
                 };
                 return match effects {
                     Ok(effects) => {
-                        if ready && !remaining.is_empty() {
-                            editor.defer_shell_ex_text(crate::text_part(source, remaining));
+                        let rest = program_rest
+                            .clone()
+                            .unwrap_or_else(|| crate::text_part(source, remaining));
+                        if ready && !rest.is_empty() {
+                            editor.defer_shell_ex_text(rest);
                         }
                         if silence != ExSilence::Inherit {
                             if !ready {
@@ -2434,4 +2452,29 @@ fn numeric_range(first: i64, last: i64) -> RangeSpec<'static> {
         addresses: vec![address(first), address(last)],
         separators: vec![crate::Separator::Comma],
     }
+}
+
+/// Split a `:make`/`:grep` command line at its first `|` (Vim's
+/// `separate_nextcmd()` for these commands: `\|` and `Ctrl-V |` stay as a
+/// literal bar without the escape, `"` does not start a comment).
+fn split_program_bar(text: &str) -> (String, &str) {
+    let mut program = String::new();
+    let mut chars = text.char_indices().peekable();
+    while let Some((at, c)) = chars.next() {
+        match c {
+            '\u{16}' => {
+                if let Some((_, next)) = chars.next() {
+                    program.push(c);
+                    program.push(next);
+                }
+            }
+            '\\' if chars.peek().is_some_and(|&(_, next)| next == '|') => {
+                chars.next();
+                program.push('|');
+            }
+            '|' => return (program, &text[at + 1..]),
+            _ => program.push(c),
+        }
+    }
+    (program, "")
 }

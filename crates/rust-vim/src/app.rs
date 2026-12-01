@@ -139,6 +139,20 @@ fn submit(
                 })
             });
         }
+        Effect::ReadQuickfix {
+            request,
+            source,
+            errorformat,
+            isfname,
+            directory,
+        } => {
+            spawn_worker(sender, move || {
+                Ok(Event::QuickfixRead {
+                    request,
+                    result: crate::quickfix::read(source, &errorformat, &isfname, directory),
+                })
+            });
+        }
         Effect::FormatHistoryTimes {
             request,
             now,
@@ -670,6 +684,11 @@ pub fn run(
     let directory = std::env::current_dir();
     if let Ok(directory) = &directory {
         editor.set_working_directory(directory.clone());
+    }
+    // Vim's private directory for temporary files (the output of :make).
+    let temp_directory = tempfile::Builder::new().prefix("rv").tempdir().ok();
+    if let Some(temp) = &temp_directory {
+        editor.set_temp_directory(temp.path().to_path_buf());
     }
     let (file, queued_files) = if let Some(path) = file {
         let directory = directory?;

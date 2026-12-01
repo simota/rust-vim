@@ -645,13 +645,10 @@ fn execute_set_words(
         {
             return Err("E488: Trailing characters".into());
         }
-        let old = if target == rv_engine::OptionTarget::Global {
-            editor.global_option(name)
-        } else {
-            editor.option(name)
-        }
-        .expect("declared option")
-        .clone();
+        let old = editor
+            .option_for_target(name, target)
+            .expect("declared option")
+            .clone();
         if suffix == "?"
             || ((suffix.is_empty() || separated_operator && suffix == "!")
                 && prefix == Prefix::Plain

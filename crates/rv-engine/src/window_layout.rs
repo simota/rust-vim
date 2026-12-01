@@ -13,7 +13,7 @@ pub(super) struct TabPage {
     pub(super) layout: Layout,
     pub(super) window: WindowId,
     size_preference: WindowId,
-    previous: Option<WindowId>,
+    pub(super) previous: Option<WindowId>,
 }
 
 impl TabPage {
@@ -822,6 +822,40 @@ impl Editor {
             self.windows.remove(new);
             return Err("E36: Not enough room".into());
         }
+        tab.previous = Some(current);
+        tab.window = new;
+        tab.size_preference = new;
+        self.active_window = new;
+        self.windows[new]
+            .option_defaults
+            .insert("scroll", OptionValue::Int(0));
+        self.reset_active_tab_scroll();
+        Ok(new)
+    }
+}
+
+impl Editor {
+    /// Split off a window of `size` rows below all others, spanning the
+    /// whole width (Vim's `:botright split`, used by `:copen`).
+    pub(super) fn split_window_bottom(&mut self, size: u16) -> Result<WindowId, String> {
+        let current = self.active_window;
+        let new = self.windows.insert(self.windows[current].clone());
+        let region = self.layout_region();
+        let bottom_status = self.last_window_status(true);
+        let split = Split {
+            current,
+            new,
+            direction: SplitDirection::Horizontal,
+            after: true,
+            size: Some(size),
+        };
+        let Some((old_weight, new_weight)) = split.weights(region, bottom_status) else {
+            self.windows.remove(new);
+            return Err("E36: Not enough room".into());
+        };
+        let tab = &mut self.tabs[self.active_tab];
+        let old = std::mem::replace(&mut tab.layout, Layout::Leaf(new));
+        tab.layout = Layout::HSplit(vec![(old, old_weight), (Layout::Leaf(new), new_weight)]);
         tab.previous = Some(current);
         tab.window = new;
         tab.size_preference = new;

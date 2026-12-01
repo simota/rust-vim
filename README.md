@@ -92,6 +92,23 @@ Buffer navigation follows the same rules as `:buffer` for unsaved changes and th
 
 To switch freely between files while editing, use `:set hidden`. Both batch write commands keep failed buffers modified and save the other eligible buffers. Give an unnamed buffer a name with `:write filename` before retrying. Append `!` to allow writes to readonly files, using the same override rules as `:write!`. Press `Ctrl-C` to stop the remaining writes. A write already in progress can still finish.
 
+### Searching a project and fixing build errors
+
+The quickfix list holds file locations read from the output of a program. `:grep` and `:make` run `grepprg` and `makeprg` through the shell, show the output, and after you press Enter jump to the first location. Each output line is read with `grepformat` or `errorformat`, which use Vim's syntax and defaults, so formats written for Vim work unchanged.
+
+| Command | Effect |
+| --- | --- |
+| `:grep pattern files` | Run `grepprg` (default `grep -n $* /dev/null`) and jump to the first match. `:grep!` does not jump |
+| `:make [args]` | Run `makeprg` (default `make`) and jump to the first error. `:make!` does not jump. With `autowrite` the buffer is saved first |
+| `:cnext`, `:cprevious` | Go to the next or previous entry (`:cn 3` moves three). `:cnfile` and `:cpfile` go to the next or previous file |
+| `:cc 4`, `:cfirst`, `:clast` | Go to entry 4, the first entry, or the last entry |
+| `:clist` | List the entries that have a location; `:clist!` lists every line |
+| `:copen`, `:cclose`, `:cwindow` | Open or close a window below the others with one line per entry. Press Enter on a line to go there |
+| `:cfile file`, `:cgetfile file` | Read an error file, jumping to the first error with `:cfile` |
+| `:cbuffer`, `:cgetbuffer` | Read the lines of the current buffer (or a range of them) as errors |
+
+For example, `:set makeprg=cargo\ build\ --quiet\ --message-format=short` reports Rust compiler errors as `file:line:col: message`, which the default `errorformat` reads. `%` and `#` in the arguments expand to the current and alternate file names, so `:grep TODO %` searches the current file. Jumping to another file follows the rules for unsaved changes of `:buffer`, except that `!` discards the changes when `hidden` is off, as in Vim.
+
 ### Language servers
 
 In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language server executable and start rust-vim from the project directory, for example `RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs`. Diagnostics published by the server are underlined (colored by severity) and move with the text as you edit.

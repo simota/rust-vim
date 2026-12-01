@@ -61,6 +61,7 @@ pub use native_message::{
     arabic_display, format_highlighted_message, format_native_error, format_native_message,
     truncate_native_message,
 };
+pub mod quickfix;
 mod shell;
 pub use ex::{
     ExHandler, ExWarningPolicy, FilenameDiagnostic, FilenameExpansionOptions,
@@ -259,6 +260,10 @@ pub struct TerminalInputPiece {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     Lsp(rv_core::LspMessage),
+    QuickfixRead {
+        request: RequestId,
+        result: Result<Vec<quickfix::QuickfixEntry>, String>,
+    },
     SyntaxReady {
         buffer: BufferId,
         request: RequestId,
@@ -578,6 +583,14 @@ pub enum Effect {
         id: TimerId,
         after: Duration,
     },
+    /// Read and parse an error list (`:cfile`, `:cbuffer`, `:make`, `:grep`).
+    ReadQuickfix {
+        request: RequestId,
+        source: quickfix::QuickfixSource,
+        errorformat: String,
+        isfname: String,
+        directory: std::path::PathBuf,
+    },
     Quit,
 }
 
@@ -672,6 +685,7 @@ pub struct Editor {
     script_event_active: bool,
     script_file_event: bool,
     lsp: lsp::LspState,
+    quickfix: quickfix::QuickfixState,
     syntax_requests: std::collections::HashMap<BufferId, SyntaxRequest>,
     syntax_highlights:
         std::collections::HashMap<BufferId, (rv_core::Snapshot, rv_core::Highlights)>,
@@ -902,6 +916,7 @@ impl Default for Editor {
             script_event_active: false,
             script_file_event: false,
             lsp: Default::default(),
+            quickfix: Default::default(),
             syntax_requests: std::collections::HashMap::new(),
             syntax_highlights: std::collections::HashMap::new(),
             saved_file_options: [(
@@ -1191,6 +1206,7 @@ impl Editor {
         }
         let mode = self.mode;
         let mut effects = self.handle_event(event);
+        self.settle_quickfix_jump();
         effects.extend(self.finish_substitute_operator());
         if self.ctrl_o_restart.is_some() {
             self.resume_insert_after_ctrl_o();
@@ -1231,6 +1247,7 @@ impl Editor {
                 Vec::new()
             }
             Event::Lsp(message) => self.receive_lsp(message),
+            Event::QuickfixRead { request, result } => self.finish_quickfix_read(request, result),
             Event::FocusGained => self.request_file_stats(),
             Event::FileStat { request, result } => {
                 self.finish_file_stat(request, result);

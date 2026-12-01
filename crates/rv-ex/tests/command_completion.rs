@@ -353,18 +353,27 @@ fn current_numeric_values_complete_after_assignment_operators_and_use_the_reques
 #[test]
 fn every_declared_typed_option_completes_its_default_value() {
     // Captured with Vim 8.2.3995 at 80×24. fileencodings and backspace use our documented defaults.
+    // The quickfix options (errorfile ... shellpipe) were captured with Vim 9.1.
     let defaults = [
         ("ambiwidth", "single"),
         ("backspace", "indent,eol,start"),
         ("cpoptions", "aABceFs"),
+        ("errorfile", r#"errors.err"#),
+        (
+            "errorformat",
+            r#"%*[^\"]\"%f\"%*\\D%l:\ %m,\"%f\"%*\\D%l:\ %m,%-Gg%\\?make[%*\\d]:\ ***\ [%f:%l:%m,%-Gg%\\?make:\ ***\ [%f:%l:%m,%-G%f:%l:\ (Each\ undeclared\ identifier\ is\ reported\ only\ once,%-G%f:%l:\ for\ each\ function\ it\ appears\ in.),%-GIn\ file\ included\ from\ %f:%l:%c:,%-GIn\ file\ included\ from\ %f:%l:%c\\,,%-GIn\ file\ included\ from\ %f:%l:%c,%-GIn\ file\ included\ from\ %f:%l,%-G%*[\ ]from\ %f:%l:%c,%-G%*[\ ]from\ %f:%l:,%-G%*[\ ]from\ %f:%l\\,,%-G%*[\ ]from\ %f:%l,%f:%l:%c:%m,%f(%l):%m,%f:%l:%m,\"%f\"\\,\ line\ %l%*\\D%c%*[^\ ]\ %m,%D%*\\a[%*\\d]:\ Entering\ directory\ %*[`']%f',%X%*\\a[%*\\d]:\ Leaving\ directory\ %*[`']%f',%D%*\\a:\ Entering\ directory\ %*[`']%f',%X%*\\a:\ Leaving\ directory\ %*[`']%f',%DMaking\ %*\\a\ in\ %f,%f\|%l\|\ %m"#,
+        ),
         ("fileencoding", ""),
         ("fileencodings", "utf-8,cp932,euc-jp,latin1"),
         ("fileformat", "unix"),
         ("fileformats", "unix,dos"),
+        ("grepformat", r#"%f:%l:%m,%f:%l%m,%f\ \ %l%m"#),
+        ("grepprg", r#"grep\ -n\ $*\ /dev/null"#),
         ("history", "50"),
         ("isfname", "@,48-57,/,.,-,_,+,,,#,$,%,~,="),
         ("isident", "@,48-57,_,192-255"),
         ("laststatus", "1"),
+        ("makeprg", r#"make"#),
         ("maxmapdepth", "1000"),
         ("modelines", "5"),
         ("nrformats", "bin,octal,hex"),
@@ -375,6 +384,7 @@ fn every_declared_typed_option_completes_its_default_value() {
         ("shiftwidth", "8"),
         ("shell", "/bin/sh"),
         ("shellcmdflag", "-c"),
+        ("shellpipe", r#"2>&1\|\ tee"#),
         ("shellquote", ""),
         ("shellredir", ">%s\\ 2>&1"),
         ("shellxescape", ""),
