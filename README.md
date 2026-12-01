@@ -72,6 +72,20 @@ rust-vim [-u <config>] [-i <viminfo>] [--] [file ...]
 
 The default configuration file is `~/.config/rust-vim/init.vim`, and the default history file is `~/.viminfo`. Configuration uses Vim's Ex command syntax.
 
+### Working with multiple files
+
+Run `rust-vim first.txt second.txt third.txt` to open the first file and add the remaining files to the buffer list. Each file is read when you first switch to its buffer.
+
+| Command | Effect |
+| --- | --- |
+| `:ls` (`:buffers`, `:files`) | Show buffer numbers, names, and state. Use `:ls!` to include unlisted buffers. Combine filters, such as `:ls h+` for hidden buffers with unsaved changes. Available filters are `%` (current), `#` (alternate), `a` (active), `h` (hidden), `+` (modified), `-` (not modifiable), `=` (readonly), and `u` (unlisted) |
+| `:buffer 2` | Switch to buffer 2 from the list |
+| `:bnext`, `:bprevious` | Move through the buffer list in number order, wrapping around at either end. For example, `:bnext 2` moves two places |
+| `:bfirst`, `:blast` | Switch to the first or last buffer |
+| `:bmodified` | Switch to the next buffer with unsaved changes, then use `:write` to save it |
+
+Buffer navigation follows the same rules as `:buffer` for unsaved changes and the `hidden` and `autowrite` options. Append `!` to a navigation command to leave a modified buffer while retaining its edits.
+
 ### Language servers
 
 In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language server executable and start rust-vim from the project directory, for example `RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs`. Diagnostics published by the server are underlined (colored by severity) and move with the text as you edit.

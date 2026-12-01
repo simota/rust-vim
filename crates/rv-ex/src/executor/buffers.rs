@@ -1,5 +1,55 @@
 use crate::RangeSpec;
-use rv_engine::{BufferId, ByteText, Editor};
+use rv_engine::{BufferId, BufferStep, ByteText, Editor};
+
+pub(super) fn step_target(
+    editor: &Editor,
+    name: &str,
+    range: &RangeSpec,
+    arguments: &ByteText,
+) -> Result<BufferId, ByteText> {
+    let step = match name {
+        "bnext" => BufferStep::Next,
+        "bprevious" | "bNext" => BufferStep::Previous,
+        "bfirst" | "brewind" => BufferStep::First,
+        "blast" => BufferStep::Last,
+        "bmodified" => BufferStep::Modified,
+        _ => unreachable!("buffer navigation command"),
+    };
+    let argument = arguments.as_str();
+    let takes_count = !matches!(step, BufferStep::First | BufferStep::Last);
+    let digits = if takes_count {
+        argument.bytes().take_while(u8::is_ascii_digit).count()
+    } else {
+        0
+    };
+    let tail = argument[digits..].trim_start_matches([' ', '\t']);
+    if !tail.is_empty() {
+        return Err(diagnostic(
+            "E488: Trailing characters: ",
+            &crate::text_part(arguments, tail),
+        ));
+    }
+    let count = if digits != 0 {
+        let count = argument[..digits].parse::<usize>().unwrap_or(usize::MAX);
+        if count == 0 {
+            return Err("E939: Positive count required".into());
+        }
+        count
+    } else if takes_count && range != &RangeSpec::Default {
+        let mut current = editor.ex_current_line();
+        let last = editor.buffer().line_count();
+        let range = crate::range::evaluate_range_addresses(range, &mut current, last, |_, _| {
+            Err("E16: Invalid range".into())
+        })
+        .map_err(ByteText::from)?;
+        range.first.max(range.last).max(1) as usize
+    } else {
+        1
+    };
+    editor
+        .buffer_step_target(step, count)
+        .map_err(ByteText::from)
+}
 
 pub(super) fn target(
     editor: &Editor,

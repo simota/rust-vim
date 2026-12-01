@@ -29,6 +29,7 @@ CASES = (
     ('force', 'buffer! source'),
     ('hidden', 'buffer source'),
     ('autowrite', 'buffer source'),
+    ('startup-workflow', None),
 )
 
 
@@ -38,13 +39,17 @@ def observe(case, switch, native):
         source, other = root / 'source', root / 'other'
         source.write_bytes(SOURCE)
         other.write_bytes(OTHER)
+        files = ['source']
+        if case == 'startup-workflow':
+            (root / '未読 file').write_bytes(b'third file\n')
+            files.extend(['other', '未読 file'])
         master, slave = pty.openpty()
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         original = termios.tcgetattr(slave)
         arguments = ([VIM, '-Nu', 'NONE', '-N', '-n', '-i', 'NONE'] if native
                      else [ROOT / 'target/debug/rust-vim', '-u', 'NONE'])
         child = subprocess.Popen(
-            [*arguments, 'source'], cwd=root, stdin=slave, stdout=slave, stderr=slave,
+            [*arguments, *files], cwd=root, stdin=slave, stdout=slave, stderr=slave,
             env={**os.environ, 'TERM': 'xterm-256color', 'HOME': directory, 'LC_ALL': 'C.UTF-8'},
         )
         raw = bytearray()
@@ -87,6 +92,38 @@ def observe(case, switch, native):
 
         try:
             await_screen(starts('one'))
+            if case == 'startup-workflow':
+                command('ls')
+                await_screen(lambda state: any('"未読 file"' in line for line in state['lines'])
+                             and any('"other"' in line for line in state['lines']))
+                os.write(master, b'\r')
+                await_screen(starts('one'))
+
+                os.write(master, b'iZ')
+                await_screen(starts('Zone'))
+                os.write(master, b'\x1b')
+                await_screen(lambda state: '-- INSERT --' not in state['lines'][-1])
+                command('bnext')
+                await_screen(lambda state: state['lines'][-1].startswith('E37:'))
+                assert source.read_bytes() == SOURCE
+                command('bnext!')
+                await_screen(starts('four'))
+                command('bmodified')
+                await_screen(starts('Zone'))
+                command('write')
+                await_screen(lambda state: source.read_bytes() == b'Z' + SOURCE)
+                command('blast')
+                await_screen(starts('third file'))
+                command('buffer 2')
+                await_screen(starts('four'))
+                command('q!')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                assert source.read_bytes() == b'Z' + SOURCE
+                assert other.read_bytes() == OTHER
+                assert (root / '未読 file').read_bytes() == b'third file\n'
+                return dict(source=source.read_bytes().decode(), other=other.read_bytes().decode())
+
             command('split other' if case == 'split' else 'edit other')
             await_screen(starts('four'))
 

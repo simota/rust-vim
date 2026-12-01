@@ -30,6 +30,8 @@ pub use cells::{
 use rv_core::{Buffer, Pos};
 pub use rv_regex::HighlightMap;
 mod block_put;
+mod buffer_list;
+pub use buffer_list::BufferStep;
 mod visual;
 pub use visual::VisualKind;
 mod clipboard;

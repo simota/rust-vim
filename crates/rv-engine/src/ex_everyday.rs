@@ -776,13 +776,17 @@ impl Editor {
     /// `:ls`, `:buffers`, `:files`; `all` (the `!` form) includes unlisted
     /// buffers.
     pub fn show_buffers(&mut self, all: bool, output: &mut Vec<MessageLine>) {
+        self.show_buffers_filtered(all, "", output);
+    }
+
+    pub fn show_buffers_filtered(&mut self, all: bool, flags: &str, output: &mut Vec<MessageLine>) {
         let initial = output.len();
         let pane = &self.windows[self.active_window];
         let (current, alternate) = (pane.buffer, pane.alternate);
         let mut entries: Vec<(u32, BufferId)> = self
             .buffer_numbers
             .iter()
-            .filter(|(id, _)| all || !self.unlisted_buffers.contains(id))
+            .filter(|(id, _)| all || flags.contains('u') || !self.unlisted_buffers.contains(id))
             .map(|(&id, &number)| (number, id))
             .collect();
         entries.sort_unstable();
@@ -815,18 +819,31 @@ impl Editor {
             let flag = |name: &str| {
                 options.and_then(|values| values.get(name)) == Some(&OptionValue::Bool(true))
             };
-            let protection = if options.is_some() && !flag("modifiable") {
+            let locked = options.is_some() && !flag("modifiable");
+            let readonly = flag("readonly");
+            let modified = self.buffer_is_modified(id);
+            if !flags.bytes().all(|flag| match flag {
+                b'%' => which == '%',
+                b'#' => which == '#',
+                b'a' => state == 'a',
+                b'h' => state == 'h',
+                b'-' => locked,
+                b'=' => readonly,
+                b'+' => modified,
+                b'u' => listed == 'u',
+                b'R' | b'F' | b'?' | b'x' => false,
+                _ => true,
+            }) {
+                continue;
+            }
+            let protection = if locked {
                 '-'
-            } else if flag("readonly") {
+            } else if readonly {
                 '='
             } else {
                 ' '
             };
-            let changed = if self.buffer_is_modified(id) {
-                '+'
-            } else {
-                ' '
-            };
+            let changed = if modified { '+' } else { ' ' };
             let path = self.buffer_name_by_number(number);
             let name = path.map_or_else(
                 || b"[No Name]".to_vec(),
@@ -857,7 +874,9 @@ impl Editor {
             line.extend(format!("line {cursor_line}").into_bytes());
             output.push(crate::format_native_message(&line, false));
         }
-        self.show_print_output(output.clone(), self.cursor(), initial != 0);
+        if output.len() != initial {
+            self.show_print_output(output.clone(), self.cursor(), initial != 0);
+        }
     }
 
     fn buffer_windows(&self, id: BufferId) -> Vec<WindowId> {

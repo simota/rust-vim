@@ -1,6 +1,6 @@
 //! Execution of the everyday Ex commands implemented in
 //! `rv_engine::ex_everyday`, plus the commands that are spelled in terms of
-//! existing ones (`:xit`, `:update`, `:bnext`, `:new`, ...).
+//! existing ones (`:xit`, `:update`, `:new`, ...).
 
 use crate::{ParsedCommand, RangeSpec};
 use rv_engine::{ByteText, Editor, Effect, ExSilence, MessageLine, SortNumber, SortOptions};
@@ -23,12 +23,6 @@ pub(super) fn handles(name: &str) -> bool {
             | "ls"
             | "buffers"
             | "files"
-            | "bnext"
-            | "bNext"
-            | "bprevious"
-            | "bfirst"
-            | "brewind"
-            | "blast"
             | "bdelete"
             | "xit"
             | "exit"
@@ -420,53 +414,10 @@ pub(super) fn execute(
             if silence != ExSilence::Inherit {
                 return Outcome::Continue;
             }
-            context.editor.show_buffers(force, context.messages);
-            context.show_listing()
-        }
-        "bnext" | "bNext" | "bprevious" | "bfirst" | "brewind" | "blast" => {
-            let name = command.command.name;
-            let count = if matches!(name, "bnext" | "bNext" | "bprevious") {
-                match context.count(command.arguments) {
-                    Ok(count) => count.unwrap_or(1),
-                    Err(error) => return context.fail(error),
-                }
-            } else {
-                if let Some(outcome) = context.no_arguments() {
-                    return outcome;
-                }
-                1
-            };
-            let listed = context.editor.listed_buffer_numbers();
-            if listed.is_empty() {
-                return context.fail("E85: There is no listed buffer");
-            }
-            let current = context
+            context
                 .editor
-                .ex_filename_buffer('%')
-                .and_then(|id| context.editor.buffer_number(id))
-                .unwrap_or(listed[0]);
-            let target = match name {
-                "bfirst" | "brewind" => listed[0],
-                "blast" => *listed.last().expect("listed buffer"),
-                _ => {
-                    let length = listed.len();
-                    // Position of the current buffer, or where it would be.
-                    let position = listed.iter().position(|&n| n >= current).unwrap_or(length);
-                    let exact = listed.get(position) == Some(&current);
-                    let steps = count % length;
-                    if name == "bnext" {
-                        let base = if exact {
-                            position
-                        } else {
-                            position + length - 1
-                        };
-                        listed[(base + steps) % length]
-                    } else {
-                        listed[(position + length - steps % length) % length]
-                    }
-                }
-            };
-            context.rewrite(&format!("buffer{} {target}", context.bang()), false)
+                .show_buffers_filtered(force, command.arguments, context.messages);
+            context.show_listing()
         }
         "bdelete" => {
             let arguments = crate::text_part(context.source, command.arguments);

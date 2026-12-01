@@ -230,6 +230,9 @@ fn automatic_write_finishes_before_switching_and_failure_preserves_the_text() {
         ("buffer source | set number", true, true),
         ("buffer source | set number", false, false),
         ("buffer! source | set number", false, true),
+        ("bnext | set number", true, true),
+        ("bprevious | set number", false, false),
+        ("bfirst! | set number", false, true),
     ] {
         let mut editor = two_buffers();
         let original = editor.ex_filename_buffer('%').unwrap();
@@ -279,6 +282,164 @@ fn automatic_write_finishes_before_switching_and_failure_preserves_the_text() {
             assert_eq!(editor.buffer_by_id(original).unwrap().text(), "Zfour\nfive");
         }
     }
+}
+
+#[test]
+fn listing_exposes_numbers_and_combinable_state_filters() {
+    let mut editor = two_buffers();
+    editor.add_buffer("未読 file".into());
+    editor.add_buffer("未読 file".into());
+    modify(&mut editor);
+    editor.execute_ex("set readonly nomodifiable");
+    editor.execute_ex("bfirst!");
+    editor.set_cursor(rv_core::Pos { line: 1, byte: 0 });
+
+    for command in ["ls", "buffers", "files!"] {
+        let lines = list_buffers(&mut editor, command);
+        assert_eq!(lines.len(), 3);
+        assert!(lines[0].starts_with("  1 %a   \"source\""));
+        assert!(lines[0].ends_with("line 2"));
+        assert!(lines[1].starts_with("  2 #h-+ \"other\""));
+        assert!(lines[2].starts_with("  3      \"未読 file\""));
+        assert!(lines[2].ends_with("line 0"));
+    }
+    let lines = list_buffers(&mut editor, "ls h+-=");
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].starts_with("  2 #h-+"));
+    list_buffers(&mut editor, "ls a | set number");
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+    editor.execute_ex("silent buffers");
+    assert!(editor.history_output().is_none());
+}
+
+fn list_buffers(editor: &mut Editor, command: &str) -> Vec<String> {
+    assert!(editor.execute_ex(command).is_empty());
+    let lines = editor
+        .history_output()
+        .expect("buffer listing")
+        .raw_lines()
+        .to_vec();
+    editor.handle(Event::Key(Key::Enter));
+    lines
+}
+
+#[test]
+fn listing_escapes_filename_control_bytes_and_keeps_buffer_numbers_usable() {
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt, path::PathBuf};
+    let mut editor = two_buffers();
+    let path = PathBuf::from(OsString::from_vec(b"file\x1b\xff.txt".to_vec()));
+    editor.add_buffer(path.clone());
+    let report = list_buffers(&mut editor, "ls").join("\n");
+    assert!(report.contains("file^[<ff>.txt"));
+    assert!(!report.contains('\u{1b}'));
+
+    let effects = editor.execute_ex("buffer 3");
+    assert!(
+        matches!(effects.as_slice(), [Effect::LoadFile { path: target, .. }] if target == &path)
+    );
+}
+
+#[test]
+fn cancelling_the_buffer_list_pager_cancels_the_following_command() {
+    let mut editor = two_buffers();
+    for index in 0..30 {
+        editor.add_buffer(format!("queued-{index}").into());
+    }
+    for key in ":ls | set number".chars() {
+        editor.handle(Event::Key(Key::Char(key)));
+    }
+    editor.handle(Event::Key(Key::Enter));
+    assert!(editor.history_output().unwrap().more());
+    editor.handle(Event::Key(Key::Char('q')));
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("other")));
+}
+
+#[test]
+fn cycling_registered_buffers_loads_on_demand_and_runs_following_commands() {
+    let mut editor = Editor::default().with_ex_handler(Rc::new(Executor));
+    let effects = editor.open_file("first".into());
+    load(&mut editor, &effects, "first");
+    editor.add_buffer("second".into());
+    editor.add_buffer("third".into());
+    editor.execute_ex("set hidden");
+
+    let effects = editor.execute_ex("2bn +2 | set number");
+    assert!(
+        matches!(effects.as_slice(), [Effect::LoadFile { path, .. }] if path == Path::new("third"))
+    );
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    load(&mut editor, &effects, "one\ntwo");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("third")));
+    assert_eq!(editor.cursor(), (1, 0));
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+
+    assert!(editor.execute_ex("bnext").is_empty());
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert!(editor.execute_ex("bN").is_empty());
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("third")));
+    assert!(editor.execute_ex("brewind").is_empty());
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert!(editor.execute_ex("blast").is_empty());
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("third")));
+}
+
+#[test]
+fn modified_navigation_preserves_text_and_reports_when_no_target_exists() {
+    let mut editor = two_buffers();
+    let dirty = editor.ex_filename_buffer('%').unwrap();
+    editor.execute_ex("bmodified");
+    assert!(editor.message().unwrap().starts_with("E84:"));
+    modify(&mut editor);
+
+    editor.execute_ex("bnext");
+    assert!(editor.message().unwrap().starts_with("E37:"));
+    assert_eq!(editor.ex_filename_buffer('%'), Some(dirty));
+    editor.execute_ex("bnext!");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("source")));
+    editor.execute_ex("bmodified");
+    assert_eq!(editor.ex_filename_buffer('%'), Some(dirty));
+    assert_eq!(editor.buffer().text(), "Zfour\nfive");
+    assert!(editor.is_modified());
+
+    for (command, error) in [
+        ("bnext 0", "E939:"),
+        ("bnext 1 extra", "E488:"),
+        ("1ls", "E481:"),
+    ] {
+        editor.execute_ex(command);
+        assert!(editor.message().unwrap().starts_with(error), "{command}");
+        assert_eq!(editor.ex_filename_buffer('%'), Some(dirty));
+    }
+}
+
+#[test]
+fn failed_lazy_load_leaves_the_original_buffer_and_stops_the_ex_chain() {
+    let mut editor = two_buffers();
+    editor.add_buffer("unreadable".into());
+    let effects = editor.execute_ex("bnext | set number");
+    let [Effect::LoadFile { request, path }] = effects.as_slice() else {
+        panic!("expected lazy load, got {effects:?}");
+    };
+    assert_eq!(path, Path::new("unreadable"));
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Err(rv_core::IoError("could not read file".into())),
+    });
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("other")));
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
 }
 
 #[test]

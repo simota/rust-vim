@@ -671,9 +671,21 @@ pub fn run(
     if let Ok(directory) = &directory {
         editor.set_working_directory(directory.clone());
     }
-    let file = file
-        .map(|path| directory.map(|cwd| crate::fileio::startup_filename(&path, &cwd)))
-        .transpose()?;
+    let (file, queued_files) = if let Some(path) = file {
+        let directory = directory?;
+        let queued_files = editor
+            .startup_arguments()
+            .iter()
+            .skip(1)
+            .map(|path| crate::fileio::startup_filename(path, &directory))
+            .collect::<Vec<_>>();
+        (
+            Some(crate::fileio::startup_filename(&path, &directory)),
+            queued_files,
+        )
+    } else {
+        (None, Vec::new())
+    };
     editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
     editor.set_viewport_sync(rv_view::update_topline);
     #[cfg(feature = "lua")]
@@ -740,6 +752,9 @@ pub fn run(
     };
     if matches!(startup_effects.as_slice(), [Effect::Quit]) {
         return finish(None);
+    }
+    for path in queued_files {
+        editor.add_buffer(path);
     }
     if let Some(path) = crate::viminfo::startup_path(&editor, home.as_deref()) {
         editor.set_oldfiles(crate::viminfo::oldfiles(&path).unwrap_or_default());

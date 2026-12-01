@@ -341,8 +341,10 @@ impl Executor {
             let split = matches!(name, "split" | "vsplit");
             let create_window = split || name == "tabnew";
             let tab_move = matches!(name, "tabnext" | "tabprevious" | "tabNext");
-            let buffer_switch = name == "buffer";
-            let file_transition = matches!(name, "buffer" | "enew" | "quit");
+            let buffer_navigation = command.command.is_buffer_navigation();
+            let buffer_listing = command.command.is_buffer_listing();
+            let buffer_switch = name == "buffer" || buffer_navigation;
+            let file_transition = buffer_switch || matches!(name, "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
             let global = matches!(name, "global" | "vglobal");
@@ -408,6 +410,8 @@ impl Executor {
             if source.has_raw_bytes()
                 && !(command.command.is_print()
                     || is_mapping
+                    || buffer_navigation
+                    || buffer_listing
                     || (history && silence != ExSilence::Inherit)
                     || matches!(
                         name,
@@ -1713,14 +1717,16 @@ impl Executor {
                 None
             };
             let operation = match name {
-                "buffer" => {
+                _ if buffer_switch => {
                     let arguments = crate::text_part(source, command.arguments);
                     let dequoted = crate::dequote_ex_argument(&arguments, false);
-                    let target = match buffers::target(
-                        editor,
-                        &command.range,
-                        dequoted.as_ref().unwrap_or(&arguments),
-                    ) {
+                    let arguments = dequoted.as_ref().unwrap_or(&arguments);
+                    let target = if buffer_navigation {
+                        buffers::step_target(editor, name, &command.range, arguments)
+                    } else {
+                        buffers::target(editor, &command.range, arguments)
+                    };
+                    let target = match target {
                         Ok(target) => target,
                         Err(_) if suppress_file_errors => {
                             editor.clear_message();

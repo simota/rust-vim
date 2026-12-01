@@ -47,6 +47,17 @@ impl CommandDef {
         matches!(self.name, "print" | "list" | "number" | "#")
     }
 
+    fn is_buffer_navigation(&self) -> bool {
+        matches!(
+            self.name,
+            "bnext" | "bprevious" | "bNext" | "bfirst" | "brewind" | "blast" | "bmodified"
+        )
+    }
+
+    fn is_buffer_listing(&self) -> bool {
+        matches!(self.name, "buffers" | "files" | "ls")
+    }
+
     /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
     pub fn accepts_bang(&self) -> bool {
         matches!(
@@ -87,6 +98,7 @@ impl CommandDef {
                 | "bfirst"
                 | "brewind"
                 | "blast"
+                | "bmodified"
                 | "bdelete"
                 | "xit"
                 | "exit"
@@ -132,6 +144,7 @@ impl CommandDef {
     }
     fn accepts_range(&self) -> bool {
         self.is_print()
+            || self.is_buffer_navigation()
             || matches!(
                 self.name,
                 "write"
@@ -289,6 +302,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("bfirst", "bf", Split),
     command!("brewind", "br", Split),
     command!("blast", "bl", Split),
+    command!("bmodified", "bm", Split),
     command!("bdelete", "bd", Split),
     command!("xit", "x", Split),
     command!("exit", "exi", Split),
@@ -710,15 +724,17 @@ fn argument_end(
             return shell_argument_end(text);
         }
     }
-    if matches!(
+    let buffer_navigation = definition.is_buffer_navigation();
+    if (matches!(
         definition.name,
         "edit" | "split" | "vsplit" | "tabnew" | "buffer"
-    ) && text[start..].starts_with('+')
+    ) || buffer_navigation)
+        && text[start..].starts_with('+')
     {
         let arguments = &text[start..];
         start = text.len() - plus_command_tail(arguments, plus_command_word_end(arguments)).len();
     }
-    if has_filename || matches!(definition.name, "quit" | "buffer") {
+    if has_filename || buffer_navigation || matches!(definition.name, "quit" | "buffer") {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
             (start + at, (c != '"').then_some(start + at + 1))
         });
@@ -746,8 +762,10 @@ fn argument_end(
         start = end;
     }
     let set = matches!(definition.name, "set" | "setlocal" | "setglobal");
-    let newline_separator =
-        set || definition.is_print() || matches!(definition.name, "substitute" | "&" | "~");
+    let newline_separator = set
+        || definition.is_print()
+        || definition.is_buffer_listing()
+        || matches!(definition.name, "substitute" | "&" | "~");
     let mut chars = text[start..].char_indices();
     while let Some((at, c)) = chars.next() {
         if c == '\u{16}' || (c == '\\' && !set) {

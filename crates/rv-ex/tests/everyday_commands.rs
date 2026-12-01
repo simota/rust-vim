@@ -375,6 +375,11 @@ fn bdelete_unlists_the_buffer_and_shows_another() {
     let lines = output(&e);
     assert!(lines[0].starts_with("  1u"), "{lines:?}");
     keys(&mut e, "\r");
+    e.execute_ex("ls u");
+    let lines = output(&e);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(lines[0].starts_with("  1u"), "{lines:?}");
+    keys(&mut e, "\r");
     // :buffer N lists a deleted buffer again.
     let effects = e.execute_ex("buffer 1");
     if !effects.is_empty() {
