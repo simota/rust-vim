@@ -1750,8 +1750,13 @@ impl Editor {
                 self.listed_filename_start = None;
             }
             Command::StartEx => {
-                let range = if matches!(self.mode, Mode::Visual { .. }) {
+                let range = if let Some(start) = self.visual_operator_start() {
+                    // Vim runs Visual ":" as the OP_COLON operator, which
+                    // leaves the cursor on oap->start before the command line
+                    // opens, without the Normal-mode column adjustment: a
+                    // cursor past the end of a line stays there.
                     self.leave_visual();
+                    self.set_cursor(start);
                     "'<,'>"
                 } else {
                     ""

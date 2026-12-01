@@ -329,6 +329,30 @@ impl Editor {
                 })
             });
             self.insert_undo_saved = true;
+            let id = self.windows[self.active_window].buffer;
+            if indent != text[..old_indent] {
+                // set_indent(..., SIN_CHANGED) reports the line from column 0.
+                self.buffers[id].set_change_mark(Pos {
+                    line: pos.line,
+                    byte: 0,
+                });
+            } else if remove_all {
+                self.buffers[id].set_change_mark(Pos {
+                    line: pos.line,
+                    byte: cursor,
+                });
+            }
+            // change_indent() moves Insstart with the text after the indent,
+            // or to column 0 when the cursor was in or touching the indent.
+            if self.insert_start.line == pos.line && self.insert_start.column != 0 {
+                self.insert_start.column = if cursor <= old_indent
+                    || self.insert_start.column + indent.len() <= old_indent
+                {
+                    0
+                } else {
+                    self.insert_start.column + indent.len() - old_indent
+                };
+            }
         }
         self.set_cursor(Pos {
             line: pos.line,
@@ -436,5 +460,14 @@ impl Editor {
             count: None,
         });
         self.enter_insert(if append { 'a' } else { 'i' });
+        // edit() restarts with arrow_used set, as after a cursor key: the
+        // insert before Ctrl-O stays the change `.` repeats, the '.'
+        // register and the '[ '] marks until something is typed, and typing
+        // starts a new insert (stop_arrow()).
+        if self.mode == crate::Mode::Insert {
+            self.insert_recording = None;
+            self.pending_change = None;
+            self.insert_arrow_used = true;
+        }
     }
 }

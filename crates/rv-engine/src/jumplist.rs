@@ -176,6 +176,14 @@ impl Editor {
         self.record_window_jump_from(window, window);
     }
 
+    /// Vim's main() calls setpcmark() once the startup files are loaded and
+    /// before the `-c` commands run, so the jump list starts with that
+    /// position and `Ctrl-O` can return to it. The context marks already
+    /// hold the startup position.
+    pub fn record_startup_jump(&mut self) {
+        self.record_window_jump(self.active_window);
+    }
+
     pub(super) fn record_window_jump_from(&mut self, dest: WindowId, source: WindowId) {
         let source = &self.windows[source];
         let position = self.buffers[source.buffer]

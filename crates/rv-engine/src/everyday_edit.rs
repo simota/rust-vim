@@ -120,14 +120,18 @@ impl Editor {
         Some(delta)
     }
 
-    /// Vim's `op_shift(oap, TRUE, amount)` over `first..=last`.
-    pub(super) fn shift_lines(&mut self, left: bool, first: usize, last: usize, amount: u32) {
+    /// Vim's `op_shift(oap, TRUE, amount)` over `start.line..=last`, `start`
+    /// being `oap->start`, which becomes the '[ mark with its column.
+    pub(super) fn shift_lines(&mut self, left: bool, start: Pos, last: usize, amount: u32) {
         if self.reject_unmodifiable() {
             self.cancel_change();
             return;
         }
-        let cursor = self.windows[self.active_window].cursor;
-        self.with_context_marks(|buffer| buffer.save_undo_lines(first, last - first + 1, cursor));
+        let first = start.line;
+        let start_column = self.buffer().native_byte_column(start).unwrap_or(0);
+        // The cursor is on oap->start when op_shift() saves the lines for
+        // undo, so undo returns there.
+        self.with_context_marks(|buffer| buffer.save_undo_lines(first, last - first + 1, start));
         let width = self.shift_width();
         let round = self.bool_option("shiftround");
         let amount = amount as usize;
@@ -157,18 +161,25 @@ impl Editor {
             self.set_line_indent(line, new);
         }
         let id = self.windows[self.active_window].buffer;
+        // b_op_end.col is STRLEN() - 1: the last byte of the line, which is
+        // inside a multibyte character.
         let end_text = self.buffer().line_content(last).expect("shifted line");
-        let end_byte = end_text
-            .previous_boundary(end_text.len_bytes())
-            .unwrap_or(0);
-        self.buffers[id].set_operation_marks(
+        let end_column = self
+            .buffer()
+            .native_byte_column(Pos {
+                line: last,
+                byte: end_text.len_bytes(),
+            })
+            .unwrap_or(0)
+            .saturating_sub(1);
+        self.buffers[id].set_native_operation_marks(
             Pos {
                 line: first,
-                byte: 0,
+                byte: start_column,
             },
             Pos {
                 line: last,
-                byte: end_byte,
+                byte: end_column,
             },
         );
         self.buffers[id].set_change_mark(Pos {
@@ -224,8 +235,16 @@ impl Editor {
             has("unsigned"),
         );
         let at = |i: usize| bytes.get(i).copied().unwrap_or(0);
+        // nv_addsub() prepares the redo buffer before do_addsub() searches
+        // for a number, so a failed Ctrl-A still becomes the change that `.`
+        // repeats; only the typeahead is flushed by the beep.
+        // op_addsub() also saves the cursor line for undo before the search
+        // (u_save_cursor()), so the failed command is an empty undo step, or
+        // E21 in an unmodifiable buffer.
         let fail = |editor: &mut Editor| {
-            editor.cancel_change();
+            if !editor.reject_unmodifiable() {
+                editor.with_context_marks(|buffer| buffer.save_undo_lines(pos.line, 1, pos));
+            }
             editor.flush_generated_input();
         };
         if bytes.is_empty() || pos.byte >= bytes.len() {
@@ -467,9 +486,11 @@ impl Editor {
             },
             last,
         );
+        // op_addsub() reports the change with changed_lines(lnum, 0, ...),
+        // which leaves the '. mark in column 0 of the changed line.
         self.buffers[id].set_change_mark(Pos {
             line: pos.line,
-            byte: start,
+            byte: 0,
         });
         self.set_cursor(last);
     }
@@ -557,18 +578,52 @@ impl Editor {
         )
     }
 
+    /// The position Vim's do_pending_operator() gives `oap->start` (and the
+    /// cursor) for an operator applied to the current Visual area: the anchor
+    /// when it precedes the cursor, in column 0 for linewise Visual, and the
+    /// cursor itself otherwise. A repeated Visual operation (`.`) starts
+    /// where the cursor was, which is the replayed area's anchor.
+    pub(super) fn visual_operator_start(&self) -> Option<Pos> {
+        let (anchor, cursor, kind) = self.visual_selection()?;
+        Some(if matches!(self.mode, Mode::Visual { replay: true, .. }) {
+            anchor
+        } else {
+            // oap->start = VIsual, moved to column 0 for linewise Visual
+            // before it is compared with the cursor.
+            let start = if kind == VisualKind::Line {
+                Pos {
+                    line: anchor.line,
+                    byte: 0,
+                }
+            } else {
+                anchor
+            };
+            if (start.line, start.byte) < (cursor.line, cursor.byte) {
+                start
+            } else {
+                cursor
+            }
+        })
+    }
+
     /// Visual `J` and `gJ`: join the selected lines (at least two).
     pub(super) fn visual_join(&mut self, spaces: bool) {
         let Some((first, last, _)) = self.visual_bounds() else {
             return;
         };
+        let start = self.visual_operator_start().expect("visual area");
         self.last_visual = self.visual_shape();
         self.leave_visual();
-        self.set_cursor(Pos {
-            line: first.line,
-            byte: 0,
-        });
+        // The cursor is on oap->start when OP_JOIN runs; joining past the
+        // last line only beeps and leaves it there.
+        self.set_cursor(start);
+        self.clamp_normal_cursor();
         let lines = (last.line - first.line + 1).max(2);
+        if first.line + lines > self.buffer().line_count() {
+            self.flush_generated_input();
+            return;
+        }
+        // do_join() saves the lines for undo with the cursor still there.
         self.join_normal(spaces, Some(lines as u32));
     }
 
@@ -579,6 +634,12 @@ impl Editor {
         };
         self.last_visual = self.visual_shape();
         self.leave_visual();
+        // op_replace() returns before saving undo or setting marks when the
+        // buffer is empty.
+        if self.buffer().is_empty_buffer() {
+            self.set_cursor(first);
+            return;
+        }
         if self.reject_unmodifiable() {
             self.set_cursor(first);
             self.cancel_change();
@@ -636,13 +697,27 @@ impl Editor {
             first
         };
         self.buffers[id].set_operation_marks(start, end_mark);
-        self.buffers[id].set_change_mark(end_mark);
+        // op_replace() reports the change with changed_lines() at oap->start.
+        self.buffers[id].set_change_mark(start);
         self.set_cursor(start);
     }
 
     /// Visual `p` and `P` as in Vim 8.2 (`nv_put` with Visual active): the
     /// selection is deleted and replaced with the register, and the deleted
     /// text ends up in the unnamed register.
+    /// nv_put(): `gv` after a Visual put selects the put text, so the
+    /// Visual marks become the '[ and '] marks the put left.
+    fn reselect_put_text(&mut self, kind: VisualKind) {
+        let id = self.windows[self.active_window].buffer;
+        let (Some(start), Some(end)) = (self.buffer().mark('['), self.buffer().mark(']')) else {
+            return;
+        };
+        let valid = |editor: &Editor, pos: Pos| editor.buffer().native_position(pos).is_some();
+        if valid(self, start) && valid(self, end) {
+            self.buffers[id].set_visual_marks(start, end, kind == VisualKind::Line);
+        }
+    }
+
     pub(super) fn visual_put(&mut self, register: Option<RegisterName>, count: u32) {
         let Some((first, _, kind)) = self.visual_bounds() else {
             return;
@@ -656,10 +731,6 @@ impl Editor {
         let after_delete = self.registers.snapshot();
         // Put the value the register had before the deletion.
         self.registers.restore(before);
-        let Some(value) = self.register(name).map(std::borrow::Cow::into_owned) else {
-            self.registers.restore(after_delete);
-            return;
-        };
         let op_start = self.buffer().mark('[').unwrap_or(first);
         let cursor = self.windows[self.active_window].cursor;
         let after = if kind == VisualKind::Line {
@@ -667,6 +738,13 @@ impl Editor {
                 || (line_count > 0 && start_line >= self.buffer().line_count())
         } else {
             cursor.byte < op_start.byte
+        };
+        let Some(value) = self.register(name).map(std::borrow::Cow::into_owned) else {
+            // do_put() still sets '[ and '] to the cursor before E353.
+            self.put(!after, count, Some(name));
+            self.registers.restore(after_delete);
+            self.reselect_put_text(kind);
+            return;
         };
         match (kind, value.kind) {
             (VisualKind::Line, RegisterKind::Charwise) => {
@@ -719,6 +797,7 @@ impl Editor {
             _ => self.put(!after, count, Some(name)),
         }
         self.registers.restore(after_delete);
+        self.reselect_put_text(kind);
         if empty {
             let last = self.buffer().line_count() - 1;
             if last > 0

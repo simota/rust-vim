@@ -521,6 +521,7 @@ impl Editor {
                 literal_prefix,
             );
             self.finish_change();
+            self.check_pcmark();
         } else {
             let version = self.buffer().version();
             self.insert_key_with_policy(
@@ -567,10 +568,16 @@ impl Editor {
             && (run != 0 || self.insert_key_has_lookahead);
         // Vim's insertchar() takes up to 100 pending single-byte characters.
         let continuing = (1..100).contains(&run);
+        // insertchar() inserts a run of queued single-byte characters with
+        // one ins_str(), reporting the change at the start of the run, but
+        // never in Replace mode, where every character is an ins_char().
         let mark_change = if terminal_literal {
             quoted || !continuing
         } else {
-            quoted || !generated_literal || !self.generated_insert_run
+            quoted
+                || !generated_literal
+                || !self.generated_insert_run
+                || self.replace_stack.is_some()
         };
         self.generated_insert_run = generated_literal;
         let pos = self.windows[self.active_window].cursor;
@@ -1053,6 +1060,10 @@ impl Editor {
                 if let Some(record) = self.insert_recording.as_mut() {
                     record.push(Key::Backspace);
                 }
+                // replace_do_bs() puts the original character back with
+                // ins_char(), which reports the change at its column.
+                let id = self.windows[self.active_window].buffer;
+                self.buffers[id].set_change_mark(start);
                 self.set_cursor(start);
                 true
             }

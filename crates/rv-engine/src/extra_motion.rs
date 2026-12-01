@@ -209,7 +209,9 @@ fn paragraph(buffer: &Buffer, line: usize, forward: bool, count: u32) -> Option<
             }
         }
     }
-    if current == last && forward {
+    // findpar() checks only for the last line, not the direction: `{` in a
+    // one-line buffer also ends on the last character, inclusively.
+    if current == last {
         let text = buffer.line_content(current)?;
         if !text.is_empty() {
             let byte = text.previous_boundary(text.len_bytes()).unwrap_or(0);

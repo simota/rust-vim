@@ -454,7 +454,15 @@ impl Editor {
         // ex_operators(): the jump list and undo see the first line.
         self.set_pcmark();
         self.first_non_blank(first);
-        self.shift_lines(left, first, last, amount);
+        self.shift_lines(
+            left,
+            rv_core::Pos {
+                line: first,
+                byte: 0,
+            },
+            last,
+            amount,
+        );
         self.first_non_blank(last);
         Ok(())
     }

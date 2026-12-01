@@ -3,10 +3,10 @@ use rv_core::{Edit, MarkPolicy, Pos, Transaction, UndoSave};
 
 impl Editor {
     pub(super) fn case_range(&mut self, op: Operator, result: MotionResult) {
-        let mut cursor = result.range.start;
-        if result.kind == MotionKind::Linewise {
-            cursor.byte = 0;
-        }
+        // do_pending_operator() puts the cursor on oap->start before
+        // op_tilde() runs; op_tilde() only moves the start of a linewise
+        // range to column 0 for the '[ mark, so the cursor keeps its column.
+        let cursor = result.range.start;
         self.case_range_with_cursor(op, result, cursor);
     }
 
@@ -18,6 +18,34 @@ impl Editor {
     ) {
         let mut first = result.range.start;
         let mut last = result.range.end;
+        // op_tilde() makes an exclusive end inclusive with dec(&oap->end).
+        // For an empty region in column 0 that does not stay empty: at the
+        // start of the buffer dec() fails and one character is converted, and
+        // on a later line the end moves to the end of the previous line, so
+        // the rest of the start line is converted. The '] mark keeps the
+        // decremented end.
+        let mut native_end_override = None;
+        if result.kind == MotionKind::Exclusive && first == last && first.byte == 0 {
+            let text = self.buffer().line_content(first.line).unwrap();
+            if first.line == 0 {
+                last.byte = text.editing_next_boundary(0).unwrap_or(0);
+                native_end_override = Some(Pos { line: 0, byte: 0 });
+            } else {
+                last.byte = text.len_bytes();
+                let previous = first.line - 1;
+                let len = self.buffer().line_content(previous).unwrap().len_bytes();
+                native_end_override = Some(Pos {
+                    line: previous,
+                    byte: self
+                        .buffer()
+                        .native_byte_column(Pos {
+                            line: previous,
+                            byte: len,
+                        })
+                        .unwrap(),
+                });
+            }
+        }
         if result.kind == MotionKind::Linewise {
             first.byte = 0;
             last.byte = self.buffer().line_content(last.line).unwrap().len_bytes();
@@ -46,7 +74,9 @@ impl Editor {
             buffer.save_undo_lines(first.line, last.line - first.line + 1, cursor)
         });
         let mut mark_end = last;
-        if mark_end.byte == 0 && mark_end.line > first.line {
+        // An exclusive end in column 0 ends on the previous line; a linewise
+        // range ends on its last line even when that line is empty.
+        if result.kind != MotionKind::Linewise && mark_end.byte == 0 && mark_end.line > first.line {
             mark_end.line -= 1;
             mark_end.byte = self
                 .buffer()
@@ -105,10 +135,10 @@ impl Editor {
                 line: first.line,
                 byte: native_first,
             },
-            Pos {
+            native_end_override.unwrap_or(Pos {
                 line: mark_end.line,
                 byte: native_end,
-            },
+            }),
         );
         if changed {
             self.buffers[id].set_change_mark(first);
