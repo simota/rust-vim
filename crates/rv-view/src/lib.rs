@@ -323,6 +323,11 @@ impl Frame {
             .get(usize::from(row) * usize::from(self.cols) + usize::from(col))
     }
 
+    /// A frame without cells, such as the one used to measure lines.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
     pub fn set_cell(&mut self, col: u16, row: u16, cell: Cell) {
         if col < self.cols && row < self.rows {
             self.cells[usize::from(row) * usize::from(self.cols) + usize::from(col)] = cell;

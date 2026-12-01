@@ -155,17 +155,32 @@ impl Buffer {
 }
 
 impl<'a> Line<'a> {
+    /// Whether any byte of the buffer is kept as an undecodable raw byte.
+    /// Without raw bytes, every native byte equals the stored UTF-8 byte.
+    #[inline]
+    pub fn has_raw_bytes(self) -> bool {
+        !self.raw.is_empty()
+    }
+    // The raw-byte accessors are called for every grapheme by width and
+    // rendering code in other crates; keep the common no-raw-bytes check
+    // inlinable and the lookup out of line.
+    #[inline]
     pub fn raw_byte_at(self, byte: usize) -> Option<u8> {
         if self.raw.is_empty() {
             return None;
         }
+        self.raw_byte_lookup(byte)
+    }
+    fn raw_byte_lookup(self, byte: usize) -> Option<u8> {
         self.raw
             .contains(&(self.start + byte))
             .then(|| self.slice.byte_slice(byte..).chars().next().unwrap() as u8)
     }
+    #[inline]
     pub fn len_bytes(self) -> usize {
         self.slice.len_bytes()
     }
+    #[inline]
     pub fn is_empty(self) -> bool {
         self.len_bytes() == 0
     }
@@ -195,11 +210,15 @@ impl<'a> Line<'a> {
         })
     }
     /// 完全な原UTF8列の文字値（非スカラーも含む）と格納byte長。
+    #[inline]
     pub fn raw_utf8_at(self, byte: usize) -> Option<(u32, usize)> {
         // Every raw UTF-8 form starts with a raw byte.
         if self.raw.is_empty() {
             return None;
         }
+        self.raw_utf8_lookup(byte)
+    }
+    fn raw_utf8_lookup(self, byte: usize) -> Option<(u32, usize)> {
         crate::byte_text::raw_utf8_at(byte, |at| {
             (at < self.len_bytes())
                 .then(|| self.raw_byte_at(at))
@@ -218,14 +237,20 @@ impl<'a> Line<'a> {
             .then_some(((first & 1) << 6) | (second & 0x3f))
     }
     /// 文字値の投影。元のbyte範囲は入力の書記素が保持する。
+    #[inline]
     pub fn decoded_grapheme<'text>(self, byte: usize, text: Cow<'text, str>) -> Cow<'text, str> {
+        if self.raw.is_empty() {
+            return text;
+        }
+        self.decode_raw_grapheme(byte, text)
+    }
+    fn decode_raw_grapheme<'text>(self, byte: usize, text: Cow<'text, str>) -> Cow<'text, str> {
         let end = byte + text.len();
-        if self.raw.is_empty()
-            || self
-                .raw
-                .range(self.start + byte..self.start + end)
-                .next()
-                .is_none()
+        if self
+            .raw
+            .range(self.start + byte..self.start + end)
+            .next()
+            .is_none()
         {
             return text;
         }
@@ -374,16 +399,36 @@ pub struct Graphemes<'a> {
     chunk: &'a str,
     start: usize,
 }
+impl Graphemes<'_> {
+    /// UAX #29 always breaks between two ASCII characters except CR LF, so an
+    /// ASCII character followed by ASCII in the same chunk is a whole grapheme.
+    #[inline]
+    fn ascii_step(&mut self, from: usize) -> Option<usize> {
+        let at = from.checked_sub(self.start)?;
+        let [first, second] = *self.chunk.as_bytes().get(at..at + 2)? else {
+            return None;
+        };
+        if !first.is_ascii() || !second.is_ascii() || (first == b'\r' && second == b'\n') {
+            return None;
+        }
+        self.cursor.set_cursor(from + 1);
+        Some(from + 1)
+    }
+}
 impl<'a> Iterator for Graphemes<'a> {
     type Item = (usize, Cow<'a, str>);
     fn next(&mut self) -> Option<Self::Item> {
         let from = self.cursor.cur_cursor();
-        let to = self.line.resolve(
-            &mut self.cursor,
-            &mut self.chunk,
-            &mut self.start,
-            GraphemeCursor::next_boundary,
-        )?;
+        let to = if let Some(to) = self.ascii_step(from) {
+            to
+        } else {
+            self.line.resolve(
+                &mut self.cursor,
+                &mut self.chunk,
+                &mut self.start,
+                GraphemeCursor::next_boundary,
+            )?
+        };
         if let Some(mapped) = self.source.mapped {
             let from = mapped.source_offset(from);
             let to = mapped.source_offset(to);

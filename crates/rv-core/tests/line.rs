@@ -128,3 +128,33 @@ proptest::proptest! {
         proptest::prop_assert_eq!(actual, expected);
     }
 }
+
+proptest::proptest! {
+    // Mostly ASCII text exercises the ASCII shortcut next to every rule that
+    // can join a character to its ASCII predecessor, across rope chunks.
+    // Regional indicators are left out: long runs that cross a rope chunk pair
+    // differently from a whole-string scan, independently of the shortcut.
+    #[test]
+    fn ascii_heavy_graphemes_match_string(
+        pieces in proptest::collection::vec(proptest::sample::select(vec![
+            "a", "Z", " ", "\t", "\r", "\u{1}", "\u{7f}", "x\r", "\u{301}", "\u{200d}", "👨", "क", "्", "ष", "\u{600}", "\u{feff}", "\u{ad}", "日", "e\u{301}",
+        ]), 0..400),
+        repeat in 1usize..40,
+        starts in proptest::collection::vec(0usize..20000, 0..8),
+    ) {
+        let text: String = pieces.iter().map(|piece| piece.repeat(repeat)).collect();
+        let buffer = Buffer::new(text.clone());
+        let line = buffer.line_content(0).unwrap();
+        let expected: Vec<_> = text.grapheme_indices(true).map(|(b,g)| (b,g.to_owned())).collect();
+        let actual: Vec<_> = line.graphemes().map(|(b,g)| (b,g.into_owned())).collect();
+        proptest::prop_assert_eq!(&actual, &expected);
+        for start in starts {
+            let Some((start, _)) = expected.get(start % expected.len().max(1)).cloned() else {
+                continue;
+            };
+            let tail: Vec<_> = line.graphemes_from(start).unwrap().map(|(b,g)| (b,g.into_owned())).collect();
+            let expected_tail: Vec<_> = expected.iter().filter(|(b, _)| *b >= start).cloned().collect();
+            proptest::prop_assert_eq!(tail, expected_tail);
+        }
+    }
+}
