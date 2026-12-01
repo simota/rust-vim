@@ -521,3 +521,144 @@ fn wall_passes_the_hidden_buffers_snapshot_and_path_to_the_write_hook() {
     assert!(editor.buffer().text().starts_with("second: Bone"));
     assert!(!editor.is_modified());
 }
+
+#[test]
+fn split_argument_review_preserves_dirty_source_and_uses_the_new_window_index() {
+    let mut editor = with_arguments();
+    let source = editor.active_window_id();
+    modify(&mut editor, 'X');
+    let effects = editor.execute_ex("sn +2 | set number");
+    load(&mut editor, effects, "second");
+    assert_eq!((editor.argument_index(), editor.cursor()), (1, (1, 2)));
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
+    editor.execute_ex("sla");
+    assert_eq!(editor.argument_index(), 2);
+    assert!(editor.is_modified());
+    assert_eq!(editor.window_areas().len(), 3);
+    editor.execute_ex("snext | set hidden");
+    assert!(editor.message().unwrap().contains("E165:"));
+    assert_eq!(editor.option("hidden"), Some(&OptionValue::Bool(false)));
+    assert_eq!(editor.window_areas().len(), 3);
+    editor.execute_ex("close | close");
+    assert_eq!(editor.active_window_id(), source);
+    assert_eq!(editor.argument_index(), 0);
+    assert!(editor.buffer().text().starts_with('X'));
+}
+
+#[test]
+fn split_argument_aliases_resolve_positions_including_repeated_filenames() {
+    for (command, expected) in [
+        ("3sa", 2),
+        ("sa 3", 2),
+        ("2sn", 2),
+        ("sNext", 1),
+        ("spr 2", 0),
+        ("sre!", 0),
+        ("sfir!", 0),
+    ] {
+        let mut ed = with_arguments();
+        if !matches!(command, "3sa" | "sa 3" | "2sn") {
+            ed.execute_ex("last");
+        }
+        let effects = ed.execute_ex(command);
+        if expected == 1 {
+            load(&mut ed, effects, "second");
+        }
+        assert_eq!(ed.window_areas().len(), 2, "{command}");
+        assert_eq!(ed.argument_index(), expected, "{command}");
+    }
+}
+
+#[test]
+fn split_buffer_navigation_uses_list_order_and_can_revisit_hidden_edits() {
+    let mut ed = dirty_buffers();
+    for (command, target) in [
+        ("sbf", "first"),
+        ("sbl", "second"),
+        ("sbr", "first"),
+        ("sbn 2", "second"),
+        ("2sbp", "first"),
+        ("sbN", "second"),
+        ("sbm", "first"),
+    ] {
+        let count = ed.window_areas().len();
+        let effects = ed.execute_ex(command);
+        assert!(effects.is_empty(), "{command}: {effects:?}");
+        assert_eq!(ed.window_areas().len(), count + 1, "{command}");
+        assert_eq!(ed.ex_filename('%'), Some(Path::new(target)), "{command}");
+    }
+}
+
+#[test]
+fn invalid_split_targets_and_too_small_windows_preserve_the_original_view() {
+    let mut ed = with_arguments();
+    let original = ed.active_window_id();
+    for (command, code) in [
+        ("spr", "E164"),
+        ("9sa", "E16"),
+        ("sbm", "E84"),
+        ("sbnext!", "E477"),
+        ("2sbfirst", "E481"),
+    ] {
+        ed.execute_ex(command);
+        assert!(
+            ed.message().unwrap().contains(code),
+            "{command}: {:?}",
+            ed.message()
+        );
+        assert_eq!(ed.window_areas().len(), 1);
+    }
+    ed.handle(Event::Resize { cols: 80, rows: 2 });
+    ed.execute_ex("snext");
+    assert!(ed.message().unwrap().contains("E36:"));
+    assert_eq!(ed.active_window_id(), original);
+    assert_eq!(ed.argument_index(), 0);
+}
+
+#[test]
+fn navigation_completes_the_initial_command_at_its_original_offset() {
+    let editor = with_arguments();
+    for input in [
+        "snext +setl",
+        "2sargument +setl",
+        "sbmodified +setl",
+        "bnext +setl",
+        "next +setl",
+    ] {
+        let CommandLineCompletion::Matches { start, matches } =
+            Executor.complete_command_line(&editor, input)
+        else {
+            panic!("expected command completion for {input}");
+        };
+        assert_eq!(start, input.find("setl").unwrap());
+        assert_eq!(matches.len(), 1);
+        assert_eq!(matches[0].as_str(), "setlocal");
+    }
+}
+
+#[test]
+fn failed_split_argument_read_can_retry_without_losing_either_window_position() {
+    let mut editor = with_arguments();
+    modify(&mut editor, 'X');
+    let original = editor.active_window_id();
+    let effects = editor.execute_ex("snext | set hidden");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("expected a file read");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Err(IoError("unreadable".into())),
+    });
+    assert_eq!(editor.window_areas().len(), 2);
+    assert_ne!(editor.active_window_id(), original);
+    assert_eq!(editor.argument_index(), 0);
+    assert!(editor.buffer().text().starts_with('X'));
+    assert_eq!(editor.option("hidden"), Some(&OptionValue::Bool(false)));
+    let retry = editor.execute_ex("next");
+    load(&mut editor, retry, "second");
+    assert_eq!(editor.argument_index(), 1);
+    editor.execute_ex("wincmd p");
+    assert_eq!(editor.active_window_id(), original);
+    assert_eq!(editor.argument_index(), 0);
+    assert!(editor.is_modified());
+}

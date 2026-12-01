@@ -35,6 +35,9 @@ pub enum FileCommand {
         index: usize,
         force: bool,
     },
+    SplitArgument {
+        index: usize,
+    },
     SplitBuffer {
         target: BufferId,
     },
@@ -411,6 +414,17 @@ impl Editor {
                     silence.with_parent(self.ex_silence()),
                     Some(index),
                 )
+            }
+            FileCommand::SplitArgument { index } => {
+                let path = self
+                    .argument_list
+                    .get(index)
+                    .ok_or("E16: Invalid range")?
+                    .clone();
+                let silence = silence.with_parent(self.ex_silence());
+                self.split_file_command(crate::SplitDirection::Horizontal, None, None, silence)?;
+                let target = self.name_buffer(path);
+                self.switch_buffer(target, false, silence, Some(index))
             }
             FileCommand::SplitBuffer { target } => {
                 if !self.buffers.contains_key(target) {

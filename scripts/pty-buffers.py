@@ -32,6 +32,7 @@ CASES = (
     ('startup-workflow', None),
     ('batch-workflow', None),
     ('argument-workflow', None),
+    ('split-review', None),
 )
 
 
@@ -42,7 +43,7 @@ def observe(case, switch, native):
         source.write_bytes(SOURCE)
         other.write_bytes(OTHER)
         files = ['source']
-        if case in ('startup-workflow', 'argument-workflow'):
+        if case in ('startup-workflow', 'argument-workflow', 'split-review'):
             (root / '未読 file').write_bytes(b'third file\n')
             files.extend(['other', '未読 file'])
         master, slave = pty.openpty()
@@ -100,6 +101,25 @@ def observe(case, switch, native):
 
         try:
             await_screen(starts('one'))
+            if case == 'split-review':
+                insert_prefix(b'Z', 'Zone')
+                command('snext +2')
+                await_screen(lambda s: starts('four')(s) and s['cursor'][1] == 1
+                             and any(line.startswith('Zone') for line in s['lines']))
+                os.write(master, b'iY\x1b')
+                await_screen(lambda s: any(line.startswith('Yfive') for line in s['lines']))
+                command('update')
+                await_screen(lambda _: other.read_bytes() == b'four\nYfive\nsix\n')
+                assert source.read_bytes() == SOURCE
+                command('sbmodified')
+                await_screen(lambda s: starts('Zone')(s)
+                             and any(line.startswith('Yfive') for line in s['lines']))
+                command('wqall')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                assert source.read_bytes() == b'Z' + SOURCE
+                return dict(source=source.read_bytes().decode(), other=other.read_bytes().decode())
+
             if case == 'argument-workflow':
                 added = root / 'extra file'
                 added.write_bytes(b'added text\n')

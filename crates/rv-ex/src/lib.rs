@@ -47,9 +47,13 @@ impl CommandDef {
         matches!(self.name, "print" | "list" | "number" | "#")
     }
 
+    fn navigation_name(&self) -> &str {
+        self.name.strip_prefix('s').unwrap_or(self.name)
+    }
+
     fn is_buffer_navigation(&self) -> bool {
         matches!(
-            self.name,
+            self.navigation_name(),
             "bnext" | "bprevious" | "bNext" | "bfirst" | "brewind" | "blast" | "bmodified"
         )
     }
@@ -60,7 +64,7 @@ impl CommandDef {
 
     fn is_argument_navigation(&self) -> bool {
         matches!(
-            self.name,
+            self.navigation_name(),
             "argument" | "next" | "previous" | "Next" | "first" | "rewind" | "last"
         )
     }
@@ -75,6 +79,9 @@ impl CommandDef {
 
     /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
     pub fn accepts_bang(&self) -> bool {
+        if self.is_argument_navigation() {
+            return true;
+        }
         matches!(
             self.name,
             "write"
@@ -95,13 +102,6 @@ impl CommandDef {
                 | "buffer"
                 | "sbuffer"
                 | "args"
-                | "argument"
-                | "next"
-                | "previous"
-                | "Next"
-                | "first"
-                | "rewind"
-                | "last"
                 | "split"
                 | "vsplit"
                 | "tabnew"
@@ -190,7 +190,8 @@ impl CommandDef {
     }
     fn accepts_range(&self) -> bool {
         self.is_print()
-            || self.is_buffer_navigation()
+            || (self.is_buffer_navigation()
+                && !matches!(self.name, "sbfirst" | "sbrewind" | "sblast"))
             || matches!(
                 self.name,
                 "write"
@@ -212,6 +213,10 @@ impl CommandDef {
                     | "undo"
                     | "buffer"
                     | "sbuffer"
+                    | "sargument"
+                    | "snext"
+                    | "sprevious"
+                    | "sNext"
                     | "argument"
                     | "next"
                     | "previous"
@@ -306,6 +311,20 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("undo", "u", Split),
     command!("buffer", "b", Split),
     command!("sbuffer", "sb", Split),
+    command!("sargument", "sa", Split),
+    command!("snext", "sn", Split),
+    command!("sprevious", "spr", Split),
+    command!("sNext", "sN", Split),
+    command!("sfirst", "sfir", Split),
+    command!("srewind", "sre", Split),
+    command!("slast", "sla", Split),
+    command!("sbnext", "sbn", Split),
+    command!("sbprevious", "sbp", Split),
+    command!("sbNext", "sbN", Split),
+    command!("sbfirst", "sbf", Split),
+    command!("sbrewind", "sbr", Split),
+    command!("sblast", "sbl", Split),
+    command!("sbmodified", "sbm", Split),
     command!("args", "ar", Split),
     command!("argument", "argu", Split),
     command!("argadd", "arga", Split),

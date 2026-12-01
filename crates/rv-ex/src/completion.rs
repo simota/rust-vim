@@ -466,7 +466,11 @@ fn complete_impl(
                 mapping::Settings::for_editor(editor),
             );
         }
-        if matches!(parsed.command.name, "buffer" | "sbuffer") {
+        let named_buffer = matches!(parsed.command.name, "buffer" | "sbuffer");
+        if named_buffer
+            || parsed.command.is_argument_navigation()
+            || parsed.command.is_buffer_navigation()
+        {
             let original_start =
                 offset + parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;
             let mut start = original_start;
@@ -479,6 +483,9 @@ fn complete_impl(
                 }
                 let suffix = crate::plus_command_tail(parsed.arguments, word);
                 start += parsed.arguments.len() - suffix.len();
+            }
+            if !named_buffer {
+                return CommandLineCompletion::Unavailable;
             }
             let pattern = original.slice(start..original.len());
             let matches = editor

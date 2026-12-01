@@ -1854,21 +1854,28 @@ impl Executor {
                     let arguments = crate::text_part(source, command.arguments);
                     let dequoted = crate::dequote_ex_argument(&arguments, false);
                     let arguments = dequoted.as_ref().unwrap_or(&arguments);
+                    let navigation = command.command.navigation_name();
                     let operation = if argument_navigation {
-                        buffers::argument_target(editor, name, &command.range, arguments).map(
-                            |index| FileCommand::Argument {
-                                index,
-                                force: command.force,
+                        buffers::argument_target(editor, navigation, &command.range, arguments).map(
+                            |index| {
+                                if name != navigation {
+                                    FileCommand::SplitArgument { index }
+                                } else {
+                                    FileCommand::Argument {
+                                        index,
+                                        force: command.force,
+                                    }
+                                }
                             },
                         )
                     } else {
                         let target = if buffer_navigation {
-                            buffers::step_target(editor, name, &command.range, arguments)
+                            buffers::step_target(editor, navigation, &command.range, arguments)
                         } else {
                             buffers::target(editor, &command.range, arguments)
                         };
                         target.map(|target| {
-                            if name == "sbuffer" {
+                            if name != navigation {
                                 FileCommand::SplitBuffer { target }
                             } else {
                                 FileCommand::SwitchBuffer {

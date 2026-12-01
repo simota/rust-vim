@@ -84,6 +84,7 @@ Run `rust-vim first.txt second.txt third.txt` to open the first file and add the
 | `:buffer 2` | Switch to buffer 2 from the list |
 | `:bnext`, `:bprevious` | Move through the buffer list in number order, wrapping around at either end. For example, `:bnext 2` moves two places |
 | `:bfirst`, `:blast` | Switch to the first or last buffer |
+| `:sbnext`, `:sbprevious`, `:sbfirst`, `:sblast` | Open the next, previous, first, or last listed buffer in a horizontal split. Use `:sbmodified` to compare the next unsaved buffer with the current one |
 | `:bmodified` | Switch to the next buffer with unsaved changes, then use `:write` to save it |
 | `:wall` (`:wa`) | Write all changed named buffers, including hidden buffers. The current window, buffer, and cursor stay in place |
 | `:wqall` (`:wqa`, `:xall`, `:xa`) | Write all changed buffers and exit when every change has been saved |
@@ -101,6 +102,7 @@ The argument list starts in the order given on the command line. Each window rem
 | `:args` | Show the argument list, with the selected entry in brackets |
 | `:next`, `:previous` (`:Next`) | Move forward or backward without wrapping. Use `:2next` to move two places |
 | `:argument 3`, `:first` (`:rewind`), `:last` | Go directly to an entry. `:next +42` opens the next file at line 42 |
+| `:snext`, `:sprevious`, `:sargument 3`, `:sfirst`, `:slast` | Open an argument in a horizontal split while keeping this window and its position in the list. For example, `:snext +42` opens the next file at line 42. Tab completes command names after `+`. An out-of-range argument leaves the layout intact |
 | `:argadd notes.txt`, `:$argadd notes.txt` | Add one file after the selected entry or at the end, without opening it. With no filename, add the current file |
 | `:2argdelete`, `:2,4argdelete`, `:%argdelete` | Remove entries by number or range. The files and their buffers remain available |
 | `:sbuffer 2` (`:sb 2`) | Open buffer 2 in a horizontal split. A buffer name with Tab completion, `#` for the alternate buffer, or no argument for the current buffer also works. `:sb +42 2` starts at line 42 |
