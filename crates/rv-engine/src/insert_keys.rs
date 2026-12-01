@@ -335,9 +335,7 @@ impl Editor {
             byte: new_cursor,
         });
         if let Some(record) = self.insert_recording.as_mut() {
-            if remove_all {
-                record.pop();
-            }
+            // The typed 0 or ^ stays recorded so that . removes all indent again.
             record.push(Key::Char(if left { '\x04' } else { '\x14' }));
         }
         let blank = new_text.bytes().all(|b| matches!(b, b' ' | b'\t'));

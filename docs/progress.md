@@ -6,7 +6,7 @@ The exit criteria for M0–M5 have been met. Of the 336 checklist items, 330 are
 
 ## Everyday vocabulary (2026-12-01)
 
-The commands Vim users type all the time but the stage table had left out (`f`/`t`, `%`, `*`, `H`/`M`/`L`, `{`/`}`, paging and `z` scrolling, `>`/`<`, `Ctrl-A`/`Ctrl-X`, `gv`, `gi`, `R`, Visual `o`/`J`/`~`/`U`/`r`/`p`, the `iW`/quote/bracket/paragraph text objects, `autoindent`, Insert `Ctrl-W`/`Ctrl-U`/`Ctrl-T`/`Ctrl-D`/`Ctrl-R`/`Ctrl-O`, `softtabstop`/`smarttab`, and `Ctrl-N`/`Ctrl-P` completion with a menu) are implemented. Against the system Vim 9.1, 7,657 of 7,658 key sequences in `scripts/differential-everyday.py` match and `scripts/pty-everyday.py` saves the same 841 bytes and screens as Vim; all 3,112 Rust tests pass. Not yet compared against pinned 8.2; open items are in [the plan](everyday-vocabulary-plan.md#open-items).
+The commands Vim users type all the time but the stage table had left out (`f`/`t`, `%`, `*`, `H`/`M`/`L`, `{`/`}`, paging and `z` scrolling, `>`/`<`, `Ctrl-A`/`Ctrl-X`, `gv`, `gi`, `R`, Visual `o`/`J`/`~`/`U`/`r`/`p`, the `iW`/quote/bracket/paragraph text objects, `autoindent`, Insert `Ctrl-W`/`Ctrl-U`/`Ctrl-T`/`Ctrl-D`/`Ctrl-R`/`Ctrl-O`, `softtabstop`/`smarttab`, and `Ctrl-N`/`Ctrl-P` completion with a menu) are implemented. Against the system Vim 9.1, 7,685 of 7,686 key sequences in `scripts/differential-everyday.py` match and `scripts/pty-everyday.py` saves the same 841 bytes and screens as Vim; all 3,113 Rust tests pass. Not yet compared against pinned 8.2; open items are in [the plan](everyday-vocabulary-plan.md#open-items).
 
 ## LSP feedback loop (2026-11-30)
 

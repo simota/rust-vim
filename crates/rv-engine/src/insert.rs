@@ -182,6 +182,11 @@ impl Editor {
     }
 
     fn insert_arrow(&mut self, key: Key) {
+        // Replace-mode history is tied to the cursor; after a move, Backspace
+        // only moves left instead of restoring characters elsewhere.
+        if let Some(stack) = self.replace_stack.as_mut() {
+            stack.clear();
+        }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
         let desired = self.windows[self.active_window].desired_column;

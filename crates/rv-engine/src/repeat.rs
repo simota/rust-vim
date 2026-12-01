@@ -268,6 +268,15 @@ impl Editor {
                 Operator::Lowercase => unreachable!("Visual u is LowercaseVisual"),
             }));
             keys
+        } else if let (Command::Replace { replacement, .. }, Some(shape)) = (command, visual) {
+            // Visual r and p are repeated over an area of the same size.
+            self.replay_visual(shape);
+            vec![Key::Char('r'), Key::from_native(replacement)]
+        } else if let (Command::Put { .. }, Some(shape)) = (command, visual) {
+            // Vim's nv_put runs the delete operator for Visual p, and only that
+            // delete is recorded for redo: . deletes an area of the same size.
+            self.replay_visual(shape);
+            vec![Key::Char('d')]
         } else if let (Command::Join { spaces, .. }, Some(shape)) = (command, visual) {
             // Visual J and gJ are repeated over an area of the same size.
             self.replay_visual(shape);

@@ -72,3 +72,12 @@ fn shifting_uses_shiftwidth_and_one_undo_step() {
     keys(&mut editor, "u");
     assert_eq!(editor.buffer().text(), "a\n\nb\n");
 }
+
+#[test]
+fn replace_mode_backspace_after_an_arrow_key_does_not_restore_elsewhere() {
+    let mut editor = Editor::with_text("abcde\n".into());
+    keys(&mut editor, "RX");
+    editor.handle(Event::Key(Key::Right));
+    keys(&mut editor, "\x7f\x1b");
+    assert_eq!(editor.buffer().text(), "Xbcde\n");
+}

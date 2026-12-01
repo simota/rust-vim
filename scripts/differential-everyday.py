@@ -181,7 +181,7 @@ def visual_cases():
                      'vl~', 'vjU', 'VU', 'v$~', 'vlU.', 'vl~u', 'yiwwvep', 'yiwwvp', 'yyjVp', 'yiwjVp', 'yyjvlp',
                      '"ayiwjviw"ap', 'yiwwviwp""p', 'yiwwviwpu', 'ddVp', 'yyGVp', 'yy2jvlp', 'yiw$vp',
                      'yiwggVGp', 'yyggVGp', 'yiwwv2p', 'yyjV2p', 'v$U', 'vjoU', 'vjo~', 'Vjoo>', 'vlo$d', 'vjoJ',
-                     'Vjoj>', 'vjgJ.']:
+                     'Vjoj>', 'vjgJ.', 'vlrxj0.', 'vjrXG.', 'yiwwvp0w.', 'yiwwviwpj0.']:
             cases.append((text, keys))
     return cases
 
@@ -215,7 +215,8 @@ def insert_key_cases():
                      ':set sts=4\rA\t\t\x1b', ':set sts=4\rA\t\t\x7f\x1b', ':set sts=4 et\rA\t\t\x7f\x7fZ\x1b',
                      ':set sts=4\rI\t\x7f\x1b', ':set sts=-1 sw=2\rA\t\tX\x1b', ':set sta sw=4\rI\t\t\x1b',
                      ':set sta sw=4\rI\t\t\x7f\x1b', ':set sta sw=4 et\rA\t\x1b', ':set sts=4\rA  \x7f\x1b',
-                     ':set sts=4\rA\t \x7f\x7f\x1b', ':set sta sw=2 ts=8\rI\t\t\t\t\x7f\x1b']:
+                     ':set sts=4\rA\t \x7f\x7f\x1b', ':set sta sw=2 ts=8\rI\t\t\t\t\x7f\x1b',
+                     ':set sw=4\rI\t\t0\x04X\x1bj.', ':set sw=4 et\rI^\x04X\x1bj.']:
             cases.append((text, keys))
     return cases
 
