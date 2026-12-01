@@ -1713,7 +1713,12 @@ pub struct Renderer {
     startup_command_line: bool,
     history_viewport_identity: std::rc::Weak<()>,
     intro_dismissed: bool,
+    /// Line measurements of one viewport preparation, keyed by line, cursor
+    /// and tab_end; cleared before each use and kept only for its capacity.
+    measured: Vec<(MeasureKey, (usize, usize))>,
 }
+/// A line, an optional cursor byte in it, and tab_end.
+type MeasureKey = (usize, Option<usize>, bool);
 impl Renderer {
     /// The first command typed at an initial hit-return starts on a blank screen.
     pub fn begin_startup_command_line(&mut self) {
@@ -1827,10 +1832,17 @@ impl Renderer {
             {
                 editor.set_viewport(top, 0);
             }
+            // The viewport passes measure the same lines repeatedly; text,
+            // metrics and mode stay fixed for the duration of this call.
+            self.measured.clear();
             ensure_with(editor, screen_valid, false, |editor, line, cursor| {
-                if editor.presentation_buffer().line_content(line).is_some() {
+                let key = (line, cursor, tab_end(editor));
+                if let Some(&(_, size)) = self.measured.iter().find(|(known, _)| *known == key) {
+                    return size;
+                }
+                let size = if editor.presentation_buffer().line_content(line).is_some() {
                     self.index
-                        .measure(editor.presentation_buffer(), line, cursor, tab_end(editor))
+                        .measure(editor.presentation_buffer(), line, cursor, key.2)
                 } else {
                     measure(
                         editor
@@ -1839,9 +1851,11 @@ impl Renderer {
                             .expect("unreported move line"),
                         editor.presentation_text_metrics(),
                         cursor,
-                        tab_end(editor),
+                        key.2,
                     )
-                }
+                };
+                self.measured.push((key, size));
+                size
             });
         }
         let viewport = editor.presentation_viewport();
