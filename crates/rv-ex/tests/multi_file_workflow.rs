@@ -6,7 +6,7 @@ use rv_engine::{
 use rv_ex::Executor;
 use std::{path::Path, rc::Rc};
 
-fn load(editor: &mut Editor, effects: Vec<Effect>, path: &str) {
+fn load(editor: &mut Editor, effects: Vec<Effect>, path: &str) -> Vec<Effect> {
     let [
         Effect::LoadFile {
             request,
@@ -30,7 +30,7 @@ fn load(editor: &mut Editor, effects: Vec<Effect>, path: &str) {
             recovery: None,
             roundtrip_warning: false,
         }),
-    });
+    })
 }
 
 fn new_editor() -> Editor {
@@ -369,6 +369,221 @@ fn badd_relists_and_balt_of_the_current_file_keeps_the_alternate() {
 }
 
 #[test]
+fn bdelete_failed_replacement_preserves_the_list_splits_and_edits() {
+    let mut editor = new_editor();
+    editor.execute_ex("split | balt second");
+    modify(&mut editor, 'X');
+    let panes = editor.window_areas();
+    let active = editor.active_window_id();
+    let effects = editor.execute_ex("bd! | set number");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("expected a replacement load, got {effects:?}");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Err(IoError("replacement read failed".into())),
+    });
+    assert_eq!(editor.message(), Some("replacement read failed"));
+    assert_eq!(editor.listed_buffer_numbers(), [1, 2]);
+    assert_eq!(editor.window_areas(), panes);
+    assert_eq!(editor.active_window_id(), active);
+    assert_eq!(editor.ex_filename('#'), Some(Path::new("second")));
+    assert!(editor.buffer().text().starts_with("Xone"));
+    assert!(editor.is_modified());
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+
+    let retry = editor.execute_ex("bd! | set number");
+    load(&mut editor, retry, "second");
+    assert_eq!(editor.listed_buffer_numbers(), [2]);
+    assert_eq!(editor.window_areas().len(), 1);
+    assert_eq!(editor.active_window_id(), active);
+    assert_eq!(editor.ex_filename('#'), Some(Path::new("first")));
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
+}
+
+#[test]
+fn bdelete_interrupt_discards_the_old_response_during_a_retry() {
+    for command in ["bd!", "bd! | set number"] {
+        let mut editor = new_editor();
+        editor.execute_ex("badd second");
+        modify(&mut editor, 'X');
+        let old = editor.execute_ex(command);
+        editor.handle(Event::Interrupt);
+        assert!(!editor.command_is_pending(), "{command}");
+        let retry = editor.execute_ex("bd! | set hidden");
+        load(&mut editor, old, "second");
+        assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+        assert!(editor.buffer().text().starts_with("Xone"));
+        assert_eq!(editor.listed_buffer_numbers(), [1, 2]);
+        assert!(editor.command_is_pending());
+        load(&mut editor, retry, "second");
+        assert_eq!(editor.ex_filename('%'), Some(Path::new("second")));
+        assert_eq!(editor.listed_buffer_numbers(), [2]);
+        assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+        assert_eq!(editor.option("hidden"), Some(&OptionValue::Bool(true)));
+    }
+}
+
+#[test]
+fn interrupt_cancels_a_delete_started_through_the_editor_api() {
+    let mut editor = new_editor();
+    editor.add_buffer("second".into());
+    let original = editor.ex_filename_buffer('%').unwrap();
+    let pending = editor.delete_buffer(original, false).unwrap();
+    editor.handle(Event::Interrupt);
+    assert!(!editor.command_is_pending());
+    load(&mut editor, pending, "second");
+    assert_eq!(editor.ex_filename_buffer('%'), Some(original));
+    assert_eq!(editor.listed_buffer_numbers(), [1, 2]);
+}
+
+#[test]
+fn bdelete_resets_the_deleted_journal_on_the_matching_reply() {
+    let mut editor = new_editor();
+    editor.enable_journaling();
+    editor.execute_ex("set hidden | badd second");
+    modify(&mut editor, 'A');
+    let original = editor.ex_filename_buffer('%').unwrap();
+    let pending = editor.execute_ex("bd!");
+    let effects = load(&mut editor, pending, "second");
+    assert_eq!(
+        effects
+            .iter()
+            .filter(|effect| matches!(
+                effect, Effect::ResetJournal { buffer } if *buffer == original
+            ))
+            .count(),
+        1
+    );
+    assert!(
+        !editor
+            .handle(Event::Resize { cols: 80, rows: 24 })
+            .contains(&Effect::ResetJournal { buffer: original })
+    );
+}
+
+#[test]
+fn bdelete_keeps_edits_made_after_the_delete_was_requested() {
+    for command in ["bd | set number", "bd! | set number"] {
+        let mut editor = new_editor();
+        editor.execute_ex("badd second");
+        let pending = editor.execute_ex(command);
+        editor.shift_lines_ex(0, 0, false, 1).unwrap();
+        let edited = editor.buffer().text();
+        load(&mut editor, pending, "second");
+        assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+        assert_eq!(editor.buffer().text(), edited);
+        assert!(editor.is_modified());
+        assert_eq!(editor.listed_buffer_numbers(), [1, 2]);
+        assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+    }
+}
+
+#[test]
+fn bdelete_rechecks_unsaved_file_options_after_the_replacement_load() {
+    let mut editor = new_editor();
+    editor.execute_ex("badd second");
+    let pending = editor.execute_ex("bd | set number");
+    editor
+        .set_option("fileformat", OptionValue::Str("dos".into()))
+        .unwrap();
+    assert!(editor.is_modified());
+    load(&mut editor, pending, "second");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.file_options().format, FileFormat::Dos);
+    assert!(editor.is_modified());
+    assert_eq!(editor.listed_buffer_numbers(), [1, 2]);
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+}
+
+#[test]
+fn bdelete_unloads_the_source_before_a_trailing_buffer_command_reopens_it() {
+    let mut editor = new_editor();
+    editor.execute_ex("set hidden | badd second");
+    modify(&mut editor, 'X');
+    let pending = editor.execute_ex("bd! | buffer #");
+    let reopen = load(&mut editor, pending, "second");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("second")));
+    load(&mut editor, reopen, "first");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.buffer().text(), "one\n  two\nthree");
+    assert!(!editor.is_modified());
+    assert_eq!(editor.listed_buffer_numbers(), [1, 2]);
+}
+
+#[test]
+fn bdelete_rechecks_whether_another_tab_shows_the_source_at_completion() {
+    let mut editor = new_editor();
+    editor.execute_ex("badd second");
+    let active = editor.active_window_id();
+    let pending = editor.execute_ex("bd | set number");
+    editor
+        .split_window(rv_engine::SplitDirection::Horizontal, None)
+        .unwrap();
+    editor.move_window_to_tab(None, rv_engine::ExSilence::Inherit);
+    editor.select_tab(0).unwrap();
+    load(&mut editor, pending, "second");
+    assert_eq!(editor.active_window_id(), active);
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.listed_buffer_numbers(), [1, 2]);
+    assert_eq!(editor.tab_count(), 2);
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+    assert!(editor.execute_ex("bd!").is_empty());
+    assert!(editor.message().unwrap().starts_with("E89:"));
+}
+
+#[test]
+fn a_file_open_cannot_overwrite_another_buffers_newer_edits() {
+    let mut editor = new_editor();
+    let first = editor.active_window_id();
+    let split = editor.execute_ex("split second");
+    load(&mut editor, split, "second");
+    editor.focus_window(rv_engine::WindowFocus::Previous, None);
+    let pending = editor.open_file("second".into());
+    editor.focus_window(rv_engine::WindowFocus::Previous, None);
+    editor.shift_lines_ex(0, 0, false, 1).unwrap();
+    let changed = editor.ex_filename_buffer('%').unwrap();
+    let edited = editor.buffer().text();
+    editor.focus_window(rv_engine::WindowFocus::Previous, None);
+    load(&mut editor, pending, "second");
+    assert_eq!(editor.active_window_id(), first);
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.buffer_by_id(changed).unwrap().text(), edited);
+    assert!(!editor.command_is_pending());
+}
+
+#[test]
+fn edit_reload_keeps_text_changed_after_the_read_started() {
+    for command in ["edit | set number", "edit! | set number"] {
+        let mut editor = new_editor();
+        let pending = editor.execute_ex(command);
+        editor.shift_lines_ex(0, 0, false, 1).unwrap();
+        let edited = editor.buffer().text();
+        load(&mut editor, pending, "first");
+        assert_eq!(editor.buffer().text(), edited);
+        assert!(editor.is_modified());
+        assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+        assert!(!editor.command_is_pending());
+    }
+}
+
+#[test]
+fn edit_reload_keeps_file_options_changed_after_the_read_started() {
+    for command in ["edit | set number", "edit! | set number"] {
+        let mut editor = new_editor();
+        let pending = editor.execute_ex(command);
+        editor
+            .set_option("fileformat", OptionValue::Str("dos".into()))
+            .unwrap();
+        load(&mut editor, pending, "first");
+        assert_eq!(editor.file_options().format, FileFormat::Dos);
+        assert!(editor.is_modified());
+        assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+        assert!(!editor.command_is_pending());
+    }
+}
+
+#[test]
 fn badd_and_balt_complete_paths_after_the_line_argument() {
     for command in ["badd +2 日", "balt +2 日"] {
         let completion = Executor.complete_command_line(&new_editor(), command);
@@ -398,6 +613,20 @@ fn invalid_multi_file_commands_do_not_change_buffers_or_start_writes() {
         assert_eq!(editor.listed_buffer_numbers(), buffers);
         assert!(editor.is_modified());
     }
+}
+
+#[test]
+fn wall_keeps_its_issuing_view_across_the_second_save() {
+    let mut editor = dirty_buffers();
+    let effects = editor.execute_ex("wall | set number");
+    let first = save_request(&effects, "first", "Aone");
+    editor
+        .split_window(rv_engine::SplitDirection::Horizontal, None)
+        .unwrap();
+    let effects = saved(&mut editor, first);
+    saved(&mut editor, save_request(&effects, "second", "Bone"));
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(false)));
+    assert_eq!(editor.execute_ex("qall"), [Effect::Quit]);
 }
 
 #[test]

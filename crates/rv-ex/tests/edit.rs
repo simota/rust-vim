@@ -64,6 +64,51 @@ fn edit_waits_for_load_before_quit_and_rejects_dirty_buffers() {
 }
 
 #[test]
+fn an_unforced_reload_protects_edits_even_when_the_buffer_can_be_hidden() {
+    for setup in ["set hidden", "split"] {
+        let mut e = editor();
+        e.execute_ex(setup);
+        keys(&mut e, "iX\x1b");
+        for command in ["edit", "edit ./one"] {
+            assert!(e.execute_ex(command).is_empty(), "{setup}: {command}");
+            assert!(e.message().unwrap().starts_with("E37:"));
+            assert!(e.is_modified());
+        }
+        e.execute_ex("set autowriteall");
+        let effects = e.execute_ex("edit ./one | set number");
+        let [
+            Effect::SaveFile {
+                request: save,
+                snapshot,
+                ..
+            },
+        ] = effects.as_slice()
+        else {
+            panic!("expected autowrite before reload: {effects:?}");
+        };
+        let text = snapshot.text();
+        let load = e.handle(Event::FileSaved {
+            request: *save,
+            result: Ok(rv_core::SavedMeta {
+                version: snapshot.version(),
+                new_file: false,
+                report: None,
+                meta: rv_core::FileMeta {
+                    len: text.len() as u64,
+                    modified: None,
+                },
+            }),
+        });
+        complete(&mut e, request(&load, "./one"), &text);
+        assert_eq!(e.buffer().text(), "Xabc\n  second\nlast");
+        assert_eq!(
+            e.option("number"),
+            Some(&rv_engine::OptionValue::Bool(true))
+        );
+    }
+}
+
+#[test]
 fn same_file_reload_preserves_history_marks_and_has_its_own_undo_entry() {
     let mut editor = editor();
     keys(&mut editor, "iX\x1bG$ma");
@@ -85,6 +130,100 @@ fn same_file_reload_preserves_history_marks_and_has_its_own_undo_entry() {
     editor.handle(Event::Key(Key::Char('\x12')));
     editor.handle(Event::Key(Key::Char('\x12')));
     assert!(!editor.is_modified());
+}
+
+#[test]
+fn editing_another_loaded_file_preserves_its_text_history_and_file_options() {
+    for command in ["edit", "edit!"] {
+        let mut editor = editor();
+        let open = editor.execute_ex("split two");
+        complete(&mut editor, request(&open, "two"), "top\n  middle\nbottom");
+        keys(&mut editor, "jiX\x1b");
+        let target = editor.ex_filename_buffer('%');
+        let version = editor.buffer().version();
+        editor.execute_ex("wincmd p");
+        let effects = editor.execute_ex(&format!("{command} ++ff=dos two | set number"));
+        assert!(effects.is_empty(), "{effects:?}");
+        assert_eq!(editor.ex_filename_buffer('%'), target);
+        assert_eq!(editor.buffer().version(), version);
+        assert_eq!(editor.file_options().format, rv_core::FileFormat::Unix);
+        assert!(editor.is_modified());
+        assert_eq!(editor.cursor().0, 1);
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(true))
+        );
+        keys(&mut editor, "u");
+        assert_eq!(editor.buffer().text(), "top\n  middle\nbottom");
+    }
+}
+
+#[test]
+fn edit_plus_command_on_a_hidden_loaded_buffer_starts_at_the_first_line() {
+    for autowrite in [false, true] {
+        let mut editor = editor();
+        editor.execute_ex("set hidden");
+        let open = editor.execute_ex("edit two");
+        complete(&mut editor, request(&open, "two"), "top\nmiddle\nbottom");
+        keys(&mut editor, "GiX\x1b");
+        assert!(editor.execute_ex("edit one").is_empty());
+        if autowrite {
+            editor.execute_ex("set nohidden autowriteall");
+            keys(&mut editor, "iY\x1b");
+        }
+        let effects = editor.execute_ex("edit +delete two | set number");
+        if autowrite {
+            let [
+                Effect::SaveFile {
+                    request, snapshot, ..
+                },
+            ] = effects.as_slice()
+            else {
+                panic!("{effects:?}");
+            };
+            assert!(
+                editor
+                    .handle(Event::FileSaved {
+                        request: *request,
+                        result: Ok(rv_core::SavedMeta {
+                            version: snapshot.version(),
+                            meta: rv_core::FileMeta {
+                                modified: None,
+                                len: 18
+                            },
+                            new_file: false,
+                            report: None,
+                        }),
+                    })
+                    .is_empty()
+            );
+        } else {
+            assert!(effects.is_empty(), "{effects:?}");
+        }
+        assert_eq!(editor.buffer().text(), "middle\nXbottom");
+        assert_eq!(
+            editor.option("number"),
+            Some(&rv_engine::OptionValue::Bool(true))
+        );
+    }
+}
+
+#[test]
+fn a_silent_edit_of_a_loaded_file_limits_error_suppression_to_the_inner_command() {
+    let mut editor = editor();
+    let open = editor.execute_ex("split two");
+    complete(&mut editor, request(&open, "two"), "two");
+    editor.execute_ex("wincmd p");
+    editor.execute_ex("silent! edit +noSuchExCommand two | set number | set missingoption");
+    assert_eq!(
+        editor.option("number"),
+        Some(&rv_engine::OptionValue::Bool(true))
+    );
+    assert!(
+        editor
+            .message()
+            .is_some_and(|message| message.contains("missingoption"))
+    );
 }
 
 #[test]

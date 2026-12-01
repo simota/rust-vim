@@ -199,6 +199,67 @@ fn leaving_a_pending_read_does_not_apply_late_file_options_to_its_buffer() {
 }
 
 #[test]
+fn a_read_started_before_an_edit_cannot_adopt_options_or_insert_text() {
+    let mut e = editor(true);
+    let effects = e.execute_ex("read ++edit ++ff=dos source | set number");
+    let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
+        panic!("{effects:?}");
+    };
+    e.shift_lines_ex(0, 0, false, 1).unwrap();
+    let edited = e.buffer().text();
+    e.handle(Event::FileReadInitialized {
+        request: *request,
+        format: FileFormat::Dos,
+    });
+    assert_eq!(e.file_options(), FileOptions::default());
+    e.handle(Event::FileLoadedConfigured {
+        request: *request,
+        result: Ok(loaded("new", options())),
+        empty_buffer: false,
+    });
+    assert_eq!(e.buffer().text(), edited);
+    assert!(e.is_modified());
+    assert_eq!(
+        e.option("number"),
+        Some(&rv_engine::OptionValue::Bool(false))
+    );
+    assert!(!e.command_is_pending());
+}
+
+#[test]
+fn read_edit_preserves_a_format_change_on_either_side_of_initialization() {
+    for change_first in [true, false] {
+        let mut e = editor(true);
+        let effects = e.execute_ex("read ++edit ++ff=dos source");
+        let [Effect::LoadFileConfigured { request, .. }] = &effects[..] else {
+            panic!("{effects:?}");
+        };
+        let set_mac = |e: &mut Editor| {
+            e.set_option("fileformat", rv_engine::OptionValue::Str("mac".into()))
+                .unwrap();
+        };
+        if change_first {
+            set_mac(&mut e);
+        }
+        e.handle(Event::FileReadInitialized {
+            request: *request,
+            format: FileFormat::Dos,
+        });
+        if !change_first {
+            assert_eq!(e.file_options().format, FileFormat::Dos);
+            set_mac(&mut e);
+        }
+        e.handle(Event::FileLoadedConfigured {
+            request: *request,
+            result: Ok(loaded("new", options())),
+            empty_buffer: false,
+        });
+        assert_eq!(e.file_options().format, FileFormat::Mac);
+        assert_eq!(e.buffer().text(), "base");
+    }
+}
+
+#[test]
 fn pre_open_format_changes_are_owned_by_the_pending_read() {
     let mut e = editor(true);
     let effects = e.execute_ex("read ++edit source");

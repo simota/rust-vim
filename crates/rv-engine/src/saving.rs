@@ -123,6 +123,21 @@ struct WriteRequest {
     append: bool,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CommandView {
+    window: crate::WindowId,
+    buffer: BufferId,
+}
+
+impl CommandView {
+    fn active(editor: &Editor) -> Self {
+        Self {
+            window: editor.active_window,
+            buffer: editor.windows[editor.active_window].buffer,
+        }
+    }
+}
+
 struct SaveBatch {
     remaining: VecDeque<(u32, BufferId)>,
     force: bool,
@@ -163,6 +178,7 @@ pub(super) struct PendingSave {
     output_format: rv_core::FileFormat,
     output_endofline: bool,
     fileencoding: std::ffi::OsString,
+    command_view: CommandView,
     quit_window: Option<crate::WindowId>,
     associate: bool,
     adopt_name: bool,
@@ -300,6 +316,7 @@ impl Editor {
             self.range_confirmation_deferred = None;
         }
         let Some(ex) = self.pending_ex.take() else {
+            self.cancel_buffer_delete();
             return Vec::new();
         };
         self.cancel_ex_load(ex.request);
@@ -347,16 +364,10 @@ impl Editor {
                 .is_some_and(|file| file.meta.is_none() && file.recovery.is_none());
         self.buffer_text_is_modified(id)
             || (!unwritten_empty_file
-                && self.saved_file_options.get(&id).is_some_and(|saved| {
-                    let crate::OptionValue::Str(name) = &self.buffer_options[&id]["fileencoding"]
-                    else {
-                        unreachable!("encoding type")
-                    };
-                    let options = self.file_options_for(id);
-                    name != &saved.value.0
-                        || options.format != saved.value.1
-                        || options.endofline != saved.value.2
-                }))
+                && self
+                    .saved_file_options
+                    .get(&id)
+                    .is_some_and(|saved| !saved.value.matches(self, id)))
     }
     pub(super) fn file_command(&mut self, command: &str) -> Vec<Effect> {
         let command = command.trim();
@@ -461,11 +472,13 @@ impl Editor {
                         return self.edit_command(None, true, silence);
                     }
                     let discard = !self.current_buffer_is_shared() && !self.keep_hidden_buffers();
-                    return self.enter_buffer_at_discarding(
+                    return self.enter_buffer_with_departure(
                         target,
                         silence,
                         None,
-                        discard,
+                        crate::loading::BufferDeparture::Switch {
+                            discard_changes: discard,
+                        },
                         Some(0),
                     );
                 }
@@ -650,7 +663,16 @@ impl Editor {
         window: crate::WindowId,
         succeeded: bool,
         current: bool,
+        same_view: bool,
     ) -> Vec<Effect> {
+        if !same_view && !matches!(after, AfterAutoWrite::Quit(_)) {
+            if succeeded && after.save_silence() != ExSilence::MessagesAndErrors {
+                self.report_text_cursor_message(
+                    "ウィンドウが変わったため、自動保存後のコマンドを中止しました".into(),
+                );
+            }
+            return self.finish_ex_io(request, false, Vec::new());
+        }
         let shell = matches!(after, AfterAutoWrite::Shell(..));
         let save_error = (!succeeded).then(|| self.message.clone()).flatten();
         let modified = self
@@ -668,7 +690,7 @@ impl Editor {
                 if let Some(report) = &output {
                     self.report_text_cursor_message_lines(report.lines.clone());
                 }
-                return self.finish_ex_io_with_output(request, true, Vec::new(), output);
+                return self.finish_ex_io_with_output(request, same_view, Vec::new(), output);
             }
             if let Some(detail) = save_error.filter(|_| current) {
                 let refusal = NO_WRITE_SINCE_LAST_CHANGE;
@@ -698,12 +720,19 @@ impl Editor {
             AfterAutoWrite::Quit(_) => self
                 .check_quit_hidden_buffers(window)
                 .map(|()| self.finish_window_quit(window, false)),
-            AfterAutoWrite::Edit(path, options, silence) => self
-                .execute_file_command_configured_with_silence(
+            AfterAutoWrite::Edit(path, options, silence) => {
+                let result = self.execute_file_command_configured_with_silence(
                     FileCommand::Edit { path, force: false },
                     options,
                     silence,
-                ),
+                );
+                if result.as_ref().is_ok_and(Vec::is_empty)
+                    && self.has_edit_command_after_load(request)
+                {
+                    self.set_cursor(Default::default());
+                }
+                result
+            }
             AfterAutoWrite::SwitchBuffer {
                 target,
                 silence,
@@ -747,7 +776,7 @@ impl Editor {
                     if let Some(report) = &output {
                         self.report_text_cursor_message_lines(report.lines.clone());
                     }
-                    self.finish_ex_io_with_output(request, true, effects, output)
+                    self.finish_ex_io_with_output(request, same_view, effects, output)
                 }
             }
             Err(message) => {
@@ -923,10 +952,11 @@ impl Editor {
             written: Some(snapshot.clone()),
             version: snapshot.version(),
             path: path.clone(),
-            fileencoding: self.file_option_state(buffer).0,
+            fileencoding: self.fileencoding_name(buffer).to_owned(),
             options: format,
             output_format: options.format.format,
             output_endofline: options.format.endofline,
+            command_view: CommandView::active(self),
             quit_window: quit.then_some(window),
             associate: same_name,
             adopt_name,
@@ -1077,11 +1107,12 @@ impl Editor {
             manual_epoch: self.buffer().manual_modified_epoch(),
             path: path.clone(),
             fileencoding: self
-                .file_option_state(self.windows[self.active_window].buffer)
-                .0,
+                .fileencoding_name(self.windows[self.active_window].buffer)
+                .to_owned(),
             output_format: options.format,
             output_endofline: options.endofline,
             options,
+            command_view: CommandView::active(self),
             quit_window: None,
             associate: true,
             adopt_name: false,
@@ -1165,7 +1196,8 @@ impl Editor {
         let mut pending = self.pending_save.take().expect("matching save request");
         let mut batch = pending.batch.take();
         let quit = pending.quit_window.is_some();
-        let window = pending.quit_window.unwrap_or(self.active_window);
+        let window = pending.quit_window.unwrap_or(pending.command_view.window);
+        let same_view = pending.command_view == CommandView::active(self);
         let current = self
             .windows
             .get(window)
@@ -1274,11 +1306,11 @@ impl Editor {
                             self.saved_file_options.insert(
                                 pending.buffer,
                                 crate::loading::SavedFileOptions {
-                                    value: (
-                                        pending.fileencoding,
-                                        pending.options.format,
-                                        pending.options.endofline,
-                                    ),
+                                    value: crate::loading::FileOptionState {
+                                        encoding_name: pending.fileencoding,
+                                        format: pending.options.format,
+                                        endofline: pending.options.endofline,
+                                    },
                                     manual_epoch: 0,
                                 },
                             );
@@ -1338,7 +1370,7 @@ impl Editor {
                             return self.finish_ex_io(request, false, Vec::new());
                         }
                         let effects = self.finish_window_quit(window, false);
-                        return self.finish_ex_io(request, true, effects);
+                        return self.finish_ex_io(request, same_view, effects);
                     }
                     if pending.silence != crate::ExSilence::MessagesAndErrors {
                         let name = self
@@ -1544,20 +1576,19 @@ impl Editor {
         }
         if let Some(mut batch) = batch {
             if let Some((next, effects)) = self.next_batch_save(&mut batch) {
-                self.pending_save
-                    .as_mut()
-                    .expect("batch save request")
-                    .batch = Some(batch);
+                let next_save = self.pending_save.as_mut().expect("batch save request");
+                next_save.command_view = pending.command_view;
+                next_save.batch = Some(batch);
                 self.transfer_ex_after_autowrite(request, next);
                 return effects;
             }
             return match self.complete_save_batch(batch) {
-                Ok(effects) => self.finish_ex_io(request, true, effects),
+                Ok(effects) => self.finish_ex_io(request, same_view, effects),
                 Err(_) => self.finish_ex_io(request, false, Vec::new()),
             };
         }
         if let Some(after) = pending.after_auto_write {
-            return self.finish_autowrite(request, after, window, succeeded, current);
+            return self.finish_autowrite(request, after, window, succeeded, current, same_view);
         }
         if succeeded && let Some(mut prior) = pending.prior_output {
             prior.scroll = Some(if pending.silence == crate::ExSilence::Inherit {
@@ -1566,8 +1597,8 @@ impl Editor {
                 pending.command_line_scroll
             });
             self.report_text_cursor_message_lines(prior.lines.clone());
-            return self.finish_ex_io_with_output(request, true, Vec::new(), Some(prior));
+            return self.finish_ex_io_with_output(request, same_view, Vec::new(), Some(prior));
         }
-        self.finish_ex_io(request, succeeded, Vec::new())
+        self.finish_ex_io(request, succeeded && same_view, Vec::new())
     }
 }

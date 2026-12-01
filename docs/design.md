@@ -469,15 +469,35 @@ selection, previous window and sizing preference on its owning page. Closing
 the last window on a background page removes that page and preserves the
 foreground selection. A save that should close a window records its ID when
 the write starts. Completion checks that the window still shows the saved
-buffer and that its version matches before closing it.
+buffer and that its version matches before closing it. A write records the
+view that issued the command separately from any window it should close.
+Completing the write commits the saved snapshot. Continuing a foreground
+command after the write also requires its issuing view to still be current.
 
 Foreground file loads use the requesting window and buffer as the destination
-for read initialization and completion. If the editor has switched views, it
-cancels the load and its trailing Ex commands. A reload triggered by an
-external file change belongs to the buffer and can finish in another window
+for read initialization and completion. A change to the view, source text or
+manual modified state cancels the load and its trailing Ex commands. The
+request also checks the original encoding name, file format and end-of-line
+setting. The format applied by `:read ++edit` during initialization becomes
+the expected format for that request's completion. If the read will overwrite a different
+named buffer, the request checks that buffer's identity and revision too.
+An `:edit` that selects a different, already loaded file reuses its text,
+undo history and file options, including unsaved changes in another window.
+Reloading the current file with unsaved changes requires a successful
+`autowriteall` save or an explicit `:edit!`, even when the buffer is shared
+or `hidden` is set.
+A reload triggered by an external file change belongs to the buffer and can finish in another window
 showing that buffer. If its last view disappears or its text changes while
 the read is pending, the editor drops the result and allows a later focus
 check to observe the change again.
+
+When `:bdelete` needs to load a replacement, the load request owns the
+deletion. Until the replacement is ready, the original buffer stays listed
+and its windows stay open. On success, the editor checks whether another tab
+shows the original, switches buffers, closes its other views and unloads it
+before running the next Ex command. The original buffer number and alternate
+file name remain available for `:buffer #`. An interrupted or failed read
+leaves the original available for editing and a later retry.
 
 In a single window, the global integer `laststatus` (`ls`, default 1) shows the default status line above the command line when set to 2, allocating 1 row from the text area. Draw the filename and modified and readonly indicators. If width is insufficient, abbreviate the beginning with `<`. Cursor display and half-page movement use the allocated text height.
 

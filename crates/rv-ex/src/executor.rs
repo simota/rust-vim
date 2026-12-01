@@ -2084,8 +2084,22 @@ impl Executor {
                 }
                 result => result?,
             };
-            if (create_window || buffer_switch || name == "quit") && effects.is_empty() {
+            if (edit || create_window || buffer_switch || name == "quit") && effects.is_empty() {
+                if edit && let Some(diagnostic) = filename_diagnostic {
+                    editor.report_ex_diagnostic(
+                        diagnostic.message,
+                        rv_engine::ExWarningPolicy::Continue,
+                    );
+                }
                 if let Some(mut command) = plus_command {
+                    if edit {
+                        return Ok(editor.execute_loaded_edit_command(
+                            &command,
+                            crate::text_part(source, remaining),
+                            silence,
+                            messages,
+                        ));
+                    }
                     if !remaining.is_empty() {
                         command.push_text(&" | ".into());
                         command.push_text(&crate::text_part(source, remaining));

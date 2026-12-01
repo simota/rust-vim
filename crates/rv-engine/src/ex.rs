@@ -1283,6 +1283,45 @@ impl Editor {
         effects
     }
 
+    /// Execute +cmd after switching to a file already in memory.
+    pub fn execute_loaded_edit_command(
+        &mut self,
+        command: &rv_core::ByteText,
+        after: rv_core::ByteText,
+        silence: crate::ExSilence,
+        messages: Vec<crate::MessageLine>,
+    ) -> Vec<Effect> {
+        self.set_cursor(Default::default());
+        let mut effects = self.run_edit_command(command, after, silence, messages, None);
+        if effects.contains(&Effect::Quit) {
+            self.cancel_normal();
+            self.cancel_global();
+            self.input.clear();
+        } else {
+            effects.extend(self.drain_input());
+        }
+        effects
+    }
+
+    fn run_edit_command(
+        &mut self,
+        command: &rv_core::ByteText,
+        after: rv_core::ByteText,
+        silence: crate::ExSilence,
+        messages: Vec<crate::MessageLine>,
+        output: Option<FileContinuationOutput>,
+    ) -> Vec<Effect> {
+        self.input
+            .prepend_action(crate::input_queue::InputAction::ExContinuation {
+                command: after,
+                input: self.current_input,
+                output: output.map(Box::new),
+            });
+        self.with_ex_silence(silence, |editor| {
+            editor.execute_ex_text_retaining_messages(command, messages)
+        })
+    }
+
     pub(super) fn finish_ex_io_with_output(
         &mut self,
         request: RequestId,
@@ -1328,18 +1367,13 @@ impl Editor {
             && let Some(command) = &pending.load_command
         {
             self.current_input = pending.input;
-            self.input
-                .prepend_action(crate::input_queue::InputAction::ExContinuation {
-                    command: pending.command.clone(),
-                    input: pending.input,
-                    output: output.map(Box::new),
-                });
-            let silence = pending
-                .load_command_silence
-                .with_parent(self.ex_suffix_silence);
-            let previous = std::mem::replace(&mut self.ex_suffix_silence, silence);
-            effects.extend(self.execute_ex_text_retaining_output(command));
-            self.ex_suffix_silence = previous;
+            effects.extend(self.run_edit_command(
+                command,
+                pending.command,
+                pending.load_command_silence,
+                Vec::new(),
+                output,
+            ));
         } else if succeeded && !effects.contains(&Effect::Quit) && !pending.command.is_empty() {
             self.current_input = pending.input;
             let range_output = range_completion

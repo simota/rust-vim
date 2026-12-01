@@ -96,6 +96,31 @@ fn write_bar_quit_runs_after_success_but_not_after_failure() {
 }
 
 #[test]
+fn save_commits_its_snapshot_but_cancels_the_ex_tail_after_leaving_its_view() {
+    for command in ["write", "wq", "wall"] {
+        for close_owner in [false, true] {
+            let mut e = named_modified_editor();
+            let owner = e.active_window_id();
+            let save = keys(&mut e, &format!(":{command} | delete\r"));
+            let (id, version) = request(&save, "source", false);
+            let sibling = e
+                .split_window(rv_engine::SplitDirection::Horizontal, None)
+                .unwrap();
+            if close_owner {
+                e.focus_window(rv_engine::WindowFocus::Previous, None);
+                e.close_window(false).unwrap();
+            }
+            assert_eq!(e.active_window_id(), sibling);
+            assert!(e.handle(saved(id, version)).is_empty());
+            assert_eq!(e.buffer().text(), "Xabc", "{command}, closed={close_owner}");
+            assert!(!e.is_modified());
+            assert_eq!(e.window(owner).is_none(), close_owner || command == "wq");
+            assert!(!e.command_is_pending());
+        }
+    }
+}
+
+#[test]
 fn an_unknown_later_command_does_not_undo_the_completed_write() {
     let mut editor = editor();
     let effects = keys(&mut editor, ":write file | unsupported\r");
@@ -654,6 +679,25 @@ fn autowriteall_chains_an_edit_load_and_its_plus_command_without_reparsing_the_t
         e.option("autowriteall"),
         Some(&rv_engine::OptionValue::Bool(false))
     );
+}
+
+#[test]
+fn autowrite_does_not_run_the_deferred_command_in_another_view_of_the_same_buffer() {
+    for command in ["edit next", "enew", "!cat source"] {
+        let mut e = named_modified_editor();
+        let save = keys(&mut e, &format!(":set awa | {command} | set noawa\r"));
+        let (id, version) = request(&save, "source", false);
+        let split = e
+            .split_window(rv_engine::SplitDirection::Horizontal, None)
+            .unwrap();
+        let effects = e.handle(saved(id, version));
+        assert!(effects.is_empty(), "{command}: {effects:?}");
+        assert_eq!(e.active_window_id(), split);
+        assert_eq!(e.ex_filename('%'), Some(std::path::Path::new("source")));
+        assert!(!e.is_modified());
+        assert_eq!(e.option("awa"), Some(&rv_engine::OptionValue::Bool(true)));
+        assert!(!e.command_is_pending());
+    }
 }
 
 #[test]

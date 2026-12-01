@@ -198,9 +198,7 @@ impl Editor {
     ) -> Result<Vec<Effect>, String> {
         if let FileCommand::Edit { path, force: false } = &command
             && self.autowrite_all()
-            && self.is_modified()
-            && !self.current_buffer_is_shared()
-            && !self.keep_hidden_buffers()
+            && self.edit_requires_write(path.as_deref())
         {
             return self.begin_autowrite(crate::saving::AfterAutoWrite::Edit(
                 path.clone(),

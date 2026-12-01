@@ -194,7 +194,7 @@ impl Editor {
         self.pending_load
             .as_mut()
             .expect("started load")
-            .stat_reload_version = Some(self.buffers[request.buffer].version());
+            .stat_reload = true;
         effects
     }
 

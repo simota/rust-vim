@@ -620,21 +620,8 @@ pub(super) fn execute(
                     return context.fail(error);
                 }
             };
-            match context.editor.delete_buffer(target, force) {
-                Ok(effects) if effects.is_empty() => Outcome::Continue,
-                Ok(effects) => {
-                    if let Some(Effect::LoadFile { request, .. }) = effects
-                        .iter()
-                        .find(|effect| matches!(effect, Effect::LoadFile { .. }))
-                        && !context.remaining.is_empty()
-                    {
-                        let rest = crate::text_part(context.source, context.remaining);
-                        let _ = context.editor.defer_ex_after_load(*request, rest);
-                    }
-                    Outcome::Return(Ok(effects))
-                }
-                Err(error) => context.fail(error),
-            }
+            let result = context.editor.delete_buffer(target, force);
+            context.effects(result)
         }
         "xit" | "exit" => {
             if context.editor.is_modified() {

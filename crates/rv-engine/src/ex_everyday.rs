@@ -987,9 +987,7 @@ impl Editor {
             .collect()
     }
 
-    /// `:bdelete[!]`: unlists `target` and unloads it, closing the other
-    /// windows of the current tab page that show it and showing another
-    /// buffer in the current window.
+    /// Unlist and unload a buffer after its replacement is ready to display.
     pub fn delete_buffer(&mut self, target: BufferId, force: bool) -> Result<Vec<Effect>, String> {
         let number = self
             .buffer_number(target)
@@ -997,104 +995,76 @@ impl Editor {
         if self.pending_load.is_some() || self.pending_save.is_some() {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
-        if !force && self.buffer_is_modified(target) {
-            return Err(format!(
-                "E89: No write since last change for buffer {number} (add ! to override)"
-            ));
+        self.check_buffer_delete(target, force)?;
+        let pane = &self.windows[self.active_window];
+        if pane.buffer != target {
+            self.finish_buffer_delete(target);
+            return Ok(Vec::new());
         }
-        let tab_windows: Vec<WindowId> =
-            self.window_areas().iter().map(|area| area.window).collect();
-        let elsewhere = self
-            .buffer_windows(target)
-            .into_iter()
-            .any(|window| !tab_windows.contains(&window));
-        if elsewhere {
-            return Err(format!(
-                "E89: Buffer {number} is shown in another tab page; close it there first"
-            ));
-        }
-        for window in self.buffer_windows(target) {
-            if window != self.active_window && self.windows.len() > 1 {
-                self.close_window_preserving_changes(window);
-            }
-        }
-        self.unlisted_buffers.insert(target);
-        let mut effects = Vec::new();
-        if self.windows[self.active_window].buffer == target {
-            let alternate = self.windows[self.active_window]
-                .alternate
-                .filter(|id| *id != target && !self.unlisted_buffers.contains(id));
-            let mut candidates: Vec<(u32, BufferId)> = self
+        let alternate = pane
+            .alternate
+            .filter(|id| *id != target && !self.unlisted_buffers.contains(id));
+        // Prefer the alternate, then the next listed number, then the last preceding number.
+        let replacement = alternate.or_else(|| {
+            let mut candidates: Vec<_> = self
                 .buffer_numbers
                 .iter()
                 .filter(|(id, _)| **id != target && !self.unlisted_buffers.contains(id))
                 .map(|(&id, &number)| (number, id))
                 .collect();
             candidates.sort_unstable();
-            // Vim prefers the alternate buffer, then the next one in the list.
-            let next = candidates
+            candidates
                 .iter()
                 .find(|(other, _)| *other > number)
                 .or_else(|| candidates.last())
-                .map(|&(_, id)| id);
-            let replacement = alternate.or(next);
-            match replacement {
-                Some(next) => {
-                    // Entering another buffer never refuses on changes; a
-                    // forced delete abandons them below.
-                    let result = self.enter_buffer(next, crate::ExSilence::Inherit);
-                    effects = result.inspect_err(|_| {
-                        self.unlisted_buffers.remove(&target);
-                    })?;
-                    if self.windows[self.active_window].buffer != target {
-                        self.windows[self.active_window].alternate = None;
-                    }
-                }
-                None => {
-                    // Nothing else to show: start an empty buffer, as Vim does.
-                    effects = self.execute_empty_file(true).inspect_err(|_| {
-                        self.unlisted_buffers.remove(&target);
-                    })?;
-                    if self.windows[self.active_window].buffer == target {
-                        // An empty unnamed buffer is reused rather than
-                        // replaced: it stays, listed, as in Vim.
-                        self.unlisted_buffers.remove(&target);
-                        return Ok(effects);
-                    }
-                }
-            }
+                .map(|&(_, id)| id)
+        });
+        let departure = crate::loading::BufferDeparture::Delete { force };
+        match replacement {
+            Some(next) => self.enter_buffer_with_departure(
+                next,
+                crate::ExSilence::Inherit,
+                None,
+                departure,
+                None,
+            ),
+            None => self.empty_file_with_departure(departure, crate::ExSilence::Inherit),
         }
-        if self.buffer_windows(target).is_empty() {
-            self.unload_buffer(target);
-        } else {
-            self.pending_buffer_delete = Some(target);
-        }
-        for pane in self.windows.values_mut() {
-            if pane.alternate == Some(target) {
-                pane.alternate = None;
-            }
-        }
-        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
-        Ok(effects)
     }
 
-    /// Finishes a `:bdelete` whose replacement buffer loaded asynchronously.
-    pub(crate) fn finish_pending_buffer_delete(&mut self) {
-        if self.pending_load.is_some() {
-            return;
+    pub(super) fn check_buffer_delete(&self, target: BufferId, force: bool) -> Result<(), String> {
+        let number = self.buffer_numbers[&target];
+        if !force && self.buffer_is_modified(target) {
+            return Err(format!(
+                "E89: No write since last change for buffer {number} (add ! to override)"
+            ));
         }
-        if let Some(target) = self.pending_buffer_delete
-            && self.buffers.contains_key(target)
-            && self.buffer_windows(target).is_empty()
+        let layout = &self.tabs[self.active_tab].layout;
+        if self
+            .windows
+            .iter()
+            .any(|(id, pane)| pane.buffer == target && !layout.contains(id))
         {
-            self.pending_buffer_delete = None;
-            self.unload_buffer(target);
-        } else if self
-            .pending_buffer_delete
-            .is_some_and(|target| !self.buffers.contains_key(target))
-        {
-            self.pending_buffer_delete = None;
+            return Err(format!(
+                "E89: Buffer {number} is shown in another tab page; close it there first"
+            ));
         }
+        Ok(())
+    }
+
+    pub(super) fn close_other_buffer_windows(&mut self, buffer: BufferId) {
+        for window in self.buffer_windows(buffer) {
+            if window != self.active_window {
+                self.remove_window(window, false);
+            }
+        }
+    }
+
+    pub(super) fn finish_buffer_delete(&mut self, target: BufferId) {
+        self.close_other_buffer_windows(target);
+        self.unlisted_buffers.insert(target);
+        self.unload_buffer(target);
+        self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
     }
 
     /// `:qall[!]`: quits unless a buffer has unsaved changes.

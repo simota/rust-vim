@@ -771,8 +771,6 @@ pub struct Editor {
     hlsearch_suppressed: bool,
     /// Buffers removed from the buffer list by `:bdelete`.
     unlisted_buffers: std::collections::HashSet<BufferId>,
-    /// A `:bdelete` target still shown while its replacement loads.
-    pending_buffer_delete: Option<BufferId>,
     search_forward: bool,
     last_find: extra_motion::LastFind,
     redo_keeps_find: Option<bool>,
@@ -928,7 +926,11 @@ impl Default for Editor {
             saved_file_options: [(
                 buffer,
                 loading::SavedFileOptions {
-                    value: (std::ffi::OsString::new(), rv_core::FileFormat::Unix, true),
+                    value: loading::FileOptionState {
+                        encoding_name: std::ffi::OsString::new(),
+                        format: rv_core::FileFormat::Unix,
+                        endofline: true,
+                    },
                     manual_epoch: 0,
                 },
             )]
@@ -1010,7 +1012,6 @@ impl Default for Editor {
             search_highlights: None,
             hlsearch_suppressed: false,
             unlisted_buffers: std::collections::HashSet::new(),
-            pending_buffer_delete: None,
             search_forward: true,
             last_find: Default::default(),
             redo_keeps_find: None,
@@ -1194,13 +1195,9 @@ impl Editor {
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {
-        let effects = self.with_journal_effects(|editor| {
+        self.with_journal_effects(|editor| {
             editor.with_script_events(|editor| editor.handle_input_event(event))
-        });
-        if self.pending_buffer_delete.is_some() {
-            self.finish_pending_buffer_delete();
-        }
-        effects
+        })
     }
 
     fn handle_input_event(&mut self, event: Event) -> Vec<Effect> {

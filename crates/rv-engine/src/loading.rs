@@ -25,8 +25,23 @@ pub enum StartupReadonlyWarning {
     BeforeRead,
 }
 
+pub(super) struct FileOptionState {
+    pub(super) encoding_name: std::ffi::OsString,
+    pub(super) format: rv_core::FileFormat,
+    pub(super) endofline: bool,
+}
+
+impl FileOptionState {
+    pub(super) fn matches(&self, editor: &Editor, buffer: BufferId) -> bool {
+        let options = editor.file_options_for(buffer);
+        self.encoding_name == editor.fileencoding_name(buffer)
+            && self.format == options.format
+            && self.endofline == options.endofline
+    }
+}
+
 pub(super) struct SavedFileOptions {
-    pub(super) value: (std::ffi::OsString, rv_core::FileFormat, bool),
+    pub(super) value: FileOptionState,
     pub(super) manual_epoch: u64,
 }
 pub struct BufferFile {
@@ -47,15 +62,48 @@ pub struct DeferredReadReport {
     echo: Option<crate::CommandLineEcho>,
 }
 
+#[derive(Clone, Copy)]
+pub(super) enum BufferDeparture {
+    Switch { discard_changes: bool },
+    Delete { force: bool },
+}
+
+struct LoadRevision {
+    version: u64,
+    modified_epoch: u64,
+    file_options: FileOptionState,
+}
+
+impl LoadRevision {
+    fn capture(editor: &Editor, buffer: BufferId) -> Self {
+        let source = &editor.buffers[buffer];
+        Self {
+            version: source.version(),
+            modified_epoch: source.manual_modified_epoch(),
+            file_options: editor.file_option_state(buffer),
+        }
+    }
+
+    fn matches(&self, editor: &Editor, buffer: BufferId) -> bool {
+        editor.buffers.get(buffer).is_some_and(|current| {
+            current.version() == self.version
+                && current.manual_modified_epoch() == self.modified_epoch
+                && self.file_options.matches(editor, buffer)
+        })
+    }
+}
+
 pub(super) struct PendingLoad {
-    pub(super) stat_reload_version: Option<u64>,
+    pub(super) stat_reload: bool,
+    source_revision: LoadRevision,
+    other_destination: Option<(BufferId, LoadRevision)>,
     request: RequestId,
     buffer: BufferId,
     window: WindowId,
     path: PathBuf,
     edit: bool,
     edit_from_first_line: bool,
-    discard_edit_changes: bool,
+    departure: BufferDeparture,
     split_file: bool,
     record_departure: bool,
     buffer_switch: Option<BufferId>,
@@ -87,6 +135,23 @@ impl PendingLoad {
     fn is_at_active_view(&self, editor: &Editor) -> bool {
         editor.active_window == self.window
             && editor.windows[editor.active_window].buffer == self.buffer
+    }
+
+    fn destination_is_current(&self, editor: &Editor) -> bool {
+        if self.after.is_some() {
+            return true;
+        }
+        let destination = self
+            .buffer_switch
+            .or_else(|| editor.find_named_buffer(&self.path))
+            .filter(|&id| id != self.buffer);
+        match (&self.other_destination, destination) {
+            (None, None) => true,
+            (Some((id, revision)), Some(target)) => {
+                *id == target && revision.matches(editor, target)
+            }
+            _ => false,
+        }
     }
 
     fn is_startup_argument(&self) -> bool {
@@ -707,16 +772,18 @@ impl Editor {
                 }
             })
     }
-    pub(super) fn file_option_state(
-        &self,
-        buffer: BufferId,
-    ) -> (std::ffi::OsString, rv_core::FileFormat, bool) {
+    pub(super) fn fileencoding_name(&self, buffer: BufferId) -> &std::ffi::OsStr {
         let crate::OptionValue::Str(name) = &self.buffer_options[&buffer]["fileencoding"] else {
             unreachable!("encoding type")
         };
-        {
-            let options = self.file_options_for(buffer);
-            (name.clone(), options.format, options.endofline)
+        name
+    }
+    fn file_option_state(&self, buffer: BufferId) -> FileOptionState {
+        let options = self.file_options_for(buffer);
+        FileOptionState {
+            encoding_name: self.fileencoding_name(buffer).to_owned(),
+            format: options.format,
+            endofline: options.endofline,
         }
     }
     pub(super) fn record_saved_file_options(&mut self, buffer: BufferId) {
@@ -848,6 +915,7 @@ impl Editor {
                 pending.request == request
                     && pending.after.is_some()
                     && pending.is_at_active_view(self)
+                    && pending.source_revision.matches(self, pending.buffer)
             })
             .map(|pending| (pending.buffer, pending.read_edit, pending.binary_override))
         {
@@ -859,6 +927,13 @@ impl Editor {
                     .get_mut(&buffer)
                     .expect("buffer options")
                     .insert("fileformat", crate::OptionValue::Str(format.name().into()));
+                // This request's own pre-open change is part of the expected state at completion.
+                let revision = &mut self
+                    .pending_load
+                    .as_mut()
+                    .expect("matching read")
+                    .source_revision;
+                revision.file_options.format = format;
             }
             if let Some(binary) = binary {
                 self.set_buffer_binary(buffer, binary, true);
@@ -872,6 +947,16 @@ impl Editor {
     }
     pub(super) fn cancel_ex_load(&mut self, request: RequestId) {
         if self.is_pending_load(request) {
+            self.pending_load = None;
+        }
+    }
+
+    pub(super) fn cancel_buffer_delete(&mut self) {
+        if self
+            .pending_load
+            .as_ref()
+            .is_some_and(|load| matches!(load.departure, BufferDeparture::Delete { .. }))
+        {
             self.pending_load = None;
         }
     }
@@ -1017,7 +1102,15 @@ impl Editor {
         jump_position: Option<crate::jumplist::JumpDestination>,
         argument_index: Option<usize>,
     ) -> Result<Vec<Effect>, String> {
-        self.enter_buffer_at_discarding(target, silence, jump_position, false, argument_index)
+        self.enter_buffer_with_departure(
+            target,
+            silence,
+            jump_position,
+            BufferDeparture::Switch {
+                discard_changes: false,
+            },
+            argument_index,
+        )
     }
 
     /// `enter_buffer()` that unloads the departing buffer even when it has
@@ -1028,22 +1121,27 @@ impl Editor {
         silence: ExSilence,
         discard: bool,
     ) -> Result<Vec<Effect>, String> {
-        self.enter_buffer_at_discarding(target, silence, None, discard, None)
+        self.enter_buffer_with_departure(
+            target,
+            silence,
+            None,
+            BufferDeparture::Switch {
+                discard_changes: discard,
+            },
+            None,
+        )
     }
 
-    pub(super) fn enter_buffer_at_discarding(
+    pub(super) fn enter_buffer_with_departure(
         &mut self,
         target: BufferId,
         silence: ExSilence,
         jump_position: Option<crate::jumplist::JumpDestination>,
-        discard: bool,
+        departure: BufferDeparture,
         argument_index: Option<usize>,
     ) -> Result<Vec<Effect>, String> {
         let window = self.active_window;
         let original = self.windows[window].buffer;
-        let unload = !self.current_buffer_is_shared()
-            && !self.keep_hidden_buffers()
-            && (discard || !self.is_modified());
         let number = self
             .buffer_number(target)
             .ok_or("E86: Buffer does not exist")?;
@@ -1054,7 +1152,7 @@ impl Editor {
             pending.buffer_switch = Some(target);
             pending.argument_index = argument_index;
             pending.jump_position = jump_position;
-            pending.discard_edit_changes |= discard;
+            pending.departure = departure;
             pending.silence = silence;
             if silence != ExSilence::Inherit {
                 self.clear_message();
@@ -1086,10 +1184,25 @@ impl Editor {
         pane.top_screen_row = 0;
         self.note_buffer_used(target);
         self.set_cursor(cursor);
-        if unload {
-            self.unload_buffer(original);
-        }
+        self.finish_buffer_departure(original, departure);
         Ok(Vec::new())
+    }
+
+    fn finish_buffer_departure(&mut self, original: BufferId, departure: BufferDeparture) {
+        match departure {
+            BufferDeparture::Delete { .. } => self.finish_buffer_delete(original),
+            BufferDeparture::Switch { discard_changes } => {
+                if !self.keep_hidden_buffers()
+                    && !self
+                        .windows
+                        .values()
+                        .any(|window| window.buffer == original)
+                    && (discard_changes || !self.buffer_is_modified(original))
+                {
+                    self.unload_buffer(original);
+                }
+            }
+        }
     }
 
     fn remember_buffer_position(&mut self, window: WindowId, buffer: BufferId) {
@@ -1110,6 +1223,15 @@ impl Editor {
         Some(cursor)
     }
 
+    pub(super) fn edit_requires_write(&self, path: Option<&std::path::Path>) -> bool {
+        if !self.is_modified() {
+            return false;
+        }
+        let current = self.windows[self.active_window].buffer;
+        let reloading = path.is_none_or(|path| self.find_named_buffer(path) == Some(current));
+        reloading || (!self.keep_hidden_buffers() && !self.current_buffer_is_shared())
+    }
+
     pub(super) fn edit_command(
         &mut self,
         path: Option<PathBuf>,
@@ -1119,29 +1241,44 @@ impl Editor {
         if self.pending_load.is_some() || self.pending_save.is_some() {
             return Err("ファイルのI/O完了をお待ちください".into());
         }
-        if !force
-            && self.is_modified()
-            && !self.current_buffer_is_shared()
-            && !self.keep_hidden_buffers()
-        {
+        if !force && self.edit_requires_write(path.as_deref()) {
             self.remember_refused_edit_target(path.as_deref());
             return Err(self.unsaved_file_change_error());
         }
         let edit_from_first_line = path.is_none() && self.cpoptions_contains(b'g');
-        let path = path
+        let mut path = path
             .or_else(|| self.ex_filename('%').map(std::path::Path::to_path_buf))
             .ok_or("E32: No file name")?;
-        let path = if self.fileignorecase() {
-            self.find_named_buffer(&path)
-                .and_then(|id| self.files.get(&id))
-                .map_or(path, |file| file.path.clone())
-        } else {
-            path
-        };
+        if let Some(target) = self.find_named_buffer(&path)
+            && let Some(file) = self.files.get(&target)
+        {
+            let window = &self.windows[self.active_window];
+            if target != window.buffer {
+                let remembered = window.buffer_positions.get(&target).copied();
+                let shown = self.windows.values().find(|pane| pane.buffer == target);
+                let line = remembered
+                    .or_else(|| shown.map(|pane| pane.cursor))
+                    .or_else(|| self.buffers[target].mark('"'))
+                    .unwrap_or_default()
+                    .line;
+                let first_nonblank =
+                    self.bool_option("startofline") || (remembered.is_none() && shown.is_some());
+                let effects = self.enter_buffer_discarding(target, silence, force)?;
+                if first_nonblank {
+                    self.first_non_blank(line.min(self.buffer().line_count() - 1));
+                }
+                return Ok(effects);
+            }
+            if self.fileignorecase() {
+                path = file.path.clone();
+            }
+        }
         let effects = self.start_load(path, true, None);
         let pending = self.pending_load.as_mut().expect("edit load");
         pending.edit_from_first_line = edit_from_first_line;
-        pending.discard_edit_changes = force;
+        pending.departure = BufferDeparture::Switch {
+            discard_changes: force,
+        };
         pending.silence = silence;
         if silence != ExSilence::Inherit {
             self.clear_message();
@@ -1168,6 +1305,19 @@ impl Editor {
         force: bool,
         silence: ExSilence,
     ) -> Result<Vec<Effect>, String> {
+        self.empty_file_with_departure(
+            BufferDeparture::Switch {
+                discard_changes: force,
+            },
+            silence,
+        )
+    }
+
+    pub(super) fn empty_file_with_departure(
+        &mut self,
+        departure: BufferDeparture,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
         if self.pending_load.is_some()
             || self.pending_save.is_some()
             || self.pending_shell.is_some()
@@ -1175,6 +1325,15 @@ impl Editor {
         {
             return Err("前のコマンドの完了をお待ちください".into());
         }
+        let original = self.windows[self.active_window].buffer;
+        let force = match departure {
+            BufferDeparture::Delete { .. } => {
+                // Only the empty unnamed buffer left in the last view can be reused.
+                self.close_other_buffer_windows(original);
+                true
+            }
+            BufferDeparture::Switch { discard_changes } => discard_changes,
+        };
         let shared = self.current_buffer_is_shared();
         let keep_original = shared || self.keep_hidden_buffers();
         let modified = self.is_modified();
@@ -1185,7 +1344,6 @@ impl Editor {
             return Err(self.unsaved_file_change_error());
         }
         self.disarm_startup_argument();
-        let original = self.windows[self.active_window].buffer;
         let reuse = !shared
             && !modified
             && !self.buffer_names.contains_key(&original)
@@ -1215,8 +1373,8 @@ impl Editor {
         window.top_screen_row = 0;
         window.desired_column = None;
         window.context_marks = [Some(Pos::default()), Some(Pos::default())];
-        if !reuse && !keep_original {
-            self.unload_buffer(original);
+        if !reuse {
+            self.finish_buffer_departure(original, departure);
         }
         use std::os::unix::ffi::OsStrExt;
         let Some(crate::OptionValue::Str(name)) = self.global_option("fileencoding") else {
@@ -1865,15 +2023,27 @@ impl Editor {
         } else {
             None
         };
+        let buffer = self.windows[self.active_window].buffer;
+        let other_destination = if after.is_none() {
+            self.find_named_buffer(&path)
+                .filter(|&id| id != buffer)
+                .map(|id| (id, LoadRevision::capture(self, id)))
+        } else {
+            None
+        };
         self.pending_load = Some(PendingLoad {
-            stat_reload_version: None,
+            stat_reload: false,
+            source_revision: LoadRevision::capture(self, buffer),
+            other_destination,
             request,
-            buffer: self.windows[self.active_window].buffer,
+            buffer,
             window: self.active_window,
             path: path.clone(),
             edit,
             edit_from_first_line: false,
-            discard_edit_changes: false,
+            departure: BufferDeparture::Switch {
+                discard_changes: false,
+            },
             split_file: false,
             record_departure: true,
             buffer_switch: None,
@@ -1947,12 +2117,22 @@ impl Editor {
             return Vec::new();
         }
         let mut pending = self.pending_load.take().expect("matching load request");
-        let Some(version) = pending.stat_reload_version else {
+        if !pending.stat_reload {
             // A foreground load can be followed by Ex commands that act on
             // the current buffer. Cancel the whole operation if its view changed.
-            if !pending.is_at_active_view(self) {
-                self.message = (pending.silence != ExSilence::MessagesAndErrors)
-                    .then(|| "読み込み先のウィンドウが変わったため、読み込みを中止しました".into());
+            let error = if !pending.is_at_active_view(self) {
+                Some("読み込み先のウィンドウが変わったため、読み込みを中止しました".into())
+            } else if !pending.source_revision.matches(self, pending.buffer)
+                || !pending.destination_is_current(self)
+            {
+                Some("読み込み中にバッファが変更されたため、読み込みを中止しました".into())
+            } else if let BufferDeparture::Delete { force } = pending.departure {
+                self.check_buffer_delete(pending.buffer, force).err()
+            } else {
+                None
+            };
+            if let Some(error) = error {
+                self.message = (pending.silence != ExSilence::MessagesAndErrors).then_some(error);
                 self.flush_generated_input();
                 self.settle_quickfix_jump();
                 if self
@@ -1971,10 +2151,13 @@ impl Editor {
                 diagnostic,
                 read_report,
             );
-        };
+        }
         let Some(window) = self
             .reload_window(pending.buffer, pending.window)
-            .filter(|_| self.buffers[pending.buffer].version() == version)
+            .filter(|_| {
+                pending.source_revision.matches(self, pending.buffer)
+                    && pending.destination_is_current(self)
+            })
         else {
             self.forget_file_observation(pending.buffer);
             self.clear_message();
@@ -2187,16 +2370,10 @@ impl Editor {
                     pending.binary_override.is_some(),
                 );
                 self.set_buffer_readonly(target, loaded.readonly);
-                let unload = target != original
-                    && pending.edit
-                    && !pending.split_file
-                    && !self.window_buffer_is_shared(pending.window)
-                    && (pending.discard_edit_changes || !self.buffer_is_modified(original))
-                    && !self.keep_hidden_buffers();
                 self.windows[pending.window].buffer = target;
                 self.note_buffer_used(target);
-                if unload {
-                    self.unload_buffer(original);
+                if target != original && pending.edit && !pending.split_file {
+                    self.finish_buffer_departure(original, pending.departure);
                 }
                 self.buffer_names
                     .entry(target)
@@ -2367,7 +2544,7 @@ impl Editor {
             if pending.edit && !succeeded {
                 self.flush_generated_input();
             }
-            if pending.stat_reload_version.is_some() {
+            if pending.stat_reload {
                 Vec::new()
             } else {
                 self.drain_input()

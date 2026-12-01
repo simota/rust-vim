@@ -55,6 +55,22 @@ To find the other commands and arguments in the compatibility suite, run
 record its full argument list in `scripts/ci-tests.json`, review the change
 to the inventory snapshot in `scripts/test-ci-tests.py`, and run that test.
 
+For changes to buffer deletion or commands that resume after file I/O, use
+these additional checks in the same environment.
+
+```sh
+cargo test -p rv-ex --test multi_file_workflow --test edit --test read_as_edit --test execution --test write_continuation --locked
+python3 scripts/pty-buffers.py
+python3 scripts/pty-autowrite.py
+```
+
+The Rust tests hold the I/O reply while changing the source text, changing
+only its file format, or editing a second buffer in another window. Deliver
+success, failure and late replies through `Editor::handle` to check which
+buffer remains modified and where the next Ex command runs. For a deletion,
+check the buffer list and reopen the alternate file with `:buffer #`. The PTY
+cases compare the bytes written to each file with Vim.
+
 ## Optional local sharding
 
 After `sh scripts/ci-build.sh` has populated `target/debug` in the reference

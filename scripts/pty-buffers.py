@@ -36,6 +36,8 @@ CASES = (
     ('argument-cleanup', None),
     ('argument-batch-edit', None),
     ('argument-replacement', None),
+    ('delete-to-unloaded-buffer', None),
+    ('edit-loaded-in-another-window', None),
 )
 
 
@@ -104,6 +106,39 @@ def observe(case, switch, native):
 
         try:
             await_screen(starts('one'))
+            if case == 'edit-loaded-in-another-window':
+                insert_prefix(b'Z', 'Zone')
+                command('split other')
+                await_screen(starts('four'))
+                assert source.read_bytes() == SOURCE
+                command('edit! ++ff=dos +2 source | delete | write')
+                await_screen(lambda _: source.read_bytes() != SOURCE)
+                assert source.read_bytes() == b'Zone\nthree\n', source.read_bytes()
+                assert other.read_bytes() == OTHER
+                command('qall')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                return dict(source=source.read_bytes().decode(), other=other.read_bytes().decode())
+
+            if case == 'delete-to-unloaded-buffer':
+                command('badd other')
+                command('bdelete | 2delete | write')
+                await_screen(lambda _: other.read_bytes() == b'four\nsix\n')
+                assert source.read_bytes() == SOURCE
+                command('ls')
+                listing = await_screen(lambda s: any('%a' in line and '"other"' in line
+                                                     for line in s['lines']))
+                assert all('"source"' not in line for line in listing['lines'])
+                if 'Press ENTER' in listing['lines'][-1]:
+                    os.write(master, b'\r')
+                    await_screen(starts('four'))
+                command('buffer #')
+                await_screen(starts('one'))
+                command('q')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                return dict(source=source.read_bytes().decode(), other=other.read_bytes().decode())
+
             if case in ('argument-batch-edit', 'argument-replacement'):
                 third = root / '未読 file'
                 third.write_bytes(b'third file\n')
