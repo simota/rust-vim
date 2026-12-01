@@ -155,6 +155,47 @@ impl LineIndex {
     }
 }
 
+/// `measure` for a line too short to index: the same walk as an index
+/// without checkpoints, and the painter's cursor column, including its
+/// zero-width rule.
+fn measure_short(
+    text: Line<'_>,
+    metrics: rv_engine::TextMetrics,
+    cursor: Option<usize>,
+    tab_end: bool,
+) -> (usize, usize) {
+    let mut point = Point::default();
+    let target = cursor.unwrap_or(text.len_bytes());
+    for (start, grapheme) in text.graphemes() {
+        if start >= target {
+            break;
+        }
+        point.advance(text, &grapheme, metrics);
+    }
+    let Some(byte) = cursor else {
+        let rows = metrics
+            .screen_position(point.native_col.saturating_sub(1))
+            .0
+            + 1;
+        return (rows, 0);
+    };
+    let column = text
+        .graphemes_from(byte)
+        .and_then(|mut it| it.next())
+        .map_or(point.native_col, |(_, g)| {
+            let cells = metrics.cells(text, byte, &g, point.native_col);
+            if cells.width == 0 {
+                point.native_col.saturating_sub(1)
+            } else if g == "\t" && tab_end {
+                point.native_col + cells.width - 1
+            } else {
+                point.native_col + cells.head
+            }
+        });
+    let row = metrics.screen_position(column).0;
+    (row + 1, row)
+}
+
 #[derive(Default)]
 pub(super) struct Index {
     snapshot: Option<Snapshot>,
@@ -191,8 +232,11 @@ impl Index {
     ) -> (usize, usize) {
         let text = buffer.line_content(line).expect("layout line");
         let cursor = cursor.map(|byte| text.floor_boundary(byte));
-        if self.metrics.columns == 0 || text.len_bytes() < STRIDE {
+        if self.metrics.columns == 0 {
             return measure(text, self.metrics, cursor, tab_end);
+        }
+        if text.len_bytes() < STRIDE {
+            return measure_short(text, self.metrics, cursor, tab_end);
         }
         let index = self.lines.entry(line).or_default();
         let point = index.at_byte(text, self.metrics, cursor.unwrap_or(text.len_bytes()));
@@ -285,6 +329,83 @@ mod tests {
                         measure(text, metrics, None, false),
                         "{metrics:?}"
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn short_lines_measure_like_the_scanning_measure() {
+        let pieces: &[&[u8]] = &[
+            b"a",
+            b" ",
+            b"~",
+            b"\t",
+            "日".as_bytes(),
+            "e\u{301}".as_bytes(),
+            b"\x01",
+            b"\x7f",
+            "\u{200b}".as_bytes(),
+            "é".as_bytes(),
+            "\u{644}".as_bytes(),
+            "\u{627}".as_bytes(),
+            "\u{623}".as_bytes(),
+            "😀".as_bytes(),
+            "🇯🇵".as_bytes(),
+            "\u{85}".as_bytes(),
+            "\u{feff}".as_bytes(),
+            b"\xfe",
+            b"\xc0\x80",
+            b"\xe6\x97",
+            b"\xed\xa0\x80",
+        ];
+        let mut seed = 0x2545_f491_u32;
+        let mut next = |limit: usize| {
+            seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+            (seed >> 8) as usize % limit
+        };
+        for case in 0..80 {
+            // Half the lines stay valid UTF-8 so the ASCII shortcut applies.
+            let choices = if case % 2 == 0 { 17 } else { pieces.len() };
+            let length = next(24);
+            let bytes: Vec<u8> = (0..length)
+                .flat_map(|_| pieces[next(choices)].iter().copied())
+                .collect();
+            let buffer =
+                Buffer::with_empty_buffer(rv_core::ByteText::from_bytes(&bytes), bytes.is_empty());
+            let text = buffer.line_content(0).unwrap();
+            for columns in [1, 2, 3, 4, 5, 7, 11, 80] {
+                // Zero, or the full width when the number column only
+                // narrows the first row.
+                for continuation_columns in [0, columns, columns + 4] {
+                    let metrics = rv_engine::TextMetrics {
+                        columns,
+                        continuation_columns,
+                        ambiwidth: if case % 3 == 0 {
+                            rv_engine::Ambiwidth::Double
+                        } else {
+                            rv_engine::Ambiwidth::Single
+                        },
+                        tabstop: std::num::NonZeroUsize::new(if case % 4 == 0 { 3 } else { 8 })
+                            .unwrap(),
+                    };
+                    let mut index = Index::default();
+                    index.sync(&buffer, metrics);
+                    for tab_end in [false, true] {
+                        for at in (0..=text.len_bytes()).map(Some).chain([None]) {
+                            let expected = measure(
+                                text,
+                                metrics,
+                                at.map(|at| text.floor_boundary(at)),
+                                tab_end,
+                            );
+                            assert_eq!(
+                                index.measure(&buffer, 0, at, tab_end),
+                                expected,
+                                "{bytes:?} {metrics:?} cursor={at:?} tab_end={tab_end}"
+                            );
+                        }
+                    }
                 }
             }
         }
