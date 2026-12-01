@@ -41,8 +41,7 @@ pub(super) fn handles(name: &str) -> bool {
             | "only"
             | "new"
             | "vnew"
-            | "tabclose"
-            | "tabonly"
+            | "tabs"
     ) || is_quickfix(name)
 }
 
@@ -566,12 +565,16 @@ pub(super) fn execute(
                 .show_buffers_filtered(force, command.arguments, context.messages);
             context.show_listing()
         }
-        "args" => {
+        "args" | "tabs" => {
             if let Some(outcome) = context.no_arguments() {
                 return outcome;
             }
             if silence == ExSilence::Inherit {
-                context.editor.show_arguments(context.messages);
+                if command.command.name == "tabs" {
+                    context.editor.show_tabs(context.messages);
+                } else {
+                    context.editor.show_arguments(context.messages);
+                }
             }
             context.show_listing()
         }
@@ -684,17 +687,6 @@ pub(super) fn execute(
             } else {
                 context.rewrite(split, true)
             }
-        }
-        "tabclose" | "tabonly" => {
-            if let Some(outcome) = context.no_arguments() {
-                return outcome;
-            }
-            let result = if command.command.name == "tabclose" {
-                context.editor.close_tab(force)
-            } else {
-                context.editor.only_tab(force)
-            };
-            context.finish(result)
         }
         name => unreachable!("not an everyday command: {name}"),
     }

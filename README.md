@@ -111,6 +111,14 @@ inserts it after the original second tab. Numeric prefix addresses such as
 `:0tabmove` also work. Use `:tabnext #` or `g<Tab>` to return to the last visited
 tab, or `:tabmove #` to put the current tab directly after it.
 
+Run `:tabs` to see the files in each tab and split. The current window is
+marked `>` and unsaved buffers are marked `+`. Close a background tab with
+`:tabclose 2`, or keep just the last visited tab with `:tabonly #`.
+Both commands also accept tab addresses (such as `:$tabclose`) and relative
+positions (such as `:tabclose -1`). Tabs with unsaved changes stay open when
+closing would hide their last window and `hidden` is off. Use `:wall` to save
+named buffers before retrying.
+
 ### Reviewing an ordered set of files
 
 The argument list starts in the order given on the command line. Each window remembers its position in that list. Use it to review a set of files while keeping other buffers open.

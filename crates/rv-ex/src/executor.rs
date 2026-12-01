@@ -347,6 +347,8 @@ impl Executor {
                 "tabnext"
                     | "tabprevious"
                     | "tabNext"
+                    | "tabclose"
+                    | "tabonly"
                     | "tabmove"
                     | "tabfirst"
                     | "tabrewind"

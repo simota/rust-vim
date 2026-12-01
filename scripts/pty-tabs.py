@@ -27,6 +27,8 @@ CASES = (
     ('tabnew other | tabmove - | tabnext + | tabnext -', ' other  source ', True),
     ('tabnew other | tabfirst | tabmove # | tabnext #', ' other  source ', True),
     ('tabnew other | tabfirst | normal! gt', ' source  other ', True),
+    ('tabnew | tabnew other | 2tabclose', ' source  other ', True),
+    ('tabnew other | tabnew | tabonly # | 0tabnew source | tablast', ' source  other ', True),
     ('tabnew', ' source  [No Name] ', False),
 )
 
@@ -75,6 +77,17 @@ def observe(command, header, named, native):
                                   and state['lines'][0].endswith('X')
                                   and state['lines'][1].startswith('four' if named else ' ')
                                   and state['cursor'] == [0, 1])
+            if command.endswith('2tabclose'):
+                os.write(master, b':tabs\r')
+                def listed(state):
+                    lines = [line.rstrip() for line in state['lines']]
+                    return any(lines[i:i+4] == ['Tab page 1', '    source',
+                                                 'Tab page 2', '>   other']
+                               for i in range(len(lines) - 3))
+                await_screen(listed)
+                os.write(master, b'\r')
+                await_screen(lambda state: state['lines'][0].startswith(header)
+                             and state['cursor'] == [0, 1])
             if named:
                 os.write(master,b'iZ')
                 await_screen(lambda state: state['lines'][1].startswith('Zfour'))

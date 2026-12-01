@@ -733,6 +733,26 @@ impl Editor {
         ))
     }
 
+    pub fn show_tabs(&mut self, output: &mut Vec<crate::MessageLine>) {
+        let appending = !output.is_empty();
+        for index in 0..self.tabs.len() {
+            output.push(format!("Tab page {}", index + 1).into());
+            for area in self.tab_window_areas(index) {
+                let (name, modified, _) = self.window_status(area.window).expect("tab window");
+                let mut line = b"    ".to_vec();
+                if area.window == self.active_window {
+                    line[0] = b'>';
+                }
+                if modified {
+                    line[2] = b'+';
+                }
+                line.extend_from_slice(name.as_encoded_bytes());
+                output.push(crate::format_native_message(&line, false));
+            }
+        }
+        self.show_print_output(output.clone(), self.cursor(), appending);
+    }
+
     pub fn tab_count(&self) -> usize {
         self.tabs.len()
     }

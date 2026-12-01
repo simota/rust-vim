@@ -1189,13 +1189,16 @@ impl Editor {
 
     /// `:tabclose[!]`: closes the current tab page.
     pub fn close_tab(&mut self, force: bool) -> Result<(), String> {
-        if self.tabs.len() == 1 {
-            return Err("E784: Cannot close last tab page".into());
-        }
         self.close_tab_at(self.active_tab, force)
     }
 
-    fn close_tab_at(&mut self, index: usize, force: bool) -> Result<(), String> {
+    pub fn close_tab_at(&mut self, index: usize, force: bool) -> Result<(), String> {
+        if index >= self.tabs.len() {
+            return Err("E16: Invalid range".into());
+        }
+        if self.tabs.len() == 1 {
+            return Err("E784: Cannot close last tab page".into());
+        }
         let windows: Vec<WindowId> = self
             .tab_window_areas(index)
             .iter()
@@ -1238,7 +1241,9 @@ impl Editor {
             self.note_buffer_used(self.windows[next].buffer);
         }
         self.update_tab_line(previous_tab_line);
-        self.reset_active_tab_scroll();
+        if active {
+            self.reset_active_tab_scroll();
+        }
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         Ok(())
     }

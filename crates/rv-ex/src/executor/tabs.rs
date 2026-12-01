@@ -2,7 +2,7 @@ use crate::{ParsedCommand, RangeSpec};
 use rv_engine::Editor;
 
 pub(super) fn execute(editor: &mut Editor, command: &ParsedCommand<'_>) -> Result<(), String> {
-    let args = command.arguments.trim();
+    let args = command.arguments.trim_matches([' ', '\t']);
     let tabs = editor.tab_count();
     let current = editor.active_tab_index();
     let name = command.command.name;
@@ -38,12 +38,21 @@ pub(super) fn execute(editor: &mut Editor, command: &ParsedCommand<'_>) -> Resul
                     .ok_or("E475: Invalid value for argument #")?;
                 previous + usize::from(moving && previous < current)
             } else {
-                target_index(position, args, current, tabs, moving)?
+                let default = if matches!(name, "tabclose" | "tabonly") {
+                    Some(current + 1)
+                } else {
+                    None
+                };
+                target_index(position.or(default), args, current, tabs, moving)?
             };
-            if moving {
-                editor.move_current_tab(target)
-            } else {
-                editor.select_tab(target)
+            match name {
+                "tabmove" => editor.move_current_tab(target),
+                "tabclose" => editor.close_tab_at(target, command.force),
+                "tabonly" => {
+                    editor.select_tab(target)?;
+                    editor.only_tab(command.force)
+                }
+                _ => editor.select_tab(target),
             }
         }
     }

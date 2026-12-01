@@ -210,3 +210,103 @@ fn last_visited_tab_survives_reordering_and_closing_its_original_pane() {
     assert!(ed.message().unwrap().starts_with("E475"));
     assert_eq!(ed.tab_count(), 2);
 }
+
+#[test]
+fn tabs_lists_every_window_in_order_with_shared_dirty_state() {
+    let mut ed = editor();
+    ed.execute_ex("split");
+    for key in [Key::Char('i'), Key::Char('X'), Key::Escape] {
+        ed.handle(Event::Key(key));
+    }
+    ed.execute_ex("tabnew");
+    let selected = ed.active_window_id();
+    ed.execute_ex("tabs");
+    assert_eq!(
+        ed.history_output().unwrap().lines(),
+        [
+            "Tab page 1",
+            "  + [No Name]",
+            "  + [No Name]",
+            "Tab page 2",
+            ">   [No Name]"
+        ]
+    );
+    assert_eq!(ed.active_window_id(), selected);
+    ed.handle(Event::Key(Key::Enter));
+    ed.execute_ex("tabmove 0 | tabs");
+    assert_eq!(
+        ed.history_output().unwrap().lines()[0..3],
+        ["Tab page 1", ">   [No Name]", "Tab page 2"]
+    );
+}
+
+#[test]
+fn close_background_tab_protects_edits_and_preserves_current_window() {
+    let mut ed = editor();
+    let dirty = ed.active_window_id();
+    for key in [Key::Char('i'), Key::Char('X'), Key::Escape] {
+        ed.handle(Event::Key(key));
+    }
+    ed.execute_ex("tabnew | tabnew | split");
+    let selected = ed.active_window_id();
+    for command in [
+        "0tabclose",
+        "tabclose 4",
+        "tabclose -9",
+        "tabclose bogus",
+        "%tabclose",
+        "tabonly 99",
+    ] {
+        ed.execute_ex(command);
+        assert!(ed.message().unwrap().starts_with('E'), "{command}");
+        assert_eq!(ed.tab_count(), 3);
+        assert_eq!(ed.active_window_id(), selected);
+    }
+    ed.execute_ex("1tabclose | tablast");
+    assert!(ed.message().unwrap().starts_with("E37"));
+    assert!(ed.window(dirty).is_some());
+    ed.execute_ex("tabclose #");
+    assert_eq!(ed.tab_count(), 2);
+    assert_eq!(ed.active_window_id(), selected);
+    ed.execute_ex("set hidden | tabclose -");
+    assert!(ed.window(dirty).is_none());
+    assert_eq!(ed.active_window_id(), selected);
+    ed.execute_ex("buffer 1");
+    assert!(ed.is_modified());
+    assert_eq!(ed.buffer().text(), "Xone\ntwo");
+}
+
+#[test]
+fn only_target_keeps_dirty_tabs_and_supports_a_forced_retry() {
+    let mut ed = editor();
+    let dirty = ed.active_window_id();
+    for key in [Key::Char('i'), Key::Char('X'), Key::Escape] {
+        ed.handle(Event::Key(key));
+    }
+    ed.execute_ex("tabnew | split");
+    let keep = ed.active_window_id();
+    ed.execute_ex("tabnew | tabonly #");
+    assert_eq!(ed.tab_count(), 2);
+    assert!(ed.message().unwrap().starts_with("E37"));
+    assert_eq!(ed.active_window_id(), keep);
+    assert!(ed.window(dirty).is_some());
+    ed.execute_ex("$tabonly!");
+    assert_eq!(ed.tab_count(), 1);
+    assert_eq!(ed.active_window_id(), keep);
+    assert_eq!(ed.window_areas().len(), 2);
+}
+
+#[test]
+fn paged_tab_inventory_defers_cleanup_and_allows_cancellation() {
+    for (key, expected_tabs) in [('q', 15), ('G', 1)] {
+        let mut ed = editor();
+        for _ in 1..15 {
+            ed.execute_ex("tabnew");
+        }
+        ed.execute_ex("tabs | 1tabonly");
+        assert!(ed.history_output().unwrap().more());
+        assert_eq!(ed.tab_count(), 15);
+        ed.handle(Event::Key(Key::Char(key)));
+        assert_eq!(ed.tab_count(), expected_tabs);
+    }
+}
