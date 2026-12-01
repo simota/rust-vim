@@ -836,7 +836,13 @@ impl Editor {
             && !matches!(key, Key::Char(':' | '\x0c'));
         self.retain_silent_filter_echo = retain_silent_filter_echo;
         let starts_prompt = self.mode != Mode::Insert && matches!(key, Key::Char(':' | '/' | '?'));
-        let retain_text_footer = !self.show_mode()
+        let quickfix_enter = self.command_line.is_none()
+            && matches!(key, Key::Enter | Key::Char('\r'))
+            && self.mode == Mode::Normal
+            && self.parser.mapping_allowed()
+            && !self.parser.operator_pending()
+            && self.is_quickfix_buffer(self.windows[self.active_window].buffer);
+        let retain_text_footer = (!self.show_mode() || quickfix_enter)
             && self.command_line.is_none()
             && !self.record_register_pending
             && self.recording.is_none()
@@ -1438,12 +1444,7 @@ impl Editor {
                 self.leave_visual();
                 return Vec::new();
             }
-            if matches!(key, Key::Enter | Key::Char('\r'))
-                && self.mode == Mode::Normal
-                && self.parser.mapping_allowed()
-                && !self.parser.operator_pending()
-                && self.is_quickfix_buffer(self.windows[self.active_window].buffer)
-            {
+            if quickfix_enter {
                 return self.quickfix_window_enter();
             }
             let normal_ex_redraw = key == Key::Char('Q')

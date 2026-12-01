@@ -62,7 +62,10 @@ fn run(editor: &mut Editor, files: &Files, mut effects: Vec<Effect>) {
                         text: text.unwrap_or("").strip_suffix('\n').unwrap_or("").into(),
                         options: FileOptions::default(),
                         readonly: false,
-                        meta: None,
+                        meta: text.map(|text| rv_core::FileMeta {
+                            len: text.len() as u64,
+                            modified: None,
+                        }),
                         recovery: None,
                         roundtrip_warning: false,
                     }),
@@ -375,4 +378,104 @@ fn bottom_previews_the_last_row_until_enter_selects_it() {
     run(&mut editor, &files, effects);
     assert_eq!(editor.quickfix_index(), 14);
     assert_eq!(state(&editor).1, 4);
+}
+
+#[test]
+fn history_restores_selection_and_refreshes_the_open_window_without_jumping() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err | cn | cgetfile none");
+    ex(&mut ed, &files, "copen");
+    let window = ed.active_window_id();
+    ex(&mut ed, &files, "col");
+    assert_eq!(ed.active_window_id(), window);
+    assert_eq!(ed.cursor(), (2, 0));
+    assert_eq!((ed.quickfix_index(), ed.quickfix_len()), (3, 7));
+    assert!(ed.message().unwrap().ends_with(":cfile err"));
+    ex(&mut ed, &files, "caddfile none | cnew");
+    assert_eq!((ed.quickfix_index(), ed.quickfix_len()), (1, 2));
+    ex(&mut ed, &files, "1chi | cc");
+    assert_eq!((ed.quickfix_index(), ed.quickfix_len()), (3, 9));
+    assert_eq!((state(&ed).0.as_str(), state(&ed).1), ("a.c", 3));
+}
+
+#[test]
+fn empty_results_append_failures_and_branching_have_distinct_history_effects() {
+    let (mut ed, mut files) = editor();
+    files.0.insert("empty", "");
+    ex(
+        &mut ed,
+        &files,
+        "caddfile empty | cgetfile err | cgetfile none",
+    );
+    ex(&mut ed, &files, "col 2 | caddfile err");
+    assert_eq!(ed.quickfix_len(), 7);
+    ex(&mut ed, &files, "cgetfile missing");
+    assert!(ed.message().unwrap().starts_with("E40:"));
+    ex(&mut ed, &files, "3chi");
+    assert_eq!(ed.quickfix_len(), 2);
+    ex(&mut ed, &files, "2col | cgetfile empty");
+    assert_eq!(ed.quickfix_index(), 0);
+    ex(&mut ed, &files, "cnew");
+    assert!(ed.message().unwrap().starts_with("E381:"));
+    ex(&mut ed, &files, "col");
+    assert_eq!(ed.quickfix_len(), 7);
+    let mut lines = Vec::new();
+    ed.list_quickfix_history(&mut lines);
+    let lines: Vec<_> = lines.iter().map(|l| l.text()).collect();
+    assert_eq!(
+        lines,
+        [
+            "> error list 1 of 2; 7 errors     :caddfile empty",
+            "  error list 2 of 2; 0 errors     :cgetfile empty"
+        ]
+    );
+}
+
+#[test]
+fn history_evicts_oldest_limits_large_counts_and_rejects_invalid_selections() {
+    let (mut ed, files) = editor();
+    for command in ["col", "cnew", "chi 1"] {
+        ex(&mut ed, &files, command);
+        assert!(ed.message().unwrap().starts_with('E'));
+    }
+    for n in 1..=12 {
+        let path = if n == 3 { "none" } else { "err" };
+        ex(&mut ed, &files, &format!("cg {path}"));
+    }
+    ex(&mut ed, &files, "col 99");
+    assert!(ed.message().unwrap().starts_with("E380:"));
+    ex(&mut ed, &files, "1chi");
+    assert!(ed.message().unwrap().ends_with(":cg none"));
+    for (command, error) in [
+        ("chi 11", "E16:"),
+        ("chi!", "E477:"),
+        ("chi 0", "E939:"),
+        ("chi x", "E488:"),
+    ] {
+        ex(&mut ed, &files, command);
+        assert!(ed.message().unwrap().starts_with(error), "{command}");
+    }
+    ex(&mut ed, &files, "9cnew");
+    assert!(ed.message().unwrap().ends_with(":cg err"));
+}
+
+#[test]
+fn retained_results_follow_the_buffer_that_adopts_their_file_name() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err | cgetfile none");
+    ex(&mut ed, &files, "set cpo+=f | read a.c");
+    assert_eq!(state(&ed).0, "a.c");
+    ex(&mut ed, &files, "col | cc");
+    assert_eq!((state(&ed).0.as_str(), state(&ed).1), ("a.c", 2));
+}
+
+#[test]
+fn restoring_history_updates_the_quickfix_cursor_in_another_tab() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err | cc 4 | copen | tabnew");
+    ex(&mut ed, &files, "cgetfile none | col | cnew | tabprevious");
+    assert_eq!(ed.buffer().line_count(), 2);
+    assert_eq!(ed.cursor(), (0, 0));
+    ex(&mut ed, &files, "col");
+    assert_eq!(ed.cursor(), (3, 0));
 }

@@ -117,6 +117,8 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:make [args]` | Run `makeprg` (default `make`) and jump to the first error. `:make!` does not jump. With `autowrite` the buffer is saved first |
 | `:cnext`, `:cprevious` | Go to the next or previous entry (`:cn 3` moves three). `:cnfile` and `:cpfile` go to the next or previous file |
 | `:cc 4`, `:cfirst`, `:clast` | Go to entry 4, the first entry, or the last entry |
+| `:colder`, `:cnewer` | Switch to the previous or next result list. A count moves several lists. Use `:cc` to jump to the entry you last selected in that list |
+| `:chistory`, `:3chistory` | Show the retained lists with their source commands and entry counts, or select list 3 directly |
 | `:clist` | List the entries that have a location; `:clist!` lists every line |
 | `:copen`, `:cclose`, `:cwindow` | Open or close a window below the others with one line per entry. Press Enter on a line to go there |
 | `:cfile file`, `:cgetfile file` | Read an error file, jumping to the first error with `:cfile` |
@@ -124,6 +126,8 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:caddfile [file]`, `:[range]caddbuffer [bufnr]` | Append errors from a file or loaded buffer. Both keep the current entry and editing position |
 | `:cbottom` | Scroll the open quickfix window to the last entry while keeping editing focus and the current error selection |
 | `:grepadd[!] pattern files` | Append matches using `grepprg` and `grepformat`. Use `!` to stay at the editing position |
+
+The session keeps the last ten quickfix lists, including empty results. Run `:make` while reviewing grep matches, then use `:colder` and `:cc` to resume the search. Creating a list from an older position drops its newer history. Appending updates the selected list and preserves its neighbors.
 
 For example, run `:grep! TODO src/*.rs`, then `:grepadd! FIXME tests/*.rs` and `:copen` to review both sets of matches in order. If a build log is open in another buffer, `:caddbuffer 3` adds its diagnostics from buffer 3 to the same list. Entries are kept in input order, including duplicates.
 

@@ -467,6 +467,7 @@ impl Editor {
                 };
                 true
             });
+            self.quickfix.replace_buffer(displaced, buffer);
             self.buffers.remove(displaced);
             self.buffer_names.remove(&displaced);
             self.initial_buffer_lines.remove(&displaced);

@@ -232,6 +232,9 @@ impl CommandDef {
                     | "bdelete"
                     | "new"
                     | "vnew"
+                    | "colder"
+                    | "cnewer"
+                    | "chistory"
                     | "cc"
                     | "cnext"
                     | "cNext"
@@ -415,6 +418,9 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("cgetfile", "cg", Split),
     command!("cbuffer", "cb", Split),
     command!("cgetbuffer", "cgetb", Split),
+    command!("colder", "col", Split),
+    command!("cnewer", "cnew", Split),
+    command!("chistory", "chi", Split),
     command!("cbottom", "cbo", Split),
     command!("copen", "cope", Split),
     command!("cclose", "ccl", Split),

@@ -52,6 +52,7 @@ pub enum QuickfixProgram {
 }
 
 struct PendingRead {
+    title: String,
     update: QuickfixUpdate,
     request: RequestId,
     jump: bool,
@@ -70,6 +71,7 @@ struct PendingJump {
 
 /// A `:make` or `:grep` whose shell command is running.
 struct PendingProgram {
+    title: String,
     program: QuickfixProgram,
     command: std::ffi::OsString,
     temp: PathBuf,
@@ -88,12 +90,30 @@ pub(crate) struct QuickfixState {
     window_buffer: Option<BufferId>,
     temp_directory: Option<PathBuf>,
     temp_counter: u64,
+    current: QuickfixList,
+    older: Vec<QuickfixList>,
+    newer: Vec<QuickfixList>,
+    pending_read: Option<PendingRead>,
+    pending_jump: Option<PendingJump>,
+}
+
+#[derive(Default)]
+struct QuickfixList {
+    title: Option<String>,
     items: Vec<Item>,
     /// 1-based index of the current entry; 0 when the list is empty.
     index: usize,
     nonevalid: bool,
-    pending_read: Option<PendingRead>,
-    pending_jump: Option<PendingJump>,
+}
+
+impl QuickfixList {
+    fn summary(&self, number: usize, total: usize, prefix: &str) -> String {
+        let text = format!(
+            "{prefix}error list {number} of {total}; {} errors",
+            self.items.len()
+        );
+        format!("{text:<34}{}", self.title.as_deref().unwrap_or_default())
+    }
 }
 
 /// How `:cc`, `:cnext` and friends move through the list.
@@ -111,6 +131,21 @@ pub const E42: &str = "E42: No Errors";
 pub const E553: &str = "E553: No more items";
 
 impl QuickfixState {
+    pub(super) fn replace_buffer(&mut self, displaced: BufferId, replacement: BufferId) {
+        for list in self
+            .older
+            .iter_mut()
+            .chain([&mut self.current])
+            .chain(&mut self.newer)
+        {
+            for item in &mut list.items {
+                if item.buffer == Some(displaced) {
+                    item.buffer = Some(replacement);
+                }
+            }
+        }
+    }
+
     pub(crate) fn read_pending(&self) -> bool {
         self.pending_read.is_some()
     }
@@ -239,6 +274,7 @@ impl Editor {
                 full.extend_from_slice(temp_bytes);
             }
         }
+        let title = format!(":{}", command.to_string_lossy());
         let command = std::ffi::OsString::from_vec(full);
         // `:make` runs its command as is; `start_shell()` would replace `!`
         // with the previous command, so quote each one.
@@ -253,6 +289,7 @@ impl Editor {
             && (self.autowrite_all()
                 || self.option("autowrite") == Some(&crate::OptionValue::Bool(true)));
         self.quickfix.pending_program = Some(PendingProgram {
+            title,
             program,
             command: command.clone(),
             temp,
@@ -283,7 +320,8 @@ impl Editor {
         let program = self.quickfix.pending_program.take().expect("program");
         self.last_shell_command = program.previous_shell_command;
         let effects = self
-            .read_quickfix_with_update(
+            .read_named_quickfix(
+                program.title,
                 QuickfixSource::File {
                     path: program.temp,
                     remove: true,
@@ -335,6 +373,22 @@ impl Editor {
         force: bool,
         update: QuickfixUpdate,
     ) -> Result<Vec<Effect>, String> {
+        let title = match &source {
+            QuickfixSource::File { path, .. } => format!(":cfile {}", path.display()),
+            QuickfixSource::Lines(_) => ":cbuffer".to_owned(),
+        };
+        self.read_named_quickfix(title, source, format_option, jump, force, update)
+    }
+
+    pub fn read_named_quickfix(
+        &mut self,
+        title: String,
+        source: QuickfixSource,
+        format_option: &str,
+        jump: bool,
+        force: bool,
+        update: QuickfixUpdate,
+    ) -> Result<Vec<Effect>, String> {
         if self.quickfix.pending_read.is_some() {
             return Err("前のコマンドの完了をお待ちください".into());
         }
@@ -346,6 +400,7 @@ impl Editor {
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
         self.quickfix.pending_read = Some(PendingRead {
+            title,
             update,
             request,
             jump,
@@ -397,8 +452,8 @@ impl Editor {
         let mut effects = Vec::new();
         let succeeded = match result {
             Ok(entries) => {
-                self.update_quickfix_list(entries, pending.update);
-                if pending.jump && !self.quickfix.items.is_empty() {
+                self.update_quickfix_list(entries, pending.update, pending.title);
+                if pending.jump && !self.quickfix.current.items.is_empty() {
                     self.quickfix.jump_after_program = pending.after_program;
                     let jump = self.quickfix_jump(QuickfixMove::Number(0), pending.force);
                     self.quickfix.jump_after_program = None;
@@ -430,7 +485,12 @@ impl Editor {
         effects
     }
 
-    fn update_quickfix_list(&mut self, entries: Vec<QuickfixEntry>, update: QuickfixUpdate) {
+    fn update_quickfix_list(
+        &mut self,
+        entries: Vec<QuickfixEntry>,
+        update: QuickfixUpdate,
+        title: String,
+    ) {
         let directory = self.working_directory.clone();
         let mut items = Vec::with_capacity(entries.len());
         for entry in entries {
@@ -467,22 +527,32 @@ impl Editor {
                 valid: entry.valid,
             });
         }
+        if update == QuickfixUpdate::Replace && self.quickfix.current.title.is_some() {
+            self.quickfix.newer.clear();
+            self.quickfix
+                .older
+                .push(std::mem::take(&mut self.quickfix.current));
+            if self.quickfix.older.len() == 10 {
+                self.quickfix.older.remove(0);
+            }
+        }
+        self.quickfix.current.title.get_or_insert(title);
         let first_valid = items.iter().position(|item| item.valid);
-        let extending = update == QuickfixUpdate::Append && !self.quickfix.items.is_empty();
+        let extending = update == QuickfixUpdate::Append && !self.quickfix.current.items.is_empty();
         if extending {
             if items.is_empty() {
                 return;
             }
-            self.quickfix.nonevalid &= first_valid.is_none();
-            self.quickfix.items.extend(items);
+            self.quickfix.current.nonevalid &= first_valid.is_none();
+            self.quickfix.current.items.extend(items);
         } else {
-            self.quickfix.nonevalid = first_valid.is_none();
-            self.quickfix.index = if items.is_empty() {
+            self.quickfix.current.nonevalid = first_valid.is_none();
+            self.quickfix.current.index = if items.is_empty() {
                 0
             } else {
                 first_valid.map_or(1, |at| at + 1)
             };
-            self.quickfix.items = items;
+            self.quickfix.current.items = items;
         }
         self.quickfix.pending_jump = None;
         self.refresh_quickfix_buffer();
@@ -493,19 +563,98 @@ impl Editor {
         }
     }
 
+    pub fn list_quickfix_history(&mut self, output: &mut Vec<MessageLine>) {
+        let initial = output.len();
+        let total = self.quickfix_history_len();
+        if total == 0 {
+            output.push("No entries".to_owned().into());
+        } else {
+            let lists = self
+                .quickfix
+                .older
+                .iter()
+                .chain(std::iter::once(&self.quickfix.current))
+                .chain(self.quickfix.newer.iter().rev());
+            for (index, list) in lists.enumerate() {
+                let prefix = if index == self.quickfix.older.len() {
+                    "> "
+                } else {
+                    "  "
+                };
+                let text = list.summary(index + 1, total, prefix);
+                output.push(crate::format_native_message(text.as_bytes(), false));
+            }
+        }
+        self.show_print_output(output.clone(), self.cursor(), initial != 0);
+    }
+
+    fn quickfix_history_len(&self) -> usize {
+        self.quickfix.older.len()
+            + self.quickfix.newer.len()
+            + usize::from(self.quickfix.current.title.is_some())
+    }
+
+    pub fn select_quickfix_history(&mut self, number: usize) -> Result<String, String> {
+        let total = self.quickfix_history_len();
+        if !(1..=total).contains(&number) {
+            return Err("E16: Invalid range".into());
+        }
+        let state = &mut self.quickfix;
+        while state.older.len() + 1 != number {
+            let (from, to) = if number <= state.older.len() {
+                (&mut state.older, &mut state.newer)
+            } else {
+                (&mut state.newer, &mut state.older)
+            };
+            to.push(std::mem::replace(
+                &mut state.current,
+                from.pop().expect("existing list"),
+            ));
+        }
+        let message = state.current.summary(number, total, "");
+        state.pending_jump = None;
+        self.refresh_quickfix_buffer();
+        self.sync_quickfix_windows();
+        Ok(message)
+    }
+
+    pub fn step_quickfix_history(&mut self, newer: bool, count: usize) -> Result<String, String> {
+        let current = self.quickfix.older.len() + 1;
+        let available = if newer {
+            self.quickfix.newer.len()
+        } else {
+            self.quickfix.older.len()
+        };
+        let steps = count.min(available);
+        let result = self.select_quickfix_history(if newer {
+            current + steps
+        } else {
+            current - steps
+        });
+        if steps < count {
+            return Err(if newer {
+                "E381: At top of quickfix stack"
+            } else {
+                "E380: At bottom of quickfix stack"
+            }
+            .into());
+        }
+        result
+    }
+
     /// `:cc`, `:cnext`, `:cprevious`, `:cnfile`, `:cpfile`, ... (`qf_jump()`).
     pub fn quickfix_jump(
         &mut self,
         movement: QuickfixMove,
         force: bool,
     ) -> Result<Vec<Effect>, String> {
-        if self.quickfix.items.is_empty() {
+        if self.quickfix.current.items.is_empty() {
             return Err(E42.into());
         }
-        let old_index = self.quickfix.index;
+        let old_index = self.quickfix.current.index;
         let index = match movement {
             QuickfixMove::Number(0) => old_index,
-            QuickfixMove::Number(number) => number.clamp(1, self.quickfix.items.len()),
+            QuickfixMove::Number(number) => number.clamp(1, self.quickfix.current.items.len()),
             QuickfixMove::Next | QuickfixMove::NextFile => {
                 self.nth_valid_entry(1, true, movement == QuickfixMove::NextFile)?
             }
@@ -524,7 +673,7 @@ impl Editor {
         count: usize,
         force: bool,
     ) -> Result<Vec<Effect>, String> {
-        if self.quickfix.items.is_empty() {
+        if self.quickfix.current.items.is_empty() {
             return Err(E42.into());
         }
         let (forward, file) = match movement {
@@ -534,14 +683,14 @@ impl Editor {
             QuickfixMove::Previous => (false, false),
             QuickfixMove::PreviousFile => (false, true),
         };
-        let old_index = self.quickfix.index;
+        let old_index = self.quickfix.current.index;
         let index = self.nth_valid_entry(count.max(1), forward, file)?;
         self.quickfix_jump_to(index, old_index, force)
     }
 
     fn nth_valid_entry(&self, count: usize, forward: bool, file: bool) -> Result<usize, String> {
-        let items = &self.quickfix.items;
-        let mut index = self.quickfix.index;
+        let items = &self.quickfix.current.items;
+        let mut index = self.quickfix.current.index;
         for step in 0..count {
             let old_buffer = items[index - 1].buffer;
             let mut at = index;
@@ -558,7 +707,8 @@ impl Editor {
                     at -= 1;
                 }
                 let item = &items[at - 1];
-                if (!self.quickfix.nonevalid && !item.valid) || (file && item.buffer == old_buffer)
+                if (!self.quickfix.current.nonevalid && !item.valid)
+                    || (file && item.buffer == old_buffer)
                 {
                     continue;
                 }
@@ -579,8 +729,8 @@ impl Editor {
         old_index: usize,
         force: bool,
     ) -> Result<Vec<Effect>, String> {
-        self.quickfix.index = index;
-        let item = self.quickfix.items[index - 1].clone();
+        self.quickfix.current.index = index;
+        let item = self.quickfix.current.items[index - 1].clone();
         if self.is_quickfix_buffer(self.windows[self.active_window].buffer) {
             // Without a file there is nowhere to go, but the index moves.
             if item.buffer.is_none() {
@@ -606,7 +756,7 @@ impl Editor {
                     return Ok(effects);
                 }
                 Err(message) => {
-                    self.quickfix.index = old_index;
+                    self.quickfix.current.index = old_index;
                     return Err(message);
                 }
             }
@@ -653,8 +803,8 @@ impl Editor {
         if current != jump.target {
             if self.pending_load.is_none() && self.pending_save.is_none() {
                 // The switch failed (or was refused after an autowrite).
-                if self.quickfix.index == jump.index {
-                    self.quickfix.index = jump.old_index;
+                if self.quickfix.current.index == jump.index {
+                    self.quickfix.current.index = jump.old_index;
                 }
                 self.quickfix.pending_jump = None;
             }
@@ -664,7 +814,7 @@ impl Editor {
             return;
         }
         let jump = self.quickfix.pending_jump.take().expect("pending jump");
-        let Some(item) = self.quickfix.items.get(jump.index - 1).cloned() else {
+        let Some(item) = self.quickfix.current.items.get(jump.index - 1).cloned() else {
             return;
         };
         self.relist_buffer(jump.target);
@@ -675,7 +825,7 @@ impl Editor {
             }
             return;
         }
-        let total = self.quickfix.items.len();
+        let total = self.quickfix.current.items.len();
         let message = format!(
             "({} of {}){}: {}",
             jump.index,
@@ -768,11 +918,11 @@ impl Editor {
         all: bool,
         output: &mut Vec<MessageLine>,
     ) -> Result<(), String> {
-        if self.quickfix.items.is_empty() {
+        if self.quickfix.current.items.is_empty() {
             return Err(E42.into());
         }
         let initial = output.len();
-        let total = i64::try_from(self.quickfix.items.len()).unwrap_or(i64::MAX);
+        let total = i64::try_from(self.quickfix.current.items.len()).unwrap_or(i64::MAX);
         let mut rest = skip_white(arguments);
         let plus = rest.starts_with('+');
         if plus {
@@ -784,7 +934,7 @@ impl Editor {
             return Err(trailing());
         }
         if plus {
-            let current = i64::try_from(self.quickfix.index).unwrap_or(i64::MAX);
+            let current = i64::try_from(self.quickfix.current.index).unwrap_or(i64::MAX);
             last = current + first;
             first = current;
         } else {
@@ -795,7 +945,7 @@ impl Editor {
                 last = if -last > total { 0 } else { last + total + 1 };
             }
         }
-        let all = all || self.quickfix.nonevalid;
+        let all = all || self.quickfix.current.nonevalid;
         // Every entry starts on a new line, so the typed command stays
         // visible above the listing (as for `:set all`).
         if output.is_empty()
@@ -806,7 +956,7 @@ impl Editor {
             output.push(echo);
         }
         let echo_lines = output.len();
-        for (at, item) in self.quickfix.items.iter().enumerate() {
+        for (at, item) in self.quickfix.current.items.iter().enumerate() {
             let number = i64::try_from(at + 1).unwrap_or(i64::MAX);
             if !(item.valid || all) || number < first || number > last {
                 continue;
@@ -867,11 +1017,11 @@ impl Editor {
     }
 
     pub fn quickfix_index(&self) -> usize {
-        self.quickfix.index
+        self.quickfix.current.index
     }
 
     pub fn quickfix_len(&self) -> usize {
-        self.quickfix.items.len()
+        self.quickfix.current.items.len()
     }
 
     pub fn quickfix_buffer_line_count(&self, buffer: BufferId) -> usize {
@@ -1061,6 +1211,7 @@ impl Editor {
         };
         let lines: Vec<String> = self
             .quickfix
+            .current
             .items
             .iter()
             .map(|item| self.quickfix_window_line(item))
@@ -1072,23 +1223,33 @@ impl Editor {
     }
 
     fn sync_quickfix_windows(&mut self) {
-        self.position_quickfix_windows(self.quickfix.index.saturating_sub(1));
+        let line = self.quickfix.current.index.saturating_sub(1);
+        if self.quickfix.window_buffer.is_some() {
+            for tab in 0..self.tabs.len() {
+                self.position_quickfix_windows(tab, line);
+            }
+        }
     }
 
     pub fn quickfix_bottom(&mut self) {
-        self.position_quickfix_windows(self.quickfix.items.len().saturating_sub(1));
+        self.position_quickfix_windows(
+            self.active_tab,
+            self.quickfix.current.items.len().saturating_sub(1),
+        );
     }
 
-    fn position_quickfix_windows(&mut self, line: usize) {
-        let areas = self.window_areas();
+    fn position_quickfix_windows(&mut self, tab: usize, line: usize) {
+        let Some(buffer) = self.quickfix.window_buffer else {
+            return;
+        };
         let mut shown = false;
-        for window in self.quickfix_windows() {
+        for area in self.tab_window_areas(tab) {
+            let pane = &mut self.windows[area.window];
+            if pane.buffer != buffer {
+                continue;
+            }
             shown = true;
-            let height = areas
-                .iter()
-                .find(|area| area.window == window)
-                .map_or(1, |area| usize::from(area.rows).max(1));
-            let pane = &mut self.windows[window];
+            let height = usize::from(area.rows).max(1);
             pane.cursor = Pos { line, byte: 0 };
             pane.desired_column = None;
             if line < pane.topline {
@@ -1098,7 +1259,7 @@ impl Editor {
             }
             pane.top_screen_row = 0;
         }
-        if shown {
+        if shown && tab == self.active_tab {
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
     }
@@ -1142,7 +1303,7 @@ impl Editor {
             if reused.is_some() {
                 self.refresh_quickfix_buffer();
                 let total = self.buffers[buffer].line_count();
-                let line = self.quickfix.index.max(1);
+                let line = self.quickfix.current.index.max(1);
                 self.report_text_cursor_message(format!(
                     "\"[Quickfix List]\" line {line} of {total} --{}%-- col 1",
                     line * 100 / total.max(1)
@@ -1180,7 +1341,7 @@ impl Editor {
     /// `:cwindow [height]`: open the quickfix window when the list has
     /// valid entries, close it otherwise.
     pub fn quickfix_cwindow(&mut self, height: Option<usize>) -> Result<Vec<Effect>, String> {
-        if self.quickfix.items.is_empty() || self.quickfix.nonevalid {
+        if self.quickfix.current.items.is_empty() || self.quickfix.current.nonevalid {
             if !self.quickfix_windows().is_empty() {
                 return self.close_quickfix_window();
             }

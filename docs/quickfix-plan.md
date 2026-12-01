@@ -76,7 +76,7 @@ Preserved conditions: `cargo +1.92.0 test --workspace --all-features --locked --
 - The current entry in `:clist` and the quickfix window is highlighted in Vim; the comparisons check text and cursor only.
 - Not compared against pinned Vim 8.2.3995 (see "Unverified assumptions").
 - Error files are decoded as UTF-8 (invalid bytes replaced); 'makeencoding' is not supported.
-- Location lists, `:vimgrep`, `:colder`/`:cnewer` and the other items under "Not in this goal" remain.
+- Quickfix list history was added after this milestone. See [Searching a project and fixing build errors](../README.md#searching-a-project-and-fixing-build-errors) for navigation and branching behavior. Location lists and `:vimgrep` remain open.
 
 ## Revisions
 

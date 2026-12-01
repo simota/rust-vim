@@ -2328,6 +2328,7 @@ impl Editor {
             if let Some(report) = &prior {
                 self.report_text_cursor_message_lines(report.lines.clone());
             }
+            self.settle_quickfix_jump();
             self.finish_ex_io_with_output(request, succeeded, Vec::new(), prior)
         } else {
             if pending.edit && !succeeded {

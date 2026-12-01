@@ -63,6 +63,9 @@ pub(super) fn is_quickfix(name: &str) -> bool {
             | "cgetbuffer"
             | "copen"
             | "cclose"
+            | "colder"
+            | "cnewer"
+            | "chistory"
             | "cbottom"
             | "cwindow"
     )
@@ -120,6 +123,12 @@ impl Context<'_, '_> {
 
     fn arguments(&self) -> &str {
         self.command.arguments
+    }
+
+    fn quickfix_title(&self) -> String {
+        let end = self.command.arguments.as_ptr() as usize - self.input.as_ptr() as usize
+            + self.command.arguments.len();
+        format!(":{}", self.input[..end].trim())
     }
 
     fn no_arguments(&mut self) -> Option<Outcome> {
@@ -662,6 +671,47 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
             let result = context.editor.quickfix_step(movement, count, force);
             context.effects(result)
         }
+        "colder" | "cnewer" | "chistory" => {
+            let count = match &context.command.range {
+                RangeSpec::Whole => return context.fail("E16: Invalid range"),
+                RangeSpec::Addresses { addresses, .. }
+                    if addresses
+                        .iter()
+                        .any(|a| !matches!(a.base, crate::AddressBase::Line(_))) =>
+                {
+                    return context.fail("E16: Invalid range");
+                }
+                _ => match context.quickfix_number(address_count) {
+                    Ok(count) => count.map(|n| n.max(1)),
+                    Err(error) => return context.fail(error),
+                },
+            };
+            if name == "chistory" && count.is_none() {
+                if context.silence == ExSilence::Inherit {
+                    context.editor.list_quickfix_history(context.messages);
+                    return context.show_listing();
+                }
+                return Outcome::Continue;
+            }
+            let result = if name == "chistory" {
+                context.editor.select_quickfix_history(count.unwrap_or(1))
+            } else {
+                context
+                    .editor
+                    .step_quickfix_history(name == "cnewer", count.unwrap_or(1))
+            };
+            match result {
+                Ok(message) => {
+                    if context.silence == ExSilence::Inherit {
+                        context.editor.report_text_cursor_message_lines(vec![
+                            rv_engine::format_native_message(message.as_bytes(), false),
+                        ]);
+                    }
+                    Outcome::Continue
+                }
+                Err(error) => context.fail(error),
+            }
+        }
         "cbottom" => {
             if let Some(outcome) = context.no_arguments() {
                 return outcome;
@@ -706,7 +756,8 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
                 Some(rv_engine::OptionValue::Str(value)) => std::path::PathBuf::from(value.clone()),
                 _ => std::path::PathBuf::from("errors.err"),
             };
-            let result = context.editor.read_quickfix_with_update(
+            let result = context.editor.read_named_quickfix(
+                context.quickfix_title(),
                 QuickfixSource::File {
                     path,
                     remove: false,
@@ -750,7 +801,16 @@ fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> 
                 Ok(lines) => lines,
                 Err(error) => return context.fail(error),
             };
-            let result = context.editor.read_quickfix_with_update(
+            let mut title = context.quickfix_title();
+            if let Some(path) = context
+                .editor
+                .buffer_number(buffer)
+                .and_then(|n| context.editor.buffer_name_by_number(n))
+            {
+                title.push_str(&format!(" ({})", path.display()));
+            }
+            let result = context.editor.read_named_quickfix(
+                title,
                 QuickfixSource::Lines(lines),
                 "errorformat",
                 name == "cbuffer",
