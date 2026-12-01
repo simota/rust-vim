@@ -936,6 +936,12 @@ impl Editor {
                     effects = self.execute_empty_file(true).inspect_err(|_| {
                         self.unlisted_buffers.remove(&target);
                     })?;
+                    if self.windows[self.active_window].buffer == target {
+                        // An empty unnamed buffer is reused rather than
+                        // replaced: it stays, listed, as in Vim.
+                        self.unlisted_buffers.remove(&target);
+                        return Ok(effects);
+                    }
                 }
             }
         }

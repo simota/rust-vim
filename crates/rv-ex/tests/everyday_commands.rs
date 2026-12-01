@@ -541,3 +541,14 @@ fn retab_counts_combining_marks_with_their_base_character() {
     e.execute_ex("retab! 4");
     assert_eq!(e.buffer().text(), "e\u{301}\t\tX");
 }
+
+#[test]
+fn bdelete_of_the_initial_empty_buffer_keeps_a_listed_buffer() {
+    let mut e = Editor::default().with_ex_handler(Rc::new(Executor));
+    e.execute_ex("bdelete");
+    assert_eq!(e.listed_buffer_numbers().len(), 1);
+    keys(&mut e, "ihello\x1b");
+    e.execute_ex("bnext");
+    assert_eq!(e.message(), None);
+    assert_eq!(e.buffer().text(), "hello");
+}
