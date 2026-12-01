@@ -94,13 +94,28 @@ impl BoundaryLine {
 
 impl Buffer {
     fn unmapped_line(&self, index: usize) -> Option<Line<'_>> {
-        let slice = self.rope.get_line(index)?;
-        let length = slice.len_bytes()
-            - usize::from(slice.get_char(slice.len_chars().saturating_sub(1)) == Some('\n'));
+        if index >= self.rope.len_lines() {
+            return None;
+        }
+        // The same range as `get_line` without its LF (the only line break
+        // ropey is built to recognize), located with one chunk lookup as in
+        // `Rope::line_to_byte` and sliced once.
+        let (chunk, chunk_start, _, chunk_line) = self.rope.chunk_at_line_break(index);
+        let offset = ropey::str_utils::line_to_byte_idx(chunk, index - chunk_line);
+        let start = chunk_start + offset;
+        let rest = &chunk[offset..];
+        let length = ropey::str_utils::line_to_byte_idx(rest, 1);
+        let end = if rest[..length].ends_with('\n') {
+            start + length - 1
+        } else {
+            // The line continues past this chunk.
+            let end = self.rope.line_to_byte(index + 1);
+            end - usize::from(end > start && self.rope.byte(end - 1) == b'\n')
+        };
         Some(Line {
-            slice: slice.byte_slice(..length),
+            slice: self.rope.byte_slice(start..end),
             raw: &self.raw,
-            start: self.rope.line_to_byte(index),
+            start,
             mapped: None,
         })
     }
@@ -440,5 +455,40 @@ impl<'a> Iterator for Graphemes<'a> {
             Cow::from(self.line.slice.byte_slice(from..to))
         };
         Some((from, text))
+    }
+}
+
+#[cfg(test)]
+mod unmapped_line_tests {
+    use super::*;
+    use proptest::prelude::*;
+
+    proptest! {
+        #[test]
+        fn lines_match_the_rope_lines_without_their_lf(
+            pieces in proptest::collection::vec(
+                prop_oneof![
+                    Just("\n"), Just("a"), Just("é"), Just("日"), Just("\r"), Just("\0"),
+                    Just("😀"), Just("\r\n"), Just("\u{2028}"), Just("\u{85}"),
+                ],
+                0..200,
+            ),
+            // Repeat to span several rope chunks.
+            copies in 1usize..12,
+        ) {
+            let text: String = pieces.concat().repeat(copies);
+            let buffer = Buffer::new(text);
+            for index in 0..buffer.rope.len_lines() + 2 {
+                let expected = buffer.rope.get_line(index).map(|line| {
+                    let text = line.to_string();
+                    let text = text.strip_suffix('\n').unwrap_or(&text).to_owned();
+                    (text, buffer.rope.line_to_byte(index))
+                });
+                let actual = buffer
+                    .unmapped_line(index)
+                    .map(|line| (line.slice.to_string(), line.start));
+                prop_assert_eq!(actual, expected);
+            }
+        }
     }
 }
