@@ -30,6 +30,7 @@ CASES = (
     ('hidden', 'buffer source'),
     ('autowrite', 'buffer source'),
     ('startup-workflow', None),
+    ('batch-workflow', None),
 )
 
 
@@ -90,8 +91,52 @@ def observe(case, switch, native):
         def visible(state):
             return dict(body=state['grid'][:23], cursor=state['cursor'])
 
+        def insert_prefix(key, result):
+            os.write(master, b'i' + key)
+            await_screen(starts(result))
+            os.write(master, b'\x1b')
+            await_screen(lambda state: '-- INSERT --' not in state['lines'][-1])
+
         try:
             await_screen(starts('one'))
+            if case == 'batch-workflow':
+                command('set hidden')
+                insert_prefix(b'Z', 'Zone')
+                clean = root / '未読 file'
+                clean.write_bytes(b'keep me\n')
+                command(r'badd 未読\ file')
+                command('balt other')
+                command('ls')
+                await_screen(lambda s: any('"未読 file"' in line for line in s['lines'])
+                             and any('#' in line and '"other"' in line for line in s['lines']))
+                assert source.read_bytes() == SOURCE
+                os.write(master, b'\r')
+                await_screen(starts('Zone'))
+                command('buffer #')
+                await_screen(starts('four'))
+                insert_prefix(b'Y', 'Yfour')
+                command('setlocal readonly')
+                command('wqall')
+                error = await_screen(lambda s: any('E45:' in line for line in s['lines']))
+                assert child.poll() is None
+                assert source.read_bytes() == b'Z' + SOURCE
+                assert other.read_bytes() == OTHER
+                if 'Press ENTER' in error['lines'][-1]:
+                    os.write(master, b'\r')
+                    await_screen(starts('Yfour'))
+
+                command('wall!')
+                await_screen(lambda _: other.read_bytes() == b'Y' + OTHER)
+                assert child.poll() is None
+                insert_prefix(b'X', 'XYfour')
+                command('xall')
+                assert child.wait(timeout=10) == 0
+                assert termios.tcgetattr(slave) == original
+                assert source.read_bytes() == b'Z' + SOURCE
+                assert other.read_bytes() == b'XY' + OTHER
+                assert clean.read_bytes() == b'keep me\n'
+                return dict(source=source.read_bytes().decode(), other=other.read_bytes().decode())
+
             if case == 'startup-workflow':
                 command('ls')
                 await_screen(lambda state: any('"未読 file"' in line for line in state['lines'])

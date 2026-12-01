@@ -70,14 +70,21 @@ impl Editor {
         &mut self,
         edit: impl FnOnce(&mut rv_core::Buffer) -> T,
     ) -> T {
-        let active = self.active_window;
-        let id = self.windows[active].buffer;
-        let mut context = self.windows[active].context_marks;
+        self.with_buffer_context_marks(self.windows[self.active_window].buffer, edit)
+    }
+
+    pub(super) fn with_buffer_context_marks<T>(
+        &mut self,
+        id: crate::BufferId,
+        edit: impl FnOnce(&mut rv_core::Buffer) -> T,
+    ) -> T {
+        let active = (self.windows[self.active_window].buffer == id).then_some(self.active_window);
+        let mut context = active.map_or([None; 2], |window| self.windows[window].context_marks);
         let buffer = &mut self.buffers[id];
         let (other_windows, mut views): (Vec<_>, Vec<_>) = self
             .windows
             .iter()
-            .filter(|(window, pane)| *window != active && pane.buffer == id)
+            .filter(|(window, pane)| Some(*window) != active && pane.buffer == id)
             .map(|(window, pane)| {
                 let cursor = NativePos {
                     line: pane.cursor.line,
@@ -115,7 +122,9 @@ impl Editor {
                 pane.top_screen_row = 0;
             }
         }
-        self.windows[active].context_marks = context;
+        if let Some(active) = active {
+            self.windows[active].context_marks = context;
+        }
         result
     }
     pub(super) fn set_pcmark(&mut self) {

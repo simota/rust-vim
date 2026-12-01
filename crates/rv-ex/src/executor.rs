@@ -337,12 +337,14 @@ impl Executor {
             let is_mapping = mapping::handles(name);
             let put = name == "put";
             let write = matches!(name, "write" | "wq");
+            let write_all = command.command.is_write_all();
             let edit = name == "edit";
             let split = matches!(name, "split" | "vsplit");
             let create_window = split || name == "tabnew";
             let tab_move = matches!(name, "tabnext" | "tabprevious" | "tabNext");
             let buffer_navigation = command.command.is_buffer_navigation();
             let buffer_listing = command.command.is_buffer_listing();
+            let buffer_add = command.command.is_buffer_add();
             let buffer_switch = name == "buffer" || buffer_navigation;
             let file_transition = buffer_switch || matches!(name, "enew" | "quit");
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
@@ -350,9 +352,14 @@ impl Executor {
             let quickfix_program = matches!(name, "make" | "grep");
             let global = matches!(name, "global" | "vglobal");
             let suppress_shell_errors = shell && silence == ExSilence::MessagesAndErrors;
-            let suppress_file_errors =
-                (name == "read" || write || edit || create_window || file_transition)
-                    && silence == ExSilence::MessagesAndErrors;
+            let suppress_file_errors = (name == "read"
+                || write
+                || write_all
+                || edit
+                || create_window
+                || file_transition
+                || buffer_add)
+                && silence == ExSilence::MessagesAndErrors;
             if command.silence != ExSilence::Inherit
                 && !matches!(
                     name,
@@ -364,10 +371,12 @@ impl Executor {
                 && !is_mapping
                 && !put
                 && !write
+                && !write_all
                 && !edit
                 && !create_window
                 && !tab_move
                 && !file_transition
+                && !buffer_add
                 && !matches!(name, "clearjumps" | "jumps" | "wincmd" | "redraw")
                 && !history
                 && !shell
@@ -414,6 +423,8 @@ impl Executor {
                     || is_mapping
                     || buffer_navigation
                     || buffer_listing
+                    || buffer_add
+                    || write_all
                     || (history && silence != ExSilence::Inherit)
                     || matches!(
                         name,
@@ -721,25 +732,58 @@ impl Executor {
             } else {
                 crate::text_part(source, input)
             };
-            let file_options = if matches!(name, "read" | "write" | "wq" | "edit") || create_window
-            {
-                let arguments = crate::text_part(source, command.arguments);
-                match file_options::parse(&arguments) {
-                    Ok((options, used)) => {
-                        command.arguments = &command.arguments[used..];
-                        options
-                    }
-                    Err(file_options::ParseError::InvalidArgument) => {
-                        if suppress_file_errors {
-                            return Ok(Vec::new());
+            let file_options =
+                if matches!(name, "read" | "write" | "wq" | "edit" | "wqall") || create_window {
+                    let arguments = crate::text_part(source, command.arguments);
+                    match file_options::parse(&arguments) {
+                        Ok((options, used)) => {
+                            command.arguments = &command.arguments[used..];
+                            options
                         }
-                        let error = "E474: Invalid argument".to_owned();
-                        return Err(report_command_error(editor, &mut messages, error));
+                        Err(file_options::ParseError::InvalidArgument) => {
+                            if suppress_file_errors {
+                                return Ok(Vec::new());
+                            }
+                            let error = "E474: Invalid argument".to_owned();
+                            return Err(report_command_error(editor, &mut messages, error));
+                        }
                     }
+                } else {
+                    rv_engine::FileIoOptions::default()
+                };
+            if write_all {
+                if !command.arguments.is_empty() {
+                    if suppress_file_errors {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    let mut diagnostic = ByteText::from("E488: Trailing characters: ");
+                    diagnostic.push_text(&crate::text_part(source, command.arguments));
+                    return Err(report_source_command_error(
+                        editor,
+                        &mut messages,
+                        diagnostic,
+                        &crate::text_part(source, input),
+                    ));
                 }
-            } else {
-                rv_engine::FileIoOptions::default()
-            };
+                let effects = editor.write_all(
+                    command.force,
+                    name != "wall",
+                    file_options,
+                    silence,
+                    messages.clone(),
+                )?;
+                if let [Effect::SaveFile { request, .. }] = effects.as_slice() {
+                    editor.defer_ex_after_save(*request, crate::text_part(source, remaining))?;
+                }
+                if !effects.is_empty() {
+                    return Ok(effects);
+                }
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
             if everyday::handles(name) {
                 let invocation = everyday::Invocation {
                     address_count,
@@ -1628,6 +1672,15 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
+            let initial_buffer_line = if buffer_add && command.arguments.starts_with('+') {
+                let end = crate::plus_command_word_end(command.arguments);
+                let word = &command.arguments.as_bytes()[1..end];
+                command.arguments = crate::plus_command_tail(command.arguments, end);
+                (!word.is_empty() && word.iter().all(u8::is_ascii_digit))
+                    .then(|| history_number(word).saturating_sub(1))
+            } else {
+                None
+            };
             let plus_command =
                 if (edit || create_window || buffer_switch) && command.arguments.starts_with('+') {
                     let end = crate::plus_command_word_end(command.arguments);
@@ -1660,9 +1713,14 @@ impl Executor {
                 command.arguments = target.trim_start_matches([' ', '\t']);
             }
             let mut filename_diagnostic = None;
-            let path = if matches!(name, "read" | "edit" | "write" | "wq") || create_window {
+            let path = if matches!(name, "read" | "edit" | "write" | "wq")
+                || create_window
+                || buffer_add
+            {
                 let candidates = match name {
-                    "edit" | "split" | "vsplit" | "tabnew" => editor.file_alias_candidates(false),
+                    "edit" | "split" | "vsplit" | "tabnew" | "badd" | "balt" => {
+                        editor.file_alias_candidates(false)
+                    }
                     "write" | "wq" => editor.file_alias_candidates(true),
                     _ => Vec::new(),
                 };
@@ -1678,7 +1736,7 @@ impl Executor {
                     name == "read",
                 );
                 let path = match path {
-                    Err(_) if edit && suppress_file_errors => {
+                    Err(_) if (edit || buffer_add) && suppress_file_errors => {
                         editor.clear_message();
                         editor.report_text_cursor_message_lines(messages.clone());
                         input = remaining;
@@ -1706,7 +1764,7 @@ impl Executor {
                                 pending_input,
                                 resolved,
                                 candidates,
-                                edit || write || create_window,
+                                edit || write || create_window || buffer_add,
                             ),
                             Filename::Expand(pattern) => {
                                 editor.expand_ex_filename(pattern, pending_input, resolved)
@@ -1720,12 +1778,12 @@ impl Executor {
                             Filename::Ready(..) => unreachable!(),
                         }?;
                         if write
-                            || (name == "read" || edit || create_window)
+                            || (name == "read" || edit || create_window || buffer_add)
                                 && silence != ExSilence::Inherit
                         {
                             editor.retain_filename_messages(messages);
                         }
-                        if edit && silence != ExSilence::Inherit {
+                        if (edit || buffer_add) && silence != ExSilence::Inherit {
                             editor.retain_pending_edit_filename_silence(silence);
                         }
                         return Ok(effects);
@@ -1734,6 +1792,27 @@ impl Executor {
             } else {
                 None
             };
+            if buffer_add {
+                if let Some(path) = path {
+                    editor.add_file_buffer(path, initial_buffer_line, name == "balt");
+                } else if !suppress_file_errors {
+                    return Err(report_source_command_error(
+                        editor,
+                        &mut messages,
+                        "E471: Argument required".into(),
+                        &crate::text_part(source, input),
+                    ));
+                }
+                if let Some(diagnostic) = filename_diagnostic {
+                    editor.report_ex_diagnostic(
+                        diagnostic.message,
+                        rv_engine::ExWarningPolicy::Continue,
+                    );
+                }
+                input = remaining;
+                resolved.clear();
+                continue;
+            }
             let operation = match name {
                 _ if buffer_switch => {
                     let arguments = crate::text_part(source, command.arguments);

@@ -424,7 +424,9 @@ fn complete_impl(
         else {
             return CommandLineCompletion::Unavailable;
         };
-        let file_arguments = matches!(parsed.command.name, "write" | "wq" | "edit" | "read" | "!")
+        let file_arguments =
+            (matches!(parsed.command.name, "write" | "wq" | "edit" | "read" | "!")
+                || parsed.command.is_buffer_add())
             .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize);
         let plus_command = file_arguments
             .is_some_and(|at| files::has_plus_command(parsed.command.name, &text[at..]));

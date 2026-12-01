@@ -1,5 +1,8 @@
-use crate::{BufferFile, BufferId, Editor, Effect, RequestId};
+use crate::{
+    BufferFile, BufferId, Editor, Effect, ExSilence, FileIoOptions, MessageLine, RequestId,
+};
 use rv_core::{ByteText, FileOptions, IoError, SavedMeta, WriteOptions};
+use std::collections::VecDeque;
 use std::path::PathBuf;
 
 pub(super) enum SaveFailure {
@@ -94,6 +97,33 @@ impl AfterAutoWrite {
 pub(crate) const NO_WRITE_SINCE_LAST_CHANGE: &str =
     "E37: No write since last change (add ! to override)";
 
+struct WriteRequest {
+    path: Option<PathBuf>,
+    force: bool,
+    quit: bool,
+    lines: Option<std::ops::Range<usize>>,
+    append: bool,
+}
+
+struct SaveBatch {
+    remaining: VecDeque<(u32, BufferId)>,
+    force: bool,
+    quit: bool,
+    overrides: FileIoOptions,
+    silence: ExSilence,
+    output: Vec<MessageLine>,
+    last_error: Option<String>,
+}
+
+impl SaveBatch {
+    fn record_error(&mut self, error: MessageLine) {
+        self.last_error = Some(error.text().to_owned());
+        if self.silence != ExSilence::MessagesAndErrors {
+            self.output.push(error);
+        }
+    }
+}
+
 pub(super) struct PendingSave {
     initialized: bool,
     range_opened: bool,
@@ -103,7 +133,8 @@ pub(super) struct PendingSave {
     append: bool,
     after_auto_write: Option<AfterAutoWrite>,
     pub(super) request: RequestId,
-    buffer: BufferId,
+    pub(super) buffer: BufferId,
+    batch: Option<SaveBatch>,
     version: u64,
     state_version: u64,
     undo_sequence: usize,
@@ -237,10 +268,11 @@ impl Editor {
             .is_some_and(|pending| pending.request == request)
     }
     pub(super) fn cancel_ex_io(&mut self) -> Vec<Effect> {
-        if let Some(save) = self.pending_save.as_mut()
-            && save.after_auto_write.take().is_some()
-        {
-            save.quit = false;
+        if let Some(save) = self.pending_save.as_mut() {
+            save.batch = None;
+            if save.after_auto_write.take().is_some() {
+                save.quit = false;
+            }
         }
         if self
             .range_confirmation_io
@@ -609,16 +641,44 @@ impl Editor {
         append: bool,
         silence: crate::ExSilence,
     ) -> Result<Vec<Effect>, String> {
+        self.write_buffer(
+            self.windows[self.active_window].buffer,
+            WriteRequest {
+                path,
+                force,
+                quit,
+                lines,
+                append,
+            },
+            silence,
+        )
+    }
+
+    fn write_buffer(
+        &mut self,
+        buffer: BufferId,
+        write: WriteRequest,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
         if self.pending_save.is_some() {
             return Err("保存が完了するまでお待ちください".into());
         }
+        let WriteRequest {
+            path,
+            force,
+            quit,
+            lines,
+            append,
+        } = write;
+        let readonly = self.buffer_options[&buffer]["readonly"] == crate::OptionValue::Bool(true);
         let current_id = self.windows[self.active_window].buffer;
         if self.script_ex_active
-            && self.startup_buffer_name(current_id).is_some()
-            && self.buffer().is_empty_buffer()
+            && buffer == current_id
+            && self.startup_buffer_name(buffer).is_some()
+            && self.buffers[buffer].is_empty_buffer()
         {
             if !force
-                && self.readonly()
+                && readonly
                 && path
                     .as_ref()
                     .is_none_or(|path| self.find_named_buffer(path) == Some(current_id))
@@ -636,22 +696,19 @@ impl Editor {
             }
             return Err(self.write_refusal("E749: empty buffer", silence));
         }
-        let count = self.buffer().line_count();
+        let count = self.buffers[buffer].line_count();
         let mut lines = lines.unwrap_or(0..count);
         let whole = lines == (0..count);
         if lines.is_empty() || lines.end > count {
             return Err("行番号が範囲外です".into());
         }
-        let file = self.file_state();
-        let path = path.or_else(|| {
-            self.buffer_names
-                .get(&self.windows[self.active_window].buffer)
-                .cloned()
-        });
+        let file = self.files.get(&buffer);
+        let implicit_name = path.is_none();
+        let path = path.or_else(|| self.buffer_names.get(&buffer).cloned());
         let Some(path) = path else {
             return Err(self.write_refusal("E32: No file name", silence));
         };
-        let same_name = self.find_named_buffer(&path) == Some(current_id);
+        let same_name = implicit_name || self.find_named_buffer(&path) == Some(buffer);
         let path = match file {
             Some(file) if same_name => file.path.clone(),
             _ => path,
@@ -660,13 +717,14 @@ impl Editor {
         if same_path && file.is_some_and(|file| file.recovery.is_some()) {
             return Err("未完了の保存を先に :recover で復元してください".into());
         }
-        let unnamed = self.ex_filename('%').is_none();
+        let unnamed =
+            !self.buffer_names.contains_key(&buffer) && self.startup_buffer_name(buffer).is_none();
         let defer_marks = unnamed || (same_name && file.is_none());
         let adopt_name = unnamed
             && whole
             && self.cpoptions_contains(b'F')
             && (!append || self.cpoptions_contains(b'P'));
-        if same_name && !force && self.readonly() {
+        if same_name && !force && readonly {
             return Err(
                 self.write_refusal("E45: 'readonly' option is set (add ! to override)", silence)
             );
@@ -674,10 +732,10 @@ impl Editor {
         if !whole && !append && !force && same_name {
             return Err(self.write_refusal("E140: Use ! to write partial buffer", silence));
         }
-        let format = self.file_options();
+        let format = self.file_options_for(buffer);
         let mut options = WriteOptions {
             append,
-            binary: self.binary(),
+            binary: self.binary_for(buffer),
             format: format.clone(),
             expected: file
                 .filter(|_| same_path)
@@ -694,11 +752,10 @@ impl Editor {
             options.format.format = rv_core::FileFormat::Unix;
         }
         if whole && !append {
-            self.run_script_hook(crate::ScriptEvent::BufWrite)?;
-            lines.end = self.buffer().line_count();
+            self.run_buffer_script_hook(crate::ScriptEvent::BufWrite, buffer)?;
+            lines.end = self.buffers[buffer].line_count();
         }
-        let snapshot = self
-            .buffer()
+        let snapshot = self.buffers[buffer]
             .snapshot()
             .select_lines(lines.clone())
             .ok_or("行番号が範囲外です")?;
@@ -707,11 +764,10 @@ impl Editor {
             .checked_add(1)
             .expect("request ID overflow");
         let request = RequestId(self.next_request);
-        let id = self.windows[self.active_window].buffer;
         if !defer_marks {
-            self.set_write_operation_marks(id, lines.start, lines.end);
+            self.set_write_operation_marks(buffer, lines.start, lines.end);
         }
-        options.format.endofline = self.write_endofline(lines.end, options.binary);
+        options.format.endofline = self.write_endofline(buffer, lines.end, options.binary);
         if snapshot.is_empty_buffer() {
             options.format.endofline = false;
         }
@@ -732,14 +788,15 @@ impl Editor {
             },
             end_line: lines.end,
             request,
-            buffer: id,
-            state_version: self.buffers[id].state_version(),
-            undo_sequence: self.buffers[id].undo_position(),
-            manual_epoch: self.buffers[id].manual_modified_epoch(),
+            buffer,
+            batch: None,
+            state_version: self.buffers[buffer].state_version(),
+            undo_sequence: self.buffers[buffer].undo_position(),
+            manual_epoch: self.buffers[buffer].manual_modified_epoch(),
             written: Some(snapshot.clone()),
             version: snapshot.version(),
             path: path.clone(),
-            fileencoding: self.file_option_state(id).0,
+            fileencoding: self.file_option_state(buffer).0,
             options: format,
             output_format: options.format.format,
             output_endofline: options.format.endofline,
@@ -761,6 +818,96 @@ impl Editor {
             options,
         }])
     }
+
+    pub fn write_all(
+        &mut self,
+        force: bool,
+        quit: bool,
+        overrides: FileIoOptions,
+        silence: ExSilence,
+        output: Vec<MessageLine>,
+    ) -> Result<Vec<Effect>, String> {
+        if self.pending_save.is_some() {
+            return Err("保存が完了するまでお待ちください".into());
+        }
+        let mut remaining: Vec<_> = self
+            .buffer_numbers
+            .iter()
+            .filter(|&(&buffer, _)| self.buffer_is_modified(buffer))
+            .map(|(&buffer, &number)| (number, buffer))
+            .collect();
+        remaining.sort_unstable_by_key(|&(number, _)| number);
+        let mut batch = SaveBatch {
+            remaining: remaining.into(),
+            force,
+            quit,
+            overrides,
+            silence,
+            output,
+            last_error: None,
+        };
+        if let Some((_, effects)) = self.next_batch_save(&mut batch) {
+            self.pending_save.as_mut().unwrap().batch = Some(batch);
+            return Ok(effects);
+        }
+        self.complete_save_batch(batch)
+    }
+
+    fn next_batch_save(&mut self, batch: &mut SaveBatch) -> Option<(RequestId, Vec<Effect>)> {
+        while let Some((number, buffer)) = batch.remaining.pop_front() {
+            if !self.buffer_is_modified(buffer) {
+                continue;
+            }
+            let Some(path) = self.buffer_names.get(&buffer).cloned() else {
+                batch.record_error(format!("E141: No file name for buffer {number}").into());
+                continue;
+            };
+            let write = WriteRequest {
+                path: None,
+                force: batch.force,
+                quit: false,
+                lines: None,
+                append: false,
+            };
+            match self.write_buffer(buffer, write, ExSilence::MessagesAndErrors) {
+                Ok(effects) => {
+                    let effects = self.configure_file_effects(effects, batch.overrides.clone());
+                    let pending = self.pending_save.as_mut().expect("batch save request");
+                    pending.silence = batch.silence;
+                    return Some((pending.request, effects));
+                }
+                Err(error) => batch.record_error(self.batch_write_diagnostic(&path, &error.into())),
+            }
+        }
+        None
+    }
+
+    fn batch_write_diagnostic(&self, path: &std::path::Path, error: &ByteText) -> MessageLine {
+        let mut diagnostic = self.file_report(path, "");
+        diagnostic.push_text(error);
+        self.file_message_line(&diagnostic)
+    }
+
+    fn complete_save_batch(&mut self, mut batch: SaveBatch) -> Result<Vec<Effect>, String> {
+        let mut effects = Vec::new();
+        if batch.quit && batch.last_error.is_none() {
+            match self.quit_all(false) {
+                Ok(quit) => effects = quit,
+                Err(error) => batch.record_error(error.into()),
+            }
+        }
+        if batch.output.len() > 1 && !self.script_ex_active {
+            self.show_message_output_lines(batch.output.clone());
+        }
+        self.report_text_cursor_message_lines(batch.output);
+        if let Some(error) = batch.last_error
+            && batch.silence != ExSilence::MessagesAndErrors
+        {
+            return Err(self.message.clone().unwrap_or(error));
+        }
+        Ok(effects)
+    }
+
     fn recover_command(&mut self) -> Result<Vec<Effect>, String> {
         if self.pending_save.is_some() {
             return Err("保存または復元が完了するまでお待ちください".into());
@@ -790,6 +937,7 @@ impl Editor {
             written_lines: self.buffer().line_count(),
             request,
             buffer: self.windows[self.active_window].buffer,
+            batch: None,
             written: None,
             version: 0,
             state_version: 0,
@@ -883,6 +1031,7 @@ impl Editor {
             self.initialize_file_write(request);
         }
         let mut pending = self.pending_save.take().expect("matching save request");
+        let mut batch = pending.batch.take();
         let window = match pending.after_auto_write {
             Some(AfterAutoWrite::Quit(window, _)) => window,
             _ => self.active_window,
@@ -956,7 +1105,9 @@ impl Editor {
                     }
                     Some(report)
                 };
-                if let Some(report) = report.as_ref() {
+                if batch.is_none()
+                    && let Some(report) = report.as_ref()
+                {
                     self.record_range_write_report(
                         request,
                         &self.file_report_text(&pending.path),
@@ -1030,7 +1181,11 @@ impl Editor {
                         self.reset_journal(pending.buffer);
                     }
                 }
-                if let Some(report) = &report {
+                if let Some(batch) = batch.as_mut() {
+                    if let Some(report) = &report {
+                        batch.output.push(self.file_message_line(report));
+                    }
+                } else if let Some(report) = &report {
                     if wrapped_report || self.file_message_needs_confirmation(report) {
                         self.show_message_output_lines(vec![self.file_message_line(report)]);
                     } else {
@@ -1085,6 +1240,15 @@ impl Editor {
                         return self.finish_ex_io(request, false, Vec::new());
                     }
                 }
+            }
+            result if batch.is_some() => {
+                let error = match result {
+                    Ok(_) => "保存結果のバージョンが一致しません".into(),
+                    Err(SaveFailure::Io(error)) => error.0.into(),
+                    Err(SaveFailure::Refused(diagnostic)) => diagnostic,
+                };
+                let diagnostic = self.batch_write_diagnostic(&pending.path, &error);
+                batch.as_mut().unwrap().record_error(diagnostic);
             }
             Ok(_) => self.message = Some("保存結果のバージョンが一致しません".into()),
             Err(_) if pending.silence == crate::ExSilence::MessagesAndErrors => {
@@ -1244,6 +1408,20 @@ impl Editor {
                     self.message = Some(error.0);
                 }
             }
+        }
+        if let Some(mut batch) = batch {
+            if let Some((next, effects)) = self.next_batch_save(&mut batch) {
+                self.pending_save
+                    .as_mut()
+                    .expect("batch save request")
+                    .batch = Some(batch);
+                self.transfer_ex_after_autowrite(request, next);
+                return effects;
+            }
+            return match self.complete_save_batch(batch) {
+                Ok(effects) => self.finish_ex_io(request, true, effects),
+                Err(_) => self.finish_ex_io(request, false, Vec::new()),
+            };
         }
         if let Some(after) = pending.after_auto_write {
             return self.finish_autowrite(request, after, succeeded, current);

@@ -417,6 +417,21 @@ impl Editor {
         id
     }
 
+    /// Add a file to the listed buffers without loading it or changing windows.
+    pub fn add_file_buffer(&mut self, path: PathBuf, line: Option<usize>, alternate: bool) {
+        let id = self.name_buffer(path);
+        self.relist_buffer(id);
+        let pane = &mut self.windows[self.active_window];
+        if pane.buffer != id && alternate {
+            pane.alternate = Some(id);
+        }
+        if !self.files.contains_key(&id)
+            && let Some(line) = line
+        {
+            self.initial_buffer_lines.insert(id, line);
+        }
+    }
+
     pub(super) fn adopt_file_name(&mut self, buffer: BufferId, path: PathBuf) -> bool {
         if let Some(displaced) = self.find_named_buffer(&path)
             && displaced != buffer
@@ -450,6 +465,7 @@ impl Editor {
             });
             self.buffers.remove(displaced);
             self.buffer_names.remove(&displaced);
+            self.initial_buffer_lines.remove(&displaced);
             self.buffer_full_names.remove(&displaced);
             self.buffer_aliases.retain(|_, id| *id != displaced);
             self.buffer_numbers.remove(&displaced);
