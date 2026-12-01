@@ -136,7 +136,13 @@ impl Editor {
         window.context_marks = [Some(window.cursor), window.context_marks[0]];
     }
     pub(super) fn check_pcmark(&mut self) {
-        if self.global.is_some() || self.pending_substitute_operator.is_some() {
+        // normal_cmd() calls checkpcmark() after the command, and a command
+        // that starts Insert mode only ends when edit() returns: the check
+        // runs when Insert mode is left.
+        if self.global.is_some()
+            || self.pending_substitute_operator.is_some()
+            || self.mode == crate::Mode::Insert
+        {
             return;
         }
         let window = &mut self.windows[self.active_window];

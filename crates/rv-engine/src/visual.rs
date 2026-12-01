@@ -198,15 +198,19 @@ impl Editor {
         self.leave_visual();
         let mut end = last;
         let mut motion_kind = MotionKind::Inclusive;
+        let end_on_nul = last.byte == self.buffer().line_content(last.line).unwrap().len_bytes();
         if kind == VisualKind::Line {
             motion_kind = MotionKind::Linewise;
-        } else if last.byte == self.buffer().line_content(last.line).unwrap().len_bytes()
-            && last.line + 1 < self.buffer().line_count()
-        {
+        } else if end_on_nul && last.line + 1 < self.buffer().line_count() {
             end = Pos {
                 line: last.line + 1,
                 byte: 0,
             };
+            motion_kind = MotionKind::Exclusive;
+        } else if end_on_nul && op.is_case() {
+            // do_pending_operator() makes an area ending on the NUL of the
+            // last line exclusive; op_tilde() then moves the end back with
+            // dec(), which matters for '] and an empty last line.
             motion_kind = MotionKind::Exclusive;
         }
         self.operate_range_in_context(
@@ -279,7 +283,11 @@ impl Editor {
         };
         if let crate::TextObject::Paragraph { around } = object {
             let visual = (anchor.line != cursor.line).then_some(anchor.line);
-            let fresh = anchor == cursor && kind == VisualKind::Character;
+            // current_par() extends an area that spans lines; on one line it
+            // selects the paragraph, extending only a linewise area whose
+            // paragraph starts on the cursor line ("Vipip"). A characterwise
+            // area on one line, as after `3v`, selects like a fresh `v`.
+            let fresh = anchor.line == cursor.line && kind == VisualKind::Character;
             let probe = if fresh { None } else { Some(anchor.line) };
             match crate::text_object::paragraph(self.buffer(), cursor.line, count, around, probe) {
                 Some((start, end)) => {

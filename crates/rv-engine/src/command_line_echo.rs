@@ -856,6 +856,18 @@ impl Editor {
                     .map(CommandLineEcho::listing_echo)
             })
     }
+    /// Vim's listings (`:marks`, `:jumps`, `:registers`, `:ls`) start their
+    /// output with a line break, so the typed command line stays on the
+    /// screen above them, as for `:set`.
+    pub(super) fn push_listing_echo(&mut self, output: &mut Vec<crate::MessageLine>) {
+        if output.is_empty()
+            && !self.global_is_active()
+            && self.input_context().is_some()
+            && let Some(echo) = self.take_option_listing_echo()
+        {
+            output.push(echo);
+        }
+    }
     /// 本文スクロールによるcmdline再描画では、完了済みの入力表示を消す。
     pub fn clear_completed_command_line_echo(&mut self) {
         if self.command_line.is_none() && self.retained_file_report_input_tail().is_none() {

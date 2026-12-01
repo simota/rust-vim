@@ -290,12 +290,9 @@ impl Editor {
                 last -= 1;
             }
             let amount = std::mem::replace(&mut self.shift_amount, 1);
-            self.shift_lines(
-                op == Operator::ShiftLeft,
-                result.range.start.line,
-                last,
-                amount,
-            );
+            // do_pending_operator() puts the cursor on oap->start first.
+            self.set_cursor(result.range.start);
+            self.shift_lines(op == Operator::ShiftLeft, result.range.start, last, amount);
             return;
         }
         self.operate_range_record(op, result, register, numbered, context);
@@ -487,6 +484,13 @@ impl Editor {
         } else {
             mark_start
         });
+        // check_cursor_col() keeps the cursor past the end of the line while
+        // a command typed after Insert Ctrl-O runs (restart_edit).
+        let after = if op == Operator::Delete && self.ctrl_o_restart.is_some() {
+            self.buffer().floor_pos(start)
+        } else {
+            after
+        };
         self.set_cursor(after);
         self.clear_readonly_after_line_change(old_line_count);
         if op == Operator::Change {
@@ -562,7 +566,16 @@ impl Editor {
     ) {
         if op.is_shift() {
             let amount = std::mem::replace(&mut self.shift_amount, 1);
-            self.shift_lines(op == Operator::ShiftLeft, first, end - 1, amount);
+            let start = if undo_start.line == first {
+                undo_start
+            } else {
+                Pos {
+                    line: first,
+                    byte: 0,
+                }
+            };
+            self.set_cursor(start);
+            self.shift_lines(op == Operator::ShiftLeft, start, end - 1, amount);
             return;
         }
         if op.is_case() {
@@ -571,7 +584,11 @@ impl Editor {
                 crate::MotionResult {
                     range: Pos {
                         line: first,
-                        byte: 0,
+                        byte: if undo_start.line == first {
+                            undo_start.byte
+                        } else {
+                            0
+                        },
                     }..Pos {
                         line: end - 1,
                         byte: 0,

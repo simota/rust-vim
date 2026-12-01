@@ -54,7 +54,9 @@ impl Editor {
             .unwrap();
         let deleted = self.buffer().native_byte_text(first..last).unwrap();
         let at_end = end == line.len_bytes();
-        let byte = if !at_end {
+        // check_cursor_col() lets the cursor stay past the end of the line
+        // while a command typed after Insert Ctrl-O runs (restart_edit).
+        let byte = if !at_end || self.ctrl_o_restart.is_some() {
             pos.byte
         } else {
             line.editing_previous_boundary(pos.byte).unwrap_or(0)

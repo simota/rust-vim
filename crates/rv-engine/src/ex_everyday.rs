@@ -454,7 +454,15 @@ impl Editor {
         // ex_operators(): the jump list and undo see the first line.
         self.set_pcmark();
         self.first_non_blank(first);
-        self.shift_lines(left, first, last, amount);
+        self.shift_lines(
+            left,
+            rv_core::Pos {
+                line: first,
+                byte: 0,
+            },
+            last,
+            amount,
+        );
         self.first_non_blank(last);
         Ok(())
     }
@@ -566,6 +574,7 @@ impl Editor {
         let wanted = |name: char| {
             names.is_empty() || names.contains(name) || names.contains(name.to_ascii_uppercase())
         };
+        self.push_listing_echo(output);
         output.push("Type Name Content".to_owned().into());
         let room = usize::from(self.cols).saturating_sub(10).max(1);
         for name in "\"0123456789abcdefghijklmnopqrstuvwxyz-*+.:%#/".chars() {
@@ -657,6 +666,7 @@ impl Editor {
                 format!("E283: No marks matching \"{names}\"")
             });
         }
+        self.push_listing_echo(output);
         output.push("mark line  col file/text".to_owned().into());
         output.extend(rows);
         self.show_print_output(output.clone(), self.cursor(), initial != 0);
@@ -877,6 +887,10 @@ impl Editor {
                     .map_or(if loaded { 1 } else { 0 }, |pos| pos.line + 1)
             };
             line.extend(format!("line {cursor_line}").into_bytes());
+            // buflist_list() starts every entry with a line break.
+            if output.len() == initial {
+                self.push_listing_echo(output);
+            }
             output.push(crate::format_native_message(&line, false));
         }
         if output.len() != initial {

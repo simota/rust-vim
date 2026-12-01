@@ -23,12 +23,16 @@ fn main() -> io::Result<()> {
             std::path::Path::new(&args[1]).with_file_name("vim-input"),
             text.clone(),
         );
-        if let Some(path) = args.get(6) {
-            let history: Vec<std::path::PathBuf> =
-                serde_json::from_str(&fs::read_to_string(path)?)?;
-            for path in history {
-                load(&mut editor, path, text.clone());
-            }
+    }
+    // Vim's main() records the startup position in the jump list after the
+    // file is loaded and before the -c commands (marks, registers, history).
+    editor.record_startup_jump();
+    if !observed.is_empty()
+        && let Some(path) = args.get(6)
+    {
+        let history: Vec<std::path::PathBuf> = serde_json::from_str(&fs::read_to_string(path)?)?;
+        for path in history {
+            load(&mut editor, path, text.clone());
         }
     }
     if let Some(path) = args.get(3) {

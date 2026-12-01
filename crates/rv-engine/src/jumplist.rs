@@ -113,6 +113,7 @@ impl Editor {
             return;
         }
         let initial = output.len();
+        self.push_listing_echo(output);
         let pane = &self.windows[self.active_window];
         let list = &pane.jumps;
         output.push(" jump line  col file/text".to_owned().into());
@@ -174,6 +175,14 @@ impl Editor {
 
     pub(super) fn record_window_jump(&mut self, window: WindowId) {
         self.record_window_jump_from(window, window);
+    }
+
+    /// Vim's main() calls setpcmark() once the startup files are loaded and
+    /// before the `-c` commands run, so the jump list starts with that
+    /// position and `Ctrl-O` can return to it. The context marks already
+    /// hold the startup position.
+    pub fn record_startup_jump(&mut self) {
+        self.record_window_jump(self.active_window);
     }
 
     pub(super) fn record_window_jump_from(&mut self, dest: WindowId, source: WindowId) {

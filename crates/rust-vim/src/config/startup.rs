@@ -507,6 +507,7 @@ impl Startup {
                         }
                         self.opening_file = false;
                     }
+                    editor.record_startup_jump();
                     self.complete = true;
                     self.finish_preread_warning(editor, false);
                     let mut output = std::mem::take(&mut self.read_report_prefix);

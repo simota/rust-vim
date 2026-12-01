@@ -81,3 +81,16 @@ fn replace_mode_backspace_after_an_arrow_key_does_not_restore_elsewhere() {
     keys(&mut editor, "\x7f\x1b");
     assert_eq!(editor.buffer().text(), "Xbcde\n");
 }
+
+#[test]
+fn counted_h_and_l_follow_pinned_8_2_outside_and_inside_an_operator() {
+    // Vim 8.2.3995 counts H from the top line without stopping at the
+    // window; cursor_correct() only applies outside an operator.
+    let text: String = (0..60).map(|i| format!("line{i}\n")).collect();
+    let mut editor = Editor::with_text(text.clone());
+    keys(&mut editor, "d30H");
+    assert_eq!(editor.buffer().line(0).unwrap(), "line30\n");
+    let mut editor = Editor::with_text(text);
+    keys(&mut editor, "30H");
+    assert_eq!(editor.cursor().0, 22);
+}

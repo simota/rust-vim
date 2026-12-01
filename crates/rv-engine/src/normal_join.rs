@@ -110,7 +110,9 @@ impl Editor {
                     cursor_after: before,
                 })
             });
-            last_column = before.byte;
+            // do_join() leaves the cursor at the start of the last joined
+            // line, which for a single line is column 0.
+            last_column = 0;
         }
         let end_column = self.buffer().line_content(before.line).unwrap().len_bytes();
         let id = self.windows[self.active_window].buffer;

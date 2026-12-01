@@ -65,8 +65,8 @@ Preserved conditions: `cargo test --workspace --all-features --locked --no-fail-
 
 ## Open items
 
-- `wi<C-O>x<Esc>` on `x<Tab>y`: Vim restarts Insert mode after the end of the line because its wanted column (`curswant`) is still right of the shortened line; rust-vim does not keep Vim's `curswant` across `x` and inserts before the last character, so the cursor ends one column left. Text and registers match.
-- The corpus has not been run against pinned Vim 8.2.3995. Run `scripts/differential-everyday.py` and `scripts/pty-everyday.py` with `vim` on `PATH` pointing to it (for example in the CI Docker image) and review differences in the places listed in [decisions](decisions.md#2026-12-01-everyday-vocabulary).
+- Resolved 2026-12-01: `wi<C-O>x<Esc>` on `x<Tab>y`. The cause was not `curswant` but `check_cursor_col()`, which lets the cursor stay after the last character while a `Ctrl-O` command runs; rust-vim now does the same for deletions, and also resumes after the last character when `curswant` is right of the cursor (`Ctrl-O j` onto a shorter line). See [the bug ledger](bug-ledger.md) B23/B24.
+- Resolved 2026-12-01: the corpus has been run against pinned Vim 8.2.3995. `scripts/differential-everyday.py` matches all 7,686 cases and `scripts/pty-everyday.py` reports 0 mismatches after the fixes in [the bug ledger](bug-ledger.md).
 - Completion from other loaded buffers is implemented but not covered by a comparison (every corpus case has one buffer).
 - `Ctrl-N` and `}` on very large buffers take the time given above; neither is interruptible with `Ctrl-C` yet.
 

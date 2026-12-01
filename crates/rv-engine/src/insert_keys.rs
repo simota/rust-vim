@@ -329,6 +329,30 @@ impl Editor {
                 })
             });
             self.insert_undo_saved = true;
+            let id = self.windows[self.active_window].buffer;
+            if indent != text[..old_indent] {
+                // set_indent(..., SIN_CHANGED) reports the line from column 0.
+                self.buffers[id].set_change_mark(Pos {
+                    line: pos.line,
+                    byte: 0,
+                });
+            } else if remove_all {
+                self.buffers[id].set_change_mark(Pos {
+                    line: pos.line,
+                    byte: cursor,
+                });
+            }
+            // change_indent() moves Insstart with the text after the indent,
+            // or to column 0 when the cursor was in or touching the indent.
+            if self.insert_start.line == pos.line && self.insert_start.column != 0 {
+                self.insert_start.column = if cursor <= old_indent
+                    || self.insert_start.column + indent.len() <= old_indent
+                {
+                    0
+                } else {
+                    self.insert_start.column + indent.len() - old_indent
+                };
+            }
         }
         self.set_cursor(Pos {
             line: pos.line,
@@ -394,6 +418,17 @@ impl Editor {
             .line_content(pos.line)
             .is_some_and(|line| pos.byte >= line.len_bytes());
         self.insert_count = 1;
+        // edit() updates curswant to the Insert-mode cursor column on every
+        // key unless a cursor key set it; the column of a Tab in Insert mode
+        // is its first cell. The command after Ctrl-O starts from that
+        // curswant and edit() compares it again when it restarts.
+        if !self.insert_arrow_used
+            && let Some(line) = self.buffer().line_content(pos.line)
+        {
+            let column = crate::motion::column_of(line, pos.byte, self.text_metrics());
+            self.windows[self.active_window].desired_column =
+                Some(crate::motion::Column::Cells(column));
+        }
         self.ctrl_o_restart = Some(at_end);
         self.ctrl_o_command_done = false;
         self.ctrl_o_keep_cursor = !at_end;
@@ -418,10 +453,17 @@ impl Editor {
         // Vim's edit() restart: append when the cursor is on the last
         // character and Insert mode was left at the end of the line, or the
         // wanted column is past the end (after `$`).
-        let wants_end = matches!(
-            self.windows[self.active_window].desired_column,
-            Some(crate::motion::Column::End)
-        );
+        let wants_end = match self.windows[self.active_window].desired_column {
+            Some(crate::motion::Column::End) => true,
+            // curswant > w_virtcol (Insert-mode column), e.g. after Ctrl-O j
+            // onto a shorter line.
+            Some(crate::motion::Column::Cells(column)) => {
+                self.buffer().line_content(pos.line).is_some_and(|line| {
+                    column > crate::motion::column_of(line, pos.byte, self.text_metrics())
+                })
+            }
+            None => false,
+        };
         let append = (at_end || wants_end)
             && self
                 .buffer()
@@ -436,5 +478,14 @@ impl Editor {
             count: None,
         });
         self.enter_insert(if append { 'a' } else { 'i' });
+        // edit() restarts with arrow_used set, as after a cursor key: the
+        // insert before Ctrl-O stays the change `.` repeats, the '.'
+        // register and the '[ '] marks until something is typed, and typing
+        // starts a new insert (stop_arrow()).
+        if self.mode == crate::Mode::Insert {
+            self.insert_recording = None;
+            self.pending_change = None;
+            self.insert_arrow_used = true;
+        }
     }
 }

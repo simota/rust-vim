@@ -280,11 +280,25 @@ impl Editor {
     /// `zt` `zz` `zb` and their first-non-blank forms.
     pub(super) fn scroll_cursor(&mut self, scroll: ZScroll, count: Option<u32>) {
         let (height, metrics) = self.scroll_geometry();
-        if let Some(count) = count {
+        // nv_zet(): a count other than the cursor line is a jump to that
+        // line (setpcmark()) that keeps the byte column as far as the line
+        // allows (check_cursor_col()) and leaves curswant alone.
+        if let Some(count) = count.filter(|&count| count as usize != self.cursor().0 + 1) {
             let line = (count as usize)
                 .saturating_sub(1)
                 .min(self.buffer().line_count() - 1);
-            self.move_cursor_keeping_column(line);
+            self.set_pcmark();
+            let window = &self.windows[self.active_window];
+            let (byte, desired) = (window.cursor.byte, window.desired_column);
+            let text = self.buffer().line_content(line).expect("count line");
+            let byte = if byte >= text.len_bytes() {
+                text.editing_previous_boundary(text.len_bytes())
+                    .unwrap_or(0)
+            } else {
+                text.editing_floor_boundary(byte)
+            };
+            self.set_cursor(Pos { line, byte });
+            self.windows[self.active_window].desired_column = desired;
         }
         let cursor = self.cursor().0;
         let first_nonblank = match scroll {
@@ -379,10 +393,37 @@ impl Editor {
                 (top + n).min(line_count - 1)
             }
             _ => {
-                // Vim 9.1 keeps `H` inside the window: the count stops at the last line shown.
-                let shown = extent.botline.saturating_sub(top).max(1);
-                (top + (count1 - 1).min(shown - 1)).min(line_count - 1)
+                // Pinned 8.2.3995 counts from the top line without stopping at
+                // the window (9.1 stops there); outside an operator
+                // cursor_correct() then brings the line into the window.
+                (top + (count1 - 1)).min(line_count - 1)
             }
+        }
+    }
+
+    /// Vim's `cursor_correct()` with 'scrolloff' 0 for a cursor line chosen
+    /// by `H` or `L` outside an operator: a line above the window moves to
+    /// the top line unless the window starts at line 1, a line below it moves
+    /// to the last line shown unless the window shows the end of the buffer.
+    pub(super) fn correct_screen_line(&mut self, line: usize) -> usize {
+        let (height, metrics) = self.scroll_geometry();
+        let top = self.windows[self.active_window].topline;
+        let extent = self.extent(top, height, metrics);
+        // Vim's w_botline is the first line below the window.
+        let below = extent.botline;
+        if line >= top && line < below {
+            return line;
+        }
+        let last = below.saturating_sub(1);
+        if top >= last {
+            return if top == last { top } else { last };
+        }
+        if line < top && top > 0 {
+            top
+        } else if line > last && below < self.buffer().line_count() {
+            last
+        } else {
+            line
         }
     }
 }
