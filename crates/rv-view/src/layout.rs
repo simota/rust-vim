@@ -1939,6 +1939,7 @@ impl Renderer {
             // This is edit_putchar/putcmdline's temporary cell, not buffer text.
             frame.set_cell(col, row, Cell::new(c.to_string(), 1));
         }
+        crate::completion_menu::paint(editor, frame);
         range_question::paint(editor, frame);
         self.acknowledgement.paint(
             editor.history_output().filter(|output| {

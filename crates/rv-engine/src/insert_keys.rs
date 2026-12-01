@@ -26,6 +26,18 @@ impl Editor {
                 true
             }
             '\x08' => self.soft_backspace(),
+            '\x19' | '\x05' => {
+                if let Some(copied) = self.char_from_adjacent_line(c == '\x19') {
+                    self.insert_key(Key::Char(copied));
+                } else {
+                    self.flush_generated_input();
+                }
+                true
+            }
+            '\x0e' | '\x10' => {
+                self.insert_complete(c == '\x10');
+                true
+            }
             _ => false,
         }
     }
@@ -73,6 +85,38 @@ impl Editor {
             }
         }
         (cur < pos.byte).then_some(cur)
+    }
+
+    /// Vim's ins_copychar(): the character above (`Ctrl-Y`) or below
+    /// (`Ctrl-E`) at the cursor's screen column.
+    fn char_from_adjacent_line(&self, above: bool) -> Option<char> {
+        let pos = self.windows[self.active_window].cursor;
+        let line = if above {
+            pos.line.checked_sub(1)?
+        } else {
+            (pos.line + 1 < self.buffer().line_count()).then_some(pos.line + 1)?
+        };
+        let metrics = crate::TextMetrics {
+            columns: 0,
+            ..self.text_metrics()
+        };
+        let current = self.buffer().line_content(pos.line)?;
+        let want = crate::motion::column_of(current, pos.byte, metrics);
+        let other = self.buffer().line_content(line)?;
+        let text = self.line_string(line);
+        let mut column = 0;
+        let mut previous = None;
+        let mut chosen = None;
+        for (byte, grapheme) in other.graphemes() {
+            if column >= want {
+                chosen = Some(byte);
+                break;
+            }
+            previous = Some(byte);
+            column += metrics.cells(other, byte, &grapheme, column).total();
+        }
+        let byte = if column > want { previous } else { chosen }?;
+        text[byte..].chars().next()
     }
 
     fn backspace_nostop(&self) -> bool {

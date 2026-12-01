@@ -1,4 +1,5 @@
 //! 端末に依存しない画面モデル。
+mod completion_menu;
 mod layout;
 mod wildmenu;
 pub use layout::{
@@ -30,6 +31,10 @@ pub enum Style {
     MessagePrompt,
     ModeMessage,
     SpecialKey,
+    /// Insert completion menu item (Vim's Pmenu).
+    PopupMenu,
+    /// Selected Insert completion menu item (Vim's PmenuSel).
+    PopupMenuSelected,
 }
 
 #[derive(Debug, PartialEq, Eq)]

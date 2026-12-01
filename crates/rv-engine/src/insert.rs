@@ -97,6 +97,7 @@ impl Editor {
         self.did_ai = false;
         self.inserted_space = false;
         self.insert_register_pending = false;
+        self.insert_completion = None;
         self.replace_stack = (entry == 'R').then(Vec::new);
         let pos = self.windows[self.active_window].cursor;
         let content = self.buffer().line_content(pos.line).expect("cursor line");
@@ -388,6 +389,9 @@ impl Editor {
     }
 
     fn insert_resolved_key(&mut self, key: Key, quoted: bool, literal_prefix: Option<&ByteText>) {
+        if !quoted && self.completion_key(key) {
+            return;
+        }
         if matches!(key, Key::Left | Key::Right | Key::Up | Key::Down)
             || key.line_edge().is_some()
             || key.horizontal_word().is_some()

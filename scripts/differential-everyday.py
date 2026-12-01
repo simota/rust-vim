@@ -218,6 +218,20 @@ def insert_key_cases():
     return cases
 
 
+def completion_cases():
+    cases = []
+    texts = ['foo foobar food\nfo', 'fooa\nfoob\nfo\nfooc', 'alpha beta\nx ', 'only\nzz', '日本語 日本\n日', 'foo.bar fo',
+             'foo foo foo\nf', 'Foo fox\nf', 'snake_case snake\nsn', 'x1 x2 x3\nx']
+    for text in texts:
+        for keys in ['GA\x0e\x1b', 'GA\x0e\x0e\x1b', 'GA\x0e\x0e\x0e\x1b', 'GA\x0e\x0e\x0e\x0e\x1b', 'GA\x10\x1b',
+                     'GA\x10\x10\x1b', 'GA\x10\x10\x10\x10\x1b', 'GA\x0e\x10\x1b', 'GA\x0e\rX\x1b', 'GA\x0eX\x1b',
+                     'GA\x0e\x05\x1b', 'GA\x0e\x19X\x1b', 'GA\x0e\x1bj.', 'GA\x0e\x1bu', 'GA \x0e\x1b', 'Go\x0e\x1b',
+                     'GA\x0e\x0e\x1bo\x10\x1b', 'GA\x0e\x7f\x1b', 'GA\x0e \x0e\x1b', 'GA\x0e\x17\x1b',
+                     ':set ic\rGA\x0e\x1b']:
+            cases.append((text, keys))
+    return cases
+
+
 def ident_cases():
     cases = []
     texts = ['foo bar foo', 'foo.bar foo.baz bar', 'a_b x a_b', '  ...  foo foo', 'x[1] x[2] x',
@@ -281,6 +295,7 @@ GROUPS = {
     'visual': visual_cases,
     'autoindent': autoindent_cases,
     'insertkeys': insert_key_cases,
+    'completion': completion_cases,
 }
 
 
