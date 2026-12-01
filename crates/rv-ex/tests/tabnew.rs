@@ -310,3 +310,62 @@ fn paged_tab_inventory_defers_cleanup_and_allows_cancellation() {
         assert_eq!(ed.tab_count(), expected_tabs);
     }
 }
+
+#[test]
+fn detaching_the_original_window_preserves_edits_and_both_tab_identities() {
+    let mut ed = editor();
+    let original = ed.active_window_id();
+    ed.execute_ex("vnew | wincmd p");
+    for key in [Key::Char('G'), Key::Char('A'), Key::Char('!'), Key::Escape] {
+        ed.handle(Event::Key(key));
+    }
+    let cursor = ed.cursor();
+    let remaining = ed.window_areas()[0].window;
+    for key in [Key::Char('1'), Key::Control('w'), Key::Char('T')] {
+        ed.handle(Event::Key(key));
+    }
+    assert_eq!(ed.tab_count(), 2);
+    assert_eq!(ed.tab_layout(0), Some(&Layout::Leaf(original)));
+    assert_eq!(ed.tab_layout(1), Some(&Layout::Leaf(remaining)));
+    assert_eq!(ed.previous_tab_index(), Some(1));
+    assert_eq!(ed.cursor(), cursor);
+    assert!(ed.is_modified());
+    assert_eq!(ed.buffer().text(), "one\ntwo!");
+    ed.execute_ex("tabnext #");
+    assert_eq!(ed.active_window_id(), remaining);
+    ed.execute_ex("tabnext # | tabmove");
+    assert_eq!(ed.active_window_id(), original);
+    assert_eq!(ed.cursor(), cursor);
+    assert_eq!(ed.previous_tab_index(), Some(0));
+}
+
+#[test]
+fn wincmd_t_places_the_window_at_the_requested_tab_position() {
+    for (command, index) in [
+        ("wincmd T", 2),
+        ("0wincmd T", 0),
+        ("2wincmd T", 1),
+        ("99wincmd T", 3),
+    ] {
+        let mut ed = editor();
+        ed.execute_ex("tabnew | tabnew | tabprevious | split | vsplit");
+        let window = ed.active_window_id();
+        ed.execute_ex(command);
+        assert_eq!(ed.tab_count(), 4, "{command}");
+        assert_eq!(ed.active_tab_index(), index);
+        assert_eq!(ed.tab_layout(index), Some(&Layout::Leaf(window)));
+        ed.execute_ex("tabnext #");
+        assert_eq!(ed.window_areas().len(), 2);
+        assert!(ed.window_areas().iter().all(|area| area.window != window));
+    }
+}
+
+#[test]
+fn detaching_a_single_window_reports_the_reason_and_allows_the_next_command() {
+    let mut ed = editor();
+    ed.execute_ex("tabnew | wincmd T");
+    assert_eq!(ed.message(), Some("Already only one window"));
+    assert_eq!(ed.tab_count(), 2);
+    ed.execute_ex("silent wincmd T | tabfirst");
+    assert_eq!(ed.active_tab_index(), 0);
+}

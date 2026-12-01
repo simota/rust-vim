@@ -113,6 +113,10 @@ tab, `3gt` selects tab 3, and `2gT` goes back two tabs with wraparound.
 `:tabfirst` (or `:tabrewind`) and `:tablast` select either end.
 `:tabnext +2` visits the tab two places to the right.
 
+To give the current split its own tab, press `Ctrl-W T` or run `:wincmd T`.
+The new tab opens to the right with the same cursor and unsaved edits.
+Use `:1wincmd T` to place it first, or `:tabnext #` to return to the other splits.
+
 Move the current tab and all its splits with `:tabmove -` or `:tabmove +2`.
 `:tabmove 0` puts it first, `:tabmove` puts it last, and `:tabmove 2`
 inserts it after the original second tab. Numeric prefix addresses such as
@@ -169,6 +173,10 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:caddfile [file]`, `:[range]caddbuffer [bufnr]` | Append errors from a file or loaded buffer. Both keep the current entry and editing position |
 | `:cbottom` | Scroll the open quickfix window to the last entry while keeping editing focus and the current error selection |
 | `:grepadd[!] pattern files` | Append matches using `grepprg` and `grepformat`. Use `!` to stay at the editing position |
+
+To review diagnostics in a separate tab, run `:copen | wincmd T`. Press Enter
+on an entry to open its file above the list. If the list is the tab's only
+window, `:cclose` closes that tab. Use `:copen` to resume at the selected entry.
 
 For example, after `:make!`, run `:Cfilter /warning/` and `:cfirst` to review warnings. Use `:colder` to restore the complete build results and the previously selected entry. Filtering preserves entry order and duplicates, including unrecognized log lines that match. For an entry without a file, the filename test uses the alternate buffer name, as in Vim’s `cfilter` plugin.
 

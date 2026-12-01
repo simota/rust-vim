@@ -19,6 +19,8 @@ DECODER = ROOT / 'target/debug/examples/command-screen'
 VIM = os.environ.get('RV_REFERENCE_VIM') or shutil.which('vim')
 OUTPUT = Path(os.environ.get('RV_TAB_OBSERVATIONS', ROOT / 'target/pty-tabs.json'))
 CASES = (
+    ('split other | wincmd T', ' source  other ', True),
+    ('vsplit other | 1wincmd T | tabnext # | tabnext #', ' other  source ', True),
     ('tabnew other', ' source  other ', True),
     ('$tabnew other', ' source  other ', True),
     ('0tabnew other', ' other  source ', True),

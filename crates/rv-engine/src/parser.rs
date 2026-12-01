@@ -164,6 +164,9 @@ impl InsertEntry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command {
     PreviousTab,
+    WindowToTab {
+        count: Option<u32>,
+    },
     NavigateTabs {
         forward: bool,
         count: Option<u32>,
@@ -399,6 +402,9 @@ impl Parser {
             _ => return Parse::Invalid,
         };
         let count = self.count();
+        if key == 'T' {
+            return Parse::Done(Command::WindowToTab { count });
+        }
         if let Some(action) = crate::WindowReorder::from_key(key) {
             return Parse::Done(Command::ReorderWindow { action, count });
         }

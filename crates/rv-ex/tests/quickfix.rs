@@ -610,3 +610,61 @@ fn rejected_filter_preserves_history_and_empty_search_is_a_noop() {
     ex(&mut ed, &files, r"Cfilter /\cFIRST/");
     assert_eq!(ed.quickfix_len(), 1);
 }
+
+#[test]
+fn detached_quickfix_opens_the_diagnostic_above_the_list_and_can_be_closed() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err | copen | wincmd T");
+    assert_eq!(ed.window_areas().len(), 1);
+    let list = ed.active_window_id();
+    ex(&mut ed, &files, "set splitbelow | 3");
+    let effects = ed.handle(Event::Key(Key::Enter));
+    run(&mut ed, &files, effects);
+    assert_eq!(ed.active_tab_index(), 1);
+    assert_eq!(state(&ed).0, "a.c");
+    assert_eq!(ed.cursor(), (2, 1));
+    assert_eq!(ed.window_areas()[1].window, list);
+    ex(&mut ed, &files, "close | cclose");
+    assert_eq!(ed.tab_count(), 1);
+    assert_eq!(ed.quickfix_index(), 3);
+    ex(&mut ed, &files, "copen");
+    assert_eq!(ed.cursor().0, 2);
+}
+
+#[test]
+fn a_detached_quickfix_jump_can_be_retried_after_resizing() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err | copen | wincmd T");
+    let list = ed.active_window_id();
+    ed.handle(Event::Resize { cols: 30, rows: 3 });
+    ex(&mut ed, &files, "cc 3");
+    assert!(ed.message().unwrap().contains("E36:"));
+    assert_eq!(ed.quickfix_index(), 1);
+    assert_eq!(ed.window_areas().len(), 1);
+    assert_eq!(ed.active_window_id(), list);
+    ed.handle(Event::Resize { cols: 80, rows: 24 });
+    ex(&mut ed, &files, "cc 3");
+    assert_eq!(ed.quickfix_index(), 3);
+    assert_eq!(state(&ed).0, "a.c");
+}
+
+#[test]
+fn detached_quickfix_discards_the_temporary_split_after_a_failed_read() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err | copen | wincmd T");
+    let list = ed.active_window_id();
+    let effects = ed.execute_ex("cc 3");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("expected a file load: {effects:?}");
+    };
+    ed.handle(Event::FileLoaded {
+        request: *request,
+        result: Err(rv_core::IoError("read failed".into())),
+    });
+    assert_eq!(ed.quickfix_index(), 1);
+    assert_eq!(ed.window_areas().len(), 1);
+    assert_eq!(ed.active_window_id(), list);
+    ex(&mut ed, &files, "cc 3");
+    assert_eq!(state(&ed).0, "a.c");
+    assert_eq!(ed.cursor(), (2, 1));
+}

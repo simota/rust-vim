@@ -62,6 +62,7 @@ struct PendingRead {
 }
 
 struct PendingJump {
+    opened_window: Option<crate::WindowId>,
     target: BufferId,
     index: usize,
     old_index: usize,
@@ -845,19 +846,22 @@ impl Editor {
         old_index: usize,
         force: bool,
     ) -> Result<Vec<Effect>, String> {
-        self.quickfix.current.index = index;
         let item = self.quickfix.current.items[index - 1].clone();
+        let mut opened_window = None;
         if self.is_quickfix_buffer(self.windows[self.active_window].buffer) {
             // Without a file there is nowhere to go, but the index moves.
             if item.buffer.is_none() {
+                self.quickfix.current.index = index;
                 self.sync_quickfix_windows();
                 return Ok(Vec::new());
             }
-            self.leave_quickfix_window();
+            opened_window = self.leave_quickfix_window()?;
         }
         let window = self.active_window;
         let current = self.windows[window].buffer;
+        self.quickfix.current.index = index;
         let jump = PendingJump {
+            opened_window,
             target: item.buffer.unwrap_or(current),
             index,
             old_index,
@@ -872,6 +876,9 @@ impl Editor {
                     return Ok(effects);
                 }
                 Err(message) => {
+                    if let Some(window) = opened_window {
+                        self.close_window_with(window, false);
+                    }
                     self.quickfix.current.index = old_index;
                     return Err(message);
                 }
@@ -922,7 +929,14 @@ impl Editor {
                 if self.quickfix.current.index == jump.index {
                     self.quickfix.current.index = jump.old_index;
                 }
+                let opened = jump.opened_window;
                 self.quickfix.pending_jump = None;
+                if opened == Some(self.active_window)
+                    && self.is_quickfix_buffer(current)
+                    && self.current_buffer_is_shared()
+                {
+                    self.close_window_with(self.active_window, false);
+                }
             }
             return;
         }
@@ -1419,10 +1433,10 @@ impl Editor {
             if reused.is_some() {
                 self.refresh_quickfix_buffer();
                 let total = self.buffers[buffer].line_count();
-                let line = self.quickfix.current.index.max(1);
+                // Vim reports the freshly opened view before positioning the selected entry.
                 self.report_text_cursor_message(format!(
-                    "\"[Quickfix List]\" line {line} of {total} --{}%-- col 1",
-                    line * 100 / total.max(1)
+                    "\"[Quickfix List]\" line 1 of {total} --{}%-- col 1",
+                    100 / total.max(1)
                 ));
             }
         }
@@ -1446,7 +1460,7 @@ impl Editor {
     pub fn close_quickfix_window(&mut self) -> Result<Vec<Effect>, String> {
         let mut effects = Vec::new();
         for window in self.quickfix_windows() {
-            if self.window_areas().len() == 1 {
+            if self.windows.len() == 1 {
                 return Err("E444: Cannot close last window".into());
             }
             effects.extend(self.close_window_with(window, true));
@@ -1481,18 +1495,24 @@ impl Editor {
         }
     }
 
-    /// Leave the quickfix window for the window a jump shows its file in:
-    /// the previous window, or the one above (`qf_jump_to_usable_window()`).
-    fn leave_quickfix_window(&mut self) {
-        let previous = self.tabs[self.active_tab].previous.filter(|&window| {
-            self.windows.contains_key(window)
-                && self.window_areas().iter().any(|area| area.window == window)
-                && !self.is_quickfix_buffer(self.windows[window].buffer)
-        });
-        if let Some(window) = previous {
-            self.focus_quickfix_window(window);
-        } else {
+    fn leave_quickfix_window(&mut self) -> Result<Option<crate::WindowId>, String> {
+        let areas = self.window_areas();
+        let is_editing = |window| !self.is_quickfix_buffer(self.windows[window].buffer);
+        let previous = self.tabs[self.active_tab]
+            .previous
+            .filter(|&window| areas.iter().any(|area| area.window == window) && is_editing(window));
+        if let Some(target) = previous {
+            self.focus_quickfix_window(target);
+        } else if let Some(target) = areas.iter().rev().find(|area| is_editing(area.window)) {
             self.focus_window(crate::WindowFocus::Up, None);
+            if self.is_quickfix_buffer(self.windows[self.active_window].buffer) {
+                self.focus_quickfix_window(target.window);
+            }
+        } else {
+            return self
+                .split_window_at(crate::SplitDirection::Horizontal, None, false)
+                .map(Some);
         }
+        Ok(None)
     }
 }

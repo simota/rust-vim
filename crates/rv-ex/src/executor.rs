@@ -2193,7 +2193,7 @@ fn execute_window_command(
     }
     let focus = WindowFocus::from_key(key);
     let reorder = rv_engine::WindowReorder::from_key(key);
-    if focus.is_none() && reorder.is_none() {
+    if focus.is_none() && reorder.is_none() && key != 'T' {
         return Err("E474: Invalid argument");
     }
     let count = if command.range == RangeSpec::Default {
@@ -2224,7 +2224,9 @@ fn execute_window_command(
         }
         Some(u32::try_from(range.last.max(1)).unwrap_or(u32::MAX))
     };
-    if let Some(action) = reorder {
+    if key == 'T' {
+        editor.move_window_to_tab(count, command.silence.with_parent(editor.ex_silence()));
+    } else if let Some(action) = reorder {
         editor.reorder_window(action, count)?;
     } else if let Some(focus) = focus {
         editor.focus_window(focus, count);

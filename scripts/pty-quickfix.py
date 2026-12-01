@@ -59,6 +59,8 @@ def nav(*commands):
 
 
 CASES = {}
+CASES['detached-list'] = [cmd('cgetfile err | copen'), '\x17T', cmd('cc 4'),
+                          cmd('close | cclose'), cmd('copen')]
 # Navigation through a list read with :cfile.
 for name, commands in {
     'cfile': [],

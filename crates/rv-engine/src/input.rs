@@ -1615,6 +1615,7 @@ impl Editor {
                 }
                 self.execute_motion(motion, count);
             }
+            Command::WindowToTab { count } => self.move_window_to_tab(count, self.ex_silence()),
             Command::ReorderWindow { action, count } => {
                 if let Err(error) = self.reorder_window(action, count) {
                     self.message = Some(error.into());

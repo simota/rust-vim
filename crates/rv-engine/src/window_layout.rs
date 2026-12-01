@@ -10,8 +10,7 @@ pub enum Layout {
 }
 
 pub(super) struct TabPage {
-    // The creating window key remains unique even after its pane closes.
-    identity: WindowId,
+    identity: u64,
     pub(super) layout: Layout,
     pub(super) window: WindowId,
     size_preference: WindowId,
@@ -19,9 +18,9 @@ pub(super) struct TabPage {
 }
 
 impl TabPage {
-    pub(super) fn new(window: WindowId) -> Self {
+    pub(super) fn new(identity: u64, window: WindowId) -> Self {
         Self {
-            identity: window,
+            identity,
             layout: Layout::Leaf(window),
             window,
             size_preference: window,
@@ -981,15 +980,44 @@ impl Editor {
         let new = self.windows.insert(pane);
         self.record_window_jump_from(new, source);
         self.tabs[self.active_tab].window = source;
+        self.insert_tab(position, new);
+        Ok(new)
+    }
+
+    fn insert_tab(&mut self, position: usize, window: WindowId) {
         let previous_tab_line = self.tab_line_rows();
         self.previous_tab = Some(self.tabs[self.active_tab].identity);
-        self.tabs.insert(position, TabPage::new(new));
+        self.tabs
+            .insert(position, TabPage::new(self.next_tab_id, window));
+        self.next_tab_id += 1;
         self.active_tab = position;
-        self.active_window = new;
+        self.active_window = window;
         self.update_tab_line(previous_tab_line);
         self.reset_active_tab_scroll();
         self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
-        Ok(new)
+    }
+
+    pub fn move_window_to_tab(&mut self, count: Option<u32>, silence: crate::ExSilence) {
+        let position = count.map_or(self.active_tab + 1, |n| {
+            (n.saturating_sub(1) as usize).min(self.tabs.len())
+        });
+        let window = self.active_window;
+        let source = &mut self.tabs[self.active_tab];
+        let Some(next) = source.layout.remove_window(window) else {
+            if silence == crate::ExSilence::Inherit {
+                self.report_text_cursor_message("Already only one window".into());
+            }
+            return;
+        };
+        source.window = next;
+        if source.size_preference == window {
+            source.size_preference = next;
+        }
+        if source.previous == Some(window) {
+            source.previous = None;
+        }
+        self.reset_active_tab_scroll();
+        self.insert_tab(position, window);
     }
 
     pub fn split_window(
@@ -1002,6 +1030,15 @@ impl Editor {
             SplitDirection::Vertical => "splitright",
         };
         let after = self.option(option) == Some(&OptionValue::Bool(true));
+        self.split_window_at(direction, size, after)
+    }
+
+    pub(super) fn split_window_at(
+        &mut self,
+        direction: SplitDirection,
+        size: Option<u16>,
+        after: bool,
+    ) -> Result<WindowId, String> {
         let current = self.active_window;
         let new = self.windows.insert(self.windows[current].clone());
         let region = self.layout_region();
