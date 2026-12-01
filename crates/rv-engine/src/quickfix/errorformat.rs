@@ -469,7 +469,8 @@ impl Parser<'_> {
                 let Some(name) = group(midx) else {
                     return Status::Fail;
                 };
-                fields.namebuf = self.fs.expand_env(name);
+                // expand_env() starts with skipwhite().
+                fields.namebuf = self.fs.expand_env(name.trim_start_matches([' ', '\t']));
                 if "OPQ".contains(idx) && idx != '\0' && !self.fs.exists(Path::new(&fields.namebuf))
                 {
                     return Status::Fail;

@@ -15,6 +15,9 @@ impl Editor {
             .and_then(|number| self.buffer_name_by_number(number));
         let readonly = self.buffer_options.get(&buffer)?.get("readonly")
             == Some(&crate::OptionValue::Bool(true));
+        if self.is_quickfix_buffer(buffer) {
+            return Some(("[Quickfix List]".into(), false, false));
+        }
         Some((
             self.format_status_file_name(name),
             self.buffer_is_modified(buffer),

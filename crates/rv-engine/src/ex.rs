@@ -322,6 +322,7 @@ impl Editor {
             || self.pending_readonly.is_some()
             || self.pending_shell.is_some()
             || self.pending_load.is_some()
+            || self.quickfix.read_pending()
             || self.pending_save.is_some()
             || self.pending_clipboard.is_some()
             || self.pending_ex.is_some()
@@ -687,6 +688,18 @@ impl Editor {
     ) -> Result<(), String> {
         if self.pending_ex.is_some() || !self.is_pending_load(request) {
             return Err("Exの継続を読込要求へ結び付けられません".into());
+        }
+        self.defer_ex_after_request(request, command)
+    }
+
+    /// Run `command` once `request` finishes (see `finish_ex_io()`).
+    pub(super) fn defer_ex_after_request(
+        &mut self,
+        request: RequestId,
+        command: rv_core::ByteText,
+    ) -> Result<(), String> {
+        if self.pending_ex.is_some() {
+            return Err("Exの継続を要求へ結び付けられません".into());
         }
         self.pending_ex = Some(PendingEx {
             request,

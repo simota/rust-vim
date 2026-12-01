@@ -224,6 +224,7 @@ impl Editor {
         if self.pending_readonly.is_some()
             || self.pending_shell.is_some()
             || self.pending_load.is_some()
+            || self.quickfix.read_pending()
             || self.pending_save.is_some()
             || self.pending_clipboard.is_some()
             || self.pending_ex.is_some()
@@ -373,6 +374,7 @@ impl Editor {
             && self.pending_readonly.is_none()
             && self.pending_shell.is_none()
             && self.pending_load.is_none()
+            && !self.quickfix.read_pending()
             && self.pending_clipboard.is_none()
             && self.pending_ex.is_none()
             && self.pending_filename_completion.is_none()
@@ -1435,6 +1437,14 @@ impl Editor {
             {
                 self.leave_visual();
                 return Vec::new();
+            }
+            if matches!(key, Key::Enter | Key::Char('\r'))
+                && self.mode == Mode::Normal
+                && self.parser.mapping_allowed()
+                && !self.parser.operator_pending()
+                && self.is_quickfix_buffer(self.windows[self.active_window].buffer)
+            {
+                return self.quickfix_window_enter();
             }
             let normal_ex_redraw = key == Key::Char('Q')
                 && self.mode == Mode::Normal

@@ -282,7 +282,7 @@ impl Editor {
         });
     }
 
-    fn first_non_blank(&mut self, line: usize) {
+    pub(super) fn first_non_blank(&mut self, line: usize) {
         self.set_cursor(Pos { line, byte: 0 });
         self.execute_motion(crate::Motion::FirstNonBlank, None);
     }
@@ -1036,7 +1036,7 @@ impl Editor {
     /// Removes `window` from the current tab page; its buffer is unloaded
     /// only when no other window shows it, 'hidden' is off, and it is not
     /// modified (a forced close leaves a modified buffer hidden).
-    fn close_window_with(&mut self, window: WindowId, _force: bool) -> Vec<Effect> {
+    pub(super) fn close_window_with(&mut self, window: WindowId, _force: bool) -> Vec<Effect> {
         let buffer = self.windows[window].buffer;
         let unload = !self.keep_hidden_buffers() && !self.buffer_is_modified(buffer);
         self.remove_window(window, unload)

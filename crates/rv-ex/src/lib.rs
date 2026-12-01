@@ -111,6 +111,23 @@ impl CommandDef {
                 | "vnew"
                 | "tabclose"
                 | "tabonly"
+                | "cc"
+                | "cnext"
+                | "cNext"
+                | "cprevious"
+                | "cfirst"
+                | "crewind"
+                | "clast"
+                | "cnfile"
+                | "cNfile"
+                | "cpfile"
+                | "clist"
+                | "cfile"
+                | "cgetfile"
+                | "cbuffer"
+                | "cgetbuffer"
+                | "make"
+                | "grep"
         )
     }
     fn uses_line_addresses(&self) -> bool {
@@ -180,6 +197,20 @@ impl CommandDef {
                     | "bdelete"
                     | "new"
                     | "vnew"
+                    | "cc"
+                    | "cnext"
+                    | "cNext"
+                    | "cprevious"
+                    | "cfirst"
+                    | "crewind"
+                    | "clast"
+                    | "cnfile"
+                    | "cNfile"
+                    | "cpfile"
+                    | "cbuffer"
+                    | "cgetbuffer"
+                    | "copen"
+                    | "cwindow"
             )
     }
 }
@@ -315,6 +346,26 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("vnew", "vne", Split),
     command!("tabclose", "tabc", Split),
     command!("tabonly", "tabo", Split),
+    command!("cc", "cc", Split),
+    command!("cnext", "cn", Split),
+    command!("cNext", "cN", Split),
+    command!("cprevious", "cp", Split),
+    command!("cfile", "cf", Split),
+    command!("cfirst", "cfir", Split),
+    command!("crewind", "cr", Split),
+    command!("clast", "cla", Split),
+    command!("cnfile", "cnf", Split),
+    command!("cNfile", "cNf", Split),
+    command!("cpfile", "cpf", Split),
+    command!("clist", "cl", Split),
+    command!("cgetfile", "cg", Split),
+    command!("cbuffer", "cb", Split),
+    command!("cgetbuffer", "cgetb", Split),
+    command!("copen", "cope", Split),
+    command!("cclose", "ccl", Split),
+    command!("cwindow", "cw", Split),
+    command!("make", "mak", Split, literal),
+    command!("grep", "gr", Split, literal),
 ];
 
 pub fn resolve_command(name: &str) -> Option<&'static CommandDef> {

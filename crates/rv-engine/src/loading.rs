@@ -1000,10 +1000,32 @@ impl Editor {
         silence: ExSilence,
         jump_position: Option<crate::jumplist::JumpDestination>,
     ) -> Result<Vec<Effect>, String> {
+        self.enter_buffer_at_discarding(target, silence, jump_position, false)
+    }
+
+    /// `enter_buffer()` that unloads the departing buffer even when it has
+    /// changes (`:cc!` without 'hidden').
+    pub(super) fn enter_buffer_discarding(
+        &mut self,
+        target: BufferId,
+        silence: ExSilence,
+        discard: bool,
+    ) -> Result<Vec<Effect>, String> {
+        self.enter_buffer_at_discarding(target, silence, None, discard)
+    }
+
+    fn enter_buffer_at_discarding(
+        &mut self,
+        target: BufferId,
+        silence: ExSilence,
+        jump_position: Option<crate::jumplist::JumpDestination>,
+        discard: bool,
+    ) -> Result<Vec<Effect>, String> {
         let window = self.active_window;
         let original = self.windows[window].buffer;
-        let unload =
-            !self.current_buffer_is_shared() && !self.keep_hidden_buffers() && !self.is_modified();
+        let unload = !self.current_buffer_is_shared()
+            && !self.keep_hidden_buffers()
+            && (discard || !self.is_modified());
         let number = self
             .buffer_number(target)
             .ok_or("E86: Buffer does not exist")?;
@@ -1013,6 +1035,7 @@ impl Editor {
             let pending = self.pending_load.as_mut().expect("buffer load");
             pending.buffer_switch = Some(target);
             pending.jump_position = jump_position;
+            pending.discard_edit_changes |= discard;
             pending.silence = silence;
             if silence != ExSilence::Inherit {
                 self.clear_message();

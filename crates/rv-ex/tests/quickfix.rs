@@ -1,0 +1,315 @@
+//! Quickfix navigation. Expected positions and messages were recorded from
+//! Vim 9.1 (`vim -u NONE -N -es`) running the same commands on the same files.
+use rv_core::{FileOptions, Loaded};
+use rv_engine::quickfix::{
+    ErrorFormat, QuickfixFs, QuickfixSource, parse_lines, split_error_lines,
+};
+use rv_engine::{Editor, Effect, Event, Key};
+use rv_ex::Executor;
+use std::{collections::HashMap, path::Path, rc::Rc};
+
+struct Files(HashMap<&'static str, &'static str>);
+
+impl QuickfixFs for Files {
+    fn exists(&self, path: &Path) -> bool {
+        self.0.contains_key(path.to_str().unwrap())
+    }
+    fn is_dir(&self, _: &Path) -> bool {
+        false
+    }
+}
+
+const ERRORS: &str = "a.c:2: first\njunk line\na.c:3:2: second\nb.c:1: third\nb.c:9: beyond\nmissing.c:1: nofile\na.c:4:1: back to a\n";
+
+fn files() -> Files {
+    Files(HashMap::from([
+        ("a.c", "line1\n  line2 indented\nline3\nline4\n"),
+        ("b.c", "b1\nb2\nb3\n"),
+        ("err", ERRORS),
+        ("none", "junk\nmore junk\n"),
+    ]))
+}
+
+/// Answer the effects an Ex command produced, the way the application does.
+fn run(editor: &mut Editor, files: &Files, mut effects: Vec<Effect>) {
+    while let Some(effect) = effects.pop() {
+        let event = match effect {
+            Effect::ReadQuickfix {
+                request,
+                source,
+                errorformat,
+                ..
+            } => {
+                let format = ErrorFormat::new(&errorformat).unwrap();
+                let result = match source {
+                    QuickfixSource::File { path, .. } => {
+                        match files.0.get(path.to_str().unwrap()) {
+                            Some(text) => parse_lines(split_error_lines(text), &format, files),
+                            None => Err(format!("E40: Can't open errorfile {}", path.display())),
+                        }
+                    }
+                    QuickfixSource::Lines(lines) => {
+                        parse_lines(lines.iter().map(String::as_str), &format, files)
+                    }
+                };
+                Event::QuickfixRead { request, result }
+            }
+            Effect::LoadFile { request, path } => {
+                let text = files.0.get(path.to_str().unwrap()).copied();
+                Event::FileLoaded {
+                    request,
+                    result: Ok(Loaded {
+                        text: text.unwrap_or("").strip_suffix('\n').unwrap_or("").into(),
+                        options: FileOptions::default(),
+                        readonly: false,
+                        meta: None,
+                        recovery: None,
+                        roundtrip_warning: false,
+                    }),
+                }
+            }
+            _ => continue,
+        };
+        effects.extend(editor.handle(event));
+    }
+}
+
+fn ex(editor: &mut Editor, files: &Files, command: &str) {
+    let effects = editor.execute_ex(command);
+    run(editor, files, effects);
+}
+
+fn editor() -> (Editor, Files) {
+    let files = files();
+    let mut editor = Editor::default().with_ex_handler(Rc::new(Executor));
+    ex(&mut editor, &files, "set efm=%f:%l:%c:%m,%f:%l:%m");
+    (editor, files)
+}
+
+fn state(editor: &Editor) -> (String, usize, usize, String) {
+    let name = editor
+        .ex_filename('%')
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let (line, byte) = editor.cursor();
+    (
+        name,
+        line + 1,
+        byte + 1,
+        editor.message().unwrap_or_default().to_owned(),
+    )
+}
+
+#[test]
+fn navigation_matches_vim() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cfile err");
+    let mut seen = vec![("cfile".to_owned(), state(&editor))];
+    for command in [
+        "cn",
+        "cn",
+        "cn",
+        "cn",
+        "cn",
+        "cn",
+        "cn",
+        "cp",
+        "cc 2",
+        "cc",
+        "cc 99",
+        "cc 0",
+        "cfirst",
+        "clast",
+        "2cn",
+        "cn 2",
+        "cnfile",
+        "cpfile",
+        "cnfile",
+        "cnfile",
+        "crewind 3",
+        "clast 2",
+        "cN",
+        "3cc",
+    ] {
+        editor.clear_message();
+        ex(&mut editor, &files, command);
+        seen.push((command.to_owned(), state(&editor)));
+    }
+    let expected = [
+        ("cfile", "a.c", 2, 3, "(1 of 7): first"),
+        ("cn", "a.c", 3, 2, "(3 of 7): second"),
+        ("cn", "b.c", 1, 1, "(4 of 7): third"),
+        ("cn", "b.c", 3, 1, "(5 of 7): beyond"),
+        ("cn", "missing.c", 1, 1, "(6 of 7): nofile"),
+        ("cn", "a.c", 4, 1, "(7 of 7): back to a"),
+        ("cn", "a.c", 4, 1, "E553: No more items"),
+        ("cn", "a.c", 4, 1, "E553: No more items"),
+        ("cp", "missing.c", 1, 1, "(6 of 7): nofile"),
+        ("cc 2", "missing.c", 1, 1, "(2 of 7): junk line"),
+        ("cc", "missing.c", 1, 1, "(2 of 7): junk line"),
+        ("cc 99", "a.c", 4, 1, "(7 of 7): back to a"),
+        ("cc 0", "a.c", 4, 1, "E939: Positive count required"),
+        ("cfirst", "a.c", 2, 3, "(1 of 7): first"),
+        ("clast", "a.c", 4, 1, "(7 of 7): back to a"),
+        ("2cn", "a.c", 4, 1, "E553: No more items"),
+        ("cn 2", "a.c", 4, 1, "E553: No more items"),
+        ("cnfile", "a.c", 4, 1, "E553: No more items"),
+        ("cpfile", "missing.c", 1, 1, "(6 of 7): nofile"),
+        ("cnfile", "a.c", 4, 1, "(7 of 7): back to a"),
+        ("cnfile", "a.c", 4, 1, "E553: No more items"),
+        ("crewind 3", "a.c", 3, 2, "(3 of 7): second"),
+        ("clast 2", "a.c", 3, 1, "(2 of 7): junk line"),
+        ("cN", "a.c", 2, 3, "(1 of 7): first"),
+        ("3cc", "a.c", 3, 2, "(3 of 7): second"),
+    ];
+    for ((command, actual), (want_command, name, line, col, message)) in seen.iter().zip(expected) {
+        assert_eq!(command, want_command);
+        assert_eq!(
+            actual,
+            &(name.to_owned(), line, col, message.to_owned()),
+            "after {command}"
+        );
+    }
+}
+
+#[test]
+fn listing_matches_vim() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cgetfile err");
+    let mut output = Vec::new();
+    editor.list_quickfix("", false, &mut output).unwrap();
+    let text: Vec<_> = output.iter().map(|line| line.text().to_owned()).collect();
+    assert_eq!(
+        text,
+        [
+            " 1 a.c:2: first",
+            " 3 a.c:3 col 2: second",
+            " 4 b.c:1: third",
+            " 5 b.c:9: beyond",
+            " 6 missing.c:1: nofile",
+            " 7 a.c:4 col 1: back to a",
+        ]
+    );
+    output.clear();
+    editor.list_quickfix("", true, &mut output).unwrap();
+    assert_eq!(output[1].text(), " 2: junk line");
+    for (range, expected) in [
+        ("2,4", vec![3, 4]),
+        ("-2,", vec![6, 7]),
+        ("5", vec![5]),
+        ("+1", vec![1]),
+    ] {
+        output.clear();
+        editor.list_quickfix(range, false, &mut output).unwrap();
+        let numbers: Vec<usize> = output
+            .iter()
+            .map(|line| line.text()[..2].trim().parse().unwrap())
+            .collect();
+        assert_eq!(numbers, expected, "{range}");
+    }
+}
+
+#[test]
+fn modified_buffer_blocks_the_jump_unless_forced_which_discards_changes() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cgetfile err");
+    ex(&mut editor, &files, "edit a.c");
+    for key in [
+        Key::Char('g'),
+        Key::Char('g'),
+        Key::Char('i'),
+        Key::Char('Z'),
+        Key::Escape,
+    ] {
+        editor.handle(Event::Key(key));
+    }
+    ex(&mut editor, &files, "cnext");
+    assert_eq!(state(&editor).0, "a.c");
+    assert_eq!(editor.quickfix_index(), 3);
+    ex(&mut editor, &files, "cc 4");
+    assert!(
+        editor.message().unwrap().starts_with("E37:"),
+        "{:?}",
+        editor.message()
+    );
+    assert_eq!(editor.quickfix_index(), 3);
+    ex(&mut editor, &files, "cc! 4");
+    assert_eq!(state(&editor).0, "b.c");
+    assert_eq!(editor.quickfix_index(), 4);
+    ex(&mut editor, &files, "cc 1");
+    assert_eq!(state(&editor).0, "a.c");
+    assert_eq!(state(&editor).1, 2);
+    assert!(
+        !editor.is_modified(),
+        "the forced jump discarded the change"
+    );
+}
+
+#[test]
+fn empty_lists_and_lists_without_valid_entries() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cnext");
+    assert_eq!(editor.message(), Some("E42: No Errors"));
+    ex(&mut editor, &files, "cfile none");
+    assert_eq!(editor.message(), Some("(1 of 2): junk"));
+    ex(&mut editor, &files, "cnext");
+    assert_eq!(editor.quickfix_index(), 2);
+    ex(&mut editor, &files, "cfile nonexist");
+    assert_eq!(editor.message(), Some("E40: Can't open errorfile nonexist"));
+}
+
+#[test]
+fn cbuffer_reads_the_current_buffer() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "edit err");
+    ex(&mut editor, &files, "cbuffer");
+    assert_eq!(state(&editor).0, "a.c");
+    assert_eq!(editor.message(), Some("(1 of 7): first"));
+    ex(&mut editor, &files, "b 1");
+    ex(&mut editor, &files, "3,4cgetbuffer");
+    assert_eq!(editor.quickfix_len(), 2);
+}
+
+#[test]
+fn makeprg_is_global_local_like_vim() {
+    use rv_engine::{OptionTarget, OptionValue};
+    // Recorded from Vim 9.1: &l:mp / &g:mp / &mp after each step.
+    let (mut editor, files) = editor();
+    let values = |editor: &Editor| {
+        let text = |value: Option<&OptionValue>| match value {
+            Some(OptionValue::Str(text)) => text.to_string_lossy().into_owned(),
+            other => panic!("{other:?}"),
+        };
+        (
+            text(editor.option_for_target("mp", OptionTarget::Local)),
+            text(editor.option_for_target("mp", OptionTarget::Global)),
+            text(editor.option("mp")),
+        )
+    };
+    let s = |a: &str, b: &str, c: &str| (a.to_owned(), b.to_owned(), c.to_owned());
+    ex(&mut editor, &files, "setlocal mp=loc");
+    assert_eq!(values(&editor), s("loc", "make", "loc"));
+    ex(&mut editor, &files, "set mp=glob");
+    assert_eq!(values(&editor), s("", "glob", "glob"));
+    ex(&mut editor, &files, "setlocal mp=loc2");
+    ex(&mut editor, &files, "new");
+    assert_eq!(values(&editor), s("", "glob", "glob"));
+    ex(&mut editor, &files, "wincmd p");
+    ex(&mut editor, &files, "setglobal mp=g2");
+    assert_eq!(values(&editor), s("loc2", "g2", "loc2"));
+    ex(&mut editor, &files, "set mp<");
+    assert_eq!(values(&editor), s("", "g2", "g2"));
+    // The local 'errorformat' is the one :cbuffer reads with.
+    ex(&mut editor, &files, "edit err");
+    ex(&mut editor, &files, "setlocal efm=%f:%l:%c:%m");
+    ex(&mut editor, &files, "cgetbuffer");
+    assert_eq!(editor.quickfix_len(), 7);
+    let mut output = Vec::new();
+    editor.list_quickfix("", false, &mut output).unwrap();
+    // Echo line excluded: only the two entries with a column are valid.
+    let entries: Vec<_> = output.iter().map(|line| line.text().to_owned()).collect();
+    assert_eq!(
+        entries,
+        [" 3 a.c:3 col 2: second", " 7 a.c:4 col 1: back to a"]
+    );
+}

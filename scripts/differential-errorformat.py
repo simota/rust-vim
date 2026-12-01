@@ -216,8 +216,18 @@ def cases():
         ('%f:%l: %m%>,%C%m', 'a.c:3: first\n  more\n'),
         ('%>%f:%l:%m,%-G%.%#', 'a.c:3:m\njunk\n'),
     ]
+    # Real cargo 1.97 output for a type error in src/main.rs.
+    cargo_short = ("src/main.rs:2:17: error[E0308]: mismatched types: expected `u8`, found `&str`\n"
+                   "error: could not compile `scratch` (bin \"scratch\") due to 1 previous error\n")
+    cargo_long = ("   Compiling scratch v0.1.0 (/home/user/scratch-crate)\nerror[E0308]: mismatched types\n"
+                  " --> src/main.rs:2:17\n  |\n2 |     let x: u8 = \"s\";\n"
+                  "  |            --   ^^^ expected `u8`, found `&str`\n  |            |\n"
+                  "  |            expected due to this\n\n"
+                  "For more information about this error, try `rustc --explain E0308`.\n"
+                  "error: could not compile `scratch` (bin \"scratch\") due to 1 previous error\n")
+    tools += [(None, cargo_short), (None, cargo_long), (RUST_EFM, cargo_long), (RUST_EFM, cargo_short)]
     for efm, text in tools:
-        add(efm, text, files, dirs)
+        add(efm, text, files, dirs, default=efm is None)
     # Order matters: Vim takes the first format that matches.
     pool = ['%f:%l:%c:%m', '%f:%l:%m', '%f(%l):%m', '%-G%.%#warn%.%#', '%+G%.%#', '%f|%l| %m',
             '%E%f:%l:%c: error: %m', '%Z', '%C%m', '%m', '%f %l', '%Dmake: Entering %f']

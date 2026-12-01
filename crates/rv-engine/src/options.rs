@@ -703,6 +703,60 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Int(-1),
         },
         OptionDef {
+            name: "errorformat",
+            short: Some("efm"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: false,
+            default: OptionValue::Str("%*[^\"]\"%f\"%*\\D%l: %m,\"%f\"%*\\D%l: %m,%-Gg%\\?make[%*\\d]: *** [%f:%l:%m,%-Gg%\\?make: *** [%f:%l:%m,%-G%f:%l: (Each undeclared identifier is reported only once,%-G%f:%l: for each function it appears in.),%-GIn file included from %f:%l:%c:,%-GIn file included from %f:%l:%c\\,,%-GIn file included from %f:%l:%c,%-GIn file included from %f:%l,%-G%*[ ]from %f:%l:%c,%-G%*[ ]from %f:%l:,%-G%*[ ]from %f:%l\\,,%-G%*[ ]from %f:%l,%f:%l:%c:%m,%f(%l):%m,%f:%l:%m,\"%f\"\\, line %l%*\\D%c%*[^ ] %m,%D%*\\a[%*\\d]: Entering directory %*[`']%f',%X%*\\a[%*\\d]: Leaving directory %*[`']%f',%D%*\\a: Entering directory %*[`']%f',%X%*\\a: Leaving directory %*[`']%f',%DMaking %*\\a in %f,%f|%l| %m".into()),
+        },
+        OptionDef {
+            name: "errorfile",
+            short: Some("ef"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: true,
+            default: OptionValue::Str("errors.err".into()),
+        },
+        OptionDef {
+            name: "grepformat",
+            short: Some("gfm"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: false,
+            default: OptionValue::Str("%f:%l:%m,%f:%l%m,%f  %l%m".into()),
+        },
+        OptionDef {
+            name: "grepprg",
+            short: Some("gp"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: true,
+            default: OptionValue::Str("grep -n $* /dev/null".into()),
+        },
+        OptionDef {
+            name: "makeprg",
+            short: Some("mp"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: true,
+            default: OptionValue::Str("make".into()),
+        },
+        OptionDef {
+            name: "shellpipe",
+            short: Some("sp"),
+            scope: OptionScope::Global,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            expands_environment: false,
+            default: OptionValue::Str("2>&1| tee".into()),
+        },
+        OptionDef {
             name: "shell",
             short: Some("sh"),
             scope: OptionScope::Global,
@@ -1103,8 +1157,39 @@ impl super::Editor {
             static VALUES: [OptionValue; 2] = [OptionValue::Bool(false), OptionValue::Bool(true)];
             return Some(&VALUES[usize::from(self.is_modified())]);
         }
+        if is_global_local(def.name)
+            && let Some(value) = self.local_quickfix_option(def.name)
+        {
+            return Some(value);
+        }
         self.window_option(&self.windows[self.active_window], def)
     }
+
+    /// The buffer-local value of a global-local option ('makeprg',
+    /// 'grepprg', 'errorformat'), when one is set.
+    fn local_quickfix_option(&self, name: &str) -> Option<&OptionValue> {
+        let buffer = self.windows[self.active_window].buffer;
+        self.buffer_options
+            .get(&buffer)?
+            .get(name)
+            .filter(|value| !matches!(value, OptionValue::Str(text) if text.is_empty()))
+    }
+
+    /// The value `:setlocal {option}?` shows: for a global-local option the
+    /// local value, empty when the buffer uses the global one.
+    pub fn option_for_target(&self, name: &str, target: OptionTarget) -> Option<&OptionValue> {
+        static EMPTY: std::sync::LazyLock<OptionValue> =
+            std::sync::LazyLock::new(|| OptionValue::Str("".into()));
+        let def = option_definition(name)?;
+        match target {
+            OptionTarget::Global => self.global_option(name),
+            OptionTarget::Local if is_global_local(def.name) => {
+                Some(self.local_quickfix_option(def.name).unwrap_or(&EMPTY))
+            }
+            _ => self.option(name),
+        }
+    }
+
     fn window_option<'a>(
         &'a self,
         window: &'a crate::Window,
@@ -1257,6 +1342,27 @@ impl super::Editor {
     ) -> Result<(), String> {
         if std::mem::discriminant(&def.default) != std::mem::discriminant(&value) {
             return Err(format!("オプションの型が違います: {}", def.name));
+        }
+        if is_global_local(def.name) {
+            // `:setlocal` sets the buffer's value, `:set` the global one and
+            // clears the buffer's, `:setglobal` only the global one.
+            let buffer = self.windows[self.active_window].buffer;
+            let local = self
+                .buffer_options
+                .get_mut(&buffer)
+                .expect("buffer options");
+            match target {
+                OptionTarget::Local => {
+                    local.insert(def.name, value);
+                    return Ok(());
+                }
+                OptionTarget::Both => {
+                    local.remove(def.name);
+                }
+                OptionTarget::Global => {}
+            }
+            self.options.values.insert(def.name, value);
+            return Ok(());
         }
         if def.name == "scroll" {
             let OptionValue::Int(lines) = value else {
@@ -1872,6 +1978,12 @@ impl super::Editor {
         };
         value.into()
     }
+}
+
+/// Options with a global value that a buffer can override (Vim's
+/// global-local options) among those rust-vim knows.
+pub fn is_global_local(name: &str) -> bool {
+    matches!(name, "makeprg" | "grepprg" | "errorformat")
 }
 
 #[cfg(test)]

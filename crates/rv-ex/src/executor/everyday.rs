@@ -35,6 +35,31 @@ pub(super) fn handles(name: &str) -> bool {
             | "vnew"
             | "tabclose"
             | "tabonly"
+    ) || is_quickfix(name)
+}
+
+/// The quickfix commands handled here (`:make` and `:grep` run through
+/// the shell path of the executor instead).
+pub(super) fn is_quickfix(name: &str) -> bool {
+    matches!(
+        name,
+        "cc" | "cnext"
+            | "cNext"
+            | "cprevious"
+            | "cfirst"
+            | "crewind"
+            | "clast"
+            | "cnfile"
+            | "cNfile"
+            | "cpfile"
+            | "clist"
+            | "cfile"
+            | "cgetfile"
+            | "cbuffer"
+            | "cgetbuffer"
+            | "copen"
+            | "cclose"
+            | "cwindow"
     )
 }
 
@@ -178,6 +203,66 @@ impl Context<'_, '_> {
         }
     }
 
+    /// The result of a command that may start I/O: the rest of the line
+    /// runs when it finishes.
+    fn effects(&mut self, result: Result<Vec<Effect>, String>) -> Outcome {
+        let effects = match result {
+            Ok(effects) => effects,
+            Err(error) => return self.fail(error),
+        };
+        if effects.is_empty() {
+            return Outcome::Continue;
+        }
+        let rest = crate::text_part(self.source, self.remaining);
+        let deferred = effects.iter().find_map(|effect| match effect {
+            Effect::ReadQuickfix { request, .. } => Some((*request, 0)),
+            Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
+                Some((*request, 1))
+            }
+            Effect::SaveFile { request, .. } => Some((*request, 2)),
+            _ => None,
+        });
+        let result = match deferred {
+            Some((request, 0)) => self.editor.defer_ex_after_quickfix(request, rest),
+            Some((request, 1)) => self.editor.defer_ex_after_load(request, rest),
+            Some((request, _)) => self.editor.defer_ex_after_save(request, rest),
+            None => Ok(()),
+        };
+        match result {
+            Ok(()) => Outcome::Return(Ok(effects)),
+            Err(error) => Outcome::Return(Err(error)),
+        }
+    }
+
+    /// The number a quickfix command was given, as a count argument or as
+    /// its last address (`:3cc`, `:cc 3`); `None` when there is neither.
+    fn quickfix_number(&mut self, address_count: usize) -> Result<Option<usize>, String> {
+        let arguments = self.arguments().to_owned();
+        if let Some(count) = self.count(&arguments)? {
+            return Ok(Some(count));
+        }
+        if address_count == 0 {
+            return Ok(None);
+        }
+        let RangeSpec::Addresses { addresses, .. } = &self.command.range else {
+            return Ok(None);
+        };
+        let Some(address) = addresses.last() else {
+            return Ok(None);
+        };
+        let base = match address.base {
+            crate::AddressBase::Line(number) => i64::try_from(number).unwrap_or(i64::MAX),
+            crate::AddressBase::Current => self.editor.quickfix_index() as i64,
+            crate::AddressBase::Last => self.editor.quickfix_len() as i64,
+            _ => return Err("E16: Invalid range".into()),
+        };
+        let number = base.saturating_add(address.offset);
+        if number < 0 {
+            return Err("E16: Invalid range".into());
+        }
+        Ok(Some(number as usize))
+    }
+
     fn show_listing(&mut self) -> Outcome {
         if self
             .editor
@@ -286,6 +371,7 @@ pub(super) fn execute(
     let context = &mut context;
     let force = command.force;
     match command.command.name {
+        name if is_quickfix(name) => quickfix(context, name, address_count),
         "sort" => {
             let (mut options, pattern) = match sort_options(context.arguments(), force) {
                 Ok(parsed) => parsed,
@@ -508,6 +594,123 @@ pub(super) fn execute(
             context.finish(result)
         }
         name => unreachable!("not an everyday command: {name}"),
+    }
+}
+
+fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> Outcome {
+    use rv_engine::quickfix::{QuickfixMove, QuickfixSource};
+    let force = context.command.force;
+    match name {
+        "cc" | "crewind" | "cfirst" | "clast" => {
+            let number = match context.quickfix_number(address_count) {
+                Ok(number) => number,
+                Err(error) => return context.fail(error),
+            };
+            let number = number.unwrap_or(match name {
+                "cc" => 0,
+                "crewind" | "cfirst" => 1,
+                _ => 32767,
+            });
+            let result = context
+                .editor
+                .quickfix_jump(QuickfixMove::Number(number), force);
+            context.effects(result)
+        }
+        "cnext" | "cNext" | "cprevious" | "cnfile" | "cNfile" | "cpfile" => {
+            let count = match context.quickfix_number(address_count) {
+                Ok(count) => count.unwrap_or(1),
+                Err(error) => return context.fail(error),
+            };
+            let movement = match name {
+                "cnext" => QuickfixMove::Next,
+                "cNext" | "cprevious" => QuickfixMove::Previous,
+                "cnfile" => QuickfixMove::NextFile,
+                _ => QuickfixMove::PreviousFile,
+            };
+            let result = context.editor.quickfix_step(movement, count, force);
+            context.effects(result)
+        }
+        "copen" | "cwindow" | "cclose" => {
+            let height = match context.quickfix_number(address_count) {
+                Ok(height) => height,
+                Err(error) => return context.fail(error),
+            };
+            let result = match name {
+                "copen" => context.editor.open_quickfix_window(height),
+                "cwindow" => context.editor.quickfix_cwindow(height),
+                _ => context.editor.close_quickfix_window(),
+            };
+            context.effects(result)
+        }
+        "clist" => {
+            if context.silence != ExSilence::Inherit {
+                return Outcome::Continue;
+            }
+            let arguments = context.arguments().to_owned();
+            match context
+                .editor
+                .list_quickfix(&arguments, force, context.messages)
+            {
+                Ok(()) => context.show_listing(),
+                Err(error) => context.fail(error),
+            }
+        }
+        "cfile" | "cgetfile" => {
+            let argument = context.arguments().trim_matches([' ', '\t']).to_owned();
+            if !argument.is_empty() {
+                let value = rv_engine::OptionValue::Str(argument.clone().into());
+                if let Err(error) = context.editor.set_option("errorfile", value) {
+                    return context.fail(error);
+                }
+            }
+            let path = match context.editor.option("errorfile") {
+                Some(rv_engine::OptionValue::Str(value)) => std::path::PathBuf::from(value.clone()),
+                _ => std::path::PathBuf::from("errors.err"),
+            };
+            let result = context.editor.read_quickfix(
+                QuickfixSource::File {
+                    path,
+                    remove: false,
+                },
+                "errorformat",
+                name == "cfile",
+                force,
+            );
+            context.effects(result)
+        }
+        _ => {
+            // :cbuffer and :cgetbuffer
+            let arguments = context.arguments().trim().to_owned();
+            let buffer = if arguments.is_empty() {
+                context.editor.ex_filename_buffer('%')
+            } else {
+                match arguments.parse::<u32>() {
+                    Ok(number) => context.editor.buffer_id_by_number(number),
+                    Err(_) => {
+                        return context.fail("E474: Invalid argument");
+                    }
+                }
+            };
+            let Some(buffer) = buffer else {
+                return context.fail("E474: Invalid argument");
+            };
+            let (first, last) = if context.command.range == RangeSpec::Default {
+                (1, context.editor.quickfix_buffer_line_count(buffer))
+            } else {
+                context.lines(true)
+            };
+            let lines = match context.editor.quickfix_buffer_lines(buffer, first, last) {
+                Ok(lines) => lines,
+                Err(error) => return context.fail(error),
+            };
+            let result = context.editor.read_quickfix(
+                QuickfixSource::Lines(lines),
+                "errorformat",
+                name == "cbuffer",
+                force,
+            );
+            context.effects(result)
+        }
     }
 }
 
