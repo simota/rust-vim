@@ -213,32 +213,30 @@ In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language serve
 | `crates/rv-syntax` | Incremental syntax state (`syntax` feature) |
 | `crates/rv-lsp` | Language Server Protocol state and conversion (`lsp` feature) |
 | `crates/rv-script` | Lua plugin callbacks (`lua` feature) |
-| `scripts/` | CI entry point, differential and PTY tests against pinned Vim, benchmarks |
+| `scripts/` | Local verification entry point, differential and PTY tests against pinned Vim, benchmarks |
 | `fuzz/` | Parser fuzzing targets ([fuzz/README.md](fuzz/README.md)) |
 | `vendor/fancy-regex` | Patched fancy-regex ([RUST_VIM_PATCH.md](vendor/fancy-regex/RUST_VIM_PATCH.md)) |
 | `docs/` | Design, decisions, progress, and verification records |
 
 ## Testing
 
-The full CI suite builds every crate and driver, runs `cargo fmt`, Clippy, all Rust tests, and the differential and PTY comparisons against pinned Vim 8.2.3995. The Dockerfile builds that Vim from a SHA-256-pinned source archive, so the simplest way to run CI is in the container:
+GitHub Actions builds the workspace with all features on Rust 1.92.0. Run the full verification suite locally for formatting, Clippy, Rust tests, and differential and PTY comparisons. The Dockerfile provides the Linux environment and builds reference Vim 8.2.3995 from a SHA-256-pinned archive.
 
 ```sh
 docker build -t rust-vim-ci .
 docker run --rm rust-vim-ci
 ```
 
-GitHub Actions builds once, then runs the complete compatibility suite in 64 isolated shards. The final `verify` check requires every original command and case partition to succeed. Build caches do not replace test execution. See [docs/ci.md](docs/ci.md) for coverage guarantees, logs, and performance measurement.
-
-To run it on a Linux host that already has the pinned Vim and the Dockerfile's packages installed:
+On a Linux host with the Dockerfile's toolchain, packages and reference Vim installed, run the same checks from the repository root. For focused checks and result logs, see [docs/ci.md](docs/ci.md).
 
 ```sh
 sh scripts/ci.sh
 ```
 
-The everyday vocabulary has its own comparisons, which use the `vim` on `PATH` as the reference (see the plan for why that is Vim 9.1 rather than pinned 8.2 so far):
+The everyday vocabulary also has dedicated comparisons. Run them in the reference environment with the editor and both test drivers built.
 
 ```sh
-cargo build -p rust-vim --examples
+cargo build -p rust-vim --bin rust-vim --example everyday-driver --example command-screen --locked
 python3 scripts/differential-everyday.py      # 7,600+ key sequences: text, cursor, registers, marks
 python3 scripts/pty-everyday.py               # a real-terminal editing session: saved bytes, scrolling, completion menu
 python3 scripts/differential-everyday-ex.py   # 670+ :sort, :join, :>, :<, :retab, :mark, :delmarks sequences, undo included

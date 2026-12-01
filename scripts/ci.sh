@@ -1,5 +1,5 @@
 #!/bin/sh
-# Full local verification; Actions reuses the build across isolated test shards.
+# Full verification in the reference Linux environment.
 set -eu
 unset DISPLAY SESSION_MANAGER
 sh scripts/ci-build.sh
