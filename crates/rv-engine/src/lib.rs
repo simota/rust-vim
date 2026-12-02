@@ -40,6 +40,8 @@ pub use lsp::{DiagnosticSpan, diagnostic_at};
 mod delete;
 mod emacs_keys;
 mod ex;
+mod ex_batch;
+pub use ex_batch::ExBatchKind;
 mod ex_everyday;
 pub use ex_everyday::{Alignment, SortNumber, SortOptions};
 mod ex_global;

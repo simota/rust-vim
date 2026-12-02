@@ -4,6 +4,7 @@ use std::collections::VecDeque;
 pub(super) enum InputAction {
     NormalEnd,
     GlobalStep,
+    ExBatch(Box<crate::ex_batch::ExBatch>),
     ExContinuation {
         command: rv_core::ByteText,
         input: Option<QueuedKey>,
@@ -26,6 +27,12 @@ struct Segment {
 #[derive(Default)]
 pub(super) struct InputQueue(VecDeque<Segment>, Vec<(u64, usize)>);
 impl InputQueue {
+    pub(super) fn has_ex_batch(&self) -> bool {
+        self.0
+            .iter()
+            .any(|segment| matches!(segment.action, Some(InputAction::ExBatch(_))))
+    }
+
     pub(super) fn has_ex_continuation(&self) -> bool {
         self.0
             .iter()
@@ -276,7 +283,11 @@ impl InputQueue {
             self.0.iter().position(|segment| {
                 !matches!(
                     segment.action,
-                    Some(InputAction::GlobalStep | InputAction::ExContinuation { .. })
+                    Some(
+                        InputAction::GlobalStep
+                            | InputAction::ExBatch(_)
+                            | InputAction::ExContinuation { .. }
+                    )
                 )
             })?
         } else {
@@ -469,13 +480,19 @@ impl InputQueue {
                         false,
                     ));
                 }
-                Some(InputAction::GlobalStep | InputAction::ExContinuation { .. }) => continue,
+                Some(
+                    InputAction::GlobalStep
+                    | InputAction::ExBatch(_)
+                    | InputAction::ExContinuation { .. },
+                ) => continue,
                 None => return self.pop_at(index),
             }
         }
         None
     }
     pub(super) fn discard_generated(&mut self) {
+        self.0
+            .retain(|segment| !matches!(segment.action, Some(InputAction::ExBatch(_))));
         while let Some(segment) = self.0.front_mut() {
             if segment.action.is_some() {
                 return;

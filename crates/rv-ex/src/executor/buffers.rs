@@ -205,3 +205,63 @@ fn diagnostic(prefix: &str, pattern: &ByteText) -> ByteText {
     result.push_text(pattern);
     result
 }
+
+pub(super) fn execute_batch(
+    editor: &mut Editor,
+    command: &crate::ParsedCommand<'_>,
+    source: &ByteText,
+    silence: rv_engine::ExSilence,
+) -> Result<Vec<rv_engine::Effect>, String> {
+    use rv_engine::ExBatchKind;
+    if command.arguments.is_empty() {
+        return Err("E471: Argument required".into());
+    }
+    let (kind, last, mut current) = if command.command.name == "argdo" {
+        let len = editor.argument_list().len();
+        (
+            ExBatchKind::Arguments,
+            len,
+            (editor.argument_index() + 1).min(len) as i64,
+        )
+    } else {
+        let current = editor
+            .ex_filename_buffer('%')
+            .and_then(|id| editor.buffer_number(id));
+        (
+            ExBatchKind::Buffers,
+            editor.highest_buffer_number() as usize,
+            i64::from(current.expect("current buffer number")),
+        )
+    };
+    let empty_arguments = kind == ExBatchKind::Arguments && last == 0;
+    if empty_arguments && command.range == RangeSpec::Default {
+        return Err("E163: There is only one file to edit".into());
+    }
+    let last = last.max(1);
+    let range = if command.range == RangeSpec::Default {
+        1..=last
+    } else {
+        let addresses =
+            crate::range::evaluate_range_addresses(&command.range, &mut current, last, |_, _| {
+                Err("E16: Invalid range".into())
+            })?;
+        let minimum = i64::from(kind == ExBatchKind::Buffers);
+        if addresses.first < minimum || addresses.last > last as i64 {
+            return Err("E16: Invalid range".into());
+        }
+        if addresses.first > addresses.last {
+            return Err("E493: Backwards range given".into());
+        }
+        addresses.first.max(1) as usize..=addresses.last.max(1) as usize
+    };
+    if empty_arguments {
+        return Ok(Vec::new());
+    }
+    editor.start_ex_batch(
+        kind,
+        range,
+        crate::text_part(source, command.arguments),
+        command.force,
+        silence,
+    )
+}

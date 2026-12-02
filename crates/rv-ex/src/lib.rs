@@ -69,6 +69,10 @@ impl CommandDef {
         )
     }
 
+    fn is_batch(&self) -> bool {
+        matches!(self.name, "argdo" | "bufdo")
+    }
+
     fn is_buffer_add(&self) -> bool {
         matches!(self.name, "badd" | "balt")
     }
@@ -79,7 +83,7 @@ impl CommandDef {
 
     /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
     pub fn accepts_bang(&self) -> bool {
-        if self.is_argument_navigation() {
+        if self.is_argument_navigation() || self.is_batch() {
             return true;
         }
         matches!(
@@ -196,6 +200,7 @@ impl CommandDef {
     }
     fn accepts_range(&self) -> bool {
         self.is_print()
+            || self.is_batch()
             || (self.is_buffer_navigation()
                 && !matches!(self.name, "sbfirst" | "sbrewind" | "sblast"))
             || matches!(
@@ -326,6 +331,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("undolist", "undol", Split),
     command!("undo", "u", Split),
     command!("buffer", "b", Split),
+    command!("bufdo", "bufdo", Keep, literal),
     command!("sbuffer", "sb", Split),
     command!("sargument", "sa", Split),
     command!("snext", "sn", Split),
@@ -347,6 +353,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("argadd", "arga", Split),
     command!("argdedupe", "argded", Split),
     command!("argdelete", "argd", Split),
+    command!("argdo", "argdo", Keep, literal),
     command!("next", "n", Split),
     command!("previous", "prev", Split),
     command!("Next", "N", Split),

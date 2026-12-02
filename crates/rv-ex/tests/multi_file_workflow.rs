@@ -1276,3 +1276,162 @@ fn forced_replacement_skips_autowrite_and_reloads_even_the_current_file() {
         assert_eq!(ed.argument_list(), [first, "tail"].map(Path::new));
     }
 }
+
+fn continue_batch(editor: &mut Editor, mut effects: Vec<Effect>) -> Vec<Effect> {
+    while effects == [Effect::ContinueInput] {
+        effects = editor.handle(Event::ContinueInput);
+    }
+    effects
+}
+
+fn run_batch(editor: &mut Editor, command: &str) -> Vec<Effect> {
+    let effects = editor.execute_ex(command);
+    continue_batch(editor, effects)
+}
+
+#[test]
+fn argdo_runs_the_entire_ex_chain_and_waits_for_each_write() {
+    let mut editor = with_arguments();
+    let effects = run_batch(&mut editor, "1,2argdo %s/one/done/ | update");
+    let first = save_request(&effects, "first", "done\n");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    let effects = saved(&mut editor, first);
+    let effects = continue_batch(&mut editor, effects);
+    let effects = load(&mut editor, effects, "second");
+    let effects = continue_batch(&mut editor, effects);
+    let second = save_request(&effects, "second", "done\n");
+    let effects = saved(&mut editor, second);
+    assert!(continue_batch(&mut editor, effects).is_empty());
+    assert!(!editor.command_is_pending());
+    assert_eq!(editor.argument_index(), 1);
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("second")));
+    assert!(!editor.is_modified());
+}
+
+#[test]
+fn bufdo_selects_listed_buffer_numbers_and_keeps_unsaved_edits() {
+    let mut editor = with_arguments();
+    editor.add_buffer("third".into());
+    editor.add_buffer("fourth".into());
+    assert!(editor.execute_ex("2bdelete").is_empty());
+    let effects = run_batch(&mut editor, "2,4bufdo! %s/one/done/");
+    let effects = load(&mut editor, effects, "third");
+    let effects = continue_batch(&mut editor, effects);
+    let effects = load(&mut editor, effects, "fourth");
+    assert!(continue_batch(&mut editor, effects).is_empty());
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("fourth")));
+    assert_eq!(editor.buffer().text(), "done\n  two\nthree");
+    assert!(editor.is_modified());
+    assert!(editor.execute_ex("3buffer!").is_empty());
+    assert_eq!(editor.buffer().text(), "done\n  two\nthree");
+    editor.handle(Event::Key(Key::Char('u')));
+    assert_eq!(editor.buffer().text(), "one\n  two\nthree");
+}
+
+#[test]
+fn argdo_stops_on_an_unsaved_buffer_and_allows_a_safe_retry() {
+    let mut editor = with_arguments();
+    assert!(run_batch(&mut editor, "1,2argdo %s/one/done/").is_empty());
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.buffer().text(), "done\n  two\nthree");
+    assert!(editor.message().unwrap().contains("E37"));
+    let effects = run_batch(&mut editor, "2argdo! %s/one/done/");
+    let effects = load(&mut editor, effects, "second");
+    assert!(continue_batch(&mut editor, effects).is_empty());
+    assert!(editor.execute_ex("1argument!").is_empty());
+    assert_eq!(editor.buffer().text(), "done\n  two\nthree");
+}
+
+#[test]
+fn interrupted_or_failed_batch_load_cannot_execute_the_body_in_another_buffer() {
+    for interrupt in [false, true] {
+        let mut editor = with_arguments();
+        let effects = run_batch(&mut editor, "2,3argdo delete");
+        let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+            panic!("expected a load, got {effects:?}");
+        };
+        let effects = if interrupt {
+            editor.handle(Event::Interrupt);
+            load(&mut editor, effects, "second")
+        } else {
+            editor.handle(Event::FileLoaded {
+                request: *request,
+                result: Err(IoError("read failed".into())),
+            })
+        };
+        assert!(continue_batch(&mut editor, effects).is_empty());
+        assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+        assert_eq!(editor.buffer().text(), "one\n  two\nthree");
+        assert!(!editor.is_modified());
+    }
+}
+
+#[test]
+fn errors_and_nested_batch_requests_stop_iteration() {
+    for command in [
+        "argdo badcommand",
+        "argdo bufdo delete",
+        "argdo set nomodifiable | delete",
+        "argdo argdelete second",
+    ] {
+        let mut editor = with_arguments();
+        assert!(run_batch(&mut editor, command).is_empty(), "{command}");
+        assert!(editor.message().is_some(), "{command}");
+        assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+        assert_eq!(editor.buffer().text(), "one\n  two\nthree");
+    }
+}
+
+#[test]
+fn argdo_waits_for_autowrite_when_moving_to_the_next_argument() {
+    let mut editor = with_arguments();
+    editor.execute_ex("set autowrite");
+    let effects = run_batch(&mut editor, "1,2argdo %s/one/done/");
+    let first = save_request(&effects, "first", "done\n");
+    let effects = saved(&mut editor, first);
+    let effects = continue_batch(&mut editor, effects);
+    let effects = load(&mut editor, effects, "second");
+    assert!(continue_batch(&mut editor, effects).is_empty());
+    assert_eq!(editor.buffer().text(), "done\n  two\nthree");
+    assert!(editor.is_modified());
+}
+
+#[test]
+fn a_failed_batch_write_keeps_the_current_edit_and_stops_before_the_next_file() {
+    let mut editor = with_arguments();
+    let effects = run_batch(&mut editor, "1,2argdo %s/one/done/ | update");
+    let (request, _) = save_request(&effects, "first", "done\n");
+    let effects = editor.handle(Event::FileSaved {
+        request,
+        result: Err(IoError("disk full".into())),
+    });
+    assert!(continue_batch(&mut editor, effects).is_empty());
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("first")));
+    assert_eq!(editor.buffer().text(), "done\n  two\nthree");
+    assert!(editor.is_modified());
+    assert!(
+        editor
+            .message()
+            .is_some_and(|message| message.contains("disk full"))
+    );
+}
+
+#[test]
+fn batch_argument_and_buffer_addresses_use_their_own_domains() {
+    let mut editor = new_editor();
+    assert!(run_batch(&mut editor, "argdo delete").is_empty());
+    assert!(editor.message().unwrap().starts_with("E163"));
+    assert!(run_batch(&mut editor, "%argdo delete").is_empty());
+    assert!(editor.message().is_none());
+    assert!(run_batch(&mut editor, "5argdo delete").is_empty());
+    assert!(editor.message().unwrap().starts_with("E16"));
+    assert_eq!(editor.buffer().text(), "one\n  two\nthree");
+
+    editor.add_argument(0, "first".into());
+    assert!(run_batch(&mut editor, "0bufdo delete").is_empty());
+    assert!(editor.message().unwrap().starts_with("E16"));
+    assert!(run_batch(&mut editor, "5argdo delete").is_empty());
+    assert!(editor.message().unwrap().starts_with("E16"));
+    assert!(run_batch(&mut editor, "0argdo delete").is_empty());
+    assert_eq!(editor.buffer().text(), "  two\nthree");
+}

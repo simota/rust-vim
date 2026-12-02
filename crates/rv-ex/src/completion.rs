@@ -424,6 +424,11 @@ fn complete_impl(
         else {
             return CommandLineCompletion::Unavailable;
         };
+        if parsed.command.is_batch() {
+            offset += text.len() - parsed.arguments.len();
+            text = parsed.arguments;
+            continue;
+        }
         let file_arguments = (matches!(
             parsed.command.name,
             "write"

@@ -195,6 +195,22 @@ The argument list starts in the order given on the command line. Each window rem
 
 For example, open three files from the command line, run `:next`, and then use `:sb #` to view the previous file alongside the current one. Argument navigation uses the same unsaved-change rules as `:buffer`, including keeping edits when using `!`.
 
+### Applying an edit across files
+
+Use `:argdo` for files in argument-list order and `:bufdo` for listed
+buffers in buffer-number order. For example, `:2,4argdo %s/old/new/ge | update`
+runs both commands in each of arguments 2 through 4 and waits for each write
+before opening the next file. The same range on `:bufdo` selects buffer numbers
+2 through 4. Omit the range to visit the whole list. Tab completes command
+names and arguments inside the batch body.
+
+Use `:set hidden` or add `!` to the batch command to keep edits in memory
+when switching buffers, then review and save them with `:wall`. With `hidden`
+off, a switch that would leave unsaved changes follows the usual buffer
+navigation rules. Errors and Ctrl-C stop the remaining work. Earlier edits
+and successful writes stay in place, and each buffer has its own undo history.
+An argument batch expects its pending argument positions to stay intact.
+
 ### Searching a project and fixing build errors
 
 The quickfix list holds file locations read from the output of a program. `:grep` and `:make` run `grepprg` and `makeprg` through the shell, show the output, and after you press Enter jump to the first location. Each output line is read with `grepformat` or `errorformat`, which use Vim's syntax and defaults, so formats written for Vim work unchanged.

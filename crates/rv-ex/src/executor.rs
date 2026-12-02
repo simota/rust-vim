@@ -378,6 +378,7 @@ impl Executor {
                 || argument_navigation
                 || argument_edit;
             let file_transition = buffer_switch || matches!(name, "enew" | "quit");
+            let batch = command.command.is_batch();
             let history = matches!(name, "undo" | "earlier" | "later" | "undolist");
             let shell = name == "!";
             let quickfix_program = matches!(name, "make" | "grep" | "grepadd");
@@ -410,6 +411,7 @@ impl Executor {
                 && !add_file
                 && !matches!(name, "clearjumps" | "jumps" | "wincmd" | "redraw")
                 && !history
+                && !batch
                 && !shell
                 && !quickfix_program
                 && !global
@@ -457,6 +459,7 @@ impl Executor {
                     || buffer_navigation
                     || argument_navigation
                     || buffer_listing
+                    || batch
                     || add_file
                     || write_all
                     || (history && silence != ExSilence::Inherit)
@@ -534,6 +537,14 @@ impl Executor {
                 } else {
                     report_command_error(editor, &mut messages, error)
                 });
+            }
+            if batch {
+                let result = buffers::execute_batch(editor, &command, source, silence);
+                return match result {
+                    Err(_) if silence == ExSilence::MessagesAndErrors => Ok(Vec::new()),
+                    Err(error) => Err(report_command_error(editor, &mut messages, error)),
+                    result => result,
+                };
             }
             if name == "undo"
                 && let RangeSpec::Addresses { addresses, .. } = &command.range

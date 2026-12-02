@@ -412,6 +412,7 @@ impl Editor {
                 let next = match action {
                     crate::input_queue::InputAction::NormalEnd => self.finish_normal(),
                     crate::input_queue::InputAction::GlobalStep => self.advance_global(),
+                    crate::input_queue::InputAction::ExBatch(batch) => self.advance_ex_batch(batch),
                     crate::input_queue::InputAction::ExContinuation {
                         command,
                         input,
