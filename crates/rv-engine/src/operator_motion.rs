@@ -15,6 +15,7 @@ impl Motion {
             | Self::Down
             | Self::FirstLine
             | Self::LastLine
+            | Self::RelativeMark { linewise: true, .. }
             | Self::Mark { linewise: true, .. }
             | Self::Percent
             | Self::ScreenTop
@@ -94,6 +95,10 @@ pub(super) fn resolve_operator_motion_with_metrics(
         | Motion::ScreenTop
         | Motion::ScreenMiddle
         | Motion::ScreenBottom => return None,
+        Motion::RelativeMark { forward, linewise } => {
+            next = crate::marks::relative_mark(buffer, pos, forward, linewise, repeats)?;
+            kind = motion.kind();
+        }
         Motion::Mark { name, linewise } => {
             next = crate::motion::mark_destination(buffer, name, linewise)?;
             if linewise {

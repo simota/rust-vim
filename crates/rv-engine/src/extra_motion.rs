@@ -24,7 +24,8 @@ impl Motion {
     pub(crate) fn is_extra(self) -> bool {
         matches!(
             self,
-            Self::Find { .. }
+            Self::RelativeMark { .. }
+                | Self::Find { .. }
                 | Self::RepeatFind { .. }
                 | Self::WordEndBack
                 | Self::WordEndBackBig
@@ -662,6 +663,11 @@ impl Editor {
             jump: false,
         };
         match motion {
+            Motion::RelativeMark { forward, linewise } => Some(Reached {
+                pos: crate::marks::relative_mark(self.buffer(), pos, forward, linewise, count1)?,
+                kind: motion.kind(),
+                jump: true,
+            }),
             Motion::Find {
                 target,
                 forward,

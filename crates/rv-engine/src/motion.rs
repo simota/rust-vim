@@ -329,7 +329,8 @@ impl Editor {
             return;
         }
         let key = match motion {
-            Motion::Find { .. }
+            Motion::RelativeMark { .. }
+            | Motion::Find { .. }
             | Motion::RepeatFind { .. }
             | Motion::WordEndBack
             | Motion::WordEndBackBig

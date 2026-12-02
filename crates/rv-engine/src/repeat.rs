@@ -454,6 +454,12 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                     Motion::Find { .. } => unreachable!("handled find motion"),
                     Motion::RepeatFind { reverse: false } => ";",
                     Motion::RepeatFind { reverse: true } => ",",
+                    Motion::RelativeMark { forward, linewise } => match (forward, linewise) {
+                        (true, true) => "]'",
+                        (true, false) => "]`",
+                        (false, true) => "['",
+                        (false, false) => "[`",
+                    },
                     Motion::WordEndBig => "E",
                     Motion::WordEndBack => "ge",
                     Motion::WordEndBackBig => "gE",

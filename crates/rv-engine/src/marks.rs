@@ -7,6 +7,39 @@ pub(super) enum FileMark {
     RemovedBuffer { number: u32, position: NativePos },
 }
 
+pub(super) fn relative_mark(
+    buffer: &rv_core::Buffer,
+    pos: Pos,
+    forward: bool,
+    linewise: bool,
+    count: u32,
+) -> Option<Pos> {
+    let key = |pos: Pos| (pos.line, if linewise { 0 } else { pos.byte });
+    let origin = key(pos);
+    let mut targets: Vec<_> = ('a'..='z')
+        .filter_map(|name| buffer.mark(name))
+        .map(key)
+        .filter(|&target| {
+            if forward {
+                target > origin
+            } else {
+                target < origin
+            }
+        })
+        .collect();
+    targets.sort_unstable();
+    targets.dedup();
+    if !forward {
+        targets.reverse();
+    }
+    let (line, byte) = targets
+        .get(count.saturating_sub(1) as usize)
+        .or_else(|| targets.last())
+        .copied()
+        .unwrap_or(origin);
+    crate::motion::mark_destination_at(buffer, Pos { line, byte }, linewise)
+}
+
 impl Editor {
     /// Exのsemicolonは0/負の現在行を残せるが、CoreのPosは常にbuffer内に保つ。
     pub fn ex_current_line(&self) -> i64 {

@@ -17,6 +17,13 @@ Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/pro
 
 After M5 the everyday command vocabulary was added ([plan and results](docs/everyday-vocabulary-plan.md)): `f` `F` `t` `T` `;` `,`, `E` `ge` `gE`, `%`, `*` `#`, `H` `M` `L`, `{` `}`, `Ctrl-F` `Ctrl-B` `Ctrl-E` `Ctrl-Y` and the `z` scroll commands, `>` `<`, `Ctrl-A` `Ctrl-X`, `gv`, `gi`, `R`, Visual `o` `J` `~` `U` `r` `p`, the `iW` `i'` `` i` `` `i[` `i{` `i<` `ip` text objects (and their `a` forms), `autoindent`, Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O`, `softtabstop`/`smarttab`, and keyword completion with `Ctrl-N`/`Ctrl-P` and a candidate menu.
 
+Set local marks with `ma` through `mz`. To revisit them in document order,
+use `` ]` `` and `` [` `` for the next and previous marked position, or `]'`
+and `['` for the first nonblank character of the next and previous marked line.
+A count skips distinct positions or lines. For example, `d2]'` deletes through
+the second marked line below the cursor. If there is no marked line in that
+direction, the linewise operator acts on the current line.
+
 The everyday Ex commands followed: `:sort` (with `!`, `i`, `n`, `x`, `o`, `b`, `f`, `u`, `r` and `/pattern/`), `:join`, `:>` and `:<`, `:retab`, `:mark`/`:k` and `:delmarks`, `:nohlsearch`, the listings `:registers`/`:display`, `:marks` and `:ls`/`:buffers`/`:files`, buffer navigation `:bnext`, `:bprevious`/`:bNext`, `:bfirst`/`:brewind`, `:blast` and `:bdelete`, `:xit`/`:exit`, `:update`, `:qall`/`:quitall`, and the window commands `:new`, `:vnew`, `:close`, `:only`, `:tabclose` and `:tabonly`.
 
 | Milestone | Contents |

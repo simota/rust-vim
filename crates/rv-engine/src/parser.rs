@@ -33,6 +33,10 @@ pub enum Motion {
         name: char,
         linewise: bool,
     },
+    RelativeMark {
+        forward: bool,
+        linewise: bool,
+    },
     SearchRepeat {
         reverse: bool,
     },
@@ -328,7 +332,9 @@ enum Prefix {
     Mark(bool),
     SetMark,
     Replace,
-    Bracket,
+    Bracket {
+        forward: bool,
+    },
     Window,
     G,
     Object(bool),
@@ -509,7 +515,13 @@ impl Parser {
             _ => return Parse::Invalid,
         };
         match std::mem::take(&mut self.prefix) {
-            Prefix::Bracket | Prefix::Window => return Parse::Invalid,
+            Prefix::Bracket { forward } if matches!(c, '\'' | '`') => {
+                return self.target(Target::Motion(Motion::RelativeMark {
+                    forward,
+                    linewise: c == '\'',
+                }));
+            }
+            Prefix::Bracket { .. } | Prefix::Window => return Parse::Invalid,
             Prefix::Find { forward, till } => {
                 return if c == '\x1b' || (c.is_ascii_control() && c != '\t') {
                     Parse::Invalid
@@ -759,7 +771,7 @@ impl Parser {
             });
         }
         if matches!(c, '[' | ']') {
-            self.prefix = Prefix::Bracket;
+            self.prefix = Prefix::Bracket { forward: c == ']' };
             return Parse::NeedMore;
         }
         if self.operator.is_some() && matches!(c, 'v' | 'V') {
