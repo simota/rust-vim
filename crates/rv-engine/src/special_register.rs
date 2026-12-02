@@ -530,12 +530,27 @@ impl Editor {
             kind: RegisterKind::Charwise,
         })
     }
-    pub(super) fn put_last_insert(&mut self, before: bool, count: u32) {
-        let Some(replay) = self.last_insert_replay(count) else {
+    pub(super) fn put_last_insert(&mut self, before: bool, count: u32, advance: bool) {
+        let Some(mut replay) = self.last_insert_replay(count) else {
             self.flush_generated_input();
             self.message = Some("直前の挿入がありません".into());
             return;
         };
+        let cursor = self.windows[self.active_window].cursor;
+        if advance
+            && self
+                .buffer()
+                .line_content(cursor.line)
+                .unwrap()
+                .native_character(cursor.byte)
+                .is_some_and(|(character, _)| character != 0)
+        {
+            replay.push(QueuedKey {
+                key: Key::Char('l'),
+                source: KeySource::Script,
+                remap: false,
+            });
+        }
         self.enter_insert(if before { 'i' } else { 'a' });
         self.prepend_keys(replay);
     }

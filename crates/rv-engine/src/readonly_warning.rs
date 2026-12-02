@@ -88,10 +88,12 @@ pub(super) enum ReadonlyIntent {
         before: bool,
         count: u32,
         register: Option<crate::RegisterName>,
+        advance: bool,
     },
     ExPut {
         before: bool,
         register: Option<crate::RegisterName>,
+        adjust_indent: bool,
     },
     Join {
         lines: Range<usize>,
@@ -662,14 +664,19 @@ impl Editor {
                     before,
                     count,
                     register,
+                    advance,
                 } => {
-                    self.interrupt_readonly_put(before, count, register);
+                    self.interrupt_readonly_put(before, count, register, advance);
                     self.check_pcmark();
                     self.finish_change();
                 }
-                ReadonlyIntent::ExPut { before, register } => {
+                ReadonlyIntent::ExPut {
+                    before,
+                    register,
+                    adjust_indent,
+                } => {
                     if self
-                        .put_ex_register(before, register, crate::ExSilence::Inherit)
+                        .put_ex_register(before, register, crate::ExSilence::Inherit, adjust_indent)
                         .is_ok()
                     {
                         let inserted = self.buffer().line_count().saturating_sub(old_line_count);
@@ -942,15 +949,20 @@ impl Editor {
                 before,
                 count,
                 register,
+                advance,
             } => {
-                self.put(before, count, register);
+                self.put(before, count, register, advance);
                 self.check_pcmark();
                 self.finish_change();
                 Ok(Vec::new())
             }
-            ReadonlyIntent::ExPut { before, register } => {
+            ReadonlyIntent::ExPut {
+                before,
+                register,
+                adjust_indent,
+            } => {
                 let old_count = self.buffer().line_count();
-                self.put_ex_register(before, register, crate::ExSilence::Inherit)
+                self.put_ex_register(before, register, crate::ExSilence::Inherit, adjust_indent)
                     .map(|()| {
                         let inserted = self.buffer().line_count().saturating_sub(old_count);
                         if let Some(report) = self.ex_put_report(inserted, self.ex_silence()) {

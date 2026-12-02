@@ -24,6 +24,13 @@ fn command_names_complete_after_ranges_bars_and_delimited_substitutions() {
     }
 }
 #[test]
+fn indented_put_completes_after_a_line_address() {
+    let mut e = editor();
+    input(&mut e, ":2ip\t");
+    assert_eq!(e.command_line(), Some("2iput"));
+}
+
+#[test]
 fn multiple_command_matches_cycle_through_the_original_prefix() {
     let mut e = editor();
     input(&mut e, ":se");

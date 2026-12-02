@@ -145,17 +145,26 @@ pub(super) struct BlockPutPlan {
     count: u32,
     value: Register,
     width: usize,
+    advance: bool,
     metrics: TextMetrics,
 }
 
 impl Editor {
-    pub(super) fn put_block(&mut self, before: bool, count: u32, value: Register, width: usize) {
+    pub(super) fn put_block(
+        &mut self,
+        before: bool,
+        count: u32,
+        value: Register,
+        width: usize,
+        advance: bool,
+    ) {
         self.apply_block_put(
             BlockPutPlan {
                 before,
                 count,
                 value,
                 width,
+                advance,
                 metrics: self.text_metrics(),
             },
             false,
@@ -167,6 +176,7 @@ impl Editor {
             count,
             ref value,
             width,
+            advance,
             metrics,
         } = plan;
         let pos = self.windows[self.active_window].cursor;
@@ -278,6 +288,13 @@ impl Editor {
                 return;
             }
         }
+        let operation_start = after;
+        if advance && !edits.is_empty() {
+            after = Pos {
+                byte: operation_end.byte + 1,
+                ..operation_end
+            };
+        }
         self.with_context_marks(|buffer| {
             buffer.apply(Transaction {
                 undo_save: rv_core::UndoSave::Continue,
@@ -288,14 +305,14 @@ impl Editor {
             })
         });
         let id = self.windows[self.active_window].buffer;
-        self.buffers[id].set_operation_marks(after, operation_end);
+        self.buffers[id].set_operation_marks(operation_start, operation_end);
         self.buffers[id].set_change_mark(Pos {
             line: pos.line,
             byte: 0,
         });
         let line = self.buffer().line_content(after.line).unwrap();
         if after.byte >= line.len_bytes() {
-            after.byte = line.previous_boundary(after.byte).unwrap_or(0);
+            after.byte = line.previous_boundary(line.len_bytes()).unwrap_or(0);
         }
         self.set_cursor(after);
     }

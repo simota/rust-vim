@@ -109,6 +109,18 @@ To format headings or columns of text, use `:center 40` on the current line,
 right alignment use `textwidth` by default (80 when unset). Widths are in
 display cells and support up to 65535 columns. One `u` undoes the range edit.
 
+To paste a register as new lines and match the destination's indentation,
+use `:iput` after the current line, `:iput!` before it, or `:12iput a` after
+line 12 from register `a`. The first nonempty pasted line takes the destination
+indent. Other lines keep their relative indent, with tabs governed by
+`tabstop` and `expandtab`. One `u` undoes the paste.
+
+Use `gp` or `gP` to paste after or before the cursor and continue at the end
+of the inserted text. When pasting whole lines, the cursor goes to the start
+of the line after them, or to the start of the last pasted line at EOF.
+Normal mode accepts a register and a count, such as `"a2gp`. Visual mode
+replaces the selected text and moves the cursor past the replacement.
+
 ### Working with multiple files
 
 Run `rust-vim first.txt second.txt third.txt` to open the first file and add the remaining files to the buffer list. Each file is read when you first switch to its buffer.

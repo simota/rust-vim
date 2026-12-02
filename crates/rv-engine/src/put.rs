@@ -1,5 +1,5 @@
 use crate::{Editor, ExSilence, MessageLine, RegisterKind, RegisterName};
-use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
+use rv_core::{ByteText, Edit, MarkPolicy, NativePos, Pos, Transaction, UndoSave};
 #[derive(Clone)]
 pub(super) struct PutPlan {
     pub start: usize,
@@ -7,7 +7,17 @@ pub(super) struct PutPlan {
     pub policy: MarkPolicy,
     pub before: Pos,
     pub after: Pos,
+    single_line_mark: Option<Pos>,
+    advance: bool,
 }
+
+#[derive(Clone, Copy)]
+enum LinewiseCursor {
+    First,
+    Last,
+    Following,
+}
+
 impl Editor {
     pub fn execute_ex_put(
         &mut self,
@@ -16,10 +26,31 @@ impl Editor {
         register: Option<RegisterName>,
         silence: ExSilence,
     ) -> Result<(), String> {
+        self.ex_put_at_address(address, before, register, silence, false)
+    }
+
+    pub fn execute_ex_indented_put(
+        &mut self,
+        address: usize,
+        before: bool,
+        register: Option<RegisterName>,
+        silence: ExSilence,
+    ) -> Result<(), String> {
+        self.ex_put_at_address(address, before, register, silence, true)
+    }
+
+    fn ex_put_at_address(
+        &mut self,
+        address: usize,
+        before: bool,
+        register: Option<RegisterName>,
+        silence: ExSilence,
+        adjust_indent: bool,
+    ) -> Result<(), String> {
         self.ensure_modifiable()?;
         self.set_ex_current_line(address.max(1) as i64);
         self.clear_ex_line_context();
-        self.put_ex_register(before || address == 0, register, silence)
+        self.put_ex_register(before || address == 0, register, silence, adjust_indent)
     }
 
     pub(super) fn put_ex_register(
@@ -27,6 +58,7 @@ impl Editor {
         before: bool,
         register: Option<RegisterName>,
         silence: ExSilence,
+        adjust_indent: bool,
     ) -> Result<(), String> {
         let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
         let pos = self.windows[self.active_window].cursor;
@@ -62,7 +94,11 @@ impl Editor {
         if let Some(request) = self.readonly_warning_with_silence(silence) {
             self.suspend_readonly(
                 request,
-                crate::readonly_warning::ReadonlyIntent::ExPut { before, register },
+                crate::readonly_warning::ReadonlyIntent::ExPut {
+                    before,
+                    register,
+                    adjust_indent,
+                },
                 false,
             );
             return Ok(());
@@ -83,9 +119,21 @@ impl Editor {
             }
             text
         };
+        let text = if adjust_indent {
+            let tabstop = self.tab_width();
+            let destination = self
+                .buffer()
+                .line_content(pos.line)
+                .expect("addressed line");
+            let target_indent =
+                crate::everyday_edit::indent_width_chars(destination.chars(), tabstop);
+            adjust_linewise_indent(&text, target_indent, tabstop, self.bool_option("expandtab"))
+        } else {
+            text
+        };
         let at = pos.line + usize::from(!before);
         let old_line_count = self.buffer().line_count();
-        let plan = self.linewise_put_plan(text, at, pos, true);
+        let plan = self.linewise_put_plan(text, at, pos, LinewiseCursor::Last);
         let undo_save = if self.buffer().is_empty_buffer() {
             self.with_context_marks(|buffer| buffer.save_undo_lines(0, 1, pos));
             UndoSave::Continue
@@ -126,6 +174,7 @@ impl Editor {
         before: bool,
         count: u32,
         register: Option<RegisterName>,
+        advance: bool,
     ) {
         let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
         let empty =
@@ -141,16 +190,22 @@ impl Editor {
             let pos = self.windows[self.active_window].cursor;
             self.with_context_marks(|buffer| buffer.save_undo_lines(pos.line + 1, 0, pos));
         } else {
-            self.put(before, count, register);
+            self.put(before, count, register, advance);
         }
     }
-    pub(super) fn put(&mut self, before: bool, count: u32, register: Option<RegisterName>) {
+    pub(super) fn put(
+        &mut self,
+        before: bool,
+        count: u32,
+        register: Option<RegisterName>,
+        advance: bool,
+    ) {
         if self.reject_unmodifiable_put() {
             return;
         }
         let name = register.unwrap_or_else(|| RegisterName::new('"').unwrap());
         if name.as_char() == '.' {
-            self.put_last_insert(before, count);
+            self.put_last_insert(before, count, advance);
             return;
         }
         let old_line_count = self.buffer().line_count();
@@ -164,6 +219,7 @@ impl Editor {
                     before,
                     count,
                     register,
+                    advance,
                 },
                 false,
             );
@@ -194,11 +250,17 @@ impl Editor {
         }
         let pos = self.windows[self.active_window].cursor;
         let line = self.buffer().line_content(pos.line).expect("cursor line");
+        let mut single_line_mark = None;
         let (start, text, policy, after) = match value.kind {
             RegisterKind::Linewise => {
                 let target = pos.line + usize::from(!before);
+                let cursor = if advance {
+                    LinewiseCursor::Following
+                } else {
+                    LinewiseCursor::First
+                };
                 let plan =
-                    self.linewise_put_plan(value.text.repeat(count as usize), target, pos, false);
+                    self.linewise_put_plan(value.text.repeat(count as usize), target, pos, cursor);
                 (plan.start, plan.text, plan.policy, plan.after)
             }
             RegisterKind::Charwise => {
@@ -239,25 +301,41 @@ impl Editor {
                 let text = value.text.repeat(count as usize);
                 let insertion = Pos { byte, ..pos };
                 let Some(start) = self.buffer().pos_to_byte(insertion) else {
-                    self.put_partial_charwise(insertion, pos, text);
+                    self.put_partial_charwise(insertion, pos, text, advance);
                     self.finish_put(old_line_count, pos.line + 1 < old_line_count);
                     return;
                 };
-                let after = if text.starts_with('\n') {
+                let multiline = text.contains('\n');
+                if !multiline {
+                    single_line_mark = Some(Pos {
+                        byte: byte + last_native_byte(&text),
+                        ..pos
+                    });
+                }
+                let after = if advance {
+                    if let Some((preceding, last)) = text.as_str().rsplit_once('\n') {
+                        Pos {
+                            line: pos.line + preceding.bytes().filter(|&b| b == b'\n').count() + 1,
+                            byte: last.len(),
+                        }
+                    } else {
+                        Pos {
+                            byte: byte + text.len(),
+                            ..pos
+                        }
+                    }
+                } else if text.starts_with('\n') {
                     Pos {
                         byte: line.editing_previous_boundary(byte).unwrap_or(0),
                         ..pos
                     }
-                } else if text.contains('\n') {
-                    Pos { byte, ..pos }
                 } else {
-                    let byte = byte + last_native_byte(&text);
-                    Pos { byte, ..pos }
+                    single_line_mark.unwrap_or(Pos { byte, ..pos })
                 };
                 (start, text, MarkPolicy::Text, after)
             }
             RegisterKind::Blockwise { width } => {
-                self.put_block(before, count, value, width);
+                self.put_block(before, count, value, width, advance);
                 self.finish_put(old_line_count, false);
                 return;
             }
@@ -268,6 +346,8 @@ impl Editor {
             policy,
             before: pos,
             after,
+            single_line_mark,
+            advance,
         };
         if self.defer_startup_put(&plan) {
             return;
@@ -282,15 +362,36 @@ impl Editor {
         self.apply_put_plan(plan, start, undo_save);
     }
 
-    fn linewise_put_plan(&self, mut text: ByteText, at: usize, before: Pos, last: bool) -> PutPlan {
+    fn linewise_put_plan(
+        &self,
+        mut text: ByteText,
+        at: usize,
+        before: Pos,
+        cursor: LinewiseCursor,
+    ) -> PutPlan {
         let inserted = text.as_str().bytes().filter(|&b| b == b'\n').count();
-        let offset = if last { inserted - 1 } else { 0 };
-        let line = text.slice(text.split_ranges('\n').nth(offset).expect("inserted line"));
-        let byte = line
-            .as_str()
-            .char_indices()
-            .find(|(_, c)| !matches!(c, ' ' | '\t'))
-            .map_or_else(|| line_end(&line), |(byte, _)| byte);
+        let after = if matches!(cursor, LinewiseCursor::Following) {
+            Pos {
+                line: at + inserted - usize::from(at == self.buffer().line_count()),
+                byte: 0,
+            }
+        } else {
+            let offset = if matches!(cursor, LinewiseCursor::Last) {
+                inserted - 1
+            } else {
+                0
+            };
+            let line = text.slice(text.split_ranges('\n').nth(offset).expect("inserted line"));
+            let byte = line
+                .as_str()
+                .char_indices()
+                .find(|(_, c)| !matches!(c, ' ' | '\t'))
+                .map_or_else(|| line_end(&line), |(byte, _)| byte);
+            Pos {
+                line: at + offset,
+                byte,
+            }
+        };
         let start = if at < self.buffer().line_count() {
             self.buffer()
                 .pos_to_byte(Pos { line: at, byte: 0 })
@@ -311,10 +412,9 @@ impl Editor {
                 inserted,
             },
             before,
-            after: Pos {
-                line: at + offset,
-                byte,
-            },
+            after,
+            single_line_mark: None,
+            advance: false,
         }
     }
 
@@ -340,12 +440,21 @@ impl Editor {
             policy,
             before: pos,
             mut after,
+            single_line_mark,
+            advance,
         } = plan;
         let id = self.windows[self.active_window].buffer;
         let inserted_len = text.len();
-        let single_line_charwise = matches!(policy, MarkPolicy::Text) && !text.contains('\n');
         let operation_start = match policy {
             MarkPolicy::Linewise { at, .. } => Pos { line: at, byte: 0 },
+            _ if advance && text.starts_with('\n') => {
+                let insertion = self.buffer().byte_to_pos(start).unwrap();
+                let line = self.buffer().line_content(insertion.line).unwrap();
+                Pos {
+                    byte: line.editing_previous_boundary(insertion.byte).unwrap_or(0),
+                    ..insertion
+                }
+            }
             _ => self.buffer().byte_to_pos(start).unwrap(),
         };
         self.with_context_marks(|buffer| {
@@ -360,9 +469,11 @@ impl Editor {
                 cursor_after: after,
             })
         });
-        let operation_end = if single_line_charwise {
-            let (mark, cursor) = self.single_line_put_end(after);
-            after = cursor;
+        let operation_end = if let Some(last) = single_line_mark {
+            let (mark, cursor) = self.single_line_put_end(last);
+            if after == last {
+                after = cursor;
+            }
             mark
         } else {
             match policy {
@@ -377,6 +488,7 @@ impl Editor {
                         .map_or(0, |(byte, _)| byte);
                     Pos { line: row, byte }
                 }
+                _ if advance => self.advancing_multiline_mark(after),
                 _ => {
                     let mut end = self.buffer().byte_to_pos(start + inserted_len).unwrap();
                     if end.byte > 0 {
@@ -422,14 +534,40 @@ impl Editor {
         }
     }
 
-    fn put_partial_charwise(&mut self, insertion: Pos, before: Pos, text: rv_core::ByteText) {
+    fn put_partial_charwise(
+        &mut self,
+        insertion: Pos,
+        before: Pos,
+        text: rv_core::ByteText,
+        advance: bool,
+    ) {
         let first = self.buffer().native_position(insertion).unwrap();
+        let text_starts_with_newline = text.starts_with('\n');
+        let line = self.buffer().line_content(insertion.line).unwrap();
+        let preceding_byte = line.editing_previous_boundary(insertion.byte).unwrap_or(0);
         let inserted = rv_core::Buffer::with_empty_buffer(text.clone(), false);
-        let after = if text.starts_with('\n') {
-            let line = self.buffer().line_content(insertion.line).unwrap();
-            let byte = line.editing_previous_boundary(insertion.byte).unwrap_or(0);
+        let last_line = inserted.line_count() - 1;
+        let content = inserted.line_content(last_line).unwrap();
+        let byte_column = |byte| {
+            inserted
+                .native_byte_column(Pos {
+                    line: last_line,
+                    byte,
+                })
+                .unwrap()
+        };
+        let after = if advance {
+            rv_core::NativePos {
+                line: first.line + last_line,
+                column: usize::from(last_line == 0) * first.column
+                    + byte_column(content.len_bytes()),
+            }
+        } else if text_starts_with_newline {
             self.buffer()
-                .native_position(Pos { byte, ..insertion })
+                .native_position(Pos {
+                    byte: preceding_byte,
+                    ..insertion
+                })
                 .unwrap()
         } else if text.contains('\n') {
             first
@@ -447,8 +585,6 @@ impl Editor {
             }
         };
         let single_line = !text.contains('\n');
-        let last_line = inserted.line_count() - 1;
-        let content = inserted.line_content(last_line).unwrap();
         let byte = content.char_indices().last().map_or(0, |(byte, _)| byte);
         let last = rv_core::NativePos {
             line: first.line + last_line,
@@ -474,18 +610,42 @@ impl Editor {
                 cursor_after: after,
             })
         });
-        let start = self.buffer().native_mark_position(first);
-        let last = self.buffer().native_mark_position(last);
-        let (last, after) = if single_line {
-            self.single_line_put_end(after)
+        let start = if advance && first.line != last.line && text_starts_with_newline {
+            Pos {
+                line: insertion.line,
+                byte: preceding_byte,
+            }
         } else {
-            (last, after)
+            self.buffer().native_mark_position(first)
+        };
+        let (last, after) = match (single_line, advance) {
+            (true, false) => self.single_line_put_end(after),
+            (false, true) => (self.advancing_multiline_mark(after), after),
+            _ => (self.buffer().native_mark_position(last), after),
         };
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_operation_marks(start, last);
         self.buffers[id].set_change_mark(start);
+        let mut after = after;
+        let line = self.buffer().line_content(after.line).unwrap();
+        if advance && after.byte >= line.len_bytes() {
+            after.byte = line
+                .editing_previous_boundary(line.len_bytes())
+                .unwrap_or(0);
+        }
         self.set_cursor(after);
     }
+    fn advancing_multiline_mark(&self, end: Pos) -> Pos {
+        let column = self
+            .buffer()
+            .native_byte_column(end)
+            .expect("end of pasted text");
+        self.buffer().native_mark_position(NativePos {
+            line: end.line,
+            column: if column > 1 { column - 1 } else { column },
+        })
+    }
+
     fn single_line_put_end(&self, pos: Pos) -> (Pos, Pos) {
         let line = self.buffer().line_content(pos.line).unwrap();
         // Vim computes mb_head_off in the final line, then adjusts a NUL cursor.
@@ -504,6 +664,33 @@ impl Editor {
         (mark, cursor)
     }
 }
+fn adjust_linewise_indent(
+    text: &ByteText,
+    target_indent: usize,
+    tabstop: usize,
+    expandtab: bool,
+) -> ByteText {
+    use crate::everyday_edit::{indent_bytes, indent_string, indent_width};
+
+    let mut result = ByteText::from("");
+    let mut source_indent = None;
+    for range in text
+        .split_ranges('\n')
+        .take_while(|range| range.end < text.len())
+    {
+        if !range.is_empty() {
+            let line = &text.as_str()[range.clone()];
+            let width = indent_width(line, tabstop);
+            let base = *source_indent.get_or_insert(width);
+            let wanted = target_indent.saturating_add(width).saturating_sub(base);
+            result.push_text(&indent_string(wanted, tabstop, expandtab).into());
+            result.push_text(&text.slice(range.start + indent_bytes(line)..range.end));
+        }
+        result.push('\n');
+    }
+    result
+}
+
 fn line_end(text: &rv_core::ByteText) -> usize {
     use unicode_segmentation::UnicodeSegmentation;
     if text.has_raw_bytes() {

@@ -28,8 +28,14 @@ pub(super) struct PendingClipboard {
     action: ClipboardAction,
 }
 pub(super) enum ClipboardAction {
-    Put { before: bool, count: u32 },
-    Execute { count: u32 },
+    Put {
+        before: bool,
+        count: u32,
+        advance: bool,
+    },
+    Execute {
+        count: u32,
+    },
 }
 impl Editor {
     fn clipboard_request_id(&mut self) -> RequestId {
@@ -44,8 +50,16 @@ impl Editor {
         clipboard: Clipboard,
         before: bool,
         count: u32,
+        advance: bool,
     ) -> Vec<Effect> {
-        self.request_clipboard(clipboard, ClipboardAction::Put { before, count })
+        self.request_clipboard(
+            clipboard,
+            ClipboardAction::Put {
+                before,
+                count,
+                advance,
+            },
+        )
     }
     pub(super) fn read_macro_clipboard(&mut self, clipboard: Clipboard, count: u32) -> Vec<Effect> {
         self.request_clipboard(clipboard, ClipboardAction::Execute { count })
@@ -95,9 +109,11 @@ impl Editor {
             Ok(value) => {
                 self.set_register(pending.clipboard.register(), value);
                 match pending.action {
-                    ClipboardAction::Put { before, count } => {
-                        self.put(before, count, Some(pending.clipboard.register()))
-                    }
+                    ClipboardAction::Put {
+                        before,
+                        count,
+                        advance,
+                    } => self.put(before, count, Some(pending.clipboard.register()), advance),
                     ClipboardAction::Execute { count } => {
                         self.queue_register_macro(pending.clipboard.register().as_char(), count)
                     }

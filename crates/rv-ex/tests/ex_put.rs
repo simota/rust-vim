@@ -152,3 +152,172 @@ fn last_insert_replays_at_the_cursor_left_by_the_ex_tail() {
     assert_eq!(e.buffer().text(), "XXYZYZfirst\nsecond\nthird");
     assert_eq!(e.cursor(), (0, 3));
 }
+
+#[test]
+fn indented_put_rebases_register_lines_at_the_address_and_can_undo() {
+    let original = " a\n  b\ntail";
+    for (cmd, expected, cursor) in [
+        ("2ip a", " a\n  b\n  α\n    β\n\nγ\ntail", (5, 0)),
+        ("0iput a", " α\n   β\n\nγ\n a\n  b\ntail", (3, 0)),
+        ("1,2iput! a", " a\n  α\n    β\n\nγ\n  b\ntail", (4, 0)),
+    ] {
+        let mut e = editor(original);
+        e.execute_ex("set expandtab tabstop=4");
+        register(
+            &mut e,
+            'a',
+            "    α\n      β\n\n  γ\n",
+            RegisterKind::Linewise,
+        );
+        e.execute_ex(cmd);
+        assert_eq!(e.buffer().text(), expected, "{cmd}");
+        assert_eq!(e.cursor(), cursor, "{cmd}");
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().text(), original, "{cmd}");
+    }
+}
+
+#[test]
+fn advancing_put_leaves_the_cursor_after_inserted_text() {
+    for (cmd, original, col, text, kind, expected, cursor) in [
+        ("gp", "abc", 0, "X", RegisterKind::Charwise, "aXbc", (0, 2)),
+        (
+            "gP",
+            "abc",
+            1,
+            "界",
+            RegisterKind::Charwise,
+            "a界bc",
+            (0, 4),
+        ),
+        (
+            "2gp",
+            "abc",
+            0,
+            "X\n Y",
+            RegisterKind::Charwise,
+            "aX\n YX\n Ybc",
+            (2, 2),
+        ),
+        (
+            "gP",
+            "abc",
+            1,
+            "\n",
+            RegisterKind::Charwise,
+            "a\nbc",
+            (1, 0),
+        ),
+        (
+            "gp",
+            "abc\n  next",
+            0,
+            " X\n  Y\n",
+            RegisterKind::Linewise,
+            "abc\n X\n  Y\n  next",
+            (3, 0),
+        ),
+        (
+            "gp",
+            "abc",
+            0,
+            " X\n  Y\n",
+            RegisterKind::Linewise,
+            "abc\n X\n  Y",
+            (2, 0),
+        ),
+        (
+            "gp",
+            "abc\ndef",
+            0,
+            "X\nY",
+            RegisterKind::Blockwise { width: 2 },
+            "aX bc\ndY ef",
+            (1, 3),
+        ),
+    ] {
+        let mut e = editor(original);
+        e.set_cursor(Pos { line: 0, byte: col });
+        register(&mut e, '"', text, kind);
+        for c in cmd.chars() {
+            e.handle(Event::Key(Key::Char(c)));
+        }
+        assert_eq!(e.buffer().text(), expected, "{cmd} {kind:?}");
+        assert_eq!(e.cursor(), cursor, "{cmd} {kind:?}");
+        e.handle(Event::Key(Key::Char('u')));
+        assert_eq!(e.buffer().text(), original, "{cmd} {kind:?}");
+    }
+}
+
+#[test]
+fn indented_put_preserves_blank_lines_and_reuses_the_register() {
+    let mut e = editor("\tdst\ntail");
+    e.execute_ex("set noexpandtab tabstop=4");
+    let name = RegisterName::new('a').unwrap();
+    let original = rv_core::ByteText::from_bytes(b"\n  \xff\n    y");
+    e.set_register(
+        name,
+        Register {
+            text: original.clone(),
+            kind: RegisterKind::Charwise,
+        },
+    );
+    e.execute_ex("1iput a");
+    assert_eq!(
+        e.buffer().snapshot().byte_text().to_bytes(),
+        b"\tdst\n\n\t\xff\n\t  y\ntail"
+    );
+    assert_eq!(e.register(name).unwrap().text, original);
+}
+
+#[test]
+fn indented_put_keeps_the_mode_after_a_readonly_warning() {
+    let mut e = editor("head\n  dest\ntail");
+    e.execute_ex("set readonly expandtab");
+    register(&mut e, 'a', "x\n  y\n", RegisterKind::Linewise);
+    let effects = e.execute_ex("2iput a | 1delete");
+    let [Effect::WarnReadonly { request }] = effects.as_slice() else {
+        panic!("expected readonly warning, got {effects:?}");
+    };
+    assert_eq!(e.buffer().text(), "head\n  dest\ntail");
+    e.handle(Event::ReadonlyWarningDone {
+        request: *request,
+        interrupted: false,
+    });
+    assert_eq!(e.buffer().text(), "  dest\n  x\n    y\ntail");
+}
+
+#[test]
+fn advancing_put_preserves_dot_repeat_and_visual_replacement() {
+    let mut e = editor("abc\ndef");
+    register(&mut e, 'a', "X", RegisterKind::Charwise);
+    for c in "\"agp.".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    assert_eq!(e.buffer().text(), "aXbXc\ndef");
+    assert_eq!(e.cursor(), (0, 4));
+    for c in "j0vl\"agP".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    assert_eq!(e.buffer().text(), "aXbXc\nXf");
+    assert_eq!(e.cursor(), (1, 1));
+    e.handle(Event::Key(Key::Char('u')));
+    assert_eq!(e.buffer().text(), "aXbXc\ndef");
+}
+
+#[test]
+fn paste_variants_respect_unmodifiable_and_missing_register_errors() {
+    let mut e = editor("one\n  two");
+    e.execute_ex("2iput z | delete");
+    assert_eq!(e.message(), Some("E353: Nothing in register z"));
+    assert_eq!(e.buffer().text(), "one\n  two");
+    register(&mut e, '"', "X", RegisterKind::Charwise);
+    e.execute_ex("set nomodifiable");
+    for c in "gp".chars() {
+        e.handle(Event::Key(Key::Char(c)));
+    }
+    assert!(e.message().is_some_and(|message| message.contains("E21:")));
+    e.execute_ex("2iput");
+    assert!(e.message().is_some_and(|message| message.contains("E21:")));
+    assert_eq!(e.buffer().text(), "one\n  two");
+}

@@ -312,6 +312,11 @@ pub enum Command {
         register: Option<RegisterName>,
         count: Option<u32>,
     },
+    PutAndAdvance {
+        before: bool,
+        register: Option<RegisterName>,
+        count: Option<u32>,
+    },
     Repeat {
         count: Option<u32>,
     },
@@ -655,6 +660,12 @@ impl Parser {
                     } else {
                         Parse::Invalid
                     }
+                } else if matches!(c, 'p' | 'P') && self.operator.is_none() {
+                    Parse::Done(Command::PutAndAdvance {
+                        before: c == 'P',
+                        register: self.register,
+                        count: self.count(),
+                    })
                 } else if c == 'v' && self.operator.is_none() {
                     Parse::Done(Command::Reselect)
                 } else if c == 'i' && !visual && self.operator.is_none() {

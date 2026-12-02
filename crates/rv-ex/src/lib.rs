@@ -94,6 +94,7 @@ impl CommandDef {
                 | "enew"
                 | "read"
                 | "put"
+                | "iput"
                 | "global"
                 | "normal"
                 | "set"
@@ -173,6 +174,7 @@ impl CommandDef {
                     | "t"
                     | "yank"
                     | "put"
+                    | "iput"
                     | "substitute"
                     | "&"
                     | "~"
@@ -208,6 +210,7 @@ impl CommandDef {
                     | "t"
                     | "yank"
                     | "put"
+                    | "iput"
                     | "substitute"
                     | "&"
                     | "~"
@@ -308,6 +311,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("t", "t", Split),
     command!("yank", "y", Split),
     command!("put", "pu", Split),
+    command!("iput", "ip", Split),
     command!("substitute", "s", Substitute),
     command!("&", "&", Split),
     command!("~", "~", Split),
@@ -854,7 +858,7 @@ fn argument_end(
             });
     }
     let mut start = 0;
-    if definition.name == "put" && text.starts_with('"') {
+    if matches!(definition.name, "put" | "iput") && text.starts_with('"') {
         start = 1;
     }
     let has_filename = matches!(

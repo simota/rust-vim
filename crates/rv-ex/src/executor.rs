@@ -336,7 +336,7 @@ impl Executor {
             let line_operator = matches!(name, "delete" | "yank");
             let line_transfer = matches!(name, "move" | "copy" | "t");
             let is_mapping = mapping::handles(name);
-            let put = name == "put";
+            let put = matches!(name, "put" | "iput");
             let write = matches!(name, "write" | "wq");
             let write_all = command.command.is_write_all();
             let edit = name == "edit";
@@ -417,8 +417,10 @@ impl Executor {
             {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
-            if matches!(name, "delete" | "copy" | "t" | "move" | "read" | "put")
-                && crate::preliminary_command(input) == Some(name)
+            if matches!(
+                name,
+                "delete" | "copy" | "t" | "move" | "read" | "put" | "iput"
+            ) && crate::preliminary_command(input) == Some(name)
                 && let Err(error) = editor.ensure_modifiable()
             {
                 let suppress = silence == ExSilence::MessagesAndErrors;
@@ -489,6 +491,7 @@ impl Executor {
                             | "move"
                             | "undo"
                             | "put"
+                            | "iput"
                     ))
                 && crate::text_part(source, command.arguments).has_raw_bytes()
             {
@@ -856,6 +859,7 @@ impl Executor {
                         | "delete"
                         | "yank"
                         | "put"
+                        | "iput"
                         | "move"
                         | "copy"
                         | "t"
@@ -1657,8 +1661,11 @@ impl Executor {
                         ));
                     }
                     let old_count = editor.buffer().line_count();
-                    let result =
-                        editor.execute_ex_put(range.last, command.force, register, silence);
+                    let result = if name == "iput" {
+                        editor.execute_ex_indented_put(range.last, command.force, register, silence)
+                    } else {
+                        editor.execute_ex_put(range.last, command.force, register, silence)
+                    };
                     if let Some(report) = editor.ex_put_report(
                         editor.buffer().line_count().saturating_sub(old_count),
                         silence,

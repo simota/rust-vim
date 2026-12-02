@@ -1542,7 +1542,9 @@ impl Editor {
             self.cancel_change();
             return Vec::new();
         }
-        if matches!(command, Command::Put { .. }) && self.reject_unmodifiable_put() {
+        if matches!(command, Command::Put { .. } | Command::PutAndAdvance { .. })
+            && self.reject_unmodifiable_put()
+        {
             return Vec::new();
         }
         if let Some(effects) = self.defer_normal_readonly(command) {
@@ -1659,20 +1661,31 @@ impl Editor {
             } => return self.start_substitute_operator(command, force),
             Command::Put {
                 register, count, ..
-            } if matches!(self.mode, Mode::Visual { .. }) => {
-                self.visual_put(register, count.unwrap_or(1))
             }
+            | Command::PutAndAdvance {
+                register, count, ..
+            } if matches!(self.mode, Mode::Visual { .. }) => self.visual_put(
+                register,
+                count.unwrap_or(1),
+                matches!(command, Command::PutAndAdvance { .. }),
+            ),
             Command::Put {
                 before,
                 register,
                 count,
+            }
+            | Command::PutAndAdvance {
+                before,
+                register,
+                count,
             } => {
+                let advance = matches!(command, Command::PutAndAdvance { .. });
                 if let Some(clipboard) = register.and_then(crate::Clipboard::from_register) {
                     self.check_pcmark();
                     self.finish_change();
-                    return self.read_clipboard(clipboard, before, count.unwrap_or(1));
+                    return self.read_clipboard(clipboard, before, count.unwrap_or(1), advance);
                 }
-                self.put(before, count.unwrap_or(1), register);
+                self.put(before, count.unwrap_or(1), register, advance);
             }
             Command::EnterInsert { entry, count } => {
                 self.enter_insert(entry.key());
@@ -1782,7 +1795,7 @@ impl Editor {
         let line_count = self.buffer().line_count();
         let joined_through_last_line =
             matches!(command, Command::Join { .. }) && self.cursor().0 + 1 == line_count;
-        if !matches!(command, Command::Put { .. })
+        if !matches!(command, Command::Put { .. } | Command::PutAndAdvance { .. })
             && !joined_through_last_line
             && old_line_count != line_count
         {

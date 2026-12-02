@@ -223,6 +223,7 @@ inoremenu
 insert
 interface
 intro
+iput
 isearch
 isplit
 iunabbrev

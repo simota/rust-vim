@@ -7,8 +7,12 @@ use rv_core::{Pos, Transaction};
 
 /// Indent width of a line's leading blanks with `tabstop`.
 pub(crate) fn indent_width(text: &str, tabstop: usize) -> usize {
+    indent_width_chars(text.chars(), tabstop)
+}
+
+pub(crate) fn indent_width_chars(chars: impl Iterator<Item = char>, tabstop: usize) -> usize {
     let mut width = 0;
-    for c in text.chars() {
+    for c in chars {
         match c {
             ' ' => width += 1,
             '\t' => width += tabstop - width % tabstop,
@@ -727,7 +731,7 @@ impl Editor {
         }
     }
 
-    pub(super) fn visual_put(&mut self, register: Option<RegisterName>, count: u32) {
+    pub(super) fn visual_put(&mut self, register: Option<RegisterName>, count: u32, advance: bool) {
         let Some((first, _, kind)) = self.visual_bounds() else {
             return;
         };
@@ -750,7 +754,7 @@ impl Editor {
         };
         let Some(value) = self.register(name).map(std::borrow::Cow::into_owned) else {
             // do_put() still sets '[ and '] to the cursor before E353.
-            self.put(!after, count, Some(name));
+            self.put(!after, count, Some(name), advance);
             self.registers.restore(after_delete);
             self.reselect_put_text(kind);
             return;
@@ -766,7 +770,7 @@ impl Editor {
                         kind: RegisterKind::Linewise,
                     },
                 );
-                self.put(!after, count, Some(name));
+                self.put(!after, count, Some(name), advance);
             }
             (VisualKind::Character, RegisterKind::Linewise) => {
                 // Split the line at the cursor and put the lines in between.
@@ -801,9 +805,9 @@ impl Editor {
                     line: cursor.line,
                     byte: 0,
                 });
-                self.put(false, count, Some(name));
+                self.put(false, count, Some(name), advance);
             }
-            _ => self.put(!after, count, Some(name)),
+            _ => self.put(!after, count, Some(name), advance),
         }
         self.registers.restore(after_delete);
         self.reselect_put_text(kind);

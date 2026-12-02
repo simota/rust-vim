@@ -329,3 +329,14 @@ fn a_failed_read_clears_the_unnamed_alias_to_an_old_imported_value() {
     assert!(input(&mut editor, "p").is_empty());
     assert_eq!(editor.buffer().text(), "aNEWlpha\nbeta");
 }
+
+#[test]
+fn advancing_put_resumes_at_the_text_after_the_clipboard_value() {
+    let mut editor = Editor::with_text("abc".into());
+    let request = read(input(&mut editor, "\"+gpx"), Clipboard::Clipboard);
+    editor.handle(Event::ClipboardRead {
+        request,
+        result: Ok(value("界", RegisterKind::Charwise)),
+    });
+    assert_eq!(editor.buffer().text(), "a界c");
+}

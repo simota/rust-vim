@@ -103,6 +103,7 @@ impl Editor {
             | Command::Join { .. }
             | Command::SwapCase { .. }
             | Command::Put { .. }
+            | Command::PutAndAdvance { .. }
             | Command::Operate {
                 op:
                     Operator::Delete
@@ -223,6 +224,7 @@ impl Editor {
             | Command::SwapCase { count: old }
             | Command::Operate { count: old, .. }
             | Command::Put { count: old, .. }
+            | Command::PutAndAdvance { count: old, .. }
             | Command::Increment { count: old, .. }
             | Command::SearchIdent { count: old, .. }
             | Command::StartSearch { count: old, .. } => {
@@ -236,6 +238,7 @@ impl Editor {
         | Command::DeleteChar { register, .. }
         | Command::Operate { register, .. }
         | Command::Put { register, .. }
+        | Command::PutAndAdvance { register, .. }
         | Command::SearchIdent { register, .. }
         | Command::StartSearch { register, .. } = &mut command
             && let Some(name) = register
@@ -272,7 +275,9 @@ impl Editor {
             // Visual r and p are repeated over an area of the same size.
             self.replay_visual(shape);
             vec![Key::Char('r'), Key::from_native(replacement)]
-        } else if let (Command::Put { .. }, Some(shape)) = (command, visual) {
+        } else if let (Command::Put { .. } | Command::PutAndAdvance { .. }, Some(shape)) =
+            (command, visual)
+        {
             // Vim's nv_put runs the delete operator for Visual p, and only that
             // delete is recorded for redo: . deletes an area of the same size.
             self.replay_visual(shape);
@@ -340,6 +345,9 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
         | Command::Put {
             register, count, ..
         }
+        | Command::PutAndAdvance {
+            register, count, ..
+        }
         | Command::StartSearch {
             register, count, ..
         }
@@ -403,7 +411,12 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
         Command::Increment { subtract, .. } => text.push(if subtract { '\x18' } else { '\x01' }),
         Command::Join { spaces, .. } => text.push_str(if spaces { "J" } else { "gJ" }),
         Command::DeleteChar { .. } => text.push('x'),
-        Command::Put { before, .. } => text.push(if before { 'P' } else { 'p' }),
+        Command::Put { before, .. } | Command::PutAndAdvance { before, .. } => {
+            if matches!(command, Command::PutAndAdvance { .. }) {
+                text.push('g');
+            }
+            text.push(if before { 'P' } else { 'p' });
+        }
         Command::EnterInsert { entry, .. } => text.push(entry.key()),
         Command::Operate { op, target, .. } => {
             let (prefix, line_key) = match op {
