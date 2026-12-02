@@ -89,6 +89,26 @@ def boundary_cases():
              ['j]#', 'j2]#', 'j99]#', 'G2[#', 'G99[#', 'jd]#', 'jd]#.', 'jv]#y', 'Gd[#u']])
 
 
+def comment_cases():
+    cases = []
+    for text in ['a /*日*/ b /* a */ end', '/* unclosed', '/* a /* b */ c */',
+                 'a /*/ b /**/ c', '// /* ignored\ntext', ' /* a\n // b */\nend', '"/*" x "*/"']:
+        for keys in ['[/', '$[*', 'G$2[/', 'G$99[*', ']/', '2]*', '99]/', 'd]/', 'v]*d',
+                     'G$d[/', 'G$y[*', 'd]/.', 'd]/u']:
+            cases.append((text, keys))
+    return cases
+
+
+def section_cases():
+    cases = []
+    for text in ['single', 'top\n{\n  body\n}\nafter', 'a\n}\n  last', '{\n\n}', 'start\n\n.PP\n.SH header\nend',
+                 '  one\n\fpage\nbody\n  end', '{\n{\n}\n}\nlast', 'first\n{']:
+        for keys in [']]', '2]]', '9][', 'G[[', 'G[]', 'G2[[', 'j][', 'jy]]', 'jd]]',
+                     'jd][', 'Gd[[', 'Gd[]', 'jv]]d', 'Gv[[d', 'd]]u', 'd]].']:
+            cases.append((text, keys))
+    return cases
+
+
 def paragraph_cases():
     cases = []
     texts = [PROSE, 'a\nb\n\nc\nd', '\n\na\n\n', 'only one line', '.PP\na\n.SH x\nb\n.XX\nc',
@@ -299,6 +319,8 @@ GROUPS = {
     'word': word_cases,
     'percent': percent_cases,
     'boundary': boundary_cases,
+    'comment': comment_cases,
+    'section': section_cases,
     'paragraph': paragraph_cases,
     'screen': screen_cases,
     'ident': ident_cases,

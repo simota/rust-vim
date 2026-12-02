@@ -148,3 +148,69 @@ fn boundary_edits_use_character_and_line_ranges_and_undo() {
         assert_eq!(ed.buffer().text(), text);
     }
 }
+
+#[test]
+fn comment_boundaries_visit_previous_starts_and_next_ends() {
+    let text = "a /*日*/ b\n/* second */\nend";
+    for (seq, cursor) in [
+        ("]/", (0, 8)),
+        ("2]*", (1, 11)),
+        ("999]/", (1, 11)),
+        ("G[/", (1, 0)),
+        ("G2[*", (0, 2)),
+        ("G99[/", (0, 2)),
+        ("[/", (0, 0)),
+    ] {
+        let mut editor = Editor::with_text(text.into());
+        keys(&mut editor, seq);
+        assert_eq!(editor.cursor(), cursor, "{seq}");
+    }
+}
+
+#[test]
+fn comment_boundaries_edit_select_repeat_and_undo() {
+    for (seq, expected) in [
+        ("d]/", "/ b /*y*/"),
+        ("v]*d", " b /*y*/"),
+        ("d]/.", "/"),
+        ("G$d[/", "a /*x*/ b /"),
+    ] {
+        let mut editor = Editor::with_text("a /*x*/ b /*y*/".into());
+        keys(&mut editor, seq);
+        assert_eq!(editor.buffer().text(), expected, "{seq}");
+        keys(&mut editor, "u");
+        assert_eq!(
+            editor.buffer().text(),
+            if seq.ends_with('.') {
+                "/ b /*y*/"
+            } else {
+                "a /*x*/ b /*y*/"
+            }
+        );
+    }
+}
+
+#[test]
+fn section_motions_distinguish_openings_closings_and_document_sections() {
+    let text = "start\n{\n  body\n} end\nnext\n.PP\n.SH title\nmore\n{\nend";
+    for (seq, cursor) in [
+        ("3G]]", (6, 0)),
+        ("3G2]]", (8, 0)),
+        ("3G][", (3, 0)),
+        ("5G[[", (1, 0)),
+        ("5G[]", (3, 0)),
+        ("G99[[", (9, 0)),
+    ] {
+        let mut ed = Editor::with_text(text.into());
+        keys(&mut ed, seq);
+        assert_eq!(ed.cursor(), cursor, "{seq}");
+    }
+    let mut ed = Editor::with_text(text.into());
+    keys(&mut ed, "3Gd]]");
+    assert_eq!(
+        ed.buffer().text(),
+        "start\n{\nnext\n.PP\n.SH title\nmore\n{\nend"
+    );
+    keys(&mut ed, "u");
+    assert_eq!(ed.buffer().text(), text);
+}

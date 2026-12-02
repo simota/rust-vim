@@ -464,6 +464,24 @@ fn command_keys(command: Command, search: Option<&rv_core::ByteText>) -> Vec<Key
                     Motion::UnmatchedParen { forward: false } => "[(",
                     Motion::UnmatchedBrace { forward: true } => "]}",
                     Motion::UnmatchedBrace { forward: false } => "[{",
+                    Motion::Section {
+                        forward: true,
+                        closing: false,
+                    } => "]]",
+                    Motion::Section {
+                        forward: true,
+                        closing: true,
+                    } => "][",
+                    Motion::Section {
+                        forward: false,
+                        closing: false,
+                    } => "[[",
+                    Motion::Section {
+                        forward: false,
+                        closing: true,
+                    } => "[]",
+                    Motion::CommentBoundary { forward: true } => "]/",
+                    Motion::CommentBoundary { forward: false } => "[/",
                     Motion::ConditionalBoundary { forward: true } => "]#",
                     Motion::ConditionalBoundary { forward: false } => "[#",
                     Motion::WordEndBig => "E",

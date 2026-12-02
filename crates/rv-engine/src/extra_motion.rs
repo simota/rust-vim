@@ -31,6 +31,8 @@ impl Motion {
                 | Self::WordEndBackBig
                 | Self::UnmatchedParen { .. }
                 | Self::UnmatchedBrace { .. }
+                | Self::Section { .. }
+                | Self::CommentBoundary { .. }
                 | Self::ConditionalBoundary { .. }
                 | Self::MatchPair
                 | Self::Percent
@@ -148,16 +150,17 @@ pub(crate) fn starts_paragraph_line(first: Option<char>, rest: &str) -> bool {
         text.push(first);
         text.push_str(rest);
     }
-    starts_paragraph(&text)
+    starts_paragraph_or_section(&text, false)
 }
 
 /// Vim's `startPS(lnum, NUL, FALSE)` with the default 'paragraphs' and 'sections'.
-fn starts_paragraph(text: &str) -> bool {
+fn starts_paragraph_or_section(text: &str, section: bool) -> bool {
     const SECTIONS: &[u8] = b"SHNHH HUnhsh";
     const PARAGRAPHS: &[u8] = b"IPLPPPQPP TPHPLIPpLpItpplpipbp";
     let bytes = text.as_bytes();
     match bytes.first() {
-        None | Some(b'\x0c') => true,
+        None => !section,
+        Some(b'\x0c') => true,
         Some(b'.') => {
             let s = &bytes[1..];
             let in_macro = |option: &[u8]| {
@@ -170,14 +173,27 @@ fn starts_paragraph(text: &str) -> bool {
                             || ((m1 == 0 || m1 == b' ') && (s0 == 0 || s1 == 0 || s1 == b' ')))
                 })
             };
-            in_macro(SECTIONS) || in_macro(PARAGRAPHS)
+            in_macro(SECTIONS) || (!section && in_macro(PARAGRAPHS))
         }
         _ => false,
     }
 }
 
 /// Vim's `findpar()`: the destination and whether the motion became inclusive.
-fn paragraph(buffer: &Buffer, line: usize, forward: bool, count: u32) -> Option<(Pos, bool)> {
+pub(super) fn paragraph_or_section(
+    buffer: &Buffer,
+    line: usize,
+    motion: Motion,
+    count: u32,
+    operating: bool,
+) -> Option<(Pos, bool)> {
+    let section = matches!(motion, Motion::Section { .. });
+    let forward = matches!(
+        motion,
+        Motion::Section { forward: true, .. } | Motion::ParagraphForward
+    );
+    let closing = matches!(motion, Motion::Section { closing: true, .. });
+    let include_close = operating && section && forward && !closing;
     let last = buffer.line_count() - 1;
     let mut current = line;
     let mut remaining = count;
@@ -190,11 +206,18 @@ fn paragraph(buffer: &Buffer, line: usize, forward: bool, count: u32) -> Option<
             if !content.is_empty() {
                 skipped = true;
             }
-            // Only empty lines, form feeds and nroff macros start a paragraph.
-            let candidate =
-                content.is_empty() || matches!(content.chars().next(), Some('.' | '\x0c'));
-            if !first && skipped && candidate && starts_paragraph(&line_text(buffer, current)?) {
-                break;
+            if !first && skipped {
+                let boundary = match content.chars().next() {
+                    Some('{') => section && !closing,
+                    Some('}') => closing || include_close,
+                    Some('.') => starts_paragraph_or_section(&line_text(buffer, current)?, section),
+                    Some('\x0c') => true,
+                    None => !section,
+                    _ => false,
+                };
+                if boundary {
+                    break;
+                }
             }
             first = false;
             let next = if forward {
@@ -213,9 +236,19 @@ fn paragraph(buffer: &Buffer, line: usize, forward: bool, count: u32) -> Option<
             }
         }
     }
-    // findpar() checks only for the last line, not the direction: `{` in a
-    // one-line buffer also ends on the last character, inclusively.
-    if current == last {
+    if include_close && buffer.line_content(current)?.chars().next() == Some('}') {
+        if current == last {
+            return Some((
+                Pos {
+                    line: current,
+                    byte: 0,
+                },
+                false,
+            ));
+        }
+        current += 1;
+    }
+    if current == last && (!section || include_close) {
         let text = buffer.line_content(current)?;
         if !text.is_empty() {
             let byte = text.previous_boundary(text.len_bytes()).unwrap_or(0);
@@ -314,7 +347,11 @@ pub(super) fn find_match(
     let mut initc = '\0';
     let mut findc = '\0';
     let mut match_escaped = false;
-    if let Motion::ConditionalBoundary { forward } = motion {
+    let comment_motion = matches!(motion, Motion::CommentBoundary { .. });
+    if let Motion::CommentBoundary { forward } = motion {
+        backwards = !forward;
+        comment_dir = if forward { 1 } else { -1 };
+    } else if let Motion::ConditionalBoundary { forward } = motion {
         hash_dir = if forward { 1 } else { -1 };
     } else if let Motion::UnmatchedBrace { forward } | Motion::UnmatchedParen { forward } = motion {
         let (open, close) = if matches!(motion, Motion::UnmatchedBrace { .. }) {
@@ -449,11 +486,7 @@ pub(super) fn find_match(
         if backwards {
             if col == 0 {
                 if line == 0 {
-                    return if comment_dir < 0 && count > 0 {
-                        match_pos.map(|pos| (pos, false))
-                    } else {
-                        last
-                    };
+                    return match_pos.map(|pos| (pos, false)).or(last);
                 }
                 line -= 1;
                 linep = line_text(buffer, line)?;
@@ -482,13 +515,12 @@ pub(super) fn find_match(
         if comment_dir != 0 {
             if comment_dir > 0 {
                 if at(col) == b'*' && at(col + 1) == b'/' {
-                    return Some((
-                        Pos {
-                            line,
-                            byte: col + 1,
-                        },
-                        false,
-                    ));
+                    col += 1;
+                    last = Some((Pos { line, byte: col }, false));
+                    remaining -= 1;
+                    if remaining == 0 {
+                        return last;
+                    }
                 }
             } else {
                 if col == 0 {
@@ -499,24 +531,34 @@ pub(super) fn find_match(
                     && (col == 1 || at(col - 2) != b'*')
                     && col < comment_col
                 {
-                    count += 1;
                     match_pos = Some(Pos {
                         line,
                         byte: col - 1,
                     });
                 } else if at(col - 1) == b'*' && at(col) == b'/' {
-                    if count > 0 {
-                        return match_pos.map(|pos| (pos, false));
-                    } else if col > 1 && at(col - 2) == b'/' && col <= comment_col {
-                        return Some((
+                    if let Some(pos) = match_pos.take() {
+                        last = Some((pos, false));
+                        remaining -= 1;
+                        if remaining == 0 {
+                            return last;
+                        }
+                    }
+                    if col > 1 && at(col - 2) == b'/' && col <= comment_col {
+                        last = Some((
                             Pos {
                                 line,
                                 byte: col - 2,
                             },
                             false,
                         ));
+                        remaining -= 1;
+                        if remaining == 0 {
+                            return last;
+                        }
+                        col -= 2;
+                    } else if !comment_motion {
+                        return None;
                     }
-                    return None;
                 }
             }
             continue;
@@ -683,6 +725,7 @@ impl Editor {
         &mut self,
         motion: Motion,
         count: Option<u32>,
+        operating: bool,
     ) -> Option<Reached> {
         let pos = self.windows[self.active_window].cursor;
         let count1 = count.unwrap_or(1).max(1);
@@ -749,6 +792,7 @@ impl Editor {
             Motion::MatchPair
             | Motion::UnmatchedBrace { .. }
             | Motion::UnmatchedParen { .. }
+            | Motion::CommentBoundary { .. }
             | Motion::ConditionalBoundary { .. } => {
                 let (next, linewise) = find_match(self.buffer(), pos, motion, count1)?;
                 Some(Reached {
@@ -774,13 +818,12 @@ impl Editor {
                     jump: true,
                 })
             }
-            Motion::ParagraphForward | Motion::ParagraphBack => {
-                let (next, inclusive) = paragraph(
-                    self.buffer(),
-                    pos.line,
-                    motion == Motion::ParagraphForward,
-                    count1,
-                )?;
+            Motion::ParagraphForward | Motion::ParagraphBack | Motion::Section { .. } => {
+                let (mut next, inclusive) =
+                    paragraph_or_section(self.buffer(), pos.line, motion, count1, operating)?;
+                if !operating && matches!(motion, Motion::Section { .. }) {
+                    next = self.first_nonblank_of(next.line);
+                }
                 Some(Reached {
                     pos: next,
                     kind: if inclusive {
@@ -810,7 +853,7 @@ impl Editor {
 
     /// Moves the cursor with an extra motion outside an operator.
     pub(super) fn execute_extra_motion(&mut self, motion: Motion, count: Option<u32>) {
-        let Some(reached) = self.reach_extra_motion(motion, count) else {
+        let Some(reached) = self.reach_extra_motion(motion, count, false) else {
             self.flush_generated_input();
             return;
         };
@@ -844,7 +887,7 @@ impl Editor {
         register: Option<crate::RegisterName>,
     ) {
         let pos = self.windows[self.active_window].cursor;
-        let Some(reached) = self.reach_extra_motion(motion, count) else {
+        let Some(reached) = self.reach_extra_motion(motion, count, true) else {
             self.cancel_change();
             return;
         };

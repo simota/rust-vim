@@ -25,6 +25,17 @@ closing parenthesis, leaving it in place. In conditional compilation blocks,
 Operators use whole lines with these two motions, so `y]#` also copies the
 destination directive.
 
+To review C-style comments, use `[/` or `[*` for the previous `/*` and
+`]/` or `]*` for the next closing slash of `*/`. Counts work across lines.
+For example, `v]/y` copies from the cursor through the closing slash.
+
+For section navigation, `[[` and `]]` move backward and forward to section
+starts or opening braces in column one. `[]` and `][` use closing braces
+instead. Section boundaries include form feeds and standard nroff section
+macros such as `.SH`. From inside a function with its closing brace in column
+one, `d]]` can delete through the closing line when another line follows it.
+If the closing brace starts the final line, the motion stops before it.
+
 Set local marks with `ma` through `mz`. To revisit them in document order,
 use `` ]` `` and `` [` `` for the next and previous marked position, or `]'`
 and `['` for the first nonblank character of the next and previous marked line.

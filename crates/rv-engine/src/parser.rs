@@ -39,6 +39,13 @@ pub enum Motion {
     UnmatchedBrace {
         forward: bool,
     },
+    Section {
+        forward: bool,
+        closing: bool,
+    },
+    CommentBoundary {
+        forward: bool,
+    },
     ConditionalBoundary {
         forward: bool,
     },
@@ -534,6 +541,11 @@ impl Parser {
                 let motion = match (forward, c) {
                     (false, '(') | (true, ')') => Motion::UnmatchedParen { forward },
                     (false, '{') | (true, '}') => Motion::UnmatchedBrace { forward },
+                    (_, '[' | ']') => Motion::Section {
+                        forward,
+                        closing: forward != (c == ']'),
+                    },
+                    (_, '/' | '*') => Motion::CommentBoundary { forward },
                     (_, '#') => Motion::ConditionalBoundary { forward },
                     _ => return Parse::Invalid,
                 };

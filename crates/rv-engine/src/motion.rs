@@ -336,6 +336,8 @@ impl Editor {
             | Motion::WordEndBackBig
             | Motion::UnmatchedParen { .. }
             | Motion::UnmatchedBrace { .. }
+            | Motion::Section { .. }
+            | Motion::CommentBoundary { .. }
             | Motion::ConditionalBoundary { .. }
             | Motion::MatchPair
             | Motion::Percent

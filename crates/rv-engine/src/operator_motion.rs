@@ -96,8 +96,17 @@ pub(super) fn resolve_operator_motion_with_metrics(
         | Motion::ScreenTop
         | Motion::ScreenMiddle
         | Motion::ScreenBottom => return None,
+        Motion::Section { .. } => {
+            let (destination, inclusive) =
+                crate::extra_motion::paragraph_or_section(buffer, pos.line, motion, repeats, true)?;
+            next = destination;
+            if inclusive {
+                kind = MotionKind::Inclusive;
+            }
+        }
         Motion::UnmatchedParen { .. }
         | Motion::UnmatchedBrace { .. }
+        | Motion::CommentBoundary { .. }
         | Motion::ConditionalBoundary { .. } => {
             next = crate::extra_motion::find_match(buffer, pos, motion, repeats)?.0;
             kind = motion.kind();
