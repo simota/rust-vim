@@ -257,7 +257,7 @@ In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language serve
 | `:lspdefinition` | Jump to the definition; `Ctrl-O` returns |
 | `:lsphover` | Show information about the symbol under the cursor |
 
-In Insert mode, press `Ctrl-X Ctrl-O` to request language-server completion. Move through the candidates with `Ctrl-N`/`Ctrl-P` or the arrow keys, accept with `Ctrl-Y` or Enter, and dismiss with `Ctrl-E`. Plain-text completions can include additional edits such as imports.
+In Insert mode, press `Ctrl-X Ctrl-O` to request language-server completion. Type more of the identifier or use Backspace to update the candidates. Move through the candidates with `Ctrl-N`/`Ctrl-P` or the arrow keys, accept with `Ctrl-Y` or Enter, and dismiss with `Ctrl-E`. Plain-text completions can include additional edits such as imports.
 
 [examples/init.vim](examples/init.vim) maps these to `<Space>` keys. `scripts/pty-lsp-rust-analyzer.py` checks them end to end against an installed rust-analyzer.
 

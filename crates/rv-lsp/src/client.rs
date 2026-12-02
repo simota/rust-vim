@@ -346,15 +346,19 @@ impl Client {
         }) {
             return Vec::new();
         }
-        if previous.is_some() {
-            self.pending
-                .retain(|_, request| request.uri != document.uri);
-        }
+        let already_tracked = previous.is_some();
         let update = match (&self.phase, previous) {
             (Phase::Ready(ready), Some(old)) => did_change(*ready, old, &document),
             (Phase::Ready(ready), None) if ready.open_close => did_open(&document),
             _ => None,
         };
+        let mut actions = Vec::new();
+        if already_tracked {
+            actions.extend(self.cancel_completion(Some(&document.uri)));
+            self.pending
+                .retain(|_, request| request.uri != document.uri);
+        }
+        actions.extend(update);
         let sent = self.sent.entry(document.uri.clone()).or_default();
         if sent
             .back()
@@ -366,12 +370,11 @@ impl Client {
         if sent.len() > RETAINED_VERSIONS {
             sent.pop_front();
         }
-        if previous.is_none() {
+        if !already_tracked {
             self.seen.remove(&document.uri);
             self.on_disk
                 .insert(document.uri.clone(), document.snapshot.clone());
         }
-        let mut actions: Vec<_> = update.into_iter().collect();
         // Diagnostics published while the document was closed refer to the
         // text the server read itself, which is what the editor just loaded.
         if let (Phase::Ready(ready), Some(raw)) =
@@ -539,6 +542,18 @@ impl Client {
         None
     }
 
+    fn cancel_completion(&mut self, uri: Option<&str>) -> Option<Action> {
+        let id = self.pending.iter().find_map(|(&id, pending)| {
+            (pending.kind == PendingKind::Completion && uri.is_none_or(|uri| pending.uri == uri))
+                .then_some(id)
+        })?;
+        self.pending.remove(&id);
+        Some(Action::Send(notification(
+            "$/cancelRequest",
+            json!({ "id": id }),
+        )))
+    }
+
     fn position_request(
         &mut self,
         ready: Ready,
@@ -555,8 +570,7 @@ impl Client {
             return actions;
         }
         if kind == PendingKind::Completion {
-            self.pending
-                .retain(|_, pending| pending.kind != PendingKind::Completion);
+            actions.extend(self.cancel_completion(None));
             if !ready.completion {
                 actions.push(Action::Event(LspMessage::Completion {
                     request,

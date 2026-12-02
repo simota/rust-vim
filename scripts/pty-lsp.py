@@ -37,7 +37,7 @@ def response(request, value):
     sys.stdout.buffer.flush()
 
 pending = None
-pending_completion = None
+completions = []
 while True:
     headers = {}
     while (line := sys.stdin.buffer.readline()) != b'\r\n':
@@ -62,24 +62,26 @@ while True:
     elif method == 'textDocument/didChange' and pending is not None:
         response(pending, {"contents": {"kind":"plaintext","value":"STALE-RESPONSE"}})
     elif method == 'textDocument/completion':
-        if pending_completion is None:
-            pending_completion = message
-        else:
-            response(pending_completion, [{"label": "OBSOLETE-CANDIDATE"}])
+        completions.append(message)
+        if len(completions) in (2, 4):
+            response(completions[-2], [{"label": "OBSOLETE-CANDIDATE"}])
             def position(column):
                 return dict(line=0, character=column)
             start = position(4 if encoding == 'utf-8' else 2)
             end = message['params']['position']
-            response(message, dict(isIncomplete=False, items=[
-                dict(label='choose namespace', sortText='02', textEdit=dict(
-                    insert=dict(start=start, end=end),
-                    replace=dict(start=start, end=position(end['character'] + 1)),
-                    newText='namespace'),
-                    additionalTextEdits=[dict(range=dict(start=position(0), end=position(0)),
-                                              newText='use helpers;\n')]),
-                dict(label='nameLong', sortText='01', insertText='name_long'),
-                dict(label='unsupported snippet', insertText='$1', insertTextFormat=2),
-            ]))
+            label = 'choose namespace' if len(completions) == 2 else 'refined result'
+            items = [dict(label=label, sortText='02', textEdit=dict(
+                insert=dict(start=start, end=end),
+                replace=dict(start=start, end=position(end['character'] + 1)),
+                newText='namespace'),
+                additionalTextEdits=[dict(range=dict(start=position(0), end=position(0)),
+                                          newText='use helpers;\n')])]
+            if len(completions) == 2:
+                items += [
+                    dict(label='nameLong', sortText='01', insertText='name_long'),
+                    dict(label='unsupported snippet', insertText='$1', insertTextFormat=2),
+                ]
+            response(message, dict(isIncomplete=False, items=items))
     elif method == 'shutdown':
         response(message, None)
     elif method == 'exit':
@@ -140,9 +142,13 @@ def check(encoding):
             os.write(master, b'\x1b$i\x18\x0f')
             until(lambda: b'choose namespace' in ANSI.sub(b'', output))
             assert b'nameLong' in ANSI.sub(b'', output)
-            assert b'OBSOLETE-CANDIDATE' not in ANSI.sub(b'', output)
             assert b'unsupported snippet' not in ANSI.sub(b'', output)
-            os.write(master, b'\x0e\r\x1b:wq\r')
+            os.write(master, b's')
+            until(lambda: count('textDocument/completion') == 3)
+            os.write(master, b'p')
+            until(lambda: b'refined result' in ANSI.sub(b'', output))
+            assert b'OBSOLETE-CANDIDATE' not in ANSI.sub(b'', output)
+            os.write(master, b'\r\x1b:wq\r')
             assert wait_for_exit(child, master, output, timeout=10) == 0
             assert termios.tcgetattr(slave) == before
             assert source.read_bytes() == 'use helpers;\n😀namespace!\n'.encode()
@@ -153,11 +159,14 @@ def check(encoding):
             assert positions == ([4, 4] if encoding == 'utf-8' else [2, 2]), positions
             changes = [m for m in sent if m['method'] == 'textDocument/didChange']
             assert changes[0]['params']['contentChanges'][0]['text'] == '😀name!'
-            completion = [m['params'] for m in sent if m['method'] == 'textDocument/completion']
+            requests = [m for m in sent if m['method'] == 'textDocument/completion']
+            completion = [m['params'] for m in requests]
             assert [p['position']['character'] for p in completion] == (
-                [8, 8] if encoding == 'utf-8' else [6, 6]
+                [8, 8, 9, 10] if encoding == 'utf-8' else [6, 6, 7, 8]
             ), completion
             assert all(p['context'] == {'triggerKind': 1} for p in completion)
+            cancels = [m['params']['id'] for m in sent if m['method'] == '$/cancelRequest']
+            assert cancels == [requests[0]['id'], requests[2]['id']], cancels
             assert [m['method'] for m in sent[-3:]] == ['textDocument/didClose', 'shutdown', 'exit']
         finally:
             if child.poll() is None:

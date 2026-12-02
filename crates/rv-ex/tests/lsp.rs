@@ -91,8 +91,11 @@ fn tracked_version(effects: &[Effect]) -> Option<u64> {
 
 fn request_completion(editor: &mut Editor, expected: Pos) -> (u64, String, u64) {
     keys(editor, "\x18");
-    editor
-        .handle(Event::Key(Key::Char('\x0f')))
+    completion_request(editor.handle(Event::Key(Key::Char('\x0f'))), expected)
+}
+
+fn completion_request(effects: Vec<Effect>, expected: Pos) -> (u64, String, u64) {
+    effects
         .into_iter()
         .find_map(|effect| match effect {
             Effect::Lsp(LspRequest::Completion {
@@ -224,6 +227,50 @@ fn cancelling_a_pending_completion_does_not_copy_text_from_below() {
     );
     assert!(editor.insert_completion_menu().is_none());
     assert_eq!(editor.buffer().text(), "fo\nabcde\n");
+}
+
+#[test]
+fn editing_the_prefix_refreshes_completion_through_an_empty_result() {
+    let mut editor = loaded_editor("/work/main.rs", "😀 f\n");
+    keys(&mut editor, "A");
+    let initial = request_completion(&mut editor, Pos { line: 0, byte: 6 });
+    let candidate = |label: &str| LspCompletionItem {
+        label: label.into(),
+        text: label.into(),
+        range: None,
+        additional_edits: Vec::new(),
+    };
+    complete(
+        &mut editor,
+        initial,
+        Ok(vec![candidate("file"), candidate("format")]),
+    );
+    editor.handle(Event::Key(Key::Down));
+    assert_eq!(editor.insert_completion_menu().unwrap().selected, Some(1));
+    let older = completion_request(
+        editor.handle(Event::Key(Key::Char('o'))),
+        Pos { line: 0, byte: 7 },
+    );
+    let latest = completion_request(
+        editor.handle(Event::Key(Key::Char('x'))),
+        Pos { line: 0, byte: 8 },
+    );
+    assert_eq!(editor.buffer().text(), "😀 fox\n");
+    complete(&mut editor, older, Ok(vec![candidate("obsolete")]));
+    assert!(editor.insert_completion_menu().is_none());
+    complete(&mut editor, latest, Ok(Vec::new()));
+    assert!(editor.insert_completion_menu().is_none());
+
+    let corrected = completion_request(
+        editor.handle(Event::Key(Key::Backspace)),
+        Pos { line: 0, byte: 7 },
+    );
+    complete(&mut editor, corrected, Ok(vec![candidate("format")]));
+    assert_eq!(editor.insert_completion_menu().unwrap().items, ["format"]);
+    keys(&mut editor, "\x19\x1b");
+    assert_eq!(editor.buffer().text(), "😀 format\n");
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "😀 f\n");
 }
 
 #[test]

@@ -9,6 +9,7 @@ use std::{cmp::Reverse, ops::Range};
 pub(super) enum State {
     Prefix,
     Waiting { request: u64, origin: Origin },
+    Empty(Origin),
     Menu(Menu),
 }
 
@@ -43,6 +44,10 @@ struct Candidate {
     primary: usize,
 }
 
+fn is_prefix_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || crate::is_composing(c)
+}
+
 impl Editor {
     pub(crate) fn clear_lsp_completion(&mut self) {
         self.lsp.completion = None;
@@ -67,43 +72,75 @@ impl Editor {
         {
             return None;
         }
-        let input = match input.merge_character_modifier().unwrap_or(input) {
+        let key = match input.merge_character_modifier().unwrap_or(input) {
             Key::Control(c) if c.is_ascii_control() => Key::Char(c),
             key => key,
         };
-        if input == Key::Char('\x18') {
+        if key == Key::Char('\x18') {
             self.terminal_insert_run = 0;
             self.insert_completion = None;
             self.lsp.completion = Some(State::Prefix);
             return Some(Vec::new());
         }
-        match self.lsp.completion.take()? {
-            State::Prefix if input == Key::Char('\x0f') => Some(self.request_lsp_completion()),
-            State::Waiting { .. } if input == Key::Char('\x05') => Some(Vec::new()),
-            State::Menu(mut menu) if menu.origin.is_current(self) => {
-                match input {
-                    Key::Down | Key::Char('\x0e') => {
-                        menu.selected = (menu.selected + 1) % menu.candidates.len();
-                    }
-                    Key::Up | Key::Char('\x10') => {
-                        menu.selected = menu
-                            .selected
-                            .checked_sub(1)
-                            .unwrap_or(menu.candidates.len() - 1);
-                    }
-                    Key::Enter | Key::Char('\r' | '\x19') => {
-                        let candidate = menu.candidates.swap_remove(menu.selected);
-                        self.apply_lsp_completion(menu.origin, candidate);
-                        return Some(Vec::new());
-                    }
-                    Key::Char('\x05') => return Some(Vec::new()),
-                    _ => return None,
-                }
-                self.lsp.completion = Some(State::Menu(menu));
-                Some(Vec::new())
+        let state = self.lsp.completion.take()?;
+        let origin = match &state {
+            State::Prefix => {
+                return (key == Key::Char('\x0f')).then(|| self.request_lsp_completion());
             }
-            _ => None,
+            State::Waiting { origin, .. } | State::Empty(origin) => origin,
+            State::Menu(menu) => &menu.origin,
+        };
+        if !origin.is_current(self) {
+            return None;
         }
+        if key == Key::Char('\x05') {
+            return Some(Vec::new());
+        }
+        let edits_prefix = match key {
+            Key::Backspace | Key::Char('\x08') => true,
+            Key::Char(c) => is_prefix_char(c),
+            Key::Native(c) => c.as_char().is_some_and(is_prefix_char),
+            _ => false,
+        };
+        if edits_prefix {
+            self.insert_key(input);
+            let window = &self.windows[self.active_window];
+            if self.mode == Mode::Insert
+                && self.active_window == origin.window
+                && window.buffer == origin.buffer
+                && window.cursor.line == origin.position.line
+            {
+                if self.buffer().version() != origin.snapshot.version() {
+                    return Some(self.request_lsp_completion());
+                }
+                if window.cursor == origin.position {
+                    self.lsp.completion = Some(state);
+                }
+            }
+            return Some(Vec::new());
+        }
+        let State::Menu(mut menu) = state else {
+            return None;
+        };
+        match key {
+            Key::Down | Key::Char('\x0e') => {
+                menu.selected = (menu.selected + 1) % menu.candidates.len();
+            }
+            Key::Up | Key::Char('\x10') => {
+                menu.selected = menu
+                    .selected
+                    .checked_sub(1)
+                    .unwrap_or(menu.candidates.len() - 1);
+            }
+            Key::Enter | Key::Char('\r' | '\x19') => {
+                let candidate = menu.candidates.swap_remove(menu.selected);
+                self.apply_lsp_completion(menu.origin, candidate);
+                return Some(Vec::new());
+            }
+            _ => return None,
+        }
+        self.lsp.completion = Some(State::Menu(menu));
+        Some(Vec::new())
     }
 
     fn request_lsp_completion(&mut self) -> Vec<Effect> {
@@ -158,8 +195,7 @@ impl Editor {
         let Some(before) = line.get(..pos.byte) else {
             return;
         };
-        let prefix = before
-            .trim_end_matches(|c: char| c.is_alphanumeric() || c == '_' || crate::is_composing(c));
+        let prefix = before.trim_end_matches(is_prefix_char);
         let fallback = Pos {
             byte: prefix.len(),
             ..pos
@@ -174,6 +210,7 @@ impl Editor {
             .unzip();
         if candidates.is_empty() {
             self.report_text_cursor_message("LSP: 補完候補がありません".into());
+            self.lsp.completion = Some(State::Empty(origin));
         } else {
             self.lsp.completion = Some(State::Menu(Menu {
                 origin,
