@@ -27,10 +27,11 @@ struct Segment {
 #[derive(Default)]
 pub(super) struct InputQueue(VecDeque<Segment>, Vec<(u64, usize)>);
 impl InputQueue {
-    pub(super) fn has_ex_batch(&self) -> bool {
-        self.0
-            .iter()
-            .any(|segment| matches!(segment.action, Some(InputAction::ExBatch(_))))
+    pub(super) fn innermost_ex_batch(&self) -> Option<&crate::ex_batch::ExBatch> {
+        self.0.iter().find_map(|segment| match &segment.action {
+            Some(InputAction::ExBatch(batch)) => Some(batch.as_ref()),
+            _ => None,
+        })
     }
 
     pub(super) fn has_ex_continuation(&self) -> bool {

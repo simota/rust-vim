@@ -8,21 +8,36 @@ use std::{collections::VecDeque, ops::RangeInclusive, path::PathBuf, rc::Rc};
 pub enum ExBatchKind {
     Arguments,
     Buffers,
+    Windows,
+    Tabs,
 }
 
 enum Target {
     Argument { index: usize, path: PathBuf },
     Buffer(BufferId),
+    Window(WindowId),
+    Tab { index: usize, identity: u64 },
+}
+
+enum BatchContext {
+    Window(WindowId),
+    Tab(u64),
 }
 
 pub(super) struct ExBatch {
     targets: VecDeque<Target>,
     ready: Option<BufferId>,
     command: Rc<ByteText>,
-    origin: WindowId,
+    context: BatchContext,
     input: Option<QueuedKey>,
     force: bool,
     silence: ExSilence,
+}
+
+impl ExBatch {
+    fn allows_child(&self, kind: ExBatchKind) -> bool {
+        matches!(self.context, BatchContext::Tab(_)) && kind == ExBatchKind::Windows
+    }
 }
 
 impl Editor {
@@ -34,7 +49,12 @@ impl Editor {
         force: bool,
         silence: ExSilence,
     ) -> Result<Vec<Effect>, String> {
-        if self.global_is_active() || self.input.has_ex_batch() {
+        if self.global_is_active()
+            || self
+                .input
+                .innermost_ex_batch()
+                .is_some_and(|parent| !parent.allows_child(kind))
+        {
             return Err("E147: Cannot do a batch command inside another batch or :global".into());
         }
 
@@ -48,6 +68,23 @@ impl Editor {
                 .map(|(index, path)| Target::Argument {
                     index,
                     path: path.clone(),
+                })
+                .collect(),
+            ExBatchKind::Windows => self
+                .window_areas()
+                .into_iter()
+                .enumerate()
+                .filter(|(index, _)| range.contains(&(index + 1)))
+                .map(|(_, area)| Target::Window(area.window))
+                .collect(),
+            ExBatchKind::Tabs => self
+                .tabs
+                .iter()
+                .enumerate()
+                .filter(|(index, _)| range.contains(&(index + 1)))
+                .map(|(index, page)| Target::Tab {
+                    index,
+                    identity: page.identity,
                 })
                 .collect(),
             ExBatchKind::Buffers => {
@@ -69,7 +106,11 @@ impl Editor {
             targets,
             ready: None,
             command: Rc::new(command),
-            origin: self.active_window_id(),
+            context: if kind == ExBatchKind::Tabs {
+                BatchContext::Tab(self.tabs[self.active_tab].identity)
+            } else {
+                BatchContext::Window(self.active_window_id())
+            },
             input: self.current_input,
             force,
             silence,
@@ -110,8 +151,14 @@ impl Editor {
         if batch.ready.is_none() && batch.targets.is_empty() {
             return Ok(None);
         }
-        if self.active_window_id() != batch.origin {
-            return Err("Batch stopped because the active window changed".into());
+        match batch.context {
+            BatchContext::Window(window) if self.active_window_id() != window => {
+                return Err("Batch stopped because the active window changed".into());
+            }
+            BatchContext::Tab(tab) if self.tabs[self.active_tab].identity != tab => {
+                return Err("Batch stopped because the active tab changed".into());
+            }
+            _ => {}
         }
         self.current_input = batch.input;
         if let Some(target) = batch.ready.take() {
@@ -123,6 +170,22 @@ impl Editor {
 
         let (target, index) = loop {
             match batch.targets.pop_front() {
+                Some(Target::Window(window)) => {
+                    if !self.layout().contains(window) {
+                        return Err("Batch stopped because the window layout changed".into());
+                    }
+                    self.focus_layout_window(window);
+                    batch.context = BatchContext::Window(window);
+                    return Ok(Some(ExBatchStep::Run));
+                }
+                Some(Target::Tab { index, identity }) => {
+                    if self.tabs.get(index).map(|page| page.identity) != Some(identity) {
+                        return Err("Batch stopped because the tab list changed".into());
+                    }
+                    self.select_tab(index)?;
+                    batch.context = BatchContext::Tab(identity);
+                    return Ok(Some(ExBatchStep::Run));
+                }
                 Some(Target::Argument { index, path }) => {
                     if self.argument_list().get(index) != Some(&path) {
                         return Err("Batch stopped because the argument list changed".into());

@@ -70,7 +70,7 @@ impl CommandDef {
     }
 
     fn is_batch(&self) -> bool {
-        matches!(self.name, "argdo" | "bufdo")
+        matches!(self.name, "argdo" | "bufdo" | "windo" | "tabdo")
     }
 
     fn is_buffer_add(&self) -> bool {
@@ -83,7 +83,7 @@ impl CommandDef {
 
     /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
     pub fn accepts_bang(&self) -> bool {
-        if self.is_argument_navigation() || self.is_batch() {
+        if self.is_argument_navigation() || matches!(self.name, "argdo" | "bufdo") {
             return true;
         }
         matches!(
@@ -364,6 +364,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("balt", "balt", Split),
     command!("split", "sp", Split),
     command!("vsplit", "vs", Split),
+    command!("windo", "wind", Keep, literal),
+    command!("tabdo", "tabd", Keep, literal),
     command!("wincmd", "winc", Split),
     command!("tabnew", "tabnew", Split),
     command!("tabnext", "tabn", Split),

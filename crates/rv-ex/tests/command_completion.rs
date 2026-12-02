@@ -27,6 +27,8 @@ fn command_names_complete_after_ranges_bars_and_delimited_substitutions() {
 fn batch_body_completion_preserves_the_range_and_command_chain() {
     for (prefix, expected) in [
         ("argdo wr", "argdo write"),
+        ("wind set exp", "wind set expandtab"),
+        ("2tabd set nu | wr", "2tabd set nu | write"),
         ("2,4bufdo! set exp", "2,4bufdo! set expandtab"),
         ("silent argdo set nu | wr", "silent argdo set nu | write"),
     ] {

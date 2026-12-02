@@ -10,7 +10,7 @@ pub enum Layout {
 }
 
 pub(super) struct TabPage {
-    identity: u64,
+    pub(super) identity: u64,
     pub(super) layout: Layout,
     pub(super) window: WindowId,
     size_preference: WindowId,
@@ -686,11 +686,15 @@ impl Editor {
                 area.window
             }
         };
+        self.focus_layout_window(target);
+        true
+    }
+
+    pub(super) fn focus_layout_window(&mut self, target: WindowId) {
         if target != self.active_window {
             self.activate_layout_window(target);
             self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
         }
-        true
     }
 
     pub fn reorder_window(

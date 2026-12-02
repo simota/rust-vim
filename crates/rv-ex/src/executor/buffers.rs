@@ -216,22 +216,39 @@ pub(super) fn execute_batch(
     if command.arguments.is_empty() {
         return Err("E471: Argument required".into());
     }
-    let (kind, last, mut current) = if command.command.name == "argdo" {
-        let len = editor.argument_list().len();
-        (
-            ExBatchKind::Arguments,
-            len,
-            (editor.argument_index() + 1).min(len) as i64,
-        )
-    } else {
-        let current = editor
-            .ex_filename_buffer('%')
-            .and_then(|id| editor.buffer_number(id));
-        (
-            ExBatchKind::Buffers,
-            editor.highest_buffer_number() as usize,
-            i64::from(current.expect("current buffer number")),
-        )
+    let (kind, last, mut current) = match command.command.name {
+        "argdo" => {
+            let len = editor.argument_list().len();
+            (
+                ExBatchKind::Arguments,
+                len,
+                (editor.argument_index() + 1).min(len) as i64,
+            )
+        }
+        "bufdo" => {
+            let current = editor
+                .ex_filename_buffer('%')
+                .and_then(|id| editor.buffer_number(id));
+            (
+                ExBatchKind::Buffers,
+                editor.highest_buffer_number() as usize,
+                i64::from(current.expect("current buffer number")),
+            )
+        }
+        "windo" => {
+            let windows = editor.window_areas();
+            let current = windows
+                .iter()
+                .position(|area| area.window == editor.active_window_id())
+                .expect("active window in layout");
+            (ExBatchKind::Windows, windows.len(), (current + 1) as i64)
+        }
+        "tabdo" => (
+            ExBatchKind::Tabs,
+            editor.tab_count(),
+            (editor.active_tab_index() + 1) as i64,
+        ),
+        _ => unreachable!("batch command"),
     };
     let empty_arguments = kind == ExBatchKind::Arguments && last == 0;
     if empty_arguments && command.range == RangeSpec::Default {

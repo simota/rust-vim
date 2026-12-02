@@ -20,6 +20,16 @@ VIM = os.environ.get('RV_REFERENCE_VIM') or shutil.which('vim')
 OUTPUT = Path(os.environ.get('RV_WINDOW_NAV_OBSERVATIONS', ROOT / 'target/pty-window-navigation.json'))
 SOURCE = b'alpha\n  beta\ncharlie\n  delta\ndelta again\n'
 CASES = {
+    'window-batch': (
+        (b':split\r', (0, 0)),
+        (b':windo setlocal number | 3\r', (4, 14)),
+        (b':1wincmd w\r', (4, 2)),
+    ),
+    'tab-window-batch': (
+        (b':tabnew source\r', (0, 1)),
+        (b':tabdo windo setlocal number | 3\r', (4, 3)),
+        (b':tabfirst\r', (4, 3)),
+    ),
     'shared-mark': (
         (b'2G$', (5, 1)),
         (b':split\r', (5, 1)),

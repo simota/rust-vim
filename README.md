@@ -211,6 +211,20 @@ navigation rules. Errors and Ctrl-C stop the remaining work. Earlier edits
 and successful writes stay in place, and each buffer has its own undo history.
 An argument batch expects its pending argument positions to stay intact.
 
+### Applying a command across windows and tabs
+
+Use `:windo setlocal number` to show line numbers in every split of the
+current tab, including splits that share a buffer. Use `:2,$windo` followed
+by a command to skip the first window. Window numbers follow the order of
+`Ctrl-W w`.
+
+Use `:tabdo update` to save the current window's buffer in each tab, or
+`:tabdo windo setlocal number | setlocal cursorline` to apply both settings
+in every window of every tab. A range on `:tabdo` selects tab numbers.
+The last visited window stays active. An error or Ctrl-C stops the batch
+and preserves completed work. Keep the window and tab layout stable during
+iteration.
+
 ### Searching a project and fixing build errors
 
 The quickfix list holds file locations read from the output of a program. `:grep` and `:make` run `grepprg` and `makeprg` through the shell, show the output, and after you press Enter jump to the first location. Each output line is read with `grepformat` or `errorformat`, which use Vim's syntax and defaults, so formats written for Vim work unchanged.

@@ -1435,3 +1435,93 @@ fn batch_argument_and_buffer_addresses_use_their_own_domains() {
     assert!(run_batch(&mut editor, "0argdo delete").is_empty());
     assert_eq!(editor.buffer().text(), "  two\nthree");
 }
+
+#[test]
+fn windo_runs_a_chain_at_each_selected_window_even_when_buffers_are_shared() {
+    let mut editor = new_editor();
+    let other_tab = editor.active_window_id();
+    for cmd in ["tabnew", "split", "vsplit"] {
+        editor.execute_ex(cmd);
+    }
+    let windows = editor.window_areas();
+    assert_eq!(windows.len(), 3);
+    assert!(run_batch(&mut editor, "2,$wind setlocal cursorline | setlocal number").is_empty());
+    assert_eq!(editor.active_window_id(), windows[2].window);
+    assert!(!editor.window_cursorline_enabled(other_tab));
+    assert!(!editor.window_cursorline_enabled(windows[0].window));
+    for area in &windows[1..] {
+        assert!(editor.window_cursorline_enabled(area.window));
+    }
+    assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
+}
+
+#[test]
+fn tabdo_visits_only_the_selected_window_of_each_page() {
+    let mut editor = new_editor();
+    editor.execute_ex("split");
+    let first = editor.active_window_id();
+    let inactive = editor.window_areas()[1].window;
+    editor.execute_ex("tabnew");
+    let second = editor.active_window_id();
+    editor.execute_ex("tabnew");
+    let third = editor.active_window_id();
+    assert!(run_batch(&mut editor, "1,2tabd setlocal cursorline").is_empty());
+    assert_eq!(editor.active_window_id(), second);
+    for window in [first, second] {
+        assert!(editor.window_cursorline_enabled(window));
+    }
+    for window in [inactive, third] {
+        assert!(!editor.window_cursorline_enabled(window));
+    }
+}
+
+#[test]
+fn windo_stops_at_the_window_with_the_error() {
+    let mut editor = new_editor();
+    editor.execute_ex("split");
+    let windows = editor.window_areas();
+    run_batch(&mut editor, "windo setlocal cursorline | badcommand");
+    assert!(editor.window_cursorline_enabled(windows[0].window));
+    assert!(!editor.window_cursorline_enabled(windows[1].window));
+    assert_eq!(editor.active_window_id(), windows[0].window);
+}
+
+#[test]
+fn tabdo_windo_visits_every_split_and_can_be_retried_after_a_body_error() {
+    let mut editor = new_editor();
+    editor.execute_ex("split");
+    let mut windows = editor.window_areas();
+    editor.execute_ex("tabnew");
+    editor.execute_ex("vsplit");
+    windows.extend(editor.window_areas());
+    run_batch(&mut editor, "tabdo windo setlocal cursorline | badcommand");
+    assert!(editor.window_cursorline_enabled(windows[0].window));
+    for area in &windows[1..] {
+        assert!(!editor.window_cursorline_enabled(area.window));
+    }
+    run_batch(&mut editor, "tabdo windo setlocal cursorline");
+    for area in &windows {
+        assert!(editor.window_cursorline_enabled(area.window));
+    }
+    assert_eq!(editor.active_window_id(), windows.last().unwrap().window);
+}
+
+#[test]
+fn tabdo_waits_for_a_save_and_stops_in_the_unsaved_tab_on_failure() {
+    let mut editor = new_editor();
+    let effects = editor.execute_ex("tabnew second");
+    load(&mut editor, effects, "second");
+    let effects = run_batch(&mut editor, "tabdo %s/one/done/ | update");
+    let (request, _) = save_request(&effects, "first", "done\n");
+    let effects = editor.handle(Event::FileSaved {
+        request,
+        result: Err(IoError("disk full".into())),
+    });
+    assert!(continue_batch(&mut editor, effects).is_empty());
+    assert_eq!(editor.active_tab_index(), 0);
+    assert!(editor.is_modified());
+    assert!(editor.message().unwrap().contains("disk full"));
+    editor.execute_ex("tabnext");
+    assert_eq!(editor.buffer().text(), "one\n  two\nthree");
+    assert!(!editor.is_modified());
+}
