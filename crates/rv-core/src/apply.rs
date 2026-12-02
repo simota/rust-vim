@@ -598,6 +598,12 @@ impl Buffer {
                 self.line_changes = Some(later);
             }
             self.anchor.record(later);
+            if later.line_delta != 0
+                && !matches!(tx.mark_policy, MarkPolicy::Reload { .. })
+                && let Some(ordered) = &mut self.structural_changes
+            {
+                ordered.push(later);
+            }
         }
         self.last_change = last_change;
         self.marks = marks;

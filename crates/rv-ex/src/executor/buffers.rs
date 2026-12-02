@@ -216,7 +216,14 @@ pub(super) fn execute_batch(
     if command.arguments.is_empty() {
         return Err("E471: Argument required".into());
     }
-    let (kind, last, mut current) = match command.command.name {
+    let body = crate::text_part(source, command.arguments);
+    if matches!(command.command.name, "cdo" | "cfdo") {
+        let files = command.command.name == "cfdo";
+        let (last, current) = editor.quickfix_batch_addresses(files);
+        let range = batch_range(&command.range, current as i64, last, 0)?;
+        return editor.start_quickfix_batch(files, range, body, command.force, silence);
+    }
+    let (kind, last, current) = match command.command.name {
         "argdo" => {
             let len = editor.argument_list().len();
             (
@@ -254,31 +261,36 @@ pub(super) fn execute_batch(
     if empty_arguments && command.range == RangeSpec::Default {
         return Err("E163: There is only one file to edit".into());
     }
-    let last = last.max(1);
-    let range = if command.range == RangeSpec::Default {
-        1..=last
-    } else {
-        let addresses =
-            crate::range::evaluate_range_addresses(&command.range, &mut current, last, |_, _| {
-                Err("E16: Invalid range".into())
-            })?;
-        let minimum = i64::from(kind == ExBatchKind::Buffers);
-        if addresses.first < minimum || addresses.last > last as i64 {
-            return Err("E16: Invalid range".into());
-        }
-        if addresses.first > addresses.last {
-            return Err("E493: Backwards range given".into());
-        }
-        addresses.first.max(1) as usize..=addresses.last.max(1) as usize
-    };
+    let range = batch_range(
+        &command.range,
+        current,
+        last,
+        i64::from(kind == ExBatchKind::Buffers),
+    )?;
     if empty_arguments {
         return Ok(Vec::new());
     }
-    editor.start_ex_batch(
-        kind,
-        range,
-        crate::text_part(source, command.arguments),
-        command.force,
-        silence,
-    )
+    editor.start_ex_batch(kind, range, body, command.force, silence)
+}
+
+fn batch_range(
+    range: &RangeSpec,
+    mut current: i64,
+    last: usize,
+    minimum: i64,
+) -> Result<std::ops::RangeInclusive<usize>, String> {
+    let last = last.max(1);
+    if *range == RangeSpec::Default {
+        return Ok(1..=last);
+    }
+    let addresses = crate::range::evaluate_range_addresses(range, &mut current, last, |_, _| {
+        Err("E16: Invalid range".into())
+    })?;
+    if addresses.first < minimum || addresses.last > last as i64 {
+        return Err("E16: Invalid range".into());
+    }
+    if addresses.first > addresses.last {
+        return Err("E493: Backwards range given".into());
+    }
+    Ok(addresses.first.max(1) as usize..=addresses.last.max(1) as usize)
 }

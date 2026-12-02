@@ -71,6 +71,7 @@ fn run(editor: &mut Editor, files: &Files, mut effects: Vec<Effect>) {
                     }),
                 }
             }
+            Effect::ContinueInput => Event::ContinueInput,
             _ => continue,
         };
         effects.extend(editor.handle(event));
@@ -667,4 +668,152 @@ fn detached_quickfix_discards_the_temporary_split_after_a_failed_read() {
     ex(&mut ed, &files, "cc 3");
     assert_eq!(state(&ed).0, "a.c");
     assert_eq!(ed.cursor(), (2, 1));
+}
+
+#[test]
+fn cdo_skips_invalid_entries_and_tracks_later_lines_after_deletion() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err");
+    ex(&mut ed, &files, "1,2cdo delete");
+    assert_eq!(ed.buffer().text(), "line1\nline4");
+    assert_eq!(ed.quickfix_index(), 3);
+}
+
+#[test]
+fn cfdo_ranges_count_consecutive_files_in_valid_entry_order() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err");
+    ex(&mut ed, &files, "set hidden");
+    ex(&mut ed, &files, "2,4cfd 1s/^/X/");
+    assert_eq!(ed.quickfix_index(), 7);
+    assert_eq!(ed.buffer().text(), "Xline1\n  line2 indented\nline3\nline4");
+    ex(&mut ed, &files, "cc 4");
+    assert_eq!(ed.buffer().text(), "Xb1\nb2\nb3");
+}
+
+#[test]
+fn replacing_the_quickfix_list_stops_a_batch_before_the_next_edit() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err");
+    ex(&mut ed, &files, "cdo s/^/X/ | Cfilter /third/");
+    assert_eq!(ed.quickfix_len(), 1);
+    assert_eq!(ed.buffer().text(), "line1\nX  line2 indented\nline3\nline4");
+    assert!(ed.message().unwrap().contains("quickfix list changed"));
+}
+
+#[test]
+fn failed_quickfix_batch_write_stops_in_the_edited_buffer() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err");
+    let mut effects = ed.execute_ex("cdo s/^/X/ | update");
+    while effects == [Effect::ContinueInput] {
+        effects = ed.handle(Event::ContinueInput);
+    }
+    let [
+        Effect::SaveFile {
+            request,
+            path,
+            snapshot,
+            ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected save request, got {effects:?}");
+    };
+    assert_eq!(path, Path::new("a.c"));
+    assert_eq!(snapshot.text(), "line1\nX  line2 indented\nline3\nline4");
+    let effects = ed.handle(Event::FileSaved {
+        request: *request,
+        result: Err(rv_core::IoError("disk full".into())),
+    });
+    run(&mut ed, &files, effects);
+    assert_eq!(ed.quickfix_index(), 1);
+    assert!(ed.is_modified());
+    assert!(ed.message().unwrap().contains("disk full"));
+}
+
+#[test]
+fn cfdo_can_start_from_the_quickfix_window_and_skip_unrecognized_output() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cgetfile err | copen");
+    ex(&mut ed, &files, "2cfdo s/^/X/");
+    assert_eq!(state(&ed).0, "b.c");
+    assert_eq!(ed.buffer().text(), "Xb1\nb2\nb3");
+    assert_eq!(ed.quickfix_index(), 4);
+    ex(&mut ed, &files, "cgetfile none");
+    ex(&mut ed, &files, "cdo delete");
+    assert_eq!(ed.buffer().text(), "Xb1\nb2\nb3");
+}
+
+#[test]
+fn dirty_start_requires_hidden_force_or_a_successful_autowrite() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err | s/^/X/");
+    ex(&mut ed, &files, "1cdo delete");
+    assert!(ed.message().unwrap().contains("E37"));
+    assert_eq!(ed.buffer().text(), "line1\nX  line2 indented\nline3\nline4");
+    ex(&mut ed, &files, "set autowrite");
+    let effects = ed.execute_ex("1cdo delete");
+    let [
+        Effect::SaveFile {
+            request, snapshot, ..
+        },
+    ] = effects.as_slice()
+    else {
+        panic!("expected autowrite, got {effects:?}");
+    };
+    let effects = ed.handle(Event::FileSaved {
+        request: *request,
+        result: Ok(rv_core::SavedMeta {
+            version: snapshot.version(),
+            new_file: false,
+            report: None,
+            meta: rv_core::FileMeta {
+                modified: None,
+                len: 34,
+            },
+        }),
+    });
+    run(&mut ed, &files, effects);
+    assert_eq!(ed.buffer().text(), "line1\nline3\nline4");
+}
+
+#[test]
+fn a_failed_or_interrupted_load_never_applies_the_quickfix_body() {
+    for interrupt in [false, true] {
+        let (mut ed, files) = editor();
+        ex(&mut ed, &files, "cfile err");
+        let mut effects = ed.execute_ex("3cdo delete");
+        while effects == [Effect::ContinueInput] {
+            effects = ed.handle(Event::ContinueInput);
+        }
+        let [Effect::LoadFile { request, path }] = effects.as_slice() else {
+            panic!("expected a load, got {effects:?}");
+        };
+        assert_eq!(path, Path::new("b.c"));
+        if interrupt {
+            ed.handle(Event::Interrupt);
+            run(&mut ed, &files, effects);
+        } else {
+            let effects = ed.handle(Event::FileLoaded {
+                request: *request,
+                result: Err(rv_core::IoError("read failed".into())),
+            });
+            run(&mut ed, &files, effects);
+        }
+        assert!(!ed.is_modified());
+        assert_eq!(state(&ed).0, "a.c");
+        assert_eq!(ed.buffer().text(), "line1\n  line2 indented\nline3\nline4");
+    }
+}
+
+#[test]
+fn quickfix_ranges_follow_manual_deletion_and_undo_before_a_batch() {
+    let (mut ed, files) = editor();
+    ex(&mut ed, &files, "cfile err | 1delete");
+    ex(&mut ed, &files, "cc 3");
+    assert_eq!(ed.cursor().0, 1);
+    ed.handle(Event::Key(Key::Char('u')));
+    ex(&mut ed, &files, "2cdo s/^/X/");
+    assert_eq!(ed.buffer().text(), "line1\n  line2 indented\nXline3\nline4");
 }

@@ -339,6 +339,7 @@ pub struct Buffer {
     undo: undo::UndoTree,
     last_change: Option<(Snapshot, Pos)>,
     line_changes: Option<LineChanges>,
+    structural_changes: Option<Vec<LineChanges>>,
     anchor: AnchorState,
     marks: BTreeMap<char, Pos>,
     jump_positions: Vec<NativePos>,
@@ -429,6 +430,21 @@ impl Buffer {
     pub fn take_line_changes(&mut self) -> Option<LineChanges> {
         self.line_changes.take()
     }
+    /// Collect ordered line-count changes during an edit, independently of the
+    /// merged region used by the screen cache.
+    pub fn with_structural_changes<T>(
+        &mut self,
+        edit: impl FnOnce(&mut Self) -> T,
+    ) -> (T, Vec<LineChanges>) {
+        let previous = self.structural_changes.replace(Vec::new());
+        let result = edit(self);
+        let changes = std::mem::replace(&mut self.structural_changes, previous).unwrap_or_default();
+        if let Some(outer) = &mut self.structural_changes {
+            outer.extend_from_slice(&changes);
+        }
+        (result, changes)
+    }
+
     /// Return line edits since the previous call without affecting `take_line_changes`.
     pub fn take_anchor_changes(&mut self) -> AnchorChanges {
         let changes = AnchorChanges {
@@ -592,6 +608,7 @@ impl Buffer {
             undo: undo::UndoTree::default(),
             last_change: None,
             line_changes: None,
+            structural_changes: None,
             anchor: AnchorState::new(0),
             marks: BTreeMap::new(),
             jump_positions: Vec::new(),

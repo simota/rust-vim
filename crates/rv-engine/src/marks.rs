@@ -147,9 +147,20 @@ impl Editor {
             .flat_map(|window| window.jumps.positions_in(id))
             .collect();
         let mut positions = affected.iter().map(|position| **position).collect();
-        let result = buffer.with_tracked_positions(&mut positions, &mut views, |buffer| {
-            buffer.with_context_marks(&mut context, edit)
-        });
+        let edit = |buffer: &mut rv_core::Buffer| {
+            buffer.with_tracked_positions(&mut positions, &mut views, |buffer| {
+                buffer.with_context_marks(&mut context, edit)
+            })
+        };
+        // A first :read can adopt the file name of a quickfix entry.
+        // Those locations already refer to the text being loaded.
+        let track_lines = self.quickfix.has_lists()
+            && (self.files.contains_key(&id) || !buffer.is_empty_buffer());
+        let (result, changes) = if track_lines {
+            buffer.with_structural_changes(edit)
+        } else {
+            (edit(buffer), Vec::new())
+        };
         for (destination, position) in affected.into_iter().zip(positions) {
             *destination = position;
         }
@@ -164,6 +175,7 @@ impl Editor {
         if let Some(window) = context_window {
             self.windows[window].context_marks = context;
         }
+        self.adjust_quickfix_lines(id, &changes);
         result
     }
     pub(super) fn set_pcmark(&mut self) {

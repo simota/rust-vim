@@ -83,6 +83,7 @@ struct PendingProgram {
 
 #[derive(Default)]
 pub(crate) struct QuickfixState {
+    pub(super) revision: u64,
     pending_program: Option<PendingProgram>,
     jump_after_program: Option<bool>,
     /// The next message output continues one on a cleared screen.
@@ -140,6 +141,10 @@ pub enum QuickfixDirection {
 }
 
 impl QuickfixState {
+    pub(super) fn has_lists(&self) -> bool {
+        self.current.title.is_some()
+    }
+
     pub(super) fn replace_buffer(&mut self, displaced: BufferId, replacement: BufferId) {
         for list in self
             .older
@@ -625,6 +630,7 @@ impl Editor {
             };
             self.quickfix.current.items = items;
         }
+        self.quickfix.revision += 1;
         self.quickfix.pending_jump = None;
         self.refresh_quickfix_buffer();
         if extending && self.quickfix.window_buffer.is_some() {
@@ -671,6 +677,9 @@ impl Editor {
             return Err("E16: Invalid range".into());
         }
         let state = &mut self.quickfix;
+        if state.older.len() + 1 != number {
+            state.revision += 1;
+        }
         while state.older.len() + 1 != number {
             let (from, to) = if number <= state.older.len() {
                 (&mut state.older, &mut state.newer)
@@ -1148,6 +1157,79 @@ impl Editor {
 
     pub fn quickfix_index(&self) -> usize {
         self.quickfix.current.index
+    }
+
+    pub(super) fn adjust_quickfix_lines(
+        &mut self,
+        buffer: BufferId,
+        changes: &[rv_core::LineChanges],
+    ) {
+        if changes.is_empty() {
+            return;
+        }
+        let adjust = |list: &mut QuickfixList| {
+            let mut changed = false;
+            for item in &mut list.items {
+                if item.buffer != Some(buffer) {
+                    continue;
+                }
+                let old = item.lnum;
+                for change in changes {
+                    // Vim keeps the reported number for a deleted diagnostic;
+                    // only entries below the old extent shift.
+                    if item.lnum > change.end.saturating_add_signed(-change.line_delta) {
+                        item.lnum = item.lnum.saturating_add_signed(change.line_delta);
+                    }
+                }
+                changed |= old != item.lnum;
+            }
+            changed
+        };
+        for list in self
+            .quickfix
+            .older
+            .iter_mut()
+            .chain(&mut self.quickfix.newer)
+        {
+            adjust(list);
+        }
+        if adjust(&mut self.quickfix.current) && self.quickfix.window_buffer.is_some() {
+            self.refresh_quickfix_buffer();
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        }
+    }
+
+    /// One-based raw list indices in the address domain of :cdo or :cfdo.
+    pub(super) fn quickfix_batch_indices(&self, files: bool) -> impl Iterator<Item = usize> + '_ {
+        let mut previous = None;
+        self.quickfix
+            .current
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, item)| {
+                if !item.valid || (files && (item.buffer.is_none() || item.buffer == previous)) {
+                    return None;
+                }
+                previous = item.buffer;
+                Some(i + 1)
+            })
+    }
+
+    pub fn quickfix_batch_addresses(&self, files: bool) -> (usize, usize) {
+        let mut current = 0;
+        let mut total = 0;
+        for index in self.quickfix_batch_indices(files) {
+            total += 1;
+            if index <= self.quickfix_index() {
+                current = total;
+            }
+        }
+        (total, current.max(1))
+    }
+
+    pub(super) fn quickfix_entry_buffer(&self, index: usize) -> Option<BufferId> {
+        self.quickfix.current.items[index - 1].buffer
     }
 
     pub fn quickfix_len(&self) -> usize {

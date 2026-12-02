@@ -86,6 +86,7 @@ pub struct StartupWriteError {
 }
 
 pub(super) enum AfterAutoWrite {
+    QuickfixBatch(crate::ExSilence),
     Quit(crate::ExSilence),
     Edit(Option<PathBuf>, crate::FileIoOptions, crate::ExSilence),
     EmptyBuffer(crate::ExSilence),
@@ -102,7 +103,8 @@ pub(super) enum AfterAutoWrite {
 impl AfterAutoWrite {
     fn save_silence(&self) -> crate::ExSilence {
         match self {
-            Self::Quit(silence)
+            Self::QuickfixBatch(silence)
+            | Self::Quit(silence)
             | Self::Edit(_, _, silence)
             | Self::ReplaceArguments(_, silence)
             | Self::EmptyBuffer(silence)
@@ -690,7 +692,8 @@ impl Editor {
                 if let Some(report) = &output {
                     self.report_text_cursor_message_lines(report.lines.clone());
                 }
-                return self.finish_ex_io_with_output(request, same_view, Vec::new(), output);
+                let resume = same_view && !matches!(after, AfterAutoWrite::QuickfixBatch(_));
+                return self.finish_ex_io_with_output(request, resume, Vec::new(), output);
             }
             if let Some(detail) = save_error.filter(|_| current) {
                 let refusal = NO_WRITE_SINCE_LAST_CHANGE;
@@ -717,6 +720,7 @@ impl Editor {
             return self.finish_ex_io(request, false, Vec::new());
         }
         let result = match after {
+            AfterAutoWrite::QuickfixBatch(_) => Ok(Vec::new()),
             AfterAutoWrite::Quit(_) => self
                 .check_quit_hidden_buffers(window)
                 .map(|()| self.finish_window_quit(window, false)),

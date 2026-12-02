@@ -248,6 +248,21 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:cbottom` | Scroll the open quickfix window to the last entry while keeping editing focus and the current error selection |
 | `:grepadd[!] pattern files` | Append matches using `grepprg` and `grepformat`. Use `!` to stay at the editing position |
 
+After a project search, use `:cdo s/old/new/ge | update` to edit and save
+each matched line. Use `:cfdo %s/old/new/ge | update` to substitute throughout
+the files in the list. Both use the selected quickfix list, including a list
+narrowed with `:Cfilter`. A range such as `:2,4cdo` counts valid entries;
+on `:cfdo` it counts consecutive groups of entries for the same file.
+A file appearing again after another file is visited again. File groups omit
+entries without a filename. When a line is inserted or deleted above a
+diagnostic, subsequent jumps use the adjusted line number.
+
+If a jump or save fails, the batch stops at that point. Earlier writes stay
+on disk. Use `:set hidden` to keep edits in memory across file switches and
+review them before `:wall`. As with `:cc!`, forcing a jump can discard
+unsaved changes when leaving a buffer. Replacing, appending to, or switching
+the quickfix list stops the remaining batch.
+
 To review diagnostics in a separate tab, run `:copen | wincmd T`. Press Enter
 on an entry to open its file above the list. If the list is the tab's only
 window, `:cclose` closes that tab. Use `:copen` to resume at the selected entry.

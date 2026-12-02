@@ -102,6 +102,11 @@ CASES['nav-from-cursor'] = [
     cmd('cfile positions'), 'G', cmd('cabo'), cmd('caf'), cmd('2cbe'), cmd('caf'), 'rX', cmd('update'),
     cmd('2cbel'), cmd('cbelow'), cmd('cc'), cmd('copen'),
 ]
+CASES['batch-entries'] = nav('silent 1,3cdo s/value/score/ge | update')
+CASES['grep-batch'] = [cmd('grep value *.c'), CR, cmd('silent cdo s/value/score/ge | update')]
+CASES['batch-files'] = nav('silent 1,2cfdo %s/value/score/ge | update')
+CASES['filter-batch'] = nav('Cfilter /third/', 'silent cdo s/value/score/ge | update',
+                            'colder', 'cc 1')
 CASES['filter-review'] = [
     cmd('cfile err'), cmd('cc 4'), cmd('Cfilter /a\\.c/'), cmd('clast'),
     cmd('Cfilter! /second/'), cmd('cfirst'), 'rX', cmd('update'),

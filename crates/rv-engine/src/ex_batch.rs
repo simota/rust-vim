@@ -15,6 +15,7 @@ pub enum ExBatchKind {
 enum Target {
     Argument { index: usize, path: PathBuf },
     Buffer(BufferId),
+    Quickfix(usize),
     Window(WindowId),
     Tab { index: usize, identity: u64 },
 }
@@ -29,15 +30,10 @@ pub(super) struct ExBatch {
     ready: Option<BufferId>,
     command: Rc<ByteText>,
     context: BatchContext,
+    quickfix_revision: Option<u64>,
     input: Option<QueuedKey>,
     force: bool,
     silence: ExSilence,
-}
-
-impl ExBatch {
-    fn allows_child(&self, kind: ExBatchKind) -> bool {
-        matches!(self.context, BatchContext::Tab(_)) && kind == ExBatchKind::Windows
-    }
 }
 
 impl Editor {
@@ -49,15 +45,7 @@ impl Editor {
         force: bool,
         silence: ExSilence,
     ) -> Result<Vec<Effect>, String> {
-        if self.global_is_active()
-            || self
-                .input
-                .innermost_ex_batch()
-                .is_some_and(|parent| !parent.allows_child(kind))
-        {
-            return Err("E147: Cannot do a batch command inside another batch or :global".into());
-        }
-
+        self.check_ex_batch(kind == ExBatchKind::Windows)?;
         let targets = match kind {
             ExBatchKind::Arguments => self
                 .argument_list()
@@ -102,23 +90,89 @@ impl Editor {
                     .collect()
             }
         };
-        let batch = ExBatch {
+        let context = if kind == ExBatchKind::Tabs {
+            BatchContext::Tab(self.tabs[self.active_tab].identity)
+        } else {
+            BatchContext::Window(self.active_window_id())
+        };
+        self.queue_ex_batch(ExBatch {
             targets,
-            ready: None,
             command: Rc::new(command),
-            context: if kind == ExBatchKind::Tabs {
-                BatchContext::Tab(self.tabs[self.active_tab].identity)
-            } else {
-                BatchContext::Window(self.active_window_id())
-            },
+            context,
+            quickfix_revision: None,
+            ready: None,
             input: self.current_input,
             force,
             silence,
+        });
+        Ok(vec![Effect::ContinueInput])
+    }
+
+    pub fn start_quickfix_batch(
+        &mut self,
+        files: bool,
+        range: RangeInclusive<usize>,
+        command: ByteText,
+        force: bool,
+        silence: ExSilence,
+    ) -> Result<Vec<Effect>, String> {
+        self.check_ex_batch(false)?;
+        let targets = self
+            .quickfix_batch_indices(files)
+            .enumerate()
+            .filter(|(ordinal, _)| range.contains(&(ordinal + 1)))
+            .map(|(_, index)| Target::Quickfix(index))
+            .collect();
+        // Vim checks whether the starting buffer can be abandoned before
+        // running even the first command, including a jump within that buffer.
+        let effects = if !force
+            && self.is_modified()
+            && !self.keep_hidden_buffers()
+            && !self.current_buffer_is_shared()
+        {
+            if !self.autowrite_all()
+                && self.global_option("autowrite") != Some(&crate::OptionValue::Bool(true))
+            {
+                return Err(self.unsaved_file_change_error());
+            }
+            let effects =
+                self.begin_autowrite(crate::saving::AfterAutoWrite::QuickfixBatch(silence))?;
+            if let [Effect::SaveFile { request, .. }] = effects.as_slice() {
+                self.defer_ex_after_save(*request, ByteText::default())?;
+            }
+            effects
+        } else {
+            vec![Effect::ContinueInput]
         };
+        self.queue_ex_batch(ExBatch {
+            targets,
+            command: Rc::new(command),
+            context: BatchContext::Window(self.active_window),
+            quickfix_revision: Some(self.quickfix.revision),
+            ready: None,
+            input: self.current_input,
+            force,
+            silence,
+        });
+        Ok(effects)
+    }
+
+    fn check_ex_batch(&self, windows: bool) -> Result<(), String> {
+        if self.global_is_active()
+            || self
+                .input
+                .innermost_ex_batch()
+                .is_some_and(|parent| !(windows && matches!(parent.context, BatchContext::Tab(_))))
+        {
+            return Err("E147: Cannot do a batch command inside another batch or :global".into());
+        }
+        Ok(())
+    }
+
+    fn queue_ex_batch(&mut self, batch: ExBatch) {
         self.input
             .prepend_action(InputAction::ExBatch(Box::new(batch)));
         self.input_scheduled = true;
-        Ok(vec![Effect::ContinueInput])
     }
 
     pub(super) fn advance_ex_batch(&mut self, mut batch: Box<ExBatch>) -> Vec<Effect> {
@@ -151,6 +205,12 @@ impl Editor {
         if batch.ready.is_none() && batch.targets.is_empty() {
             return Ok(None);
         }
+        if batch
+            .quickfix_revision
+            .is_some_and(|revision| revision != self.quickfix.revision)
+        {
+            return Err("Batch stopped because the quickfix list changed".into());
+        }
         match batch.context {
             BatchContext::Window(window) if self.active_window_id() != window => {
                 return Err("Batch stopped because the active window changed".into());
@@ -168,8 +228,24 @@ impl Editor {
             return Ok(Some(ExBatchStep::Run));
         }
 
+        let silence = ExSilence::Messages.with_parent(batch.silence);
         let (target, index) = loop {
             match batch.targets.pop_front() {
+                Some(Target::Quickfix(index)) => {
+                    let buffer = self.quickfix_entry_buffer(index);
+                    let effects = self.with_ex_silence(silence, |editor| {
+                        editor.quickfix_jump(
+                            crate::quickfix::QuickfixMove::Number(index),
+                            batch.force,
+                        )
+                    })?;
+                    batch.context = BatchContext::Window(self.active_window_id());
+                    return self.wait_for_batch_target(
+                        batch,
+                        buffer.unwrap_or(self.windows[self.active_window].buffer),
+                        effects,
+                    );
+                }
                 Some(Target::Window(window)) => {
                     if !self.layout().contains(window) {
                         return Err("Batch stopped because the window layout changed".into());
@@ -202,9 +278,17 @@ impl Editor {
                 None => return Ok(None),
             }
         };
-        let silence = ExSilence::Messages.with_parent(batch.silence);
         let effects = self.switch_buffer(target, batch.force, silence, index)?;
         let effects = self.configure_file_effects(effects, FileIoOptions::default());
+        self.wait_for_batch_target(batch, target, effects)
+    }
+
+    fn wait_for_batch_target(
+        &mut self,
+        batch: &mut ExBatch,
+        target: BufferId,
+        effects: Vec<Effect>,
+    ) -> Result<Option<ExBatchStep>, String> {
         for effect in &effects {
             match effect {
                 Effect::SaveFile { request, .. } => {

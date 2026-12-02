@@ -76,6 +76,7 @@ Preserved conditions: `cargo +1.92.0 test --workspace --all-features --locked --
 - The current entry in `:clist` and the quickfix window is highlighted in Vim; the comparisons check text and cursor only.
 - Not compared against pinned Vim 8.2.3995 (see "Unverified assumptions").
 - Error files are decoded as UTF-8 (invalid bytes replaced); 'makeencoding' is not supported.
+- `:cdo` and `:cfdo` were added after this milestone. They run Ex commands at valid results or in the listed files. In a multi-file batch with `:update`, rust-vim shows the latest write report. Vim can accumulate reports and prompt for Enter. The `batch-entries`, `batch-files`, and `filter-batch` PTY cases compare the screens and saved files with `:silent`.
 - Quickfix list history was added after this milestone. See [Searching a project and fixing build errors](../README.md#searching-a-project-and-fixing-build-errors) for navigation and branching behavior. Location lists and `:vimgrep` remain open.
 
 ## Revisions
