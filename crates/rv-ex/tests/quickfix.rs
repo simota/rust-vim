@@ -104,6 +104,89 @@ fn state(editor: &Editor) -> (String, usize, usize, String) {
     )
 }
 
+fn vimgrep_request(editor: &mut Editor, command: &str) -> rv_engine::RequestId {
+    let effects = editor.execute_ex(command);
+    let [Effect::SearchQuickfix { request, .. }] = effects.as_slice() else {
+        panic!("expected a vimgrep request, got {effects:?}");
+    };
+    *request
+}
+
+#[test]
+fn interrupted_vimgrep_keeps_the_list_and_discards_its_continuation() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cgetfile err");
+    let original_len = editor.quickfix_len();
+    let request = vimgrep_request(&mut editor, "vimgrep /anything/j a.c | copen");
+    let effects = editor.handle(Event::Interrupt);
+    assert!(effects.contains(&Effect::CancelFilename { request }));
+    assert_eq!(editor.quickfix_read_request(), None);
+    editor.handle(Event::QuickfixRead {
+        request,
+        result: Ok(Vec::new()),
+    });
+    assert_eq!(editor.quickfix_len(), original_len);
+    assert_eq!(editor.window_areas().len(), 1);
+    vimgrep_request(&mut editor, "vimgrep /anything/j a.c");
+}
+
+#[test]
+fn vimgrep_no_match_clears_the_list_but_an_invalid_regex_keeps_it() {
+    let (mut editor, files) = editor();
+    ex(&mut editor, &files, "cgetfile err");
+    let original_len = editor.quickfix_len();
+    let request = vimgrep_request(&mut editor, r"vimgrep /\(/ a.c | copen");
+    editor.handle(Event::QuickfixRead {
+        request,
+        result: Err(r"E54: Unmatched \(".into()),
+    });
+    assert_eq!(editor.quickfix_len(), original_len);
+    let request = vimgrep_request(&mut editor, "vimgrep /missing/ a.c | copen");
+    editor.handle(Event::QuickfixRead {
+        request,
+        result: Ok(Vec::new()),
+    });
+    assert_eq!(editor.message(), Some("E480: No match: missing"));
+    assert_eq!(editor.quickfix_len(), 0);
+    assert_eq!(editor.window_areas().len(), 1);
+    ex(&mut editor, &files, "colder");
+    assert_eq!(editor.quickfix_len(), original_len);
+}
+
+#[test]
+fn vimgrep_parses_count_and_delimiter_before_the_command_separator() {
+    use rv_engine::quickfix::VimgrepPath;
+    let (mut editor, _) = editor();
+    let effects = editor.execute_ex(r"2vim /alpha\|beta/gj named\ file *.c | copen");
+    let [Effect::SearchQuickfix { query: search, .. }] = effects.as_slice() else {
+        panic!("expected a search, got {effects:?}");
+    };
+    assert_eq!(search.pattern.as_str(), r"alpha\|beta");
+    assert_eq!(search.limit, 2);
+    assert!(search.all_matches);
+    assert_eq!(
+        search.paths,
+        [
+            VimgrepPath::Pattern(r"named\ file".into()),
+            VimgrepPath::Pattern("*.c".into())
+        ]
+    );
+}
+
+#[test]
+fn vimgrep_filename_completion_skips_the_pattern_and_flags() {
+    use rv_engine::{CommandLineCompletion, ExHandler};
+    let (editor, _) = editor();
+    let prefix = r"vimgrep /first\|second/gj a.c dir/fi";
+    assert_eq!(
+        Executor.complete_command_line(&editor, prefix),
+        CommandLineCompletion::Files {
+            start: prefix.find("dir/fi").unwrap(),
+            pattern: "dir/fi".into(),
+        }
+    );
+}
+
 #[test]
 fn navigation_matches_vim() {
     let (mut editor, files) = editor();

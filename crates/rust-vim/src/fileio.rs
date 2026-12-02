@@ -66,6 +66,57 @@ pub use saving::{
     save_file, save_file_with_hook,
 };
 
+pub(crate) fn search_glob(
+    pattern: &std::path::Path,
+    cwd: &std::path::Path,
+    options: &rv_engine::FilenameExpansionOptions,
+    control: ExpansionControl<'_>,
+) -> Result<Vec<std::path::PathBuf>, rv_core::IoError> {
+    use std::os::unix::ffi::OsStrExt;
+
+    let deadline = control.start();
+    let mut check = || deadline.check();
+    let wildcard = glob::has_wildcard(pattern.as_os_str(), &mut check)?;
+    let paths = glob::glob_paths_with_case_checked(
+        pattern,
+        cwd,
+        glob::FilenameCase {
+            wildignorecase: wildcard && options.wildignorecase,
+            fileignorecase: wildcard && options.fileignorecase,
+        },
+        &mut check,
+    )?;
+    let mut ignored = completion_ignore::IgnorePatterns::from_setting(
+        options.wildignore.as_bytes(),
+        options.fileignorecase,
+        &mut check,
+    )?;
+    let mut diagnostics = Vec::new();
+    let mut preferred = Vec::new();
+    let mut last = Vec::new();
+    for path in paths {
+        let short = path.as_os_str().as_bytes();
+        if ignored.matches(
+            &absolute_filename(&path, cwd),
+            short,
+            &mut diagnostics,
+            &mut check,
+        )? {
+            continue;
+        }
+        if completion::matches_suffix(short, options.suffixes.as_bytes(), options.fileignorecase) {
+            last.push(path);
+        } else {
+            preferred.push(path);
+        }
+    }
+    if let Some(error) = diagnostics.into_iter().next() {
+        return Err(rv_core::IoError(error));
+    }
+    preferred.extend(last);
+    Ok(preferred)
+}
+
 use encoding_rs::{EUC_JP, SHIFT_JIS};
 use std::{error::Error, fmt};
 

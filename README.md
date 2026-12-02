@@ -227,10 +227,12 @@ iteration.
 
 ### Searching a project and fixing build errors
 
-The quickfix list holds file locations read from the output of a program. `:grep` and `:make` run `grepprg` and `makeprg` through the shell, show the output, and after you press Enter jump to the first location. Each output line is read with `grepformat` or `errorformat`, which use Vim's syntax and defaults, so formats written for Vim work unchanged.
+The quickfix list holds file locations from searches and tool output. `:vimgrep` uses the editor's Vim regular expressions and includes unsaved text from loaded buffers. `:grep` and `:make` run `grepprg` and `makeprg` through the shell, show the output, and after you press Enter jump to the first location. Each output line is read with `grepformat` or `errorformat`, which use Vim's syntax and defaults.
 
 | Command | Effect |
 | --- | --- |
+| `:vimgrep /pattern/[gj] files` (`:vim`) | Search files and create a quickfix list. Use `g` for every match on a line, `j` to keep the editing cursor in place, and a count such as `:20vimgrep` to cap the results |
+| `:vimgrepadd /pattern/[gj] files` | Append results to the current list and keep its history. Use `j` when combining results before reviewing them |
 | `:grep pattern files` | Run `grepprg` (default `grep -n $* /dev/null`) and jump to the first match. `:grep!` does not jump |
 | `:make [args]` | Run `makeprg` (default `make`) and jump to the first error. `:make!` does not jump. With `autowrite` the buffer is saved first |
 | `:cnext`, `:cprevious` | Go to the next or previous entry (`:cn 3` moves three). `:cnfile` and `:cpfile` go to the next or previous file |
@@ -247,6 +249,17 @@ The quickfix list holds file locations read from the output of a program. `:grep
 | `:caddfile [file]`, `:[range]caddbuffer [bufnr]` | Append errors from a file or loaded buffer. Both keep the current entry and editing position |
 | `:cbottom` | Scroll the open quickfix window to the last entry while keeping editing focus and the current error selection |
 | `:grepadd[!] pattern files` | Append matches using `grepprg` and `grepformat`. Use `!` to stay at the editing position |
+
+Run `:vimgrep /\<old\>/j **/*.rs | copen` to review a name across a
+project. Press Enter on a match, or run `:cdo s/\<old\>/new/ge | update`
+to apply the edit. File arguments support glob patterns, escaped spaces,
+`%` (current file), `#` (alternate file), and `##` (argument list). Tab
+completes filenames after the pattern. Use `//` to reuse the last search
+pattern. `ignorecase` applies, and glob results honor `wildignore` and
+`suffixes`. Press Ctrl-C to cancel a search and keep the previous list.
+A completed search with no matches creates an empty list, and `:colder`
+recovers the previous results. With `hidden` off, `:vimgrep!` can discard
+changes when jumping to another file. Use `j` to collect results while editing.
 
 After a project search, use `:cdo s/old/new/ge | update` to edit and save
 each matched line. Use `:cfdo %s/old/new/ge | update` to substitute throughout

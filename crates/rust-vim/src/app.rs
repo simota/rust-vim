@@ -153,6 +153,30 @@ fn submit(
                 })
             });
         }
+        Effect::SearchQuickfix {
+            request,
+            query,
+            directory,
+        } => {
+            let lease = expansions.begin(request);
+            let progress = sender.clone();
+            spawn_worker(sender, move || {
+                let result = lease.map_err(|error| error.0).and_then(|lease| {
+                    crate::quickfix::vimgrep(
+                        *query,
+                        &directory,
+                        lease.control(Duration::from_secs(10)),
+                        |path| {
+                            let _ = progress.send(Ok(Event::QuickfixSearchProgress {
+                                request,
+                                path: path.to_path_buf(),
+                            }));
+                        },
+                    )
+                });
+                Ok(Event::QuickfixRead { request, result })
+            });
+        }
         Effect::FormatHistoryTimes {
             request,
             now,

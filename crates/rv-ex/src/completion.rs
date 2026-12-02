@@ -429,20 +429,27 @@ fn complete_impl(
             text = parsed.arguments;
             continue;
         }
-        let file_arguments = (matches!(
-            parsed.command.name,
-            "write"
-                | "wq"
-                | "edit"
-                | "read"
-                | "!"
-                | "argadd"
-                | "argedit"
-                | "args"
-                | "next"
-                | "snext"
-        ) || parsed.command.is_buffer_add())
-        .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize);
+        let file_arguments = if parsed.command.is_vimgrep() {
+            crate::vimgrep_arguments(parsed.arguments, editor.magic()).and_then(|(_, files)| {
+                let start = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize + files;
+                text[start..].starts_with([' ', '\t']).then_some(start)
+            })
+        } else {
+            (matches!(
+                parsed.command.name,
+                "write"
+                    | "wq"
+                    | "edit"
+                    | "read"
+                    | "!"
+                    | "argadd"
+                    | "argedit"
+                    | "args"
+                    | "next"
+                    | "snext"
+            ) || parsed.command.is_buffer_add())
+            .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize)
+        };
         let plus_command = file_arguments
             .is_some_and(|at| files::has_plus_command(parsed.command.name, &text[at..]));
         let shell_context = file_arguments.is_some_and(|at| {

@@ -414,6 +414,7 @@ impl Executor {
                 && !batch
                 && !shell
                 && !quickfix_program
+                && !command.command.is_vimgrep()
                 && !global
                 && !everyday::handles(name)
             {
@@ -483,6 +484,8 @@ impl Executor {
                             | "buffer"
                             | "sbuffer"
                             | "argdelete"
+                            | "vimgrep"
+                            | "vimgrepadd"
                             | "args"
                             | "wincmd"
                             | "redraw"
@@ -832,6 +835,19 @@ impl Executor {
                 input = remaining;
                 resolved.clear();
                 continue;
+            }
+            if command.command.is_vimgrep() {
+                match editor.with_ex_silence(silence, |editor| {
+                    vimgrep(editor, &command, source, remaining)
+                }) {
+                    Ok(effects) => return Ok(effects),
+                    Err(_) if silence == ExSilence::MessagesAndErrors => {
+                        input = remaining;
+                        resolved.clear();
+                        continue;
+                    }
+                    Err(error) => return Err(report_command_error(editor, &mut messages, error)),
+                }
             }
             if everyday::handles(name) && !replacement {
                 let invocation = everyday::Invocation {
@@ -2369,6 +2385,106 @@ enum Filename {
     Modify(PathBuf, String),
     Environment(PathBuf),
     Expand(PathBuf),
+}
+
+fn vimgrep(
+    editor: &mut Editor,
+    command: &crate::ParsedCommand<'_>,
+    source: &ByteText,
+    remaining: &str,
+) -> Result<Vec<Effect>, String> {
+    use rv_engine::quickfix::{QuickfixUpdate, VimgrepPath};
+    use std::{ffi::OsString, os::unix::ffi::OsStringExt};
+
+    let limit = match &command.range {
+        RangeSpec::Default => 0,
+        RangeSpec::Addresses { addresses, .. } => match addresses.as_slice() {
+            [
+                crate::Address {
+                    base: crate::AddressBase::Line(count),
+                    offset: 0,
+                    ..
+                },
+            ] => *count,
+            _ => return Err("E16: Invalid range".into()),
+        },
+        RangeSpec::Whole => return Err("E16: Invalid range".into()),
+    };
+    let arguments = command.arguments;
+    let (pattern, files) = crate::vimgrep_arguments(arguments, editor.magic())
+        .ok_or("E682: Invalid search pattern or delimiter")?;
+    let flags = if pattern.start != 0 {
+        &arguments[pattern.end + pattern.start..files]
+    } else {
+        ""
+    };
+    if flags.contains('f') {
+        return Err("Fuzzy vimgrep matching is not supported".into());
+    }
+    let pattern = crate::text_part(source, &arguments[pattern]);
+    let mut files = arguments[files..].trim_start_matches([' ', '\t']);
+    if files.is_empty() {
+        return Err("E683: File name missing or invalid pattern".into());
+    }
+    let mut paths = Vec::new();
+    while !files.is_empty() {
+        let end = crate::plus_command_word_end(files);
+        let word = &files[..end];
+        match word {
+            "%" | "#" => {
+                let path =
+                    editor
+                        .ex_filename(word.as_bytes()[0] as char)
+                        .ok_or(if word == "%" {
+                            crate::filename::UNNAMED_FILENAME
+                        } else {
+                            crate::filename::MISSING_ALTERNATE_FILENAME
+                        })?;
+                paths.push(VimgrepPath::File(path.to_path_buf()));
+            }
+            "##" => paths.extend(
+                editor
+                    .argument_list()
+                    .iter()
+                    .cloned()
+                    .map(VimgrepPath::File),
+            ),
+            _ => {
+                let text = crate::text_part(source, word);
+                let text = crate::dequote_ex_argument(&text, false).unwrap_or(text);
+                paths.push(VimgrepPath::Pattern(
+                    OsString::from_vec(text.to_bytes()).into(),
+                ));
+            }
+        }
+        files = files[end..].trim_start_matches([' ', '\t']);
+    }
+    if paths.is_empty() {
+        return Err(crate::filename::EMPTY_FILENAME.into());
+    }
+    let limit = if limit == 0 {
+        usize::MAX
+    } else {
+        usize::try_from(limit).unwrap_or(usize::MAX)
+    };
+    let query = editor.vimgrep_query(pattern, paths, flags.contains('g'), limit)?;
+    let name = command.command.name;
+    let update = if name == "vimgrepadd" {
+        QuickfixUpdate::Append
+    } else {
+        QuickfixUpdate::Replace
+    };
+    let bang = if command.force { "!" } else { "" };
+    let effects = editor.start_vimgrep(
+        format!(":{name}{bang} {arguments}"),
+        query,
+        !flags.contains('j'),
+        command.force,
+        update,
+    )?;
+    let request = editor.quickfix_read_request().expect("vimgrep request");
+    editor.defer_ex_after_quickfix(request, crate::text_part(source, remaining))?;
+    Ok(effects)
 }
 
 fn argument_filenames(

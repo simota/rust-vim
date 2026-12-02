@@ -21,6 +21,26 @@ pub enum QuickfixSource {
     Lines(Vec<String>),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum VimgrepPath {
+    File(PathBuf),
+    Pattern(PathBuf),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Vimgrep {
+    pub pattern: rv_core::ByteText,
+    pub paths: Vec<VimgrepPath>,
+    pub all_matches: bool,
+    pub limit: usize,
+    pub magic: bool,
+    pub ignore_case: bool,
+    pub filename: Option<rv_core::KeywordSet>,
+    pub file_matching: crate::FilenameExpansionOptions,
+    pub file_options: crate::FileIoOptions,
+    pub buffers: std::collections::HashMap<PathBuf, rv_core::Snapshot>,
+}
+
 /// One entry of the quickfix list, with its file turned into a buffer.
 #[derive(Clone, Debug)]
 struct Item {
@@ -59,6 +79,7 @@ struct PendingRead {
     force: bool,
     /// Read after `:make`/`:grep`; whether the buffer was written first.
     after_program: Option<bool>,
+    vimgrep: Option<(rv_core::ByteText, crate::ExSilence)>,
 }
 
 struct PendingJump {
@@ -403,11 +424,44 @@ impl Editor {
         force: bool,
         update: QuickfixUpdate,
     ) -> Result<Vec<Effect>, String> {
+        let request = self.begin_quickfix_read(title, update, jump, force, None)?;
+        Ok(vec![Effect::ReadQuickfix {
+            request,
+            source,
+            errorformat: self.quickfix_option(format_option),
+            isfname: self.quickfix_option("isfname"),
+            directory: self.working_directory.clone().unwrap_or_default(),
+        }])
+    }
+
+    pub fn start_vimgrep(
+        &mut self,
+        title: String,
+        query: Vimgrep,
+        jump: bool,
+        force: bool,
+        update: QuickfixUpdate,
+    ) -> Result<Vec<Effect>, String> {
+        let options = (query.pattern.clone(), self.ex_silence());
+        let request = self.begin_quickfix_read(title, update, jump, force, Some(options))?;
+        Ok(vec![Effect::SearchQuickfix {
+            request,
+            query: Box::new(query),
+            directory: self.working_directory.clone().unwrap_or_default(),
+        }])
+    }
+
+    fn begin_quickfix_read(
+        &mut self,
+        title: String,
+        update: QuickfixUpdate,
+        jump: bool,
+        force: bool,
+        vimgrep: Option<(rv_core::ByteText, crate::ExSilence)>,
+    ) -> Result<RequestId, String> {
         if self.quickfix.pending_read.is_some() {
             return Err("前のコマンドの完了をお待ちください".into());
         }
-        let errorformat = self.quickfix_option(format_option);
-        let isfname = self.quickfix_option("isfname");
         self.next_request = self
             .next_request
             .checked_add(1)
@@ -420,14 +474,88 @@ impl Editor {
             jump,
             force,
             after_program: None,
+            vimgrep,
         });
-        Ok(vec![Effect::ReadQuickfix {
-            request,
-            source,
-            errorformat,
-            isfname,
-            directory: self.working_directory.clone().unwrap_or_default(),
-        }])
+        Ok(request)
+    }
+
+    pub fn vimgrep_query(
+        &self,
+        pattern: rv_core::ByteText,
+        paths: Vec<VimgrepPath>,
+        all_matches: bool,
+        limit: usize,
+    ) -> Result<Vimgrep, String> {
+        let (pattern, magic) = if pattern.is_empty() {
+            (
+                self.search_pattern
+                    .clone()
+                    .ok_or("E35: No previous regular expression")?,
+                self.search_pattern_magic,
+            )
+        } else {
+            (pattern, self.magic())
+        };
+        let directory = self
+            .working_directory
+            .as_deref()
+            .unwrap_or_else(|| std::path::Path::new(""));
+        let buffers = self
+            .buffer_names
+            .iter()
+            .map(|(&id, path)| (path, id))
+            .chain(self.buffer_full_names.iter().map(|(&id, path)| (path, id)))
+            .chain(self.buffer_aliases.iter().map(|(path, &id)| (path, id)))
+            .filter(|(_, id)| self.files.contains_key(id) || self.buffers[*id].version() != 0)
+            .map(|(path, id)| {
+                (
+                    normalize(&directory.join(path)),
+                    self.buffers[id].snapshot(),
+                )
+            })
+            .collect();
+        let mut file_options = crate::FileIoOptions::default();
+        self.configure_file_formats(&mut file_options, None);
+        self.configure_file_encodings(&mut file_options, None);
+        Ok(Vimgrep {
+            pattern,
+            paths,
+            all_matches,
+            limit,
+            magic,
+            ignore_case: self.option("ignorecase") == Some(&crate::OptionValue::Bool(true)),
+            filename: rv_core::KeywordSet::parse_isfname(&self.quickfix_option("isfname")).ok(),
+            file_matching: crate::FilenameExpansionOptions {
+                fileignorecase: self.fileignorecase(),
+                wildignorecase: self.option("wildignorecase")
+                    == Some(&crate::OptionValue::Bool(true)),
+                wildignore: self.quickfix_option("wildignore").into(),
+                suffixes: self.quickfix_option("suffixes").into(),
+                filename_characters: self.filename_characters(),
+            },
+            file_options,
+            buffers,
+        })
+    }
+
+    pub(super) fn cancel_vimgrep(&mut self) -> Option<Effect> {
+        let pending = self.quickfix.pending_read.as_ref()?;
+        pending.vimgrep.as_ref()?;
+        let request = pending.request;
+        self.quickfix.pending_read = None;
+        Some(Effect::CancelFilename { request })
+    }
+
+    pub(super) fn report_vimgrep_progress(&mut self, request: RequestId, path: PathBuf) {
+        if self.quickfix.pending_read.as_ref().is_some_and(|pending| {
+            pending.request == request
+                && pending
+                    .vimgrep
+                    .as_ref()
+                    .is_some_and(|(_, silence)| *silence == crate::ExSilence::Inherit)
+        }) {
+            self.report_text_cursor_message(path.to_string_lossy().into_owned());
+        }
     }
 
     pub fn quickfix_read_request(&self) -> Option<RequestId> {
@@ -463,38 +591,66 @@ impl Editor {
             return Vec::new();
         }
         let pending = self.quickfix.pending_read.take().expect("pending read");
-        let mut effects = Vec::new();
-        let succeeded = match result {
-            Ok(entries) => {
-                self.update_quickfix_list(entries, pending.update, pending.title);
-                if pending.jump && !self.quickfix.current.items.is_empty() {
-                    self.quickfix.jump_after_program = pending.after_program;
-                    let jump = self.quickfix_jump(QuickfixMove::Number(0), pending.force);
-                    self.quickfix.jump_after_program = None;
-                    match jump {
-                        Ok(jump) => effects = jump,
-                        Err(message) => self.report_text_cursor_message(message),
-                    }
-                }
-                true
+        let silence = pending
+            .vimgrep
+            .as_ref()
+            .map_or(self.ex_silence(), |(_, silence)| *silence);
+        let result = result.and_then(|entries| {
+            self.update_quickfix_list(entries, pending.update, pending.title);
+            if self.quickfix.current.items.is_empty() {
+                return match &pending.vimgrep {
+                    Some((pattern, _)) => Err(format!("E480: No match: {}", pattern.as_str())),
+                    None => Ok(Vec::new()),
+                };
             }
+            if !pending.jump {
+                return Ok(Vec::new());
+            }
+            self.quickfix.jump_after_program = pending.after_program;
+            let jump = self.with_ex_silence(silence, |editor| {
+                editor.quickfix_jump(QuickfixMove::Number(0), pending.force)
+            });
+            self.quickfix.jump_after_program = None;
+            match jump {
+                Err(message) if pending.vimgrep.is_none() => {
+                    self.report_text_cursor_message(message);
+                    Ok(Vec::new())
+                }
+                result => result,
+            }
+        });
+        let (effects, succeeded) = match result {
+            Ok(effects) => (effects, true),
             Err(message) => {
-                if !message.is_empty() {
+                let suppressed =
+                    pending.vimgrep.is_some() && silence == crate::ExSilence::MessagesAndErrors;
+                if !suppressed && !message.is_empty() {
                     self.report_text_cursor_message(message);
                 }
-                false
+                (Vec::new(), suppressed)
             }
         };
         if let Some(load) = effects.iter().find_map(|effect| match effect {
             Effect::LoadFile { request, .. } | Effect::LoadFileConfigured { request, .. } => {
                 Some(*request)
             }
+            Effect::SaveFile { request, .. } if pending.vimgrep.is_some() => Some(*request),
             _ => None,
         }) {
             self.transfer_ex_after_autowrite(request, load);
             return effects;
         }
-        let mut effects = self.finish_ex_io(request, succeeded, effects);
+        let output = (pending.vimgrep.is_some()
+            && succeeded
+            && !pending.jump
+            && silence == crate::ExSilence::Inherit)
+            .then(|| crate::ex::FileContinuationOutput {
+                lines: Vec::new(),
+                background: crate::history_output::HistoryBackground::capture(self),
+                retain_previous_message: true,
+                scroll: None,
+            });
+        let mut effects = self.finish_ex_io_with_output(request, succeeded, effects, output);
         effects.extend(self.drain_input());
         effects
     }
@@ -1318,7 +1474,7 @@ fn list_range(text: &mut &str, first: &mut i64, last: &mut i64) -> bool {
 }
 
 /// Remove `.` and `..` components the way Vim's full path names do.
-pub(crate) fn normalize(path: &std::path::Path) -> PathBuf {
+pub fn normalize(path: &std::path::Path) -> PathBuf {
     let mut out = PathBuf::new();
     for component in path.components() {
         match component {

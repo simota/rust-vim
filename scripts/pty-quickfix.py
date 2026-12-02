@@ -104,6 +104,12 @@ CASES['nav-from-cursor'] = [
 ]
 CASES['batch-entries'] = nav('silent 1,3cdo s/value/score/ge | update')
 CASES['grep-batch'] = [cmd('grep value *.c'), CR, cmd('silent cdo s/value/score/ge | update')]
+CASES['vimgrep-batch'] = [cmd(r'vimgrep /\<value\>/j *.[ch] | copen'), CR,
+                         cmd('silent cdo s/value/score/ge | update')]
+CASES['vimgrep-add'] = [cmd('vimgrep /helper/j *.c'), cmd('vimgrepadd /value/gj c.h'),
+                       cmd('copen'), 'j' + CR]
+CASES['vimgrep-unsaved'] = ['ggiuncommitted ' + E + cmd('vimgrep /uncommitted/j % | copen')]
+CASES['vimgrep-jump'] = [cmd('vimgrep /helper/ *.c'), cmd('copen')]
 CASES['batch-files'] = nav('silent 1,2cfdo %s/value/score/ge | update')
 CASES['filter-batch'] = nav('Cfilter /third/', 'silent cdo s/value/score/ge | update',
                             'colder', 'cc 1')

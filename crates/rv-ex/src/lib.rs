@@ -167,6 +167,8 @@ impl CommandDef {
                 | "make"
                 | "grep"
                 | "grepadd"
+                | "vimgrep"
+                | "vimgrepadd"
         )
     }
     fn uses_line_addresses(&self) -> bool {
@@ -204,6 +206,7 @@ impl CommandDef {
     }
     fn accepts_range(&self) -> bool {
         self.is_print()
+            || self.is_vimgrep()
             || self.is_batch()
             || (self.is_buffer_navigation()
                 && !matches!(self.name, "sbfirst" | "sbrewind" | "sblast"))
@@ -285,6 +288,10 @@ impl CommandDef {
                     | "copen"
                     | "cwindow"
             )
+    }
+
+    fn is_vimgrep(&self) -> bool {
+        matches!(self.name, "vimgrep" | "vimgrepadd")
     }
 }
 
@@ -498,6 +505,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("make", "mak", Split, literal),
     command!("grepadd", "grepa", Split, literal),
     command!("grep", "gr", Split, literal),
+    command!("vimgrep", "vim", Split, literal),
+    command!("vimgrepadd", "vimgrepa", Split, literal),
 ];
 
 pub fn resolve_command(name: &str) -> Option<&'static CommandDef> {
@@ -864,6 +873,15 @@ fn argument_end(
     if definition.bar_policy == BarPolicy::Keep {
         return (text.len(), None);
     }
+    if definition.is_vimgrep() {
+        let Some((_, files)) = vimgrep_arguments(text, magic) else {
+            return (text.len(), None);
+        };
+        return file_argument_separator(&text[files..]).map_or((text.len(), None), |(at, c)| {
+            let at = files + at;
+            (at, (c != '"').then_some(at + 1))
+        });
+    }
     if definition.name.ends_with("map") || definition.name.ends_with("mapclear") {
         let backslash_quotes = !cpo_bar || definition.trailing_comment;
         return argument_separators(text, definition.trailing_comment)
@@ -978,6 +996,21 @@ fn argument_end(
         }
     }
     (text.len(), None)
+}
+
+fn vimgrep_arguments(text: &str, magic: bool) -> Option<(std::ops::Range<usize>, usize)> {
+    let first = text.chars().next()?;
+    if first.is_alphanumeric() || first == '_' {
+        let end = text.find([' ', '\t']).unwrap_or(text.len());
+        return Some((0..end, end));
+    }
+    let start = first.len_utf8();
+    let end = rv_engine::search_pattern_end_with_magic(text, start, first, magic)?;
+    let flags = text[end..]
+        .bytes()
+        .take_while(|flag| b"gjf".contains(flag))
+        .count();
+    Some((start..end - first.len_utf8(), end + flags))
 }
 
 fn plus_command_word_end(text: &str) -> usize {

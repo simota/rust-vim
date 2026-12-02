@@ -268,6 +268,10 @@ pub enum Event {
         request: RequestId,
         result: Result<Vec<quickfix::QuickfixEntry>, String>,
     },
+    QuickfixSearchProgress {
+        request: RequestId,
+        path: std::path::PathBuf,
+    },
     SyntaxReady {
         buffer: BufferId,
         request: RequestId,
@@ -593,6 +597,11 @@ pub enum Effect {
         source: quickfix::QuickfixSource,
         errorformat: String,
         isfname: String,
+        directory: std::path::PathBuf,
+    },
+    SearchQuickfix {
+        request: RequestId,
+        query: Box<quickfix::Vimgrep>,
         directory: std::path::PathBuf,
     },
     Quit,
@@ -1260,6 +1269,10 @@ impl Editor {
             }
             Event::Lsp(message) => self.receive_lsp(message),
             Event::QuickfixRead { request, result } => self.finish_quickfix_read(request, result),
+            Event::QuickfixSearchProgress { request, path } => {
+                self.report_vimgrep_progress(request, path);
+                Vec::new()
+            }
             Event::FocusGained => self.request_file_stats(),
             Event::FileStat { request, result } => {
                 self.finish_file_stat(request, result);
