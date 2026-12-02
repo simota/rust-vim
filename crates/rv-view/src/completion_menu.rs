@@ -31,7 +31,7 @@ pub(crate) fn paint(editor: &Editor, frame: &mut Frame) {
     let width = (item_width.max(15) + 1) as u16;
     let below = text_rows.saturating_sub(cursor_row + 1);
     let above = cursor_row;
-    let wanted = menu.items.len() as u16;
+    let wanted = u16::try_from(menu.items.len()).unwrap_or(u16::MAX);
     let (first_row, height) = if below >= wanted.min(8) || below >= above {
         (cursor_row + 1, wanted.min(below))
     } else {

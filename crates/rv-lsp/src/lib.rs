@@ -1,6 +1,7 @@
 //! Pure Language Server Protocol state and conversion.
 
 mod client;
+mod completion;
 pub use client::{Action, Client};
 
 use lsp_types::{Position, PositionEncodingKind};

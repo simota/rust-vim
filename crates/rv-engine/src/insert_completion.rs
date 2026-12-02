@@ -74,6 +74,9 @@ fn line_words<'a>(
 
 impl Editor {
     pub fn insert_completion_menu(&self) -> Option<InsertCompletionMenu<'_>> {
+        if let Some(menu) = self.lsp_completion_menu() {
+            return Some(menu);
+        }
         let completion = self.insert_completion.as_ref()?;
         (completion.matches.len() > 1 && self.mode == crate::Mode::Insert).then(|| {
             InsertCompletionMenu {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""実行ファイルから模擬LSPサーバを起動し、UTF-8/UTF-16と旧応答の処理を確認する。"""
+"""実行ファイルと模擬LSPサーバでホバー、補完、UTF-8/UTF-16、旧応答を確認する。"""
 import fcntl
 import json
 import os
@@ -37,6 +37,7 @@ def response(request, value):
     sys.stdout.buffer.flush()
 
 pending = None
+pending_completion = None
 while True:
     headers = {}
     while (line := sys.stdin.buffer.readline()) != b'\r\n':
@@ -48,7 +49,8 @@ while True:
     method = message['method']
     event(message)
     if method == 'initialize':
-        caps = dict(hoverProvider=True, textDocumentSync=dict(openClose=True, change=2))
+        caps = dict(hoverProvider=True, completionProvider={},
+                    textDocumentSync=dict(openClose=True, change=2))
         if encoding == 'utf-8':
             caps["positionEncoding"] = encoding
         response(message, dict(capabilities=caps))
@@ -59,6 +61,25 @@ while True:
             response(message, {"contents": {"kind":"plaintext","value":"LSP 新しい応答"}})
     elif method == 'textDocument/didChange' and pending is not None:
         response(pending, {"contents": {"kind":"plaintext","value":"STALE-RESPONSE"}})
+    elif method == 'textDocument/completion':
+        if pending_completion is None:
+            pending_completion = message
+        else:
+            response(pending_completion, [{"label": "OBSOLETE-CANDIDATE"}])
+            def position(column):
+                return dict(line=0, character=column)
+            start = position(4 if encoding == 'utf-8' else 2)
+            end = message['params']['position']
+            response(message, dict(isIncomplete=False, items=[
+                dict(label='choose namespace', sortText='02', textEdit=dict(
+                    insert=dict(start=start, end=end),
+                    replace=dict(start=start, end=position(end['character'] + 1)),
+                    newText='namespace'),
+                    additionalTextEdits=[dict(range=dict(start=position(0), end=position(0)),
+                                              newText='use helpers;\n')]),
+                dict(label='nameLong', sortText='01', insertText='name_long'),
+                dict(label='unsupported snippet', insertText='$1', insertTextFormat=2),
+            ]))
     elif method == 'shutdown':
         response(message, None)
     elif method == 'exit':
@@ -114,10 +135,17 @@ def check(encoding):
             os.write(master, b':lsphover\r')
             until(lambda: '新しい応答'.encode() in ANSI.sub(b'', output))
             assert b'STALE-RESPONSE' not in ANSI.sub(b'', output)
-            os.write(master, b'\r:q!\r')
+            os.write(master, b'\r$i\x18\x0f')
+            until(lambda: count('textDocument/completion') == 1)
+            os.write(master, b'\x1b$i\x18\x0f')
+            until(lambda: b'choose namespace' in ANSI.sub(b'', output))
+            assert b'nameLong' in ANSI.sub(b'', output)
+            assert b'OBSOLETE-CANDIDATE' not in ANSI.sub(b'', output)
+            assert b'unsupported snippet' not in ANSI.sub(b'', output)
+            os.write(master, b'\x0e\r\x1b:wq\r')
             assert wait_for_exit(child, master, output, timeout=10) == 0
             assert termios.tcgetattr(slave) == before
-            assert source.read_bytes() == '😀name\n'.encode()
+            assert source.read_bytes() == 'use helpers;\n😀namespace!\n'.encode()
             sent = messages()
             assert sent[0]['params']['capabilities']['general']['positionEncodings'] == ['utf-8', 'utf-16']
             assert sent[2]['params']['textDocument']['uri'].endswith('sample%20name.rs')
@@ -125,6 +153,11 @@ def check(encoding):
             assert positions == ([4, 4] if encoding == 'utf-8' else [2, 2]), positions
             changes = [m for m in sent if m['method'] == 'textDocument/didChange']
             assert changes[0]['params']['contentChanges'][0]['text'] == '😀name!'
+            completion = [m['params'] for m in sent if m['method'] == 'textDocument/completion']
+            assert [p['position']['character'] for p in completion] == (
+                [8, 8] if encoding == 'utf-8' else [6, 6]
+            ), completion
+            assert all(p['context'] == {'triggerKind': 1} for p in completion)
             assert [m['method'] for m in sent[-3:]] == ['textDocument/didClose', 'shutdown', 'exit']
         finally:
             if child.poll() is None:
@@ -136,4 +169,4 @@ def check(encoding):
 
 for kind in ('utf-8', 'utf-16'):
     check(kind)
-    print(f'{kind}: initialized, synced edits, ignored stale hover, displayed current hover, closed server')
+    print(f'{kind}: synced edits, ignored stale replies, displayed hover and completion, saved the selected edit')

@@ -1,11 +1,12 @@
-use crate::PositionEncoding;
+use crate::{PositionEncoding, completion};
 use lsp_types::{
-    ClientCapabilities, DidChangeTextDocumentParams, DidCloseTextDocumentParams,
-    DidOpenTextDocumentParams, GeneralClientCapabilities, GotoCapability, GotoDefinitionParams,
-    GotoDefinitionResponse, Hover, HoverContents, HoverParams, InitializeParams, InitializeResult,
-    MarkedString, PublishDiagnosticsClientCapabilities, PublishDiagnosticsParams,
-    TextDocumentClientCapabilities, TextDocumentContentChangeEvent, TextDocumentIdentifier,
-    TextDocumentItem, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    ClientCapabilities, CompletionContext, CompletionParams, CompletionTriggerKind,
+    DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
+    GeneralClientCapabilities, GotoCapability, GotoDefinitionParams, GotoDefinitionResponse, Hover,
+    HoverContents, HoverParams, InitializeParams, InitializeResult, MarkedString,
+    PublishDiagnosticsClientCapabilities, PublishDiagnosticsParams, TextDocumentClientCapabilities,
+    TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
     VersionedTextDocumentIdentifier, WorkspaceFolder,
 };
 use rv_core::{
@@ -30,6 +31,7 @@ struct Ready {
     changes: TextDocumentSyncKind,
     save: bool,
     save_text: bool,
+    completion: bool,
 }
 
 #[derive(Default)]
@@ -46,6 +48,7 @@ enum Phase {
 enum PendingKind {
     Hover,
     Definition,
+    Completion,
 }
 
 struct PendingRequest {
@@ -99,6 +102,7 @@ impl Client {
                         dynamic_registration: Some(false),
                         link_support: Some(true),
                     }),
+                    completion: Some(completion::capabilities()),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -131,17 +135,27 @@ impl Client {
                 ref document,
                 request: ticket,
                 position,
+            }
+            | LspRequest::Completion {
+                ref document,
+                request: ticket,
+                position,
             } => {
-                let kind = if matches!(request, LspRequest::Hover { .. }) {
-                    PendingKind::Hover
-                } else {
-                    PendingKind::Definition
+                let kind = match request {
+                    LspRequest::Completion { .. } => PendingKind::Completion,
+                    LspRequest::Hover { .. } => PendingKind::Hover,
+                    _ => PendingKind::Definition,
                 };
                 match self.phase {
                     Phase::Ready(ready) => {
                         self.position_request(ready, kind, document.clone(), ticket, position)
                     }
                     Phase::Starting(_) => {
+                        if kind == PendingKind::Completion {
+                            self.waiting.retain(|waiting| {
+                                !matches!(waiting, LspRequest::Completion { .. })
+                            });
+                        }
                         self.waiting.push_back(request);
                         Vec::new()
                     }
@@ -185,10 +199,19 @@ impl Client {
         else {
             return Vec::new();
         };
+        if pending.kind == PendingKind::Completion {
+            return vec![Action::Event(LspMessage::Completion {
+                request: pending.request,
+                uri: pending.uri,
+                version: pending.version,
+                result: completion::decode(ready.encoding, &document.snapshot, &message),
+            })];
+        }
         if let Some(remote) = message.get("error") {
             let fallback = match pending.kind {
                 PendingKind::Hover => "LSP hover failed",
                 PendingKind::Definition => "LSP definition failed",
+                PendingKind::Completion => unreachable!(),
             };
             return error(remote["message"].as_str().unwrap_or(fallback));
         }
@@ -288,6 +311,7 @@ impl Client {
                 changes,
                 save,
                 save_text,
+                completion: capabilities.completion_provider.is_some(),
             })
         });
         let Some(ready) = ready else {
@@ -494,7 +518,9 @@ impl Client {
         self.waiting.retain(|request| {
             !matches!(
                 request,
-                LspRequest::Hover { document, .. } | LspRequest::Definition { document, .. }
+                LspRequest::Hover { document, .. }
+                    | LspRequest::Definition { document, .. }
+                    | LspRequest::Completion { document, .. }
                     if document.uri == uri
             )
         });
@@ -527,6 +553,19 @@ impl Client {
                 || !current.snapshot.shares_text(&document.snapshot)
         }) {
             return actions;
+        }
+        if kind == PendingKind::Completion {
+            self.pending
+                .retain(|_, pending| pending.kind != PendingKind::Completion);
+            if !ready.completion {
+                actions.push(Action::Event(LspMessage::Completion {
+                    request,
+                    uri: document.uri,
+                    version: document.snapshot.version(),
+                    result: Err("server does not support completion".into()),
+                }));
+                return actions;
+            }
         }
         let Some(position) = ready.encoding.encode(&document.snapshot, position) else {
             return actions;
@@ -564,6 +603,19 @@ impl Client {
                     text_document_position_params,
                     work_done_progress_params: Default::default(),
                     partial_result_params: Default::default(),
+                },
+            ),
+            PendingKind::Completion => rpc_request(
+                id,
+                "textDocument/completion",
+                CompletionParams {
+                    text_document_position: text_document_position_params,
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                    context: Some(CompletionContext {
+                        trigger_kind: CompletionTriggerKind::INVOKED,
+                        trigger_character: None,
+                    }),
                 },
             ),
         }));

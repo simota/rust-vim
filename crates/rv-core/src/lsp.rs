@@ -25,6 +25,11 @@ pub enum LspRequest {
         request: u64,
         position: Pos,
     },
+    Completion {
+        document: LspDocument,
+        request: u64,
+        position: Pos,
+    },
     /// The editor wrote the whole document to its file. `written` is the
     /// text written, which later edits may already have changed.
     Saved {
@@ -80,6 +85,20 @@ pub struct LspLocation {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspTextEdit {
+    pub range: Range<Pos>,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspCompletionItem {
+    pub label: String,
+    pub text: String,
+    pub range: Option<Range<Pos>>,
+    pub additional_edits: Vec<LspTextEdit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LspMessage {
     Hover {
         request: u64,
@@ -101,6 +120,12 @@ pub enum LspMessage {
         uri: String,
         version: u64,
         locations: Vec<LspLocation>,
+    },
+    Completion {
+        request: u64,
+        uri: String,
+        version: u64,
+        result: Result<Vec<LspCompletionItem>, String>,
     },
     Error {
         message: String,

@@ -98,6 +98,7 @@ impl Editor {
         self.inserted_space = false;
         self.insert_register_pending = false;
         self.insert_completion = None;
+        self.clear_lsp_completion();
         self.replace_stack = (entry == 'R').then(Vec::new);
         let pos = self.windows[self.active_window].cursor;
         let content = self.buffer().line_content(pos.line).expect("cursor line");
@@ -275,6 +276,7 @@ impl Editor {
     }
 
     pub(super) fn insert_key(&mut self, key: Key) {
+        self.clear_lsp_completion();
         if !matches!(key, Key::Char(c) if c.is_ascii() && !c.is_ascii_control()) {
             self.terminal_insert_run = 0;
         }
@@ -833,6 +835,20 @@ pub(super) fn record_insert_keys(
     }
 }
 
+pub(super) fn record_insert_text(record: &mut Vec<Key>, text: &ByteText, newline: Key) {
+    for (offset, character) in text.as_str().char_indices() {
+        if character == '\n' {
+            record.push(newline);
+        } else {
+            let literal = text
+                .raw_byte_at(offset)
+                .and_then(rv_core::NativeCodepoint::from_invalid_utf8_byte)
+                .unwrap_or_else(|| character.into());
+            record_insert_keys(record, Key::Native(literal), true, None);
+        }
+    }
+}
+
 impl Editor {
     pub(super) fn paste_terminal_text(&mut self, text: ByteText) -> Vec<crate::Effect> {
         if self.command_line.is_some() {
@@ -922,6 +938,17 @@ impl Editor {
         self.sync_command_line_cursor();
     }
 
+    pub(super) fn restart_insert_after_arrow(&mut self, start: rv_core::NativePos) {
+        if std::mem::take(&mut self.insert_arrow_used) {
+            let id = self.windows[self.active_window].buffer;
+            self.buffers[id].close_undo_group();
+            self.insert_undo_saved = false;
+            self.insert_start = start;
+            self.begin_insert_change('i');
+            self.insert_recording = Some(Vec::new());
+        }
+    }
+
     fn apply_pasted_text(&mut self, text: ByteText) {
         if text.is_empty() {
             return;
@@ -929,17 +956,12 @@ impl Editor {
         self.generated_insert_run = false;
         self.terminal_insert_run = 0;
         self.insert_literal = None;
+        self.clear_lsp_completion();
         let active = self.active_window;
         let id = self.windows[active].buffer;
         let pos = self.windows[active].cursor;
         let native = self.buffer().native_position(pos).expect("paste position");
-        if std::mem::take(&mut self.insert_arrow_used) {
-            self.buffers[id].close_undo_group();
-            self.insert_undo_saved = false;
-            self.insert_start = native;
-            self.begin_insert_change('i');
-            self.insert_recording = Some(Vec::new());
-        }
+        self.restart_insert_after_arrow(native);
         let line_breaks = text.as_str().bytes().filter(|&byte| byte == b'\n').count();
         let column = text.as_str().rfind('\n').map_or_else(
             || native.column + text.native_offset(text.len()),
@@ -950,18 +972,7 @@ impl Editor {
             column,
         };
         if let Some(record) = self.insert_recording.as_mut() {
-            for (offset, character) in text.as_str().char_indices() {
-                if character == '\n' {
-                    record.push(Key::Enter);
-                } else {
-                    let literal = text
-                        .raw_byte_at(offset)
-                        .and_then(rv_core::NativeCodepoint::from_invalid_utf8_byte)
-                        .unwrap_or_else(|| character.into());
-                    record.push(Key::Char('\x16'));
-                    record.push(Key::Native(literal));
-                }
-            }
+            record_insert_text(record, &text, Key::Enter);
         }
         let prepared = self
             .buffer()

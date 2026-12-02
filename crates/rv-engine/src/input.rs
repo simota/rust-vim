@@ -905,17 +905,21 @@ impl Editor {
         }
         if self.mode == Mode::Insert {
             let lines = retain_text_footer.then(|| self.buffer().line_count());
-            self.insert_key(if key == Key::Char('\n') {
+            let key = if key == Key::Char('\n') {
                 Key::Enter
             } else {
                 key
+            };
+            let effects = self.insert_lsp_key(key).unwrap_or_else(|| {
+                self.insert_key(key);
+                Vec::new()
             });
             if lines.is_some_and(|before| before != self.buffer().line_count())
                 && self.text_cursor_message_visible()
             {
                 self.clear_retained_text_footer();
             }
-            return Vec::new();
+            return effects;
         }
         let key = match self.command_line_emacs_key(key) {
             Some(EmacsKey::LineStart) => Key::from_terminal_code(*b"kh", 0),

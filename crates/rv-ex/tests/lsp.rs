@@ -1,4 +1,4 @@
-use rv_core::{LspMessage, LspRequest};
+use rv_core::{LspCompletionItem, LspMessage, LspRequest, LspTextEdit, Pos};
 use rv_engine::{Editor, Effect, Event, Key};
 use std::path::Path;
 
@@ -87,6 +87,166 @@ fn tracked_version(effects: &[Effect]) -> Option<u64> {
         Effect::Lsp(LspRequest::Track(document)) => Some(document.snapshot.version()),
         _ => None,
     })
+}
+
+fn request_completion(editor: &mut Editor, expected: Pos) -> (u64, String, u64) {
+    keys(editor, "\x18");
+    editor
+        .handle(Event::Key(Key::Char('\x0f')))
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Lsp(LspRequest::Completion {
+                request,
+                document,
+                position,
+            }) => {
+                assert_eq!(position, expected);
+                Some((request, document.uri, document.snapshot.version()))
+            }
+            _ => None,
+        })
+        .expect("completion request")
+}
+
+fn complete(
+    editor: &mut Editor,
+    (request, uri, version): (u64, String, u64),
+    result: Result<Vec<LspCompletionItem>, String>,
+) {
+    editor.handle(Event::Lsp(LspMessage::Completion {
+        request,
+        uri,
+        version,
+        result,
+    }));
+}
+
+#[test]
+fn completion_edits_and_imports_are_committed_and_undone_together() {
+    let source = "// 日本\n    path::;\nend\n";
+    let mut editor = loaded_editor("/work/main.rs", source);
+    keys(&mut editor, "2G$iit");
+    let start = Pos { line: 1, byte: 10 };
+    let cursor = Pos { line: 1, byte: 12 };
+    let item = LspCompletionItem {
+        label: "iter".into(),
+        text: "iter()\r\n        .walk()".into(),
+        range: Some(start..cursor),
+        additional_edits: vec![
+            LspTextEdit {
+                range: Pos::default()..Pos::default(),
+                text: "use helpers;\n".into(),
+            },
+            LspTextEdit {
+                range: Pos { line: 2, byte: 0 }..Pos { line: 2, byte: 0 },
+                text: "// next\n".into(),
+            },
+        ],
+    };
+    let mut invalid = item.clone();
+    invalid.label = "overlapping".into();
+    invalid.additional_edits.push(LspTextEdit {
+        range: start..start,
+        text: "wrong".into(),
+    });
+    let request = request_completion(&mut editor, cursor);
+    complete(&mut editor, request, Ok(vec![invalid, item.clone()]));
+    let menu = editor
+        .insert_completion_menu()
+        .expect("one usable candidate");
+    assert_eq!(menu.start, start);
+    assert_eq!(menu.items, ["iter"]);
+    keys(&mut editor, "\x05");
+    assert!(editor.insert_completion_menu().is_none());
+    assert_eq!(editor.buffer().text(), "// 日本\n    path::it;\nend\n");
+
+    let request = request_completion(&mut editor, cursor);
+    complete(&mut editor, request, Ok(vec![item]));
+    keys(&mut editor, "\x19");
+    let completed = "use helpers;\n// 日本\n    path::iter()\n        .walk();\n// next\nend\n";
+    assert_eq!(editor.buffer().text(), completed);
+    assert_eq!(editor.cursor(), (3, 15));
+    keys(&mut editor, "\x1bu");
+    assert_eq!(editor.buffer().text(), source);
+    keys(&mut editor, "\x12");
+    assert_eq!(editor.buffer().text(), completed);
+}
+
+#[test]
+fn completion_ignores_replies_after_cursor_moves_and_repeats_the_selected_text() {
+    let mut editor = loaded_editor("/work/main.rs", "😀 foo\nnext\n");
+    keys(&mut editor, "A");
+    let pos = Pos { line: 0, byte: 8 };
+    let moved = request_completion(&mut editor, pos);
+    editor.handle(Event::Key(Key::Left));
+    editor.handle(Event::Key(Key::Right));
+    let older = request_completion(&mut editor, pos);
+    let current = request_completion(&mut editor, pos);
+    let item = LspCompletionItem {
+        label: "foomatic".into(),
+        text: "foomatic".into(),
+        range: None,
+        additional_edits: Vec::new(),
+    };
+    complete(&mut editor, moved, Ok(vec![item.clone()]));
+    complete(&mut editor, older, Err("obsolete".into()));
+    assert!(editor.insert_completion_menu().is_none());
+    assert_ne!(editor.presentation_message(), Some("LSP: obsolete"));
+    complete(&mut editor, current, Ok(vec![item.clone()]));
+    keys(&mut editor, "\x19\x1b");
+    assert_eq!(editor.buffer().text(), "😀 foomatic\nnext\n");
+
+    keys(&mut editor, "jA foo");
+    let request = request_completion(&mut editor, Pos { line: 1, byte: 8 });
+    complete(&mut editor, request, Ok(vec![item]));
+    keys(&mut editor, "\x19\x1bgg.");
+    assert_eq!(
+        editor.buffer().text(),
+        "😀 foomatic foomatic\nnext foomatic\n"
+    );
+}
+
+#[test]
+fn cancelling_a_pending_completion_does_not_copy_text_from_below() {
+    let mut editor = loaded_editor("/work/main.rs", "fo\nabcde\n");
+    keys(&mut editor, "A");
+    let request = request_completion(&mut editor, Pos { line: 0, byte: 2 });
+    keys(&mut editor, "\x05");
+    complete(
+        &mut editor,
+        request,
+        Ok(vec![LspCompletionItem {
+            label: "foo".into(),
+            text: "foo".into(),
+            range: None,
+            additional_edits: Vec::new(),
+        }]),
+    );
+    assert!(editor.insert_completion_menu().is_none());
+    assert_eq!(editor.buffer().text(), "fo\nabcde\n");
+}
+
+#[test]
+fn repeating_a_multiline_completion_keeps_its_indentation() {
+    let mut editor = loaded_editor("/work/main.rs", "    path::;\n    next::;\n");
+    editor.execute_ex("set autoindent");
+    keys(&mut editor, "$iit");
+    let request = request_completion(&mut editor, Pos { line: 0, byte: 12 });
+    complete(
+        &mut editor,
+        request,
+        Ok(vec![LspCompletionItem {
+            label: "iter".into(),
+            text: "iter()\n  tail".into(),
+            range: None,
+            additional_edits: Vec::new(),
+        }]),
+    );
+    keys(&mut editor, "\x19\x1bj$.");
+    assert_eq!(
+        editor.buffer().text(),
+        "    path::iter()\n  tail;\n    next::iter()\n  tail;\n"
+    );
 }
 
 fn diagnostic(line: usize, start: usize, end: usize, message: &str) -> rv_core::LspDiagnostic {

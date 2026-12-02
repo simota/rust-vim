@@ -2,6 +2,69 @@ use super::*;
 use rv_core::Buffer;
 
 #[test]
+fn completion_decodes_arrays_and_lists_and_preserves_plain_text_insertions() {
+    use serde_json::json;
+
+    let snapshot = Buffer::new("😀it".into()).snapshot();
+    let items = json!([
+        {"label": "displayed label", "insertText": "iteration", "sortText": "02"},
+        {"label": "item", "sortText": "01", "textEdit": {
+            "range": {"start": {"line": 0, "character": 2}, "end": {"line": 0, "character": 4}},
+            "newText": "item()"
+        }},
+        {"label": "invalid start", "textEdit": {
+            "range": {"start": {"line": 0, "character": 1}, "end": {"line": 0, "character": 4}},
+            "newText": "corrupt"
+        }}
+    ]);
+    for value in [
+        items.clone(),
+        json!({"items": items, "isIncomplete": false}),
+    ] {
+        let decoded = completion::decode(
+            PositionEncoding::Utf16,
+            &snapshot,
+            &json!({"result": value}),
+        )
+        .unwrap();
+        assert_eq!(decoded.len(), 2);
+        assert_eq!(decoded[0].label, "item");
+        assert_eq!(decoded[0].text, "item()");
+        assert_eq!(
+            decoded[0].range,
+            Some(Pos { line: 0, byte: 4 }..Pos { line: 0, byte: 6 })
+        );
+        assert_eq!(decoded[1].text, "iteration");
+        assert_eq!(decoded[1].range, None);
+    }
+}
+
+#[test]
+fn completion_reports_unsupported_servers_with_the_matching_ticket() {
+    use rv_core::{LspDocument, LspMessage, LspRequest};
+    use serde_json::json;
+
+    let mut client = Client::default();
+    let boot = client.start(None).unwrap();
+    client.receive(json!({"id": boot["id"], "result": {"capabilities": {}}}));
+    let document = LspDocument {
+        uri: "file:///work/main.rs".into(),
+        language: "rust".into(),
+        snapshot: Buffer::new("item".into()).snapshot(),
+    };
+    let actions = client.request(LspRequest::Completion {
+        document: document.clone(),
+        request: 24,
+        position: Pos::default(),
+    });
+    assert!(matches!(
+        actions.as_slice(),
+        [Action::Event(LspMessage::Completion { request: 24, uri, result: Err(_), .. })]
+            if uri == &document.uri
+    ));
+}
+
+#[test]
 fn default_position_encoding_is_utf16_and_utf8_is_preferred() {
     let encodings = PositionEncoding::supported();
     assert_eq!(

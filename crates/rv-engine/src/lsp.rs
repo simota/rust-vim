@@ -6,6 +6,8 @@ use rv_core::{
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 
+mod completion;
+
 /// Line edits kept per buffer so late diagnostics can be carried forward.
 const ANCHOR_LOG: usize = 64;
 
@@ -16,6 +18,7 @@ pub(super) struct LspState {
     documents: HashMap<BufferId, LspDocument>,
     hover: Option<u64>,
     definition: Option<u64>,
+    completion: Option<completion::State>,
     diagnostics: HashMap<BufferId, BufferDiagnostics>,
     anchors: HashMap<BufferId, AnchorLog>,
     saved: Vec<(BufferId, rv_core::Snapshot)>,
@@ -470,6 +473,12 @@ impl Editor {
                 };
                 return self.jump_to_lsp_location(&uri, location);
             }
+            LspMessage::Completion {
+                request,
+                uri,
+                version,
+                result,
+            } => self.receive_lsp_completion(request, &uri, version, result),
             LspMessage::Hover {
                 request,
                 uri,
