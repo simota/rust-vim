@@ -289,7 +289,14 @@ impl Editor {
             // area on one line, as after `3v`, selects like a fresh `v`.
             let fresh = anchor.line == cursor.line && kind == VisualKind::Character;
             let probe = if fresh { None } else { Some(anchor.line) };
-            match crate::text_object::paragraph(self.buffer(), cursor.line, count, around, probe) {
+            match crate::text_object::paragraph(
+                self.buffer(),
+                cursor.line,
+                count,
+                around,
+                probe,
+                self.paragraph_macros(),
+            ) {
                 Some((start, end)) => {
                     let kind = if visual.is_some() {
                         kind

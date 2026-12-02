@@ -152,3 +152,19 @@ fn lazy_startup_reads_modelines_from_the_original_before_replacement() {
     assert_eq!(editor.option("tw"), Some(&OptionValue::Int(11)));
     assert_eq!(editor.option("number"), Some(&OptionValue::Bool(true)));
 }
+
+#[test]
+fn document_modeline_configures_global_paragraph_and_section_boundaries() {
+    let mut editor = editor();
+    editor.execute_ex("set modeline");
+    let text = "vim: set para=XP sect=XY:\n.XP\nbody\n.XY\ntail";
+    assert!(file(&mut editor, "edit manual", text).is_empty());
+    for (option, value) in [("para", "XP"), ("sect", "XY")] {
+        assert_eq!(
+            editor.global_option(option),
+            Some(&OptionValue::Str(value.into()))
+        );
+    }
+    editor.handle(Event::Key(rv_engine::Key::Char('}')));
+    assert_eq!(editor.cursor(), (1, 0));
+}

@@ -604,3 +604,55 @@ fn alignment_rejects_invalid_width_and_protects_unmodifiable_buffers() {
     assert_eq!(e.buffer().text(), "one\ntwo");
     assert!(!e.is_modified());
 }
+
+#[test]
+fn configured_paragraph_and_section_names_drive_counted_and_reverse_motions() {
+    let mut e =
+        editor("top\n.SH header\n.XP para\ntext\n.XY title\nmore\n.X one\n.XQ skip\n\ntail");
+    e.execute_ex("set sect=XY para=XP");
+    for (motion, line) in [("}", 2), ("2}", 4), ("]]", 4), ("G[[", 4)] {
+        keys(&mut e, &format!("gg{motion}"));
+        assert_eq!(e.cursor(), (line, 0), "{motion}");
+    }
+    e.execute_ex(r"set sect= para=X\ ");
+    keys(&mut e, "gg}");
+    assert_eq!(e.cursor(), (6, 0));
+    keys(&mut e, "}");
+    assert_eq!(e.cursor(), (8, 0));
+    e.execute_ex("set sect& para&");
+    keys(&mut e, "gg]]");
+    assert_eq!(e.cursor(), (1, 0));
+}
+
+#[test]
+fn custom_boundaries_limit_operator_and_visual_ranges_and_allow_undo() {
+    let text = "top\n.SH header\n.XP para\ntext\n.XY title\nmore";
+    let mut e = editor(text);
+    e.execute_ex("set sections=XY paragraphs=XP");
+    for (motion, result) in [
+        ("3Gdip", "top\n.SH header\n.XY title\nmore"),
+        ("4Gvipd", "top\n.SH header\n.XY title\nmore"),
+        ("4Gdap", "top\n.SH header\n.XY title\nmore"),
+        ("ggd]]", ".XY title\nmore"),
+    ] {
+        keys(&mut e, motion);
+        assert_eq!(e.buffer().text(), result, "{motion}");
+        keys(&mut e, "u");
+        assert_eq!(e.buffer().text(), text);
+    }
+}
+
+#[test]
+fn section_names_can_extend_the_defaults_and_apply_across_buffers() {
+    let mut e = editor(".SH\nfirst");
+    e.execute_ex("set sect+=XY");
+    e.execute_ex("new");
+    keys(&mut e, "itop\n.XY\ntext\n.SH\nlast\x1b");
+    keys(&mut e, "gg]]");
+    assert_eq!(e.cursor(), (1, 0));
+    keys(&mut e, "]]");
+    assert_eq!(e.cursor(), (3, 0));
+    e.execute_ex("set sect-=XY");
+    keys(&mut e, "gg]]");
+    assert_eq!(e.cursor(), (3, 0));
+}

@@ -97,8 +97,14 @@ pub(super) fn resolve_operator_motion_with_metrics(
         | Motion::ScreenMiddle
         | Motion::ScreenBottom => return None,
         Motion::Section { .. } => {
-            let (destination, inclusive) =
-                crate::extra_motion::paragraph_or_section(buffer, pos.line, motion, repeats, true)?;
+            let (destination, inclusive) = crate::extra_motion::paragraph_or_section(
+                buffer,
+                pos.line,
+                motion,
+                repeats,
+                true,
+                crate::extra_motion::ParagraphMacros::DEFAULT,
+            )?;
             next = destination;
             if inclusive {
                 kind = MotionKind::Inclusive;

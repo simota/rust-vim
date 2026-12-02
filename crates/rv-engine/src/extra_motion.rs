@@ -143,39 +143,56 @@ fn word_end_back(buffer: &Buffer, pos: Pos, big: bool, count: u32) -> (Pos, bool
     (pos, true)
 }
 
-/// `startPS` for a line given its first character and the two after it.
-pub(crate) fn starts_paragraph_line(first: Option<char>, rest: &str) -> bool {
-    let mut text = String::new();
-    if let Some(first) = first {
-        text.push(first);
-        text.push_str(rest);
-    }
-    starts_paragraph_or_section(&text, false)
+pub(super) const DEFAULT_SECTIONS: &str = "SHNHH HUnhsh";
+pub(super) const DEFAULT_PARAGRAPHS: &str = "IPLPPPQPP TPHPLIPpLpItpplpipbp";
+
+#[derive(Clone, Copy)]
+pub(super) struct ParagraphMacros<'a> {
+    sections: &'a [u8],
+    paragraphs: &'a [u8],
 }
 
-/// Vim's `startPS(lnum, NUL, FALSE)` with the default 'paragraphs' and 'sections'.
-fn starts_paragraph_or_section(text: &str, section: bool) -> bool {
-    const SECTIONS: &[u8] = b"SHNHH HUnhsh";
-    const PARAGRAPHS: &[u8] = b"IPLPPPQPP TPHPLIPpLpItpplpipbp";
-    let bytes = text.as_bytes();
-    match bytes.first() {
-        None => !section,
-        Some(b'\x0c') => true,
-        Some(b'.') => {
-            let s = &bytes[1..];
-            let in_macro = |option: &[u8]| {
-                option.chunks(2).any(|pair| {
-                    let (m0, m1) = (pair[0], pair.get(1).copied().unwrap_or(0));
-                    let s0 = s.first().copied().unwrap_or(0);
-                    let s1 = s.get(1).copied().unwrap_or(0);
-                    (m0 == s0 || (m0 == b' ' && (s0 == 0 || s0 == b' ')))
-                        && (m1 == s1
-                            || ((m1 == 0 || m1 == b' ') && (s0 == 0 || s1 == 0 || s1 == b' ')))
-                })
-            };
-            in_macro(SECTIONS) || (!section && in_macro(PARAGRAPHS))
+impl Editor {
+    pub(super) fn paragraph_macros(&self) -> ParagraphMacros<'_> {
+        let value = |name| match self.option(name) {
+            Some(crate::OptionValue::Str(text)) => text.as_encoded_bytes(),
+            _ => unreachable!("paragraph and section options are strings"),
+        };
+        ParagraphMacros {
+            sections: value("sections"),
+            paragraphs: value("paragraphs"),
         }
-        _ => false,
+    }
+}
+
+impl ParagraphMacros<'_> {
+    pub(super) const DEFAULT: Self = Self {
+        sections: DEFAULT_SECTIONS.as_bytes(),
+        paragraphs: DEFAULT_PARAGRAPHS.as_bytes(),
+    };
+
+    pub(super) fn starts(self, line: rv_core::Line<'_>, section: bool) -> bool {
+        match line.native_byte_at(0) {
+            None => !section,
+            Some(12) => true,
+            Some(b'.') => {
+                let s0 = line.native_byte_at(1).unwrap_or(0);
+                // A preserved raw byte occupies two storage bytes.
+                let after_first = if line.raw_byte_at(1).is_some() { 3 } else { 2 };
+                let s1 = line.native_byte_at(after_first).unwrap_or(0);
+                let in_macro = |option: &[u8]| {
+                    option.chunks(2).any(|pair| {
+                        let m0 = pair[0];
+                        let m1 = pair.get(1).copied().unwrap_or(0);
+                        (m0 == s0 || (m0 == b' ' && (s0 == 0 || s0 == b' ')))
+                            && (m1 == s1
+                                || ((m1 == 0 || m1 == b' ') && (s0 == 0 || s1 == 0 || s1 == b' ')))
+                    })
+                };
+                in_macro(self.sections) || (!section && in_macro(self.paragraphs))
+            }
+            _ => false,
+        }
     }
 }
 
@@ -186,6 +203,7 @@ pub(super) fn paragraph_or_section(
     motion: Motion,
     count: u32,
     operating: bool,
+    macros: ParagraphMacros<'_>,
 ) -> Option<(Pos, bool)> {
     let section = matches!(motion, Motion::Section { .. });
     let forward = matches!(
@@ -207,12 +225,10 @@ pub(super) fn paragraph_or_section(
                 skipped = true;
             }
             if !first && skipped {
-                let boundary = match content.chars().next() {
-                    Some('{') => section && !closing,
-                    Some('}') => closing || include_close,
-                    Some('.') => starts_paragraph_or_section(&line_text(buffer, current)?, section),
-                    Some('\x0c') => true,
-                    None => !section,
+                let boundary = match content.native_byte_at(0) {
+                    Some(b'{') => section && !closing,
+                    Some(b'}') => closing || include_close,
+                    Some(b'.' | 12) | None => macros.starts(content, section),
                     _ => false,
                 };
                 if boundary {
@@ -819,8 +835,14 @@ impl Editor {
                 })
             }
             Motion::ParagraphForward | Motion::ParagraphBack | Motion::Section { .. } => {
-                let (mut next, inclusive) =
-                    paragraph_or_section(self.buffer(), pos.line, motion, count1, operating)?;
+                let (mut next, inclusive) = paragraph_or_section(
+                    self.buffer(),
+                    pos.line,
+                    motion,
+                    count1,
+                    operating,
+                    self.paragraph_macros(),
+                )?;
                 if !operating && matches!(motion, Motion::Section { .. }) {
                     next = self.first_nonblank_of(next.line);
                 }
@@ -963,5 +985,32 @@ impl Editor {
         self.search_offset = Default::default();
         self.search_forward = forward;
         self.repeat_search(false, count, op, register);
+    }
+}
+
+#[cfg(test)]
+mod paragraph_macro_tests {
+    use super::*;
+
+    #[test]
+    fn macro_names_match_original_file_bytes() {
+        let buffer = Buffer::with_empty_buffer(
+            rv_core::ByteText::from_bytes(b".\xffA\n.\xc3\xbfA\n.\xffB\n."),
+            false,
+        );
+        let macros = ParagraphMacros {
+            sections: b"\xffA",
+            paragraphs: b"\xc3\xbf",
+        };
+        for (row, section, paragraph) in [
+            (0, true, true),
+            (1, false, true),
+            (2, false, false),
+            (3, false, false),
+        ] {
+            let line = buffer.line_content(row).unwrap();
+            assert_eq!(macros.starts(line, true), section);
+            assert_eq!(macros.starts(line, false), paragraph);
+        }
     }
 }

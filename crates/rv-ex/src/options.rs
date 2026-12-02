@@ -573,6 +573,8 @@ fn execute_set_words(
                 "ambiwidth"
                     | "autoindent"
                     | "nrformats"
+                    | "paragraphs"
+                    | "sections"
                     | "shiftround"
                     | "smarttab"
                     | "softtabstop"

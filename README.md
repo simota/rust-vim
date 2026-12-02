@@ -36,6 +36,12 @@ macros such as `.SH`. From inside a function with its closing brace in column
 one, `d]]` can delete through the closing line when another line follows it.
 If the closing brace starts the final line, the motion stops before it.
 
+For documents with custom nroff macros, use `:set sections+=XY paragraphs+=XP`.
+Then `]]` stops at `.XY`, and `}`, `dip`, and `vip` recognize both `.XY` and
+`.XP`. Each option is a global string of two-byte macro names. Pad a
+one-letter name with an escaped space (for example, `:set paragraphs+=X\ `).
+Use `:set sections& paragraphs&` to restore the standard names.
+
 Set local marks with `ma` through `mz`. To revisit them in document order,
 use `` ]` `` and `` [` `` for the next and previous marked position, or `]'`
 and `['` for the first nonblank character of the next and previous marked line.

@@ -236,7 +236,14 @@ impl Editor {
             self.set_pcmark();
         }
         let pos = self.windows[self.active_window].cursor;
-        match crate::text_object::select(self.buffer(), pos, object, count, op) {
+        match crate::text_object::select(
+            self.buffer(),
+            pos,
+            object,
+            count,
+            op,
+            self.paragraph_macros(),
+        ) {
             Ok(result) => {
                 self.last_motion_kind = result.kind;
                 let start = result.range.start;

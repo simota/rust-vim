@@ -1,4 +1,5 @@
 //! Vim 8.2のcurrent_word/current_quote/current_blockを基準とする範囲選択。
+use crate::extra_motion::ParagraphMacros;
 use crate::{MotionKind, MotionResult, Operator, TextObject};
 use rv_core::{Buffer, Pos};
 mod visual;
@@ -334,7 +335,7 @@ pub fn resolve_text_object(
     count: u32,
     op: Operator,
 ) -> Option<MotionResult> {
-    select(buffer, pos, object, count, op).ok()
+    select(buffer, pos, object, count, op, ParagraphMacros::DEFAULT).ok()
 }
 pub(super) fn select(
     buffer: &Buffer,
@@ -342,6 +343,7 @@ pub(super) fn select(
     object: TextObject,
     count: u32,
     op: Operator,
+    macros: ParagraphMacros<'_>,
 ) -> Result<MotionResult, Pos> {
     if count == 0 {
         return Err(pos);
@@ -368,18 +370,20 @@ pub(super) fn select(
         TextObject::Block { open, around } => {
             paren(buffer, pos, count, around, block_pair(open)).ok_or(pos)?
         }
-        TextObject::Paragraph { around } => paragraph(buffer, pos.line, count, around, None)
-            .map(|(start, end)| {
-                (
-                    Pos {
-                        line: start,
-                        byte: 0,
-                    },
-                    Pos { line: end, byte: 0 },
-                    MotionKind::Linewise,
-                )
-            })
-            .ok_or(pos)?,
+        TextObject::Paragraph { around } => {
+            paragraph(buffer, pos.line, count, around, None, macros)
+                .map(|(start, end)| {
+                    (
+                        Pos {
+                            line: start,
+                            byte: 0,
+                        },
+                        Pos { line: end, byte: 0 },
+                        MotionKind::Linewise,
+                    )
+                })
+                .ok_or(pos)?
+        }
     };
     crate::operator_motion::normalize(buffer, start, end, kind, op).ok_or(pos)
 }
@@ -595,16 +599,6 @@ fn line_white(buffer: &Buffer, line: usize) -> bool {
         .is_some_and(|text| text.chars().all(|c| matches!(c, ' ' | '\t')))
 }
 
-fn starts_paragraph(buffer: &Buffer, line: usize) -> bool {
-    buffer.line_content(line).is_some_and(|text| {
-        let first = text.chars().next();
-        let mut text_chars = text.chars();
-        text_chars.next();
-        let rest: String = text_chars.take(2).collect();
-        crate::extra_motion::starts_paragraph_line(first, &rest)
-    })
-}
-
 /// Vim's `current_par(oap, count, include, 'p')`: the first and last line.
 /// `visual` is the Visual anchor line when the selection spans lines.
 pub(super) fn paragraph(
@@ -613,13 +607,21 @@ pub(super) fn paragraph(
     count: u32,
     include: bool,
     visual: Option<usize>,
+    macros: ParagraphMacros<'_>,
 ) -> Option<(usize, usize)> {
     if let Some(anchor) = visual.filter(|&anchor| anchor == cursor_line) {
         // A Visual selection of the same area is extended, like "vipip".
-        let found = paragraph_at(buffer, cursor_line, count, include, None)?;
+        let found = paragraph_at(buffer, cursor_line, count, include, None, macros)?;
         return if found == (anchor, cursor_line) {
-            paragraph_at(buffer, cursor_line, count, include, Some((anchor, false)))
-                .map(|(_, end)| (anchor, end))
+            paragraph_at(
+                buffer,
+                cursor_line,
+                count,
+                include,
+                Some((anchor, false)),
+                macros,
+            )
+            .map(|(_, end)| (anchor, end))
         } else {
             Some(found)
         };
@@ -630,6 +632,7 @@ pub(super) fn paragraph(
         count,
         include,
         visual.map(|anchor| (anchor, cursor_line < anchor)),
+        macros,
     )
 }
 
@@ -639,7 +642,13 @@ fn paragraph_at(
     count: u32,
     include: bool,
     visual: Option<(usize, bool)>,
+    macros: ParagraphMacros<'_>,
 ) -> Option<(usize, usize)> {
+    let starts_paragraph = |line| {
+        buffer
+            .line_content(line)
+            .is_some_and(|text| macros.starts(text, false))
+    };
     let last = buffer.line_count() - 1;
     let mut start = cursor_line;
     if let Some((anchor, backward)) = visual {
@@ -660,7 +669,7 @@ fn paragraph_at(
                 while start != edge {
                     let next = step(start);
                     if white != line_white(buffer, next)
-                        || (!white && starts_paragraph(buffer, if backward { start } else { next }))
+                        || (!white && starts_paragraph(if backward { start } else { next }))
                     {
                         break;
                     }
@@ -680,7 +689,7 @@ fn paragraph_at(
             if !line_white(buffer, start - 1) {
                 break;
             }
-        } else if line_white(buffer, start - 1) || starts_paragraph(buffer, start) {
+        } else if line_white(buffer, start - 1) || starts_paragraph(start) {
             break;
         }
         start -= 1;
@@ -697,7 +706,7 @@ fn paragraph_at(
     }
     let last = last as isize;
     let white = |line: isize| line_white(buffer, line as usize);
-    let starts = |line: isize| starts_paragraph(buffer, line as usize);
+    let starts = |line: isize| starts_paragraph(line as usize);
     while remaining > 0 {
         remaining -= 1;
         if end == last {
