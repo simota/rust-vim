@@ -77,6 +77,18 @@ def percent_cases():
     return cases
 
 
+def boundary_cases():
+    expression = 'outer(日本, inner(a), ")", b)'
+    braces = 'fn main() {\n  if ready { run(); }\n}'
+    condition = ' #if A\none\n#if B\ntwo\n#endif\n#elif C\nthree\n#else\nfour\n#endif'
+    return ([(expression, keys) for keys in
+             ['w])', '$[(', 'fald])', 'fa2])', 'faw2[(', 'falv])d', 'fald])u', 'v[(d']] +
+            [(braces, keys) for keys in
+             ['jw[{', 'j$]}', 'j$2[{', 'j0d]}', 'j$y[{', 'j$99]}', 'G[{']] +
+            [(condition, keys) for keys in
+             ['j]#', 'j2]#', 'j99]#', 'G2[#', 'G99[#', 'jd]#', 'jd]#.', 'jv]#y', 'Gd[#u']])
+
+
 def paragraph_cases():
     cases = []
     texts = [PROSE, 'a\nb\n\nc\nd', '\n\na\n\n', 'only one line', '.PP\na\n.SH x\nb\n.XX\nc',
@@ -286,6 +298,7 @@ GROUPS = {
     'find': find_cases,
     'word': word_cases,
     'percent': percent_cases,
+    'boundary': boundary_cases,
     'paragraph': paragraph_cases,
     'screen': screen_cases,
     'ident': ident_cases,

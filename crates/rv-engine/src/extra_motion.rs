@@ -29,6 +29,9 @@ impl Motion {
                 | Self::RepeatFind { .. }
                 | Self::WordEndBack
                 | Self::WordEndBackBig
+                | Self::UnmatchedParen { .. }
+                | Self::UnmatchedBrace { .. }
+                | Self::ConditionalBoundary { .. }
                 | Self::MatchPair
                 | Self::Percent
                 | Self::ParagraphForward
@@ -291,10 +294,16 @@ fn line_comment(bytes: &[u8]) -> usize {
     usize::MAX
 }
 
-/// Vim's `findmatchlimit(oap, NUL, 0, 0)` with the default 'matchpairs' and
+/// Vim's `findmatchlimit()` with the default 'matchpairs' and
 /// 'cpoptions' (smart matching). Returns the match and whether the motion is
 /// linewise (preprocessor lines).
-fn find_match(buffer: &Buffer, start: Pos) -> Option<(Pos, bool)> {
+pub(super) fn find_match(
+    buffer: &Buffer,
+    start: Pos,
+    motion: Motion,
+    mut remaining: u32,
+) -> Option<(Pos, bool)> {
+    let mut last = None;
     let count_lines = buffer.line_count();
     let mut line = start.line;
     let mut linep = line_text(buffer, line)?;
@@ -305,7 +314,21 @@ fn find_match(buffer: &Buffer, start: Pos) -> Option<(Pos, bool)> {
     let mut initc = '\0';
     let mut findc = '\0';
     let mut match_escaped = false;
-    {
+    if let Motion::ConditionalBoundary { forward } = motion {
+        hash_dir = if forward { 1 } else { -1 };
+    } else if let Motion::UnmatchedBrace { forward } | Motion::UnmatchedParen { forward } = motion {
+        let (open, close) = if matches!(motion, Motion::UnmatchedBrace { .. }) {
+            ('{', '}')
+        } else {
+            ('(', ')')
+        };
+        (initc, findc) = if forward {
+            (open, close)
+        } else {
+            (close, open)
+        };
+        backwards = !forward;
+    } else {
         let bytes = linep.as_bytes();
         let first = skip_white(bytes, 0);
         if bytes.get(first) == Some(&b'#') && col <= first {
@@ -355,26 +378,30 @@ fn find_match(buffer: &Buffer, start: Pos) -> Option<(Pos, bool)> {
         }
     }
     if hash_dir != 0 {
-        let bytes = linep.as_bytes();
-        let rest = &bytes[skip_white(bytes, skip_white(bytes, 0) + 1)..];
-        let mut dir = if rest.starts_with(b"if") || rest.starts_with(b"el") {
-            1
-        } else if rest.starts_with(b"endif") {
-            -1
+        let explicit = matches!(motion, Motion::ConditionalBoundary { .. });
+        let dir = if explicit {
+            hash_dir
         } else {
-            return None;
+            let bytes = linep.as_bytes();
+            let rest = &bytes[skip_white(bytes, skip_white(bytes, 0) + 1)..];
+            if rest.starts_with(b"if") || rest.starts_with(b"el") {
+                1
+            } else if rest.starts_with(b"endif") {
+                -1
+            } else {
+                return None;
+            }
         };
         let mut count = 0usize;
-        let _ = &mut dir;
         loop {
             if dir > 0 {
                 if line + 1 >= count_lines {
-                    return None;
+                    return last;
                 }
                 line += 1;
             } else {
                 if line == 0 {
-                    return None;
+                    return last;
                 }
                 line -= 1;
             }
@@ -386,26 +413,23 @@ fn find_match(buffer: &Buffer, start: Pos) -> Option<(Pos, bool)> {
             }
             let found = Pos { line, byte: hash };
             let rest = &bytes[skip_white(bytes, hash + 1)..];
-            if dir > 0 {
-                if rest.starts_with(b"if") {
-                    count += 1;
-                } else if rest.starts_with(b"el") {
-                    if count == 0 {
-                        return Some((found, true));
-                    }
-                } else if rest.starts_with(b"endif") {
-                    if count == 0 {
-                        return Some((found, true));
-                    }
-                    count -= 1;
-                }
-            } else if rest.starts_with(b"if") {
-                if count == 0 {
-                    return Some((found, true));
-                }
-                count -= 1;
-            } else if rest.starts_with(b"endif") {
+            let opening = rest.starts_with(b"if");
+            let closing = rest.starts_with(b"endif");
+            if (dir > 0 && opening) || (dir < 0 && closing) {
                 count += 1;
+                continue;
+            } else if (dir > 0 && closing) || (dir < 0 && opening) {
+                if count > 0 {
+                    count -= 1;
+                    continue;
+                }
+            } else if count != 0 || !rest.starts_with(b"el") || (dir < 0 && !explicit) {
+                continue;
+            }
+            last = Some((found, true));
+            remaining -= 1;
+            if remaining == 0 {
+                return last;
             }
         }
     }
@@ -428,7 +452,7 @@ fn find_match(buffer: &Buffer, start: Pos) -> Option<(Pos, bool)> {
                     return if comment_dir < 0 && count > 0 {
                         match_pos.map(|pos| (pos, false))
                     } else {
-                        None
+                        last
                     };
                 }
                 line -= 1;
@@ -443,7 +467,7 @@ fn find_match(buffer: &Buffer, start: Pos) -> Option<(Pos, bool)> {
             }
         } else if col >= linep.len() {
             if line + 1 >= count_lines {
-                return None;
+                return last;
             }
             line += 1;
             linep = line_text(buffer, line)?;
@@ -592,7 +616,12 @@ fn find_match(buffer: &Buffer, start: Pos) -> Option<(Pos, bool)> {
                     count += 1;
                 } else {
                     if count == 0 {
-                        return Some((Pos { line, byte: col }, false));
+                        last = Some((Pos { line, byte: col }, false));
+                        remaining -= 1;
+                        if remaining == 0 {
+                            return last;
+                        }
+                        continue;
                     }
                     count -= 1;
                 }
@@ -717,14 +746,17 @@ impl Editor {
                 }
                 Some(char_motion(next, MotionKind::Inclusive))
             }
-            Motion::MatchPair => {
-                let (next, linewise) = find_match(self.buffer(), pos)?;
+            Motion::MatchPair
+            | Motion::UnmatchedBrace { .. }
+            | Motion::UnmatchedParen { .. }
+            | Motion::ConditionalBoundary { .. } => {
+                let (next, linewise) = find_match(self.buffer(), pos, motion, count1)?;
                 Some(Reached {
                     pos: next,
                     kind: if linewise {
                         MotionKind::Linewise
                     } else {
-                        MotionKind::Inclusive
+                        motion.kind()
                     },
                     jump: true,
                 })

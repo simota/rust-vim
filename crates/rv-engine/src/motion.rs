@@ -334,6 +334,9 @@ impl Editor {
             | Motion::RepeatFind { .. }
             | Motion::WordEndBack
             | Motion::WordEndBackBig
+            | Motion::UnmatchedParen { .. }
+            | Motion::UnmatchedBrace { .. }
+            | Motion::ConditionalBoundary { .. }
             | Motion::MatchPair
             | Motion::Percent
             | Motion::ParagraphForward

@@ -17,6 +17,7 @@ impl Motion {
             | Self::LastLine
             | Self::RelativeMark { linewise: true, .. }
             | Self::Mark { linewise: true, .. }
+            | Self::ConditionalBoundary { .. }
             | Self::Percent
             | Self::ScreenTop
             | Self::ScreenMiddle
@@ -95,6 +96,12 @@ pub(super) fn resolve_operator_motion_with_metrics(
         | Motion::ScreenTop
         | Motion::ScreenMiddle
         | Motion::ScreenBottom => return None,
+        Motion::UnmatchedParen { .. }
+        | Motion::UnmatchedBrace { .. }
+        | Motion::ConditionalBoundary { .. } => {
+            next = crate::extra_motion::find_match(buffer, pos, motion, repeats)?.0;
+            kind = motion.kind();
+        }
         Motion::RelativeMark { forward, linewise } => {
             next = crate::marks::relative_mark(buffer, pos, forward, linewise, repeats)?;
             kind = motion.kind();

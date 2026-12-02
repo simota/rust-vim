@@ -17,6 +17,14 @@ Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/pro
 
 After M5 the everyday command vocabulary was added ([plan and results](docs/everyday-vocabulary-plan.md)): `f` `F` `t` `T` `;` `,`, `E` `ge` `gE`, `%`, `*` `#`, `H` `M` `L`, `{` `}`, `Ctrl-F` `Ctrl-B` `Ctrl-E` `Ctrl-Y` and the `z` scroll commands, `>` `<`, `Ctrl-A` `Ctrl-X`, `gv`, `gi`, `R`, Visual `o` `J` `~` `U` `r` `p`, the `iW` `i'` `` i` `` `i[` `i{` `i<` `ip` text objects (and their `a` forms), `autoindent`, Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O`, `softtabstop`/`smarttab`, and keyword completion with `Ctrl-N`/`Ctrl-P` and a candidate menu.
 
+From inside an expression or block, use `[(` or `[{` to reach an enclosing
+opening parenthesis or brace, and `])` or `]}` to reach its closing boundary.
+Add a count to reach an outer boundary. For example, `d])` deletes up to the
+closing parenthesis, leaving it in place. In conditional compilation blocks,
+`[#` and `]#` visit branch directives, skipping nested conditional groups.
+Operators use whole lines with these two motions, so `y]#` also copies the
+destination directive.
+
 Set local marks with `ma` through `mz`. To revisit them in document order,
 use `` ]` `` and `` [` `` for the next and previous marked position, or `]'`
 and `['` for the first nonblank character of the next and previous marked line.

@@ -94,3 +94,57 @@ fn counted_h_and_l_follow_pinned_8_2_outside_and_inside_an_operator() {
     keys(&mut editor, "30H");
     assert_eq!(editor.cursor().0, 22);
 }
+
+#[test]
+fn unmatched_boundaries_skip_balanced_pairs_and_stop_at_outermost() {
+    let text = "({\n  (日) \"})\" {ok} end\n})";
+    for (seq, cursor) in [
+        ("j$[(", (0, 0)),
+        ("j$[{", (0, 1)),
+        ("j$])", (2, 1)),
+        ("j$]}", (2, 0)),
+        ("j0ll2])", (2, 1)),
+        ("j0ll99])", (2, 1)),
+        ("[(", (0, 0)),
+    ] {
+        let mut ed = Editor::with_text(text.into());
+        keys(&mut ed, seq);
+        assert_eq!(ed.cursor(), cursor, "{seq}");
+    }
+}
+
+#[test]
+fn conditional_boundaries_count_branches_and_skip_nested_groups() {
+    let text = " #if A\none\n#if B\ntwo\n#endif\n#elif C\nthree\n#else\nfour\n#endif\nend";
+    for (seq, cursor) in [
+        ("j]#", (5, 0)),
+        ("j2]#", (7, 0)),
+        ("j99]#", (9, 0)),
+        ("8G[#", (5, 0)),
+        ("8G2[#", (0, 1)),
+        ("G[#", (10, 0)),
+    ] {
+        let mut ed = Editor::with_text(text.into());
+        keys(&mut ed, seq);
+        assert_eq!(ed.cursor(), cursor, "{seq}");
+    }
+}
+
+#[test]
+fn boundary_edits_use_character_and_line_ranges_and_undo() {
+    for (text, seq, expected) in [
+        ("(日本)", "ld])", "()"),
+        ("(日本)", "lv])d", "("),
+        (
+            "#if A\none\n#else\ntwo\n#endif",
+            "jld]#",
+            "#if A\ntwo\n#endif",
+        ),
+    ] {
+        let mut ed = Editor::with_text(text.into());
+        keys(&mut ed, seq);
+        assert_eq!(ed.buffer().text(), expected, "{seq}");
+        keys(&mut ed, "u");
+        assert_eq!(ed.buffer().text(), text);
+    }
+}

@@ -33,6 +33,15 @@ pub enum Motion {
         name: char,
         linewise: bool,
     },
+    UnmatchedParen {
+        forward: bool,
+    },
+    UnmatchedBrace {
+        forward: bool,
+    },
+    ConditionalBoundary {
+        forward: bool,
+    },
     RelativeMark {
         forward: bool,
         linewise: bool,
@@ -521,7 +530,16 @@ impl Parser {
                     linewise: c == '\'',
                 }));
             }
-            Prefix::Bracket { .. } | Prefix::Window => return Parse::Invalid,
+            Prefix::Bracket { forward } => {
+                let motion = match (forward, c) {
+                    (false, '(') | (true, ')') => Motion::UnmatchedParen { forward },
+                    (false, '{') | (true, '}') => Motion::UnmatchedBrace { forward },
+                    (_, '#') => Motion::ConditionalBoundary { forward },
+                    _ => return Parse::Invalid,
+                };
+                return self.target(Target::Motion(motion));
+            }
+            Prefix::Window => return Parse::Invalid,
             Prefix::Find { forward, till } => {
                 return if c == '\x1b' || (c.is_ascii_control() && c != '\t') {
                     Parse::Invalid
