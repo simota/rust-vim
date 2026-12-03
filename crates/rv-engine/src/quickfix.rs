@@ -6,7 +6,7 @@ pub mod errorformat;
 pub use errorformat::{ErrorFormat, QuickfixEntry, QuickfixFs, parse_lines, split_error_lines};
 
 use crate::{BufferId, Editor, Effect, MessageLine, Pos, RequestId};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// Where an error list is read from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,6 +51,7 @@ pub(super) struct Item {
     col: usize,
     end_col: usize,
     vcol: bool,
+    utf16: bool,
     pattern: String,
     nr: i64,
     kind: u8,
@@ -68,11 +69,28 @@ impl Item {
             col: entry.col,
             end_col: entry.end_col,
             vcol: entry.vcol,
+            utf16: false,
             pattern: entry.pattern,
             nr: entry.nr,
             kind: entry.kind,
             text: entry.text,
             valid: entry.valid,
+        }
+    }
+
+    fn column_in(&self, buffer: &rv_core::Buffer, line: usize) -> usize {
+        if !self.utf16 {
+            return self.col;
+        }
+        let text = buffer.line(line).unwrap_or_default();
+        let text = text.strip_suffix('\n').unwrap_or(&text);
+        rv_core::decode_lsp_column(text, (self.col - 1) as u32, true) + 1
+    }
+
+    fn write_column(&self, line: &mut String) {
+        line.push_str(&format!(" col {}", self.col));
+        if self.utf16 {
+            line.push_str(" (UTF-16)");
         }
     }
 }
@@ -680,30 +698,65 @@ impl Editor {
         update: QuickfixUpdate,
         title: String,
     ) {
-        let directory = self.working_directory.clone();
         let mut items = Vec::with_capacity(entries.len());
         for mut entry in entries {
-            let buffer = entry.filename.take().map(|name| {
-                // Keep names relative to the working directory, as `:edit`
-                // does, so that listings show them like Vim's short names.
-                let path = match &directory {
-                    Some(directory) if name.is_absolute() => {
-                        let name = crate::quickfix::normalize(&name);
-                        name.strip_prefix(directory)
-                            .map_or(name.clone(), PathBuf::from)
-                    }
-                    _ => crate::quickfix::normalize(&name),
-                };
-                let existing = self.find_named_buffer(&path);
-                existing.unwrap_or_else(|| {
-                    let id = self.name_buffer(path);
-                    self.unlisted_buffers.insert(id);
-                    id
-                })
-            });
+            let buffer = entry
+                .filename
+                .take()
+                .map(|name| self.quickfix_file_buffer(&name));
             items.push(Item::from_entry(buffer, entry));
         }
         self.install_quickfix_items(items, update, title);
+    }
+
+    fn quickfix_file_buffer(&mut self, name: &Path) -> BufferId {
+        let name = normalize(name);
+        let path = self
+            .working_directory
+            .as_ref()
+            .and_then(|directory| name.strip_prefix(directory).ok())
+            .unwrap_or(&name);
+        self.find_named_buffer(path).unwrap_or_else(|| {
+            let id = self.name_buffer(path.to_path_buf());
+            self.unlisted_buffers.insert(id);
+            id
+        })
+    }
+
+    pub(super) fn install_lsp_locations(
+        &mut self,
+        locations: Vec<rv_core::LspLocation>,
+        title: String,
+        label: &str,
+    ) -> bool {
+        let mut files = std::collections::HashMap::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut items = Vec::new();
+        for location in locations {
+            let buffer = *files.entry(location.uri).or_insert_with_key(|uri| {
+                rv_core::file_path_from_uri(uri).map(|path| self.quickfix_file_buffer(&path))
+            });
+            let Some(buffer) = buffer else { continue };
+            if seen.insert((buffer, location.line, location.character)) {
+                let mut item = Item::from_entry(
+                    Some(buffer),
+                    QuickfixEntry {
+                        lnum: location.line as usize + 1,
+                        col: location.character as usize + 1,
+                        text: label.into(),
+                        valid: true,
+                        ..Default::default()
+                    },
+                );
+                item.utf16 = location.utf16;
+                items.push(item);
+            }
+        }
+        if items.is_empty() {
+            return false;
+        }
+        self.install_quickfix_items(items, QuickfixUpdate::Replace, title);
+        true
     }
 
     pub fn filter_quickfix(
@@ -960,7 +1013,14 @@ impl Editor {
                 continue;
             }
             has_location = true;
-            let position = (item.lnum, if by_line { 0 } else { item.col });
+            let position = (
+                item.lnum,
+                if by_line {
+                    0
+                } else {
+                    item.column_in(self.buffer(), item.lnum - 1)
+                },
+            );
             if (forward && position > cursor) || (!forward && position < cursor) {
                 locations.push((position, index + 1));
             }
@@ -1206,7 +1266,7 @@ impl Editor {
                 );
             } else {
                 let len = buffer.line_content(line).map_or(0, |text| text.len_bytes());
-                let byte = (item.col - 1).min(len);
+                let byte = (item.column_in(buffer, line) - 1).min(len);
                 let pos = buffer.editing_floor_pos(Pos { line, byte });
                 self.set_cursor(pos);
             }
@@ -1290,7 +1350,7 @@ impl Editor {
                     line.push_str(&format!("-{}", item.end_lnum));
                 }
                 if item.col > 0 {
-                    line.push_str(&format!(" col {}", item.col));
+                    item.write_column(&mut line);
                     if item.end_col > 0 && item.col != item.end_col {
                         line.push_str(&format!("-{}", item.end_col));
                     }
@@ -1574,7 +1634,7 @@ impl Editor {
                 line.push_str(&format!("-{}", item.end_lnum));
             }
             if item.col > 0 {
-                line.push_str(&format!(" col {}", item.col));
+                item.write_column(&mut line);
                 if item.end_col > 0 && item.col != item.end_col {
                     line.push_str(&format!("-{}", item.end_col));
                 }

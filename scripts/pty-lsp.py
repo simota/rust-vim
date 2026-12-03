@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""実行ファイルと模擬LSPサーバでホバー、補完、UTF-8/UTF-16、旧応答を確認する。"""
+"""実行ファイルと模擬LSPサーバでホバー、補完、診断、参照・定義の移動を確認する。"""
 import fcntl
 import json
 import os
@@ -54,6 +54,7 @@ while True:
     event(message)
     if method == 'initialize':
         caps = dict(hoverProvider=True, completionProvider={},
+                    referencesProvider=True, definitionProvider=True,
                     textDocumentSync=dict(openClose=True, change=2))
         if encoding == 'utf-8':
             caps["positionEncoding"] = encoding
@@ -71,6 +72,14 @@ while True:
                 diagnostic(1 if first else 2, 'QfFirst' if first else 'QfSecond'),
                 diagnostic(4, 'QfHint'),
             ])))
+    elif method in ('textDocument/references', 'textDocument/definition'):
+        uri = message['params']['textDocument']['uri']
+        def location(target, column):
+            return dict(uri=target, range=dict(start=dict(line=0, character=column),
+                                               end=dict(line=0, character=column + 6)))
+        first = location(uri, 4 if encoding == 'utf-8' else 2)
+        second = location((log.parent / 'other file.rs').as_uri(), 3 if encoding == 'utf-8' else 1)
+        response(message, [first, first, second])
     elif method == 'textDocument/hover':
         if quickfix:
             response(message, {"contents": {"kind":"plaintext","value":"QFREADY"}})
@@ -108,20 +117,23 @@ while True:
 '''
 
 
-def check(encoding, quickfix=False):
+def check(encoding, scenario='editing'):
+    quickfix = scenario == 'diagnostics'
+    locations = scenario == 'locations'
     with tempfile.TemporaryDirectory(prefix='rv-lsp-') as directory:
         root = Path(directory)
         source = root / 'sample name.rs'
-        source.write_bytes(('😀broken\n' if quickfix else '😀name\n').encode())
-        second = root / 'second.rs'
-        if quickfix:
+        source.write_bytes(('😀broken\n' if quickfix or locations else '😀name\n').encode())
+        second = root / ('other file.rs' if locations else 'second.rs')
+        if quickfix or locations:
             second.write_bytes('猫broken\n'.encode())
         server = root / 'server'
         server.write_text(f'#!{sys.executable}\n' + SERVER)
         server.chmod(0o700)
         log = root / 'messages.jsonl'
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
+        rows, columns = (16, 64) if locations else (24, 80)
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, columns, 0, 0))
         before = termios.tcgetattr(slave)
         child = subprocess.Popen(
             [BINARY, '-u', 'NONE', source.name, *([second.name] if quickfix else [])],
@@ -154,6 +166,22 @@ def check(encoding, quickfix=False):
 
         try:
             until(lambda: count('textDocument/didOpen') == 1)
+            if locations:
+                os.write(master, b'l:lspreferences\r')
+                until(lambda: b'| reference' in ANSI.sub(b'', output)
+                      and b'other file.rs' in ANSI.sub(b'', output))
+                assert count('textDocument/didOpen') == 1
+                os.write(master, b'\r:lspdefinition!\r')
+                until(lambda: count('textDocument/definition') == 1
+                      and b'| definition' in ANSI.sub(b'', output))
+                os.write(master, b':colder\r:cnext\rx:update\r')
+                until(lambda: second.read_bytes() == '猫roken\n'.encode())
+                os.write(master, b':cnewer\r:cfirst\rx:update\r')
+                until(lambda: source.read_bytes() == '😀roken\n'.encode())
+                os.write(master, b':qa\r')
+                assert wait_for_exit(child, master, output, timeout=10) == 0
+                assert termios.tcgetattr(slave) == before
+                return
             if quickfix:
                 os.write(master, b':set hidden | next\r')
                 until(lambda: count('textDocument/didOpen') == 2)
@@ -218,5 +246,7 @@ def check(encoding, quickfix=False):
 for kind in ('utf-8', 'utf-16'):
     check(kind)
     print(f'{kind}: synced edits, ignored stale replies, displayed hover and completion, saved the selected edit')
-    check(kind, quickfix=True)
+    check(kind, 'diagnostics')
     print(f'{kind}: filtered diagnostics across loaded files, reviewed quickfix, and saved both edits')
+    check(kind, 'locations')
+    print(f'{kind}: reviewed reference and definition lists, restored both from history, and edited exact columns')

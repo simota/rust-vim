@@ -690,6 +690,194 @@ fn definition_request(effects: &[Effect]) -> (u64, String, u64) {
 }
 
 #[test]
+fn definition_bang_lists_all_file_candidates_and_preserves_quickfix_history() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.execute_ex("lspquickfix");
+    let effects = editor.execute_ex("lspdefinition!");
+    let (request, uri, version) = definition_request(&effects);
+    let first = rv_core::LspLocation {
+        uri: uri.clone(),
+        line: 3,
+        character: 14,
+        utf16: false,
+    };
+    editor.handle(Event::Lsp(LspMessage::Definition {
+        request,
+        uri,
+        version,
+        locations: vec![
+            first.clone(),
+            first,
+            rv_core::LspLocation {
+                uri: "file:///work/alternate.rs".into(),
+                line: 2,
+                character: 0,
+                utf16: false,
+            },
+            rv_core::LspLocation {
+                uri: "untitled:virtual".into(),
+                line: 0,
+                character: 0,
+                utf16: false,
+            },
+        ],
+    }));
+    assert_eq!(editor.quickfix_len(), 2);
+    assert_eq!(editor.window_areas().len(), 2);
+    keys(&mut editor, "\r");
+    assert_eq!(editor.cursor(), (3, 14));
+    editor.execute_ex("colder");
+    assert_eq!(editor.quickfix_len(), 0);
+    editor.execute_ex("cnewer");
+    assert_eq!(editor.quickfix_len(), 2);
+}
+
+fn references_request(effects: &[Effect], include: bool) -> (u64, String, u64) {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Lsp(LspRequest::References {
+                request,
+                document,
+                include_declaration,
+                ..
+            }) => {
+                assert_eq!(*include_declaration, include);
+                Some((*request, document.uri.clone(), document.snapshot.version()))
+            }
+            _ => None,
+        })
+        .expect("references request")
+}
+
+#[test]
+fn references_navigate_to_utf16_columns_in_loaded_and_unloaded_files() {
+    let mut editor = loaded_editor(MAIN, "😀 xx ref\n");
+    editor.execute_ex("set hidden");
+    keys(&mut editor, ":lspref\t");
+    assert_eq!(editor.command_line(), Some("lspreferences"));
+    keys(&mut editor, "\x1b");
+    keys(&mut editor, "l");
+    let (request, uri, version) = references_request(&editor.execute_ex("lspreferences"), false);
+    let effects = editor.handle(Event::Lsp(LspMessage::References {
+        request,
+        uri: uri.clone(),
+        version,
+        result: Ok(vec![
+            rv_core::LspLocation {
+                uri,
+                line: 0,
+                character: 3,
+                utf16: true,
+            },
+            rv_core::LspLocation {
+                uri: "file:///work/other%20file.rs".into(),
+                line: 0,
+                character: 3,
+                utf16: true,
+            },
+        ]),
+    }));
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::LoadFile { .. }))
+    );
+    assert_eq!(editor.quickfix_len(), 2);
+    assert!(editor.buffer().text().contains("col 4 (UTF-16)"));
+    editor.execute_ex("cclose");
+    assert_eq!(editor.cursor(), (0, 4));
+    editor.execute_ex("cafter");
+    assert_eq!(editor.cursor(), (0, 5));
+    let effects = editor.execute_ex("cnext");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "猫😀ref\n".into(),
+            options: Default::default(),
+            readonly: false,
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert_eq!(
+        editor.ex_filename('%'),
+        Some(Path::new("/work/other file.rs"))
+    );
+    assert_eq!(editor.cursor(), (0, 7));
+}
+
+#[test]
+fn reference_failures_and_empty_results_keep_the_previous_list() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let version = tracked_version(&editor.refresh_lsp()).unwrap();
+    publish(
+        &mut editor,
+        version,
+        vec![diagnostic(3, 17, 25, "original")],
+    );
+    editor.execute_ex("lspquickfix");
+    for (result, message) in [
+        (
+            Err("server does not support references".into()),
+            "LSP: server does not support references",
+        ),
+        (Ok(vec![]), "LSP: ファイル内の位置が見つかりません"),
+    ] {
+        let (request, uri, version) =
+            references_request(&editor.execute_ex("lspreferences!"), true);
+        editor.handle(Event::Lsp(LspMessage::References {
+            request,
+            uri,
+            version,
+            result,
+        }));
+        assert_eq!(editor.message(), Some(message));
+        assert_eq!(editor.quickfix_len(), 1);
+        assert_eq!(editor.window_areas().len(), 1);
+    }
+}
+
+#[test]
+fn reference_replies_do_not_replace_quickfix_after_interrupt_edit_or_another_search() {
+    for intervention in ["interrupt", "edit", "list", "cursor", "new request"] {
+        let mut editor = loaded_editor(MAIN, SOURCE);
+        let (request, uri, version) = references_request(&editor.execute_ex("lspref"), false);
+        match intervention {
+            "interrupt" => {
+                editor.handle(Event::Key(Key::Control('c')));
+            }
+            "edit" => keys(&mut editor, "x"),
+            "list" => {
+                editor.execute_ex("lspquickfix");
+            }
+            "cursor" => keys(&mut editor, "j"),
+            "new request" => {
+                references_request(&editor.execute_ex("lspref!"), true);
+            }
+            _ => unreachable!(),
+        }
+        editor.handle(Event::Lsp(LspMessage::References {
+            request,
+            uri: uri.clone(),
+            version,
+            result: Ok(vec![rv_core::LspLocation {
+                uri,
+                line: 3,
+                character: 17,
+                utf16: false,
+            }]),
+        }));
+        assert_eq!(editor.quickfix_len(), 0, "{intervention}");
+        assert_eq!(editor.window_areas().len(), 1, "{intervention}");
+    }
+}
+
+#[test]
 fn a_same_file_definition_moves_the_cursor_and_records_a_jump() {
     let mut editor = loaded_editor(MAIN, SOURCE);
     editor.refresh_lsp();

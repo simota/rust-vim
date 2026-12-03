@@ -685,6 +685,7 @@ impl Editor {
         }
         let mut effects = self.cancel_ex_io();
         effects.extend(self.cancel_vimgrep());
+        self.cancel_lsp_locations();
         effects.extend(self.cancel_filename_completion());
         self.macro_active = false;
         self.record_register_pending = false;

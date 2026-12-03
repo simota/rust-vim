@@ -65,6 +65,115 @@ fn completion_reports_unsupported_servers_with_the_matching_ticket() {
 }
 
 #[test]
+fn references_encode_the_cursor_and_keep_the_targets_in_server_units() {
+    use rv_core::{LspDocument, LspLocation, LspMessage, LspRequest};
+    use serde_json::json;
+
+    for (encoding, character) in [("utf-8", 4), ("utf-16", 2)] {
+        let mut client = Client::default();
+        let boot = client.start(None).unwrap();
+        client.receive(json!({"id": boot["id"], "result": {"capabilities": {
+            "positionEncoding": encoding, "referencesProvider": {}
+        }}}));
+        let document = LspDocument {
+            uri: "file:///work/main.rs".into(),
+            language: "rust".into(),
+            snapshot: Buffer::new("😀item".into()).snapshot(),
+        };
+        let actions = client.request(LspRequest::References {
+            document: document.clone(),
+            request: 24,
+            position: Pos { line: 0, byte: 4 },
+            include_declaration: true,
+        });
+        let [Action::Send(message)] = actions.as_slice() else {
+            panic!("{actions:?}");
+        };
+        assert_eq!(message["method"], "textDocument/references");
+        assert_eq!(message["params"]["context"]["includeDeclaration"], true);
+        assert_eq!(
+            message["params"]["position"],
+            json!({"line": 0, "character": character})
+        );
+        let reply = client.receive(json!({"id": message["id"], "result": [{
+            "uri": "file:///work/other.rs", "range": {
+                "start": {"line": 3, "character": 6}, "end": {"line": 3, "character": 10}
+            }
+        }]}));
+        let [
+            Action::Event(LspMessage::References {
+                request: 24,
+                uri,
+                version,
+                result: Ok(locations),
+            }),
+        ] = reply.as_slice()
+        else {
+            panic!("{reply:?}");
+        };
+        assert_eq!(uri, &document.uri);
+        assert_eq!(*version, document.snapshot.version());
+        assert_eq!(
+            locations,
+            &[LspLocation {
+                uri: "file:///work/other.rs".into(),
+                line: 3,
+                character: 6,
+                utf16: encoding == "utf-16",
+            }]
+        );
+    }
+}
+
+#[test]
+fn references_distinguish_unsupported_empty_and_malformed_replies() {
+    use rv_core::{LspDocument, LspMessage, LspRequest};
+    use serde_json::json;
+
+    let document = LspDocument {
+        uri: "file:///work/main.rs".into(),
+        language: "rust".into(),
+        snapshot: Buffer::new("item".into()).snapshot(),
+    };
+    for supported in [false, true] {
+        let mut client = Client::default();
+        let boot = client.start(None).unwrap();
+        client.receive(json!({"id": boot["id"], "result": {"capabilities": {
+            "referencesProvider": supported
+        }}}));
+        let request = || LspRequest::References {
+            document: document.clone(),
+            request: 24,
+            position: Pos::default(),
+            include_declaration: false,
+        };
+        if supported {
+            for (result, expected) in [
+                (json!(null), Ok(Vec::new())),
+                (
+                    json!({"locations": []}),
+                    Err("invalid LSP references response".to_owned()),
+                ),
+            ] {
+                let actions = client.request(request());
+                let [Action::Send(message)] = actions.as_slice() else {
+                    panic!("{actions:?}");
+                };
+                assert_eq!(message["params"]["context"]["includeDeclaration"], false);
+                let reply = client.receive(json!({"id": message["id"], "result": result}));
+                assert!(matches!(reply.as_slice(),
+                    [Action::Event(LspMessage::References { request: 24, result, .. })]
+                    if result == &expected));
+            }
+        } else {
+            assert!(matches!(client.request(request()).as_slice(),
+                [Action::Event(LspMessage::References { request: 24, result: Err(error), .. })]
+                if error == "server does not support references"));
+        }
+    }
+}
+
+#[test]
 fn default_position_encoding_is_utf16_and_utf8_is_preferred() {
     let encodings = PositionEncoding::supported();
     assert_eq!(

@@ -3,17 +3,18 @@ use lsp_types::{
     ClientCapabilities, CompletionContext, CompletionParams, CompletionTriggerKind,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
     GeneralClientCapabilities, GotoCapability, GotoDefinitionParams, GotoDefinitionResponse, Hover,
-    HoverContents, HoverParams, InitializeParams, InitializeResult, MarkedString,
-    PublishDiagnosticsClientCapabilities, PublishDiagnosticsParams, TextDocumentClientCapabilities,
-    TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
-    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
-    VersionedTextDocumentIdentifier, WorkspaceFolder,
+    HoverContents, HoverParams, InitializeParams, InitializeResult, MarkedString, OneOf,
+    PublishDiagnosticsClientCapabilities, PublishDiagnosticsParams, ReferenceContext,
+    ReferenceParams, TextDocumentClientCapabilities, TextDocumentContentChangeEvent,
+    TextDocumentIdentifier, TextDocumentItem, TextDocumentPositionParams,
+    TextDocumentSyncCapability, TextDocumentSyncKind, VersionedTextDocumentIdentifier,
+    WorkspaceFolder,
 };
 use rv_core::{
     DiagnosticSeverity, LspDiagnostic, LspDocument, LspLocation, LspMessage, LspRequest, Pos,
     Snapshot,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::{HashMap, VecDeque};
 
@@ -32,6 +33,7 @@ struct Ready {
     save: bool,
     save_text: bool,
     completion: bool,
+    references: bool,
 }
 
 #[derive(Default)]
@@ -48,6 +50,7 @@ enum Phase {
 enum PendingKind {
     Hover,
     Definition,
+    References { include_declaration: bool },
     Completion,
 }
 
@@ -102,6 +105,7 @@ impl Client {
                         dynamic_registration: Some(false),
                         link_support: Some(true),
                     }),
+                    references: Some(Default::default()),
                     completion: Some(completion::capabilities()),
                     ..Default::default()
                 }),
@@ -136,6 +140,12 @@ impl Client {
                 request: ticket,
                 position,
             }
+            | LspRequest::References {
+                ref document,
+                request: ticket,
+                position,
+                ..
+            }
             | LspRequest::Completion {
                 ref document,
                 request: ticket,
@@ -144,6 +154,12 @@ impl Client {
                 let kind = match request {
                     LspRequest::Completion { .. } => PendingKind::Completion,
                     LspRequest::Hover { .. } => PendingKind::Hover,
+                    LspRequest::References {
+                        include_declaration,
+                        ..
+                    } => PendingKind::References {
+                        include_declaration,
+                    },
                     _ => PendingKind::Definition,
                 };
                 match self.phase {
@@ -207,11 +223,19 @@ impl Client {
                 result: completion::decode(ready.encoding, &document.snapshot, &message),
             })];
         }
+        if matches!(pending.kind, PendingKind::References { .. }) {
+            return vec![Action::Event(LspMessage::References {
+                request: pending.request,
+                uri: pending.uri,
+                version: pending.version,
+                result: decode_references(&message, ready.encoding),
+            })];
+        }
         if let Some(remote) = message.get("error") {
             let fallback = match pending.kind {
                 PendingKind::Hover => "LSP hover failed",
                 PendingKind::Definition => "LSP definition failed",
-                PendingKind::Completion => unreachable!(),
+                PendingKind::Completion | PendingKind::References { .. } => unreachable!(),
             };
             return error(remote["message"].as_str().unwrap_or(fallback));
         }
@@ -312,6 +336,10 @@ impl Client {
                 save,
                 save_text,
                 completion: capabilities.completion_provider.is_some(),
+                references: matches!(
+                    capabilities.references_provider,
+                    Some(OneOf::Left(true) | OneOf::Right(_))
+                ),
             })
         });
         let Some(ready) = ready else {
@@ -523,6 +551,7 @@ impl Client {
                 request,
                 LspRequest::Hover { document, .. }
                     | LspRequest::Definition { document, .. }
+                    | LspRequest::References { document, .. }
                     | LspRequest::Completion { document, .. }
                     if document.uri == uri
             )
@@ -581,6 +610,15 @@ impl Client {
                 return actions;
             }
         }
+        if matches!(kind, PendingKind::References { .. }) && !ready.references {
+            actions.push(Action::Event(LspMessage::References {
+                request,
+                uri: document.uri,
+                version: document.snapshot.version(),
+                result: Err("server does not support references".into()),
+            }));
+            return actions;
+        }
         let Some(position) = ready.encoding.encode(&document.snapshot, position) else {
             return actions;
         };
@@ -615,6 +653,20 @@ impl Client {
                 "textDocument/definition",
                 GotoDefinitionParams {
                     text_document_position_params,
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                },
+            ),
+            PendingKind::References {
+                include_declaration,
+            } => rpc_request(
+                id,
+                "textDocument/references",
+                ReferenceParams {
+                    text_document_position: text_document_position_params,
+                    context: ReferenceContext {
+                        include_declaration,
+                    },
                     work_done_progress_params: Default::default(),
                     partial_result_params: Default::default(),
                 },
@@ -814,6 +866,33 @@ fn handle_server_request(message: &Value) -> Option<Action> {
         json!({"jsonrpc":"2.0", "id":id, "error":{"code":-32601,"message":"method not supported"}})
     };
     Some(Action::Send(reply))
+}
+
+fn decode_references(
+    message: &Value,
+    encoding: PositionEncoding,
+) -> Result<Vec<LspLocation>, String> {
+    if let Some(remote) = message.get("error") {
+        return Err(remote["message"]
+            .as_str()
+            .unwrap_or("LSP references failed")
+            .into());
+    }
+    let result = message
+        .get("result")
+        .ok_or("invalid LSP references response")?;
+    let locations = Option::<Vec<lsp_types::Location>>::deserialize(result)
+        .map_err(|_| "invalid LSP references response")?;
+    Ok(locations
+        .into_iter()
+        .flatten()
+        .map(|location| LspLocation {
+            uri: location.uri.as_str().to_owned(),
+            line: location.range.start.line,
+            character: location.range.start.character,
+            utf16: encoding == PositionEncoding::Utf16,
+        })
+        .collect())
 }
 
 fn hover_text(contents: HoverContents) -> String {

@@ -25,6 +25,12 @@ pub enum LspRequest {
         request: u64,
         position: Pos,
     },
+    References {
+        document: LspDocument,
+        request: u64,
+        position: Pos,
+        include_declaration: bool,
+    },
     Completion {
         document: LspDocument,
         request: u64,
@@ -120,6 +126,12 @@ pub enum LspMessage {
         uri: String,
         version: u64,
         locations: Vec<LspLocation>,
+    },
+    References {
+        request: u64,
+        uri: String,
+        version: u64,
+        result: Result<Vec<LspLocation>, String>,
     },
     Completion {
         request: u64,

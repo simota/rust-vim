@@ -1,5 +1,5 @@
 use crate::quickfix::{Item, QuickfixEntry, QuickfixUpdate};
-use crate::{BufferId, Editor, Effect};
+use crate::{BufferId, Editor, Effect, WindowId};
 use rv_core::{
     AnchorChanges, Buffer, DiagnosticSeverity, LineChanges, LspDiagnostic, LspDocument,
     LspLocation, LspMessage, LspRequest, NativePos, Pos, file_uri,
@@ -19,10 +19,20 @@ pub(super) struct LspState {
     documents: HashMap<BufferId, LspDocument>,
     hover: Option<u64>,
     definition: Option<u64>,
+    locations: Option<PendingLocations>,
     completion: Option<completion::State>,
     diagnostics: HashMap<BufferId, BufferDiagnostics>,
     anchors: HashMap<BufferId, AnchorLog>,
     saved: Vec<(BufferId, rv_core::Snapshot)>,
+}
+
+struct PendingLocations {
+    request: u64,
+    window: WindowId,
+    cursor: (usize, usize),
+    revision: u64,
+    title: &'static str,
+    label: &'static str,
 }
 
 /// Diagnostics positioned against one version of one buffer instance.
@@ -144,6 +154,7 @@ impl Editor {
             {
                 self.lsp.hover = None;
                 self.lsp.definition = None;
+                self.lsp.locations = None;
             }
             effects.push(Effect::Lsp(LspRequest::Track(document.clone())));
             if let std::collections::hash_map::Entry::Vacant(entry) = self.lsp.anchors.entry(id) {
@@ -459,14 +470,63 @@ impl Editor {
     }
 
     pub fn request_lsp_definition(&mut self) -> Result<Vec<Effect>, String> {
+        self.start_lsp_definition(false)
+    }
+
+    pub fn request_lsp_definition_list(&mut self) -> Result<Vec<Effect>, String> {
+        self.start_lsp_definition(true)
+    }
+
+    fn start_lsp_definition(&mut self, list: bool) -> Result<Vec<Effect>, String> {
         let (mut effects, document, request, position) = self.lsp_position_request()?;
-        self.lsp.definition = Some(request);
+        if list {
+            self.start_lsp_locations(request, ":lspdefinition!", "definition");
+        } else {
+            self.lsp.locations = None;
+            self.lsp.definition = Some(request);
+        }
         effects.push(Effect::Lsp(LspRequest::Definition {
             document,
             request,
             position,
         }));
         Ok(effects)
+    }
+
+    pub fn request_lsp_references(
+        &mut self,
+        include_declaration: bool,
+    ) -> Result<Vec<Effect>, String> {
+        let (mut effects, document, request, position) = self.lsp_position_request()?;
+        let title = if include_declaration {
+            ":lspreferences!"
+        } else {
+            ":lspreferences"
+        };
+        self.start_lsp_locations(request, title, "reference");
+        effects.push(Effect::Lsp(LspRequest::References {
+            document,
+            request,
+            position,
+            include_declaration,
+        }));
+        Ok(effects)
+    }
+
+    fn start_lsp_locations(&mut self, request: u64, title: &'static str, label: &'static str) {
+        self.lsp.definition = None;
+        self.lsp.locations = Some(PendingLocations {
+            request,
+            window: self.active_window,
+            cursor: self.cursor(),
+            revision: self.quickfix.revision,
+            title,
+            label,
+        });
+    }
+
+    pub(super) fn cancel_lsp_locations(&mut self) {
+        self.lsp.locations = None;
     }
 
     fn lsp_position_request(&mut self) -> Result<(Vec<Effect>, LspDocument, u64, Pos), String> {
@@ -513,6 +573,14 @@ impl Editor {
                 version,
                 locations,
             } => {
+                if self
+                    .lsp
+                    .locations
+                    .as_ref()
+                    .is_some_and(|query| query.request == request)
+                {
+                    return self.receive_lsp_locations(request, &uri, version, Ok(locations));
+                }
                 if self.lsp.definition != Some(request) {
                     return Vec::new();
                 }
@@ -525,6 +593,14 @@ impl Editor {
                     return Vec::new();
                 };
                 return self.jump_to_lsp_location(&uri, location);
+            }
+            LspMessage::References {
+                request,
+                uri,
+                version,
+                result,
+            } => {
+                return self.receive_lsp_locations(request, &uri, version, result);
             }
             LspMessage::Completion {
                 request,
@@ -560,6 +636,42 @@ impl Editor {
                     self.report_text_cursor_message("LSP: 表示する情報がありません".into());
                 }
             }
+        }
+        Vec::new()
+    }
+
+    fn receive_lsp_locations(
+        &mut self,
+        request: u64,
+        uri: &str,
+        version: u64,
+        result: Result<Vec<LspLocation>, String>,
+    ) -> Vec<Effect> {
+        let Some(query) = self.lsp.locations.take_if(|query| query.request == request) else {
+            return Vec::new();
+        };
+        if !self.reply_is_current(uri, version)
+            || query.window != self.active_window
+            || query.cursor != self.cursor()
+            || query.revision != self.quickfix.revision
+            || self.mode != crate::Mode::Normal
+            || self.command_line.is_some()
+            || self.command_is_pending()
+        {
+            return Vec::new();
+        }
+        match result {
+            Ok(locations) => {
+                if self.install_lsp_locations(locations, query.title.into(), query.label) {
+                    match self.open_quickfix_window(None) {
+                        Ok(effects) => return effects,
+                        Err(message) => self.report_text_cursor_message(message),
+                    }
+                } else {
+                    self.report_text_cursor_message("LSP: ファイル内の位置が見つかりません".into());
+                }
+            }
+            Err(message) => self.report_text_cursor_message(format!("LSP: {message}")),
         }
         Vec::new()
     }

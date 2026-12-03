@@ -923,14 +923,21 @@ impl Executor {
             }
             if matches!(
                 name,
-                "lsphover" | "lspdefinition" | "lspdiagnostics" | "lspdiagnext" | "lspdiagprev"
+                "lsphover"
+                    | "lspdefinition"
+                    | "lspreferences"
+                    | "lspdiagnostics"
+                    | "lspdiagnext"
+                    | "lspdiagprev"
             ) {
                 if !command.arguments.is_empty() {
                     return Err("E488: Trailing characters".to_owned());
                 }
                 return match name {
                     "lsphover" => editor.request_lsp_hover(),
+                    "lspdefinition" if command.force => editor.request_lsp_definition_list(),
                     "lspdefinition" => editor.request_lsp_definition(),
+                    "lspreferences" => editor.request_lsp_references(command.force),
                     "lspdiagnostics" => editor.list_lsp_diagnostics(),
                     "lspdiagnext" => editor.step_lsp_diagnostic(true),
                     _ => editor.step_lsp_diagnostic(false),

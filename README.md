@@ -299,7 +299,19 @@ In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language serve
 | `:lspquickfix[!] [severity]` | Snapshot diagnostics from all loaded files into quickfix. Use `!` for the current buffer |
 | `:lspquickfixadd[!] [severity]` | Append a diagnostic snapshot to the selected quickfix list |
 | `:lspdefinition` | Jump to the definition; `Ctrl-O` returns |
+| `:lspdefinition!` | Review all file definitions returned by the server in quickfix |
+| `:lspreferences[!]` | Find references to the symbol under the cursor. Use `!` to ask the server to include its declaration |
 | `:lsphover` | Show information about the symbol under the cursor |
+
+Run `:lspreferences` before editing a symbol to see its usages across files.
+The quickfix window opens when there are results. Press Enter on a result
+to visit it, or use `:cnext` to continue. Use `:Cfilter /pattern/` to narrow
+results by filename and `:colder` to recover a previous list. The editor opens
+an unloaded file when you jump to it. Columns labeled UTF-16 use the
+server's units and are converted to the corresponding cursor positions.
+Use `:lspdefinition!` to choose among multiple definitions. An error or empty
+reply leaves the current list available. Press Ctrl-C to discard a pending
+reply.
 
 Run `:lspquickfix warning | cwindow` to review errors and warnings across
 loaded files. Press Enter on a row to jump to it, or use `:cnext` and
@@ -316,7 +328,10 @@ publishes its updates, and use `:colder` to restore an earlier list.
 
 In Insert mode, press `Ctrl-X Ctrl-O` to request language-server completion. Type more of the identifier or use Backspace to update the candidates. Move through the candidates with `Ctrl-N`/`Ctrl-P` or the arrow keys, accept with `Ctrl-Y` or Enter, and dismiss with `Ctrl-E`. Plain-text completions can include additional edits such as imports.
 
-[examples/init.vim](examples/init.vim) maps these to `<Space>` keys. `scripts/pty-lsp-rust-analyzer.py` checks them end to end against an installed rust-analyzer.
+[examples/init.vim](examples/init.vim) includes `<Space>` mappings for hover,
+definition jumps, and diagnostics. `scripts/pty-lsp.py` exercises reference and
+definition lists in a terminal with a scripted server. `scripts/pty-lsp-rust-analyzer.py`
+checks diagnostics and direct definition jumps against an installed rust-analyzer.
 
 ## Repository layout
 

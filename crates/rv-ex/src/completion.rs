@@ -94,9 +94,14 @@ fn commands(
     smartcase: bool,
 ) -> CommandLineCompletion {
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
-    let lsp_commands = ["lspquickfix", "lspquickfixadd"]
-        .into_iter()
-        .filter(|_| starts_with(prefix, "lsp", ignorecase));
+    let lsp_commands = [
+        "lspdefinition",
+        "lspquickfix",
+        "lspquickfixadd",
+        "lspreferences",
+    ]
+    .into_iter()
+    .filter(|_| starts_with(prefix, "lsp", ignorecase));
     CommandLineCompletion::Matches {
         start,
         matches: include_str!("completion/commands.txt")
