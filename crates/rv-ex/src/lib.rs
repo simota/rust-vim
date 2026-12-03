@@ -404,6 +404,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("lspformat", "lspf", Keep),
     command!("lspformatcheck", "lspformatc", Keep),
     command!("lspreferences", "lspref", Keep),
+    command!("lspsymbols", "lspsy", Keep),
+    command!("lspworkspace", "lspw", Keep),
     command!("lspdiagnostics", "lspdiagnostics", Keep),
     command!("lspdiagnext", "lspdiagnext", Keep),
     command!("lspdiagprev", "lspdiagprev", Keep),

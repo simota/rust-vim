@@ -923,6 +923,18 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
+            if matches!(name, "lspsymbols" | "lspworkspace") {
+                let result = match name {
+                    "lspworkspace" => editor.request_lsp_symbols(Some(command.arguments), silence),
+                    _ if command.arguments.is_empty() => editor.request_lsp_symbols(None, silence),
+                    _ => Err("E488: Trailing characters".into()),
+                };
+                return match result {
+                    Err(_) if silence == ExSilence::MessagesAndErrors => Ok(Vec::new()),
+                    Err(error) => Err(report_command_error(editor, &mut messages, error)),
+                    result => result,
+                };
+            }
             if matches!(name, "lspformat" | "lspformatcheck") {
                 let result = (|| {
                     if !command.arguments.is_empty() {

@@ -61,6 +61,145 @@ fn filenames_are_encoded_as_file_uris_without_dropping_native_bytes() {
 }
 
 #[test]
+fn document_outline_requests_symbols_without_moving_the_cursor() {
+    let mut editor = loaded_editor("/work/outline.rs", "fn main() {}");
+    keys(&mut editor, ":lspsy\t");
+    assert_eq!(editor.command_line(), Some("lspsymbols"));
+    keys(&mut editor, "\x1b");
+    let effects = editor.execute_ex("lspsymbols");
+    let (request, query) = symbols_request(&effects);
+    assert!(matches!(query, rv_core::LspSymbolQuery::Document(document)
+        if document.uri == "file:///work/outline.rs"));
+    assert_eq!(editor.cursor(), (0, 0));
+    assert_eq!(editor.window_areas().len(), 1);
+    let hit = symbol("file:///work/outline.rs", "main", 3);
+    let alias = symbol("file:///work/outline.rs", "entry", 3);
+    editor.handle(Event::Lsp(LspMessage::Symbols {
+        request,
+        result: Ok(vec![hit.clone(), alias, hit]),
+    }));
+    assert_eq!(editor.quickfix_len(), 2);
+    assert!(editor.buffer().text().contains("[function] parent / main"));
+    assert!(editor.buffer().text().contains("[function] parent / entry"));
+    keys(&mut editor, "\r");
+    assert_eq!(editor.cursor(), (0, 3));
+}
+
+fn symbols_request(effects: &[Effect]) -> (u64, &rv_core::LspSymbolQuery) {
+    effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Lsp(LspRequest::Symbols { request, query }) => Some((*request, query)),
+            _ => None,
+        })
+        .expect("symbol request")
+}
+
+fn symbol(uri: &str, name: &str, character: u32) -> rv_core::LspSymbol {
+    rv_core::LspSymbol {
+        location: rv_core::LspLocation {
+            uri: uri.into(),
+            line: 0,
+            character,
+            utf16: true,
+        },
+        name: name.into(),
+        container: Some("parent".into()),
+        kind: "function",
+    }
+}
+
+#[test]
+fn a_workspace_query_from_an_unnamed_buffer_filters_then_loads_the_selected_file() {
+    let mut editor =
+        Editor::with_text(String::new()).with_ex_handler(std::rc::Rc::new(rv_ex::Executor));
+    editor.enable_lsp();
+    assert!(editor.execute_ex("lspworkspace").is_empty());
+    assert_eq!(editor.message(), Some("E471: Argument required"));
+    let effects = editor.execute_ex("lspworkspace target name");
+    let (request, query) = symbols_request(&effects);
+    assert!(matches!(query, rv_core::LspSymbolQuery::Workspace(text) if text == "target name"));
+    let effects = editor.handle(Event::Lsp(LspMessage::Symbols {
+        request,
+        result: Ok(vec![
+            symbol("file:///work/other.rs", "target_first", 0),
+            symbol("file:///work/with%20space.rs", "target_second", 3),
+            symbol("untitled:target", "target_virtual", 0),
+        ]),
+    }));
+    assert!(
+        !effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::LoadFile { .. }))
+    );
+    assert_eq!(editor.quickfix_len(), 2);
+    editor.execute_ex("Cfilter /target_second/");
+    assert_eq!(editor.quickfix_len(), 1);
+    let effects = editor.execute_ex("cc");
+    let [Effect::LoadFile { request, path }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path, Path::new("/work/with space.rs"));
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "猫😀target_second".into(),
+            options: Default::default(),
+            readonly: false,
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    assert_eq!(editor.cursor(), (0, 7));
+    editor.execute_ex("colder");
+    assert_eq!(editor.quickfix_len(), 2);
+}
+
+#[test]
+fn stale_empty_and_cancelled_symbol_searches_do_not_replace_quickfix() {
+    let mut editor = loaded_editor("/work/outline.rs", "fn main() {}");
+    let first = symbols_request(&editor.execute_ex("lspsymbols")).0;
+    let second = symbols_request(&editor.execute_ex("lspworkspace main")).0;
+    let hit = symbol("file:///work/outline.rs", "main", 3);
+    editor.handle(Event::Lsp(LspMessage::Symbols {
+        request: first,
+        result: Ok(vec![hit.clone()]),
+    }));
+    assert_eq!(editor.quickfix_len(), 0);
+    editor.handle(Event::Lsp(LspMessage::Symbols {
+        request: second,
+        result: Ok(vec![hit.clone()]),
+    }));
+    assert_eq!(editor.quickfix_len(), 1);
+    editor.execute_ex("cclose");
+    for result in [
+        Ok(Vec::new()),
+        Err("server does not support document symbols".into()),
+    ] {
+        let request = symbols_request(&editor.execute_ex("lspsymbols")).0;
+        editor.handle(Event::Lsp(LspMessage::Symbols { request, result }));
+        assert_eq!(editor.quickfix_len(), 1);
+        assert_eq!(editor.window_areas().len(), 1);
+    }
+    let request = symbols_request(&editor.execute_ex("lspsymbols")).0;
+    editor.handle(Event::Key(Key::Control('c')));
+    editor.handle(Event::Lsp(LspMessage::Symbols {
+        request,
+        result: Ok(vec![hit.clone()]),
+    }));
+    assert_eq!(editor.window_areas().len(), 1);
+    let request = symbols_request(&editor.execute_ex("lspsymbols")).0;
+    keys(&mut editor, "x");
+    editor.handle(Event::Lsp(LspMessage::Symbols {
+        request,
+        result: Ok(vec![hit]),
+    }));
+    assert_eq!(editor.window_areas().len(), 1);
+    assert_eq!(editor.quickfix_len(), 1);
+}
+
+#[test]
 fn formatting_requests_leave_text_unchanged_until_the_reply() {
     let mut editor = loaded_editor("/work/format.rs", "fn main( ) {}");
     let effects = editor.execute_ex("lspformat");

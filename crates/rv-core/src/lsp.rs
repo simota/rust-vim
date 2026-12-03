@@ -38,6 +38,10 @@ pub enum LspRequest {
         tab_size: u32,
         insert_spaces: bool,
     },
+    Symbols {
+        request: u64,
+        query: LspSymbolQuery,
+    },
     Completion {
         document: LspDocument,
         request: u64,
@@ -98,6 +102,20 @@ pub struct LspLocation {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LspSymbolQuery {
+    Document(LspDocument),
+    Workspace(String),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspSymbol {
+    pub location: LspLocation,
+    pub name: String,
+    pub container: Option<String>,
+    pub kind: &'static str,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LspTextEdit {
     pub range: Range<Pos>,
     pub text: String,
@@ -145,6 +163,10 @@ pub enum LspMessage {
         uri: String,
         version: u64,
         result: Result<Vec<LspTextEdit>, String>,
+    },
+    Symbols {
+        request: u64,
+        result: Result<Vec<LspSymbol>, String>,
     },
     Completion {
         request: u64,

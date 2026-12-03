@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""実行ファイルと模擬LSPサーバで補完、診断、移動、整形を確認する。"""
+"""実行ファイルと模擬LSPサーバで補完、診断、移動、整形、シンボル検索を確認する。"""
 import fcntl
 import json
 import os
@@ -57,6 +57,7 @@ while True:
     if method == 'initialize':
         caps = dict(hoverProvider=True, completionProvider={},
                     referencesProvider=True, definitionProvider=True,
+                    documentSymbolProvider=True, workspaceSymbolProvider=True,
                     documentFormattingProvider=True, documentRangeFormattingProvider=True,
                     textDocumentSync=dict(openClose=True, change=1 if formatting else 2))
         if encoding == 'utf-8':
@@ -99,6 +100,26 @@ while True:
             eof = dict(line=2, character=len(format_source.splitlines()[2]))
             edits.append(dict(range=dict(start=eof, end=eof), newText='\r\n'))
         response(message, edits)
+    elif method == 'textDocument/documentSymbol':
+        line_end = 10 if encoding == 'utf-8' else 8
+        start = 4 if encoding == 'utf-8' else 2
+        def span(a, b):
+            return dict(start=dict(line=0, character=a), end=dict(line=0, character=b))
+        child = dict(name='OutlineChild', kind=6, range=span(0, line_end),
+                     selectionRange=span(start, line_end))
+        response(message, [dict(name='OutlineParent', kind=5, range=span(0, line_end),
+                                selectionRange=span(0, start), children=[child])])
+    elif method == 'workspace/symbol':
+        assert message['params']['query'] == 'test query'
+        def symbol(name, path, start):
+            return dict(name=name, kind=12, containerName='module',
+                        location=dict(uri=path.as_uri(),
+                                      range=dict(start=dict(line=0, character=start),
+                                                 end=dict(line=0, character=start + 6))))
+        response(message, [
+            symbol('OtherTarget', log.parent / 'sample name.rs', 4 if encoding == 'utf-8' else 2),
+            symbol('WorkspaceTarget', log.parent / 'other file.rs', 3 if encoding == 'utf-8' else 1),
+        ])
     elif method in ('textDocument/references', 'textDocument/definition'):
         uri = message['params']['textDocument']['uri']
         def location(target, column):
@@ -148,22 +169,24 @@ def check(encoding, scenario='editing'):
     quickfix = scenario == 'diagnostics'
     locations = scenario == 'locations'
     formatting = scenario == 'formatting'
+    symbols = scenario == 'symbols'
     final_eol = '\r\n' if encoding == 'utf-8' else ''
     with tempfile.TemporaryDirectory(prefix='rv-lsp-') as directory:
         root = Path(directory)
         source = root / 'sample name.rs'
-        source.write_bytes(('😀broken\n' if quickfix or locations else '😀name\n').encode())
+        source.write_bytes(('😀broken\n' if quickfix or locations or symbols else '😀name\n').encode())
         if formatting:
             source.write_bytes(('😀  one\r\n猫  two\r\nkeep  two' + final_eol).encode())
-        second = root / ('other file.rs' if locations else 'second.rs')
-        if quickfix or locations:
+        second = root / ('other file.rs' if locations or symbols else 'second.rs')
+        if quickfix or locations or symbols:
             second.write_bytes('猫broken\n'.encode())
         server = root / 'server'
         server.write_text(f'#!{sys.executable}\n' + SERVER)
         server.chmod(0o700)
         log = root / 'messages.jsonl'
         master, slave = pty.openpty()
-        rows, columns = (16, 64) if locations else (24, 80)
+        rows = 16 if locations or symbols else 24
+        columns = 64 if locations else 80
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', rows, columns, 0, 0))
         before = termios.tcgetattr(slave)
         child = subprocess.Popen(
@@ -198,6 +221,19 @@ def check(encoding, scenario='editing'):
 
         try:
             until(lambda: count('textDocument/didOpen') == 1)
+            if symbols:
+                os.write(master, b':lspsymbols\r')
+                until(lambda: b'[method] OutlineParent / OutlineChild' in ANSI.sub(b'', output))
+                os.write(master, b'j\r:lspworkspace test query\r')
+                until(lambda: b'| [function] module / WorkspaceTarget' in ANSI.sub(b'', output))
+                assert count('textDocument/didOpen') == 1
+                os.write(master, b':Cfilter /WorkspaceTarget/\r\rx:update\r')
+                until(lambda: second.read_bytes() == '猫roken\n'.encode())
+                assert source.read_bytes() == '😀broken\n'.encode()
+                os.write(master, b':qa\r')
+                assert wait_for_exit(child, master, output, timeout=10) == 0
+                assert termios.tcgetattr(slave) == before
+                return
             if formatting:
                 original = source.read_bytes()
                 selected = ('😀  one\r\n猫 two\r\nkeep  two' + final_eol).encode()
@@ -308,3 +344,5 @@ for kind in ('utf-8', 'utf-16'):
     print(f'{kind}: reviewed reference and definition lists, restored both from history, and edited exact columns')
     check(kind, 'formatting')
     print(f'{kind}: checked, formatted a Visual range and the whole file, and saved CRLF through undo and redo')
+    check(kind, 'symbols')
+    print(f'{kind}: browsed nested file symbols, filtered project symbols, and saved at the selected location')

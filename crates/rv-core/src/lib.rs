@@ -14,7 +14,8 @@ pub use byte_text::ByteText;
 pub use edit_coordinates::EditCoordinates;
 pub use lsp::{
     DiagnosticSeverity, LspCompletionItem, LspDiagnostic, LspDocument, LspLocation, LspMessage,
-    LspRequest, LspTextEdit, decode_lsp_column, file_path_from_uri, file_uri,
+    LspRequest, LspSymbol, LspSymbolQuery, LspTextEdit, decode_lsp_column, file_path_from_uri,
+    file_uri,
 };
 mod file;
 mod global_lines;

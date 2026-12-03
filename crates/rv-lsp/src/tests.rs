@@ -232,6 +232,136 @@ fn formatting_uses_the_requested_scope_and_decodes_all_edits_in_the_negotiated_e
 }
 
 #[test]
+fn the_document_outline_uses_nested_selection_ranges_and_ignores_foreign_flat_entries() {
+    use rv_core::{LspDocument, LspMessage, LspRequest, LspSymbolQuery};
+    use serde_json::json;
+    let mut client = Client::default();
+    let init = client.start(None).unwrap();
+    assert_eq!(
+        init["params"]["capabilities"]["textDocument"]["documentSymbol"]["hierarchicalDocumentSymbolSupport"],
+        true
+    );
+    client.receive(
+        json!({"id": init["id"], "result": {"capabilities": {"documentSymbolProvider": true}}}),
+    );
+    let uri = "file:///work/outline.rs";
+    let query = LspSymbolQuery::Document(LspDocument {
+        uri: uri.into(),
+        language: "rust".into(),
+        snapshot: Buffer::new("mod N {\nfn 猫() {}\n}".into()).snapshot(),
+    });
+    let actions = client.request(LspRequest::Symbols { request: 43, query });
+    let [Action::Send(request)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(request["method"], "textDocument/documentSymbol");
+    assert_eq!(request["params"]["textDocument"]["uri"], uri);
+    let range = |line, start, end| {
+        json!({
+            "start":{"line":line,"character":start},"end":{"line":line,"character":end}
+        })
+    };
+    let response = client.receive(json!({"id": request["id"], "result": [{
+        "name": "N", "kind": 2,
+        "range":{"start":{"line":0,"character":0},"end":{"line":2,"character":1}},
+        "selectionRange":range(0,4,5),
+        "children":[{"name":"猫","kind":12,"range":range(1,0,9),"selectionRange":range(1,3,4)}]
+    }]}));
+    let [
+        Action::Event(LspMessage::Symbols {
+            request: 43,
+            result: Ok(symbols),
+        }),
+    ] = response.as_slice()
+    else {
+        panic!("{response:?}");
+    };
+    assert_eq!(symbols.len(), 2);
+    let child = &symbols[1];
+    assert_eq!(
+        (child.name.as_str(), child.container.as_deref(), child.kind),
+        ("猫", Some("N"), "function")
+    );
+    assert_eq!(
+        (
+            child.location.line,
+            child.location.character,
+            child.location.utf16
+        ),
+        (1, 3, true)
+    );
+    let flat = crate::symbols::decode(&json!({"result":[
+        {"name":"global","kind":14,"location":{"uri":uri,"range":range(1,2,4)}},
+        {"name":"wrong file","kind":12,"location":{"uri":"file:///work/elsewhere.rs","range":range(0,0,1)}}
+    ]}), Some(uri), PositionEncoding::Utf8).unwrap();
+    assert_eq!(flat.len(), 1);
+    assert_eq!(flat[0].name, "global");
+    assert!(!flat[0].location.utf16);
+}
+
+#[test]
+fn workspace_symbol_queries_cancel_older_requests_and_accept_only_located_results() {
+    use rv_core::{LspMessage, LspRequest, LspSymbolQuery};
+    use serde_json::json;
+    let mut client = Client::default();
+    let init = client.start(None).unwrap();
+    assert!(
+        init["params"]["capabilities"]["workspace"]["symbol"]
+            .get("resolveSupport")
+            .is_none()
+    );
+    client.receive(json!({"id":init["id"],"result":{"capabilities":{
+        "workspaceSymbolProvider":{},"positionEncoding":"utf-8"
+    }}}));
+    let search = |request, query: &str| LspRequest::Symbols {
+        request,
+        query: LspSymbolQuery::Workspace(query.into()),
+    };
+    let actions = client.request(search(41, "old"));
+    let [Action::Send(first)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    let actions = client.request(search(42, "new query"));
+    let [Action::Send(cancel), Action::Send(request)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(cancel["method"], "$/cancelRequest");
+    assert_eq!(cancel["params"]["id"], first["id"]);
+    assert_eq!(request["method"], "workspace/symbol");
+    assert_eq!(request["params"]["query"], "new query");
+    assert!(
+        client
+            .receive(json!({"id":first["id"],"result":null}))
+            .is_empty()
+    );
+    let response = client.receive(json!({"id":request["id"],"result":[
+        {"name":"new","kind":23, "containerName":"module","data":{"id":2},"location":{
+            "uri":"file:///work/new.rs","range":{"start":{"line":2,"character":4},"end":{"line":2,"character":7}}
+        }},
+        {"name":"unlocated","kind":12,"location":{"uri":"file:///work/unknown.rs"}}
+    ]}));
+    let [
+        Action::Event(LspMessage::Symbols {
+            request: 42,
+            result: Ok(symbols),
+        }),
+    ] = response.as_slice()
+    else {
+        panic!("{response:?}");
+    };
+    assert_eq!(symbols.len(), 1);
+    assert_eq!(
+        (
+            symbols[0].name.as_str(),
+            symbols[0].kind,
+            symbols[0].location.line
+        ),
+        ("new", "struct", 2)
+    );
+    assert!(!symbols[0].location.utf16);
+}
+
+#[test]
 fn invalid_format_coordinates_and_an_unsupported_range_report_errors() {
     use rv_core::{LspDocument, LspMessage, LspRequest};
     use serde_json::json;

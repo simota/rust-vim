@@ -2,6 +2,7 @@
 
 mod client;
 mod completion;
+mod symbols;
 pub use client::{Action, Client};
 
 use lsp_types::{Position, PositionEncodingKind};

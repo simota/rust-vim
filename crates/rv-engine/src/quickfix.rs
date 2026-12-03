@@ -6,6 +6,7 @@ pub mod errorformat;
 pub use errorformat::{ErrorFormat, QuickfixEntry, QuickfixFs, parse_lines, split_error_lines};
 
 use crate::{BufferId, Editor, Effect, MessageLine, Pos, RequestId};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 
 /// Where an error list is read from.
@@ -723,27 +724,26 @@ impl Editor {
         })
     }
 
-    pub(super) fn install_lsp_locations(
+    pub(super) fn install_lsp_locations<'a>(
         &mut self,
-        locations: Vec<rv_core::LspLocation>,
+        locations: impl IntoIterator<Item = (rv_core::LspLocation, Cow<'a, str>)>,
         title: String,
-        label: &str,
     ) -> bool {
         let mut files = std::collections::HashMap::new();
         let mut seen = std::collections::HashSet::new();
         let mut items = Vec::new();
-        for location in locations {
+        for (location, label) in locations {
             let buffer = *files.entry(location.uri).or_insert_with_key(|uri| {
                 rv_core::file_path_from_uri(uri).map(|path| self.quickfix_file_buffer(&path))
             });
             let Some(buffer) = buffer else { continue };
-            if seen.insert((buffer, location.line, location.character)) {
+            if seen.insert((buffer, location.line, location.character, label.clone())) {
                 let mut item = Item::from_entry(
                     Some(buffer),
                     QuickfixEntry {
                         lnum: location.line as usize + 1,
                         col: location.character as usize + 1,
-                        text: label.into(),
+                        text: label.into_owned(),
                         valid: true,
                         ..Default::default()
                     },

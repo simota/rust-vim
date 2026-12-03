@@ -4,11 +4,13 @@ use rv_core::{
     AnchorChanges, Buffer, DiagnosticSeverity, LineChanges, LspDiagnostic, LspDocument,
     LspLocation, LspMessage, LspRequest, NativePos, Pos, file_uri,
 };
+use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 
 mod completion;
 mod formatting;
+mod symbols;
 
 /// Line edits kept per buffer so late diagnostics can be carried forward.
 const ANCHOR_LOG: usize = 64;
@@ -22,6 +24,7 @@ pub(super) struct LspState {
     definition: Option<u64>,
     locations: Option<PendingLocations>,
     formatting: Option<formatting::Pending>,
+    symbols: Option<symbols::Pending>,
     completion: Option<completion::State>,
     diagnostics: HashMap<BufferId, BufferDiagnostics>,
     anchors: HashMap<BufferId, AnchorLog>,
@@ -482,6 +485,7 @@ impl Editor {
 
     fn start_lsp_definition(&mut self, list: bool) -> Result<Vec<Effect>, String> {
         let (mut effects, document, request, position) = self.lsp_position_request()?;
+        self.lsp.symbols = None;
         if list {
             self.start_lsp_locations(request, ":lspdefinition!", "definition");
         } else {
@@ -518,6 +522,7 @@ impl Editor {
 
     fn start_lsp_locations(&mut self, request: u64, title: &'static str, label: &'static str) {
         self.lsp.definition = None;
+        self.lsp.symbols = None;
         self.lsp.locations = Some(PendingLocations {
             request,
             window: self.active_window,
@@ -531,6 +536,7 @@ impl Editor {
     pub(super) fn cancel_lsp_commands(&mut self) {
         self.lsp.locations = None;
         self.lsp.formatting = None;
+        self.lsp.symbols = None;
     }
 
     fn lsp_position_request(&mut self) -> Result<(Vec<Effect>, LspDocument, u64, Pos), String> {
@@ -540,11 +546,16 @@ impl Editor {
         let (_, document) = self.lsp_document().ok_or("LSPにはファイル名が必要です")?;
         let effects = self.refresh_lsp();
         let (line, byte) = self.cursor();
+        let request = self.next_lsp_request();
+        Ok((effects, document, request, Pos { line, byte }))
+    }
+
+    fn next_lsp_request(&mut self) -> u64 {
         self.next_request = self
             .next_request
             .checked_add(1)
             .expect("LSP request overflow");
-        Ok((effects, document, self.next_request, Pos { line, byte }))
+        self.next_request
     }
 
     /// Whether a reply for `uri` at `version` still describes the current document.
@@ -614,6 +625,9 @@ impl Editor {
             } => {
                 self.receive_lsp_format(request, &uri, version, result);
             }
+            LspMessage::Symbols { request, result } => {
+                return self.receive_lsp_symbols(request, result);
+            }
             LspMessage::Completion {
                 request,
                 uri,
@@ -674,16 +688,34 @@ impl Editor {
         }
         match result {
             Ok(locations) => {
-                if self.install_lsp_locations(locations, query.title.into(), query.label) {
-                    match self.open_quickfix_window(None) {
-                        Ok(effects) => return effects,
-                        Err(message) => self.report_text_cursor_message(message),
-                    }
-                } else {
-                    self.report_text_cursor_message("LSP: ファイル内の位置が見つかりません".into());
-                }
+                return self.show_lsp_locations(
+                    locations
+                        .into_iter()
+                        .map(|location| (location, query.label.into())),
+                    query.title.into(),
+                    Some("LSP: ファイル内の位置が見つかりません"),
+                );
             }
             Err(message) => self.report_text_cursor_message(format!("LSP: {message}")),
+        }
+        Vec::new()
+    }
+
+    fn show_lsp_locations<'a>(
+        &mut self,
+        locations: impl IntoIterator<Item = (LspLocation, Cow<'a, str>)>,
+        title: String,
+        empty: Option<&str>,
+    ) -> Vec<Effect> {
+        if !self.install_lsp_locations(locations, title) {
+            if let Some(message) = empty {
+                self.report_text_cursor_message(message.into());
+            }
+        } else {
+            match self.open_quickfix_window(None) {
+                Ok(effects) => return effects,
+                Err(message) => self.report_text_cursor_message(message),
+            }
         }
         Vec::new()
     }

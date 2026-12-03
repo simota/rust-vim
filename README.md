@@ -301,6 +301,8 @@ In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language serve
 | `:lspdefinition` | Jump to the definition; `Ctrl-O` returns |
 | `:lspdefinition!` | Review all file definitions returned by the server in quickfix |
 | `:lspreferences[!]` | Find references to the symbol under the cursor. Use `!` to ask the server to include its declaration |
+| `:lspsymbols` | Browse the current file's functions, types, and other symbols |
+| `:lspworkspace {query}` | Find symbols by name across the language server's workspace |
 | `:lspformat` | Format the current buffer or the given Ex line range |
 | `:lspformatcheck` | Check whether the buffer or given range needs formatting |
 | `:lsphover` | Show information about the symbol under the cursor |
@@ -327,6 +329,14 @@ Use `:lspdefinition!` to choose among multiple definitions. An error or empty
 reply leaves the current list available. Press Ctrl-C to discard a pending
 reply.
 
+Run `:lspsymbols` to jump to a declaration in the current file. When the server
+provides a hierarchy, nested symbols include their containing names. Run
+`:lspworkspace parse` to find similarly named declarations across files, even
+from an unnamed buffer. The language server determines which names match the
+query and how they are ranked. Use `:Cfilter /pattern/` to narrow either list,
+Enter to open a result, and `:colder` to return to the previous list. Press
+Ctrl-C to discard a pending reply. Empty results leave the previous list available.
+
 Run `:lspquickfix warning | cwindow` to review errors and warnings across
 loaded files. Press Enter on a row to jump to it, or use `:cnext` and
 `:cprevious`. The optional severity sets the lowest level to include
@@ -344,8 +354,9 @@ In Insert mode, press `Ctrl-X Ctrl-O` to request language-server completion. Typ
 
 [examples/init.vim](examples/init.vim) includes `<Space>` mappings for hover,
 definition jumps, and diagnostics. `scripts/pty-lsp.py` exercises reference and
-definition lists and formatting in a terminal with a scripted server. `scripts/pty-lsp-rust-analyzer.py`
-checks diagnostics and direct definition jumps against an installed rust-analyzer.
+definition lists, formatting, and symbol navigation in a terminal with a scripted
+server. `scripts/pty-lsp-rust-analyzer.py` checks diagnostics and direct definition
+jumps against an installed rust-analyzer.
 
 ## Repository layout
 

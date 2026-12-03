@@ -101,6 +101,8 @@ fn commands(
         "lspquickfix",
         "lspquickfixadd",
         "lspreferences",
+        "lspsymbols",
+        "lspworkspace",
     ]
     .into_iter()
     .filter(|_| starts_with(prefix, "lsp", ignorecase));

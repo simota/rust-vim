@@ -1,19 +1,20 @@
-use crate::{PositionEncoding, completion};
+use crate::{PositionEncoding, completion, symbols};
 use lsp_types::{
     ClientCapabilities, CompletionContext, CompletionParams, CompletionTriggerKind,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
-    DocumentFormattingParams, DocumentRangeFormattingParams, FormattingOptions,
-    GeneralClientCapabilities, GotoCapability, GotoDefinitionParams, GotoDefinitionResponse, Hover,
-    HoverContents, HoverParams, InitializeParams, InitializeResult, MarkedString, OneOf,
-    PublishDiagnosticsClientCapabilities, PublishDiagnosticsParams, ReferenceContext,
-    ReferenceParams, TextDocumentClientCapabilities, TextDocumentContentChangeEvent,
-    TextDocumentIdentifier, TextDocumentItem, TextDocumentPositionParams,
-    TextDocumentSyncCapability, TextDocumentSyncKind, VersionedTextDocumentIdentifier,
-    WorkspaceFolder,
+    DocumentFormattingParams, DocumentRangeFormattingParams, DocumentSymbolClientCapabilities,
+    DocumentSymbolParams, FormattingOptions, GeneralClientCapabilities, GotoCapability,
+    GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
+    InitializeParams, InitializeResult, MarkedString, OneOf, PublishDiagnosticsClientCapabilities,
+    PublishDiagnosticsParams, ReferenceContext, ReferenceParams, TextDocumentClientCapabilities,
+    TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
+    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    VersionedTextDocumentIdentifier, WorkspaceClientCapabilities, WorkspaceFolder,
+    WorkspaceSymbolClientCapabilities, WorkspaceSymbolParams,
 };
 use rv_core::{
-    DiagnosticSeverity, LspDiagnostic, LspDocument, LspLocation, LspMessage, LspRequest, Pos,
-    Snapshot,
+    DiagnosticSeverity, LspDiagnostic, LspDocument, LspLocation, LspMessage, LspRequest,
+    LspSymbolQuery, Pos, Snapshot,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -37,6 +38,8 @@ struct Ready {
     references: bool,
     formatting: bool,
     range_formatting: bool,
+    document_symbols: bool,
+    workspace_symbols: bool,
 }
 
 #[derive(Default)]
@@ -65,6 +68,12 @@ struct PendingRequest {
     version: u64,
 }
 
+struct PendingSymbols {
+    id: u64,
+    request: u64,
+    uri: Option<String>,
+}
+
 /// Number of earlier document versions kept to position late diagnostics.
 const RETAINED_VERSIONS: usize = 32;
 
@@ -84,6 +93,7 @@ pub struct Client {
     /// opened, or the latest version when the editor saved it.
     on_disk: HashMap<String, Snapshot>,
     pending: HashMap<u64, PendingRequest>,
+    symbols: Option<PendingSymbols>,
     waiting: VecDeque<LspRequest>,
 }
 
@@ -112,7 +122,19 @@ impl Client {
                     references: Some(Default::default()),
                     formatting: Some(Default::default()),
                     range_formatting: Some(Default::default()),
+                    document_symbol: Some(DocumentSymbolClientCapabilities {
+                        hierarchical_document_symbol_support: Some(true),
+                        symbol_kind: Some(symbols::kinds()),
+                        ..Default::default()
+                    }),
                     completion: Some(completion::capabilities()),
+                    ..Default::default()
+                }),
+                workspace: Some(WorkspaceClientCapabilities {
+                    symbol: Some(WorkspaceSymbolClientCapabilities {
+                        symbol_kind: Some(symbols::kinds()),
+                        ..Default::default()
+                    }),
                     ..Default::default()
                 }),
                 ..Default::default()
@@ -136,6 +158,17 @@ impl Client {
             LspRequest::Track(document) => self.track(document),
             LspRequest::Close { uri } => self.close_document(&uri).into_iter().collect(),
             LspRequest::Saved { uri, written } => self.saved(&uri, written).into_iter().collect(),
+            LspRequest::Symbols { request, query } => match self.phase {
+                Phase::Ready(ready) => self.request_symbols(ready, request, query),
+                Phase::Starting(_) => {
+                    self.waiting
+                        .retain(|waiting| !matches!(waiting, LspRequest::Symbols { .. }));
+                    self.waiting
+                        .push_back(LspRequest::Symbols { request, query });
+                    Vec::new()
+                }
+                _ => error("LSP is not initialized"),
+            },
             LspRequest::Format {
                 document,
                 request: ticket,
@@ -235,6 +268,12 @@ impl Client {
         let Phase::Ready(ready) = self.phase else {
             return Vec::new();
         };
+        if let Some(symbols) = self.symbols.take_if(|pending| pending.id == id) {
+            return vec![Action::Event(LspMessage::Symbols {
+                request: symbols.request,
+                result: symbols::decode(&message, symbols.uri.as_deref(), ready.encoding),
+            })];
+        }
         let Some(pending) = self.pending.remove(&id) else {
             return Vec::new();
         };
@@ -386,6 +425,14 @@ impl Client {
                 ),
                 range_formatting: matches!(
                     capabilities.document_range_formatting_provider,
+                    Some(OneOf::Left(true) | OneOf::Right(_))
+                ),
+                document_symbols: matches!(
+                    capabilities.document_symbol_provider,
+                    Some(OneOf::Left(true) | OneOf::Right(_))
+                ),
+                workspace_symbols: matches!(
+                    capabilities.workspace_symbol_provider,
                     Some(OneOf::Left(true) | OneOf::Right(_))
                 ),
             })
@@ -594,6 +641,8 @@ impl Client {
         self.seen.remove(uri);
         self.on_disk.remove(uri);
         self.pending.retain(|_, request| request.uri != uri);
+        self.symbols
+            .take_if(|request| request.uri.as_deref() == Some(uri));
         self.waiting.retain(|request| {
             !matches!(
                 request,
@@ -602,6 +651,7 @@ impl Client {
                     | LspRequest::References { document, .. }
                     | LspRequest::Format { document, .. }
                     | LspRequest::Completion { document, .. }
+                    | LspRequest::Symbols { query: LspSymbolQuery::Document(document), .. }
                     if document.uri == uri
             )
         });
@@ -735,6 +785,76 @@ impl Client {
             ),
             PendingKind::Format => unreachable!(),
         }));
+        actions
+    }
+
+    fn request_symbols(
+        &mut self,
+        ready: Ready,
+        request: u64,
+        query: LspSymbolQuery,
+    ) -> Vec<Action> {
+        let mut actions = Vec::new();
+        if let Some(previous) = self.symbols.take() {
+            actions.push(Action::Send(notification(
+                "$/cancelRequest",
+                json!({ "id": previous.id }),
+            )));
+        }
+        let failure = |message: &str| {
+            Action::Event(LspMessage::Symbols {
+                request,
+                result: Err(message.into()),
+            })
+        };
+        let id = self.next_id();
+        let (uri, message) = match query {
+            LspSymbolQuery::Document(document) => {
+                if !ready.document_symbols {
+                    actions.push(failure("server does not support document symbols"));
+                    return actions;
+                }
+                let Ok(uri) = document.uri.parse() else {
+                    actions.push(failure("invalid symbol document URI"));
+                    return actions;
+                };
+                actions.extend(self.track(document.clone()));
+                if self.documents.get(&document.uri).is_none_or(|current| {
+                    current.snapshot.version() != document.snapshot.version()
+                        || !current.snapshot.shares_text(&document.snapshot)
+                }) {
+                    return actions;
+                }
+                let params = DocumentSymbolParams {
+                    text_document: TextDocumentIdentifier { uri },
+                    work_done_progress_params: Default::default(),
+                    partial_result_params: Default::default(),
+                };
+                (
+                    Some(document.uri),
+                    rpc_request(id, "textDocument/documentSymbol", params),
+                )
+            }
+            LspSymbolQuery::Workspace(query) => {
+                if !ready.workspace_symbols {
+                    actions.push(failure("server does not support workspace symbols"));
+                    return actions;
+                }
+                (
+                    None,
+                    rpc_request(
+                        id,
+                        "workspace/symbol",
+                        WorkspaceSymbolParams {
+                            query,
+                            ..Default::default()
+                        },
+                    ),
+                )
+            }
+        };
+        self.symbols = Some(PendingSymbols { id, request, uri });
+        actions.push(Action::Send(message));
         actions
     }
 
