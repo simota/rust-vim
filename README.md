@@ -301,7 +301,21 @@ In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language serve
 | `:lspdefinition` | Jump to the definition; `Ctrl-O` returns |
 | `:lspdefinition!` | Review all file definitions returned by the server in quickfix |
 | `:lspreferences[!]` | Find references to the symbol under the cursor. Use `!` to ask the server to include its declaration |
+| `:lspformat` | Format the current buffer or the given Ex line range |
+| `:lspformatcheck` | Check whether the buffer or given range needs formatting |
 | `:lsphover` | Show information about the symbol under the cursor |
+
+Run `:lspformatcheck` to check the current buffer, then `:lspformat` to apply
+the formatter's edits. For part of a file, use `:2,8lspformat` or select the
+lines in Visual mode and type `:lspformat`. Partial formatting requires
+range-formatting support from the server. The request uses `shiftwidth`
+(`tabstop` when zero) and `expandtab` as formatting options.
+
+The formatter edits the buffer, and one `u` undoes the result. Run `:update`
+to save after reviewing it. The editor preserves the file's line-ending
+settings and discards replies after the buffer has changed. Press Ctrl-C to
+discard a pending reply. A reply with overlapping edits or edits outside a
+requested range leaves the buffer intact.
 
 Run `:lspreferences` before editing a symbol to see its usages across files.
 The quickfix window opens when there are results. Press Enter on a result
@@ -330,7 +344,7 @@ In Insert mode, press `Ctrl-X Ctrl-O` to request language-server completion. Typ
 
 [examples/init.vim](examples/init.vim) includes `<Space>` mappings for hover,
 definition jumps, and diagnostics. `scripts/pty-lsp.py` exercises reference and
-definition lists in a terminal with a scripted server. `scripts/pty-lsp-rust-analyzer.py`
+definition lists and formatting in a terminal with a scripted server. `scripts/pty-lsp-rust-analyzer.py`
 checks diagnostics and direct definition jumps against an installed rust-analyzer.
 
 ## Repository layout

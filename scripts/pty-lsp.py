@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""実行ファイルと模擬LSPサーバでホバー、補完、診断、参照・定義の移動を確認する。"""
+"""実行ファイルと模擬LSPサーバで補完、診断、移動、整形を確認する。"""
 import fcntl
 import json
 import os
@@ -27,6 +27,7 @@ from pathlib import Path
 
 encoding = os.environ['RV_LSP_TEST_ENCODING']
 quickfix = os.environ.get('RV_LSP_TEST_QUICKFIX') == '1'
+formatting = os.environ.get('RV_LSP_TEST_FORMATTING') == '1'
 log = Path(os.environ['RV_LSP_TEST_LOG'])
 def event(message):
     with log.open('a', encoding='utf8') as output:
@@ -42,6 +43,7 @@ def response(request, value):
 
 pending = None
 completions = []
+format_source = ''
 while True:
     headers = {}
     while (line := sys.stdin.buffer.readline()) != b'\r\n':
@@ -55,7 +57,8 @@ while True:
     if method == 'initialize':
         caps = dict(hoverProvider=True, completionProvider={},
                     referencesProvider=True, definitionProvider=True,
-                    textDocumentSync=dict(openClose=True, change=2))
+                    documentFormattingProvider=True, documentRangeFormattingProvider=True,
+                    textDocumentSync=dict(openClose=True, change=1 if formatting else 2))
         if encoding == 'utf-8':
             caps["positionEncoding"] = encoding
         response(message, dict(capabilities=caps))
@@ -72,6 +75,30 @@ while True:
                 diagnostic(1 if first else 2, 'QfFirst' if first else 'QfSecond'),
                 diagnostic(4, 'QfHint'),
             ])))
+    elif method == 'textDocument/didOpen' and formatting:
+        format_source = message['params']['textDocument']['text']
+    elif method == 'textDocument/didChange' and formatting:
+        format_source = message['params']['contentChanges'][0]['text']
+    elif method in ('textDocument/formatting', 'textDocument/rangeFormatting'):
+        assert message['params']['options'] == dict(tabSize=3, insertSpaces=True)
+        lines = range(3)
+        if method.endswith('/rangeFormatting'):
+            assert message['params']['range'] == dict(start=dict(line=1, character=0),
+                                                     end=dict(line=1, character=8 if encoding == 'utf-8' else 6))
+            lines = range(1, 2)
+        edits = []
+        for line in lines:
+            text = format_source.splitlines()[line]
+            if '  ' in text:
+                prefix = text[:text.index('  ')]
+                width = len(prefix.encode()) if encoding == 'utf-8' else len(prefix.encode('utf-16-le')) // 2
+                edits.append(dict(range=dict(start=dict(line=line, character=width),
+                                             end=dict(line=line, character=width + 2)),
+                                  newText=' '))
+        if method == 'textDocument/formatting':
+            eof = dict(line=2, character=len(format_source.splitlines()[2]))
+            edits.append(dict(range=dict(start=eof, end=eof), newText='\r\n'))
+        response(message, edits)
     elif method in ('textDocument/references', 'textDocument/definition'):
         uri = message['params']['textDocument']['uri']
         def location(target, column):
@@ -120,10 +147,14 @@ while True:
 def check(encoding, scenario='editing'):
     quickfix = scenario == 'diagnostics'
     locations = scenario == 'locations'
+    formatting = scenario == 'formatting'
+    final_eol = '\r\n' if encoding == 'utf-8' else ''
     with tempfile.TemporaryDirectory(prefix='rv-lsp-') as directory:
         root = Path(directory)
         source = root / 'sample name.rs'
         source.write_bytes(('😀broken\n' if quickfix or locations else '😀name\n').encode())
+        if formatting:
+            source.write_bytes(('😀  one\r\n猫  two\r\nkeep  two' + final_eol).encode())
         second = root / ('other file.rs' if locations else 'second.rs')
         if quickfix or locations:
             second.write_bytes('猫broken\n'.encode())
@@ -142,6 +173,7 @@ def check(encoding, scenario='editing'):
             env={**os.environ, 'TERM': 'xterm-256color', 'HOME': directory, 'TMPDIR': directory,
                  'RUST_VIM_LSP_SERVER': str(server), 'RV_LSP_TEST_LOG': str(log),
                  'RV_LSP_TEST_ENCODING': encoding, 'RV_LSP_TEST_QUICKFIX': str(int(quickfix)),
+                 'RV_LSP_TEST_FORMATTING': str(int(formatting)),
                  'LC_ALL':'C.UTF-8'},
         )
         output = bytearray()
@@ -166,6 +198,30 @@ def check(encoding, scenario='editing'):
 
         try:
             until(lambda: count('textDocument/didOpen') == 1)
+            if formatting:
+                original = source.read_bytes()
+                selected = ('😀  one\r\n猫 two\r\nkeep  two' + final_eol).encode()
+                formatted = ('😀 one\r\n猫 two\r\nkeep two' + final_eol).encode()
+                os.write(master, b':setlocal shiftwidth=3 expandtab\r:lspformatcheck\r')
+                until(lambda: '整形が必要です'.encode() in ANSI.sub(b'', output))
+                assert source.read_bytes() == original
+                assert count('textDocument/didChange') == 0
+                os.write(master, b'2GV:lspformat\r')
+                until(lambda: count('textDocument/didChange') == 1)
+                os.write(master, b':update\r')
+                until(lambda: source.read_bytes() == selected)
+                os.write(master, b':lspformat\r')
+                until(lambda: count('textDocument/didChange') == 2)
+                os.write(master, b':update\r')
+                until(lambda: source.read_bytes() == formatted)
+                os.write(master, b'u:update\r')
+                until(lambda: source.read_bytes() == selected)
+                os.write(master, b'\x12:update\r')
+                until(lambda: source.read_bytes() == formatted)
+                os.write(master, b':qa\r')
+                assert wait_for_exit(child, master, output, timeout=10) == 0
+                assert termios.tcgetattr(slave) == before
+                return
             if locations:
                 os.write(master, b'l:lspreferences\r')
                 until(lambda: b'| reference' in ANSI.sub(b'', output)
@@ -250,3 +306,5 @@ for kind in ('utf-8', 'utf-16'):
     print(f'{kind}: filtered diagnostics across loaded files, reviewed quickfix, and saved both edits')
     check(kind, 'locations')
     print(f'{kind}: reviewed reference and definition lists, restored both from history, and edited exact columns')
+    check(kind, 'formatting')
+    print(f'{kind}: checked, formatted a Visual range and the whole file, and saved CRLF through undo and redo')

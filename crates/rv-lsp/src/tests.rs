@@ -174,6 +174,111 @@ fn references_distinguish_unsupported_empty_and_malformed_replies() {
 }
 
 #[test]
+fn formatting_uses_the_requested_scope_and_decodes_all_edits_in_the_negotiated_encoding() {
+    use rv_core::{LspDocument, LspMessage, LspRequest, LspTextEdit};
+    use serde_json::json;
+
+    let start = Pos { line: 0, byte: 4 };
+    let end = Pos { line: 0, byte: 7 };
+    let document = LspDocument {
+        uri: "file:///work/format.rs".into(),
+        language: "rust".into(),
+        snapshot: Buffer::new("😀foo\nbar".into()).snapshot(),
+    };
+    for (encoding, first, last) in [("utf-8", 4, 7), ("utf-16", 2, 5)] {
+        let mut client = Client::default();
+        let boot = client.start(None).unwrap();
+        client.receive(json!({"id": boot["id"], "result": {"capabilities": {
+            "positionEncoding": encoding, "documentFormattingProvider": true,
+            "documentRangeFormattingProvider": {},
+        }}}));
+        for range in [None, Some(start..end)] {
+            let actions = client.request(LspRequest::Format {
+                document: document.clone(),
+                request: 42,
+                range: range.clone(),
+                tab_size: 3,
+                insert_spaces: true,
+            });
+            let [Action::Send(message)] = actions.as_slice() else {
+                panic!("{actions:?}");
+            };
+            let start_json = json!({"line":0,"character":first});
+            let end_json = json!({"line":0,"character":last});
+            if range.is_some() {
+                assert_eq!(message["method"], "textDocument/rangeFormatting");
+                assert_eq!(
+                    message["params"]["range"],
+                    json!({"start":start_json,"end":end_json})
+                );
+            } else {
+                assert_eq!(message["method"], "textDocument/formatting");
+                assert!(message["params"].get("range").is_none());
+            }
+            assert_eq!(
+                message["params"]["options"],
+                json!({"tabSize":3,"insertSpaces":true})
+            );
+            let reply = client.receive(json!({"id":message["id"],"result":[{
+                "range":{"start":start_json,"end":end_json},"newText":"x"
+            }]}));
+            assert!(
+                matches!(reply.as_slice(), [Action::Event(LspMessage::Format {
+                request: 42, result: Ok(edits), ..
+            })] if edits == &[LspTextEdit { range: start..end, text: "x".into() }])
+            );
+        }
+    }
+}
+
+#[test]
+fn invalid_format_coordinates_and_an_unsupported_range_report_errors() {
+    use rv_core::{LspDocument, LspMessage, LspRequest};
+    use serde_json::json;
+
+    let mut client = Client::default();
+    let boot = client.start(None).unwrap();
+    client.receive(json!({"id": boot["id"], "result": {"capabilities": {
+        "documentFormattingProvider": true, "documentRangeFormattingProvider": false
+    }}}));
+    let document = LspDocument {
+        uri: "file:///work/format.rs".into(),
+        language: "rust".into(),
+        snapshot: Buffer::new("😀".into()).snapshot(),
+    };
+    let request = |range| LspRequest::Format {
+        document: document.clone(),
+        request: 42,
+        range,
+        tab_size: 4,
+        insert_spaces: false,
+    };
+    assert!(
+        matches!(client.request(request(Some(Pos::default()..Pos {line:0, byte:4}))).as_slice(),
+        [Action::Event(LspMessage::Format { result: Err(error), .. })]
+        if error == "server does not support range formatting")
+    );
+    for offset in [1, 3] {
+        let outgoing = client.request(request(None));
+        let [Action::Send(message)] = outgoing.as_slice() else {
+            panic!("{outgoing:?}");
+        };
+        let reply = client.receive(json!({"id":message["id"],"result":[{
+            "range":{"start":{"line":0,"character":0},"end":{"line":0,"character":offset}},
+            "newText":"xyz"
+        }]}));
+        assert!(matches!(
+            reply.as_slice(),
+            [Action::Event(LspMessage::Format {
+                request: 42,
+                result: Err(_),
+                ..
+            })]
+        ));
+    }
+}
+
+#[test]
 fn default_position_encoding_is_utf16_and_utf8_is_preferred() {
     let encodings = PositionEncoding::supported();
     assert_eq!(

@@ -897,6 +897,8 @@ impl Executor {
                         | "global"
                         | "vglobal"
                         | "undo"
+                        | "lspformat"
+                        | "lspformatcheck"
                 )
                 && !create_window
                 && !buffer_switch
@@ -920,6 +922,26 @@ impl Executor {
                 input = remaining;
                 resolved.clear();
                 continue;
+            }
+            if matches!(name, "lspformat" | "lspformatcheck") {
+                let result = (|| {
+                    if !command.arguments.is_empty() {
+                        return Err("E488: Trailing characters".into());
+                    }
+                    let lines = if command.range == RangeSpec::Default {
+                        None
+                    } else {
+                        let range = crate::address::resolve_file(editor, &command.range, source)?;
+                        let first = range.first.checked_sub(1).ok_or("E16: Invalid range")?;
+                        Some(first..range.last)
+                    };
+                    editor.request_lsp_format(lines, name == "lspformatcheck", silence)
+                })();
+                return match result {
+                    Err(_) if silence == ExSilence::MessagesAndErrors => Ok(Vec::new()),
+                    Err(error) => Err(report_command_error(editor, &mut messages, error)),
+                    result => result,
+                };
             }
             if matches!(
                 name,

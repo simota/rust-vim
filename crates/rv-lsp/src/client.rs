@@ -2,6 +2,7 @@ use crate::{PositionEncoding, completion};
 use lsp_types::{
     ClientCapabilities, CompletionContext, CompletionParams, CompletionTriggerKind,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
+    DocumentFormattingParams, DocumentRangeFormattingParams, FormattingOptions,
     GeneralClientCapabilities, GotoCapability, GotoDefinitionParams, GotoDefinitionResponse, Hover,
     HoverContents, HoverParams, InitializeParams, InitializeResult, MarkedString, OneOf,
     PublishDiagnosticsClientCapabilities, PublishDiagnosticsParams, ReferenceContext,
@@ -34,6 +35,8 @@ struct Ready {
     save_text: bool,
     completion: bool,
     references: bool,
+    formatting: bool,
+    range_formatting: bool,
 }
 
 #[derive(Default)]
@@ -51,6 +54,7 @@ enum PendingKind {
     Hover,
     Definition,
     References { include_declaration: bool },
+    Format,
     Completion,
 }
 
@@ -106,6 +110,8 @@ impl Client {
                         link_support: Some(true),
                     }),
                     references: Some(Default::default()),
+                    formatting: Some(Default::default()),
+                    range_formatting: Some(Default::default()),
                     completion: Some(completion::capabilities()),
                     ..Default::default()
                 }),
@@ -130,6 +136,30 @@ impl Client {
             LspRequest::Track(document) => self.track(document),
             LspRequest::Close { uri } => self.close_document(&uri).into_iter().collect(),
             LspRequest::Saved { uri, written } => self.saved(&uri, written).into_iter().collect(),
+            LspRequest::Format {
+                document,
+                request: ticket,
+                range,
+                tab_size,
+                insert_spaces,
+            } => match self.phase {
+                Phase::Ready(ready) => {
+                    self.formatting_request(ready, document, ticket, range, tab_size, insert_spaces)
+                }
+                Phase::Starting(_) => {
+                    self.waiting
+                        .retain(|waiting| !matches!(waiting, LspRequest::Format { .. }));
+                    self.waiting.push_back(LspRequest::Format {
+                        document,
+                        request: ticket,
+                        range,
+                        tab_size,
+                        insert_spaces,
+                    });
+                    Vec::new()
+                }
+                _ => error("LSP is not initialized"),
+            },
             LspRequest::Hover {
                 ref document,
                 request: ticket,
@@ -231,11 +261,21 @@ impl Client {
                 result: decode_references(&message, ready.encoding),
             })];
         }
+        if pending.kind == PendingKind::Format {
+            return vec![Action::Event(LspMessage::Format {
+                request: pending.request,
+                uri: pending.uri,
+                version: pending.version,
+                result: decode_formatting(&message, ready.encoding, &document.snapshot),
+            })];
+        }
         if let Some(remote) = message.get("error") {
             let fallback = match pending.kind {
                 PendingKind::Hover => "LSP hover failed",
                 PendingKind::Definition => "LSP definition failed",
-                PendingKind::Completion | PendingKind::References { .. } => unreachable!(),
+                PendingKind::Completion | PendingKind::References { .. } | PendingKind::Format => {
+                    unreachable!()
+                }
             };
             return error(remote["message"].as_str().unwrap_or(fallback));
         }
@@ -338,6 +378,14 @@ impl Client {
                 completion: capabilities.completion_provider.is_some(),
                 references: matches!(
                     capabilities.references_provider,
+                    Some(OneOf::Left(true) | OneOf::Right(_))
+                ),
+                formatting: matches!(
+                    capabilities.document_formatting_provider,
+                    Some(OneOf::Left(true) | OneOf::Right(_))
+                ),
+                range_formatting: matches!(
+                    capabilities.document_range_formatting_provider,
                     Some(OneOf::Left(true) | OneOf::Right(_))
                 ),
             })
@@ -552,6 +600,7 @@ impl Client {
                 LspRequest::Hover { document, .. }
                     | LspRequest::Definition { document, .. }
                     | LspRequest::References { document, .. }
+                    | LspRequest::Format { document, .. }
                     | LspRequest::Completion { document, .. }
                     if document.uri == uri
             )
@@ -684,7 +733,92 @@ impl Client {
                     }),
                 },
             ),
+            PendingKind::Format => unreachable!(),
         }));
+        actions
+    }
+
+    fn formatting_request(
+        &mut self,
+        ready: Ready,
+        document: LspDocument,
+        request: u64,
+        range: Option<std::ops::Range<Pos>>,
+        tab_size: u32,
+        insert_spaces: bool,
+    ) -> Vec<Action> {
+        let mut actions = self.track(document.clone());
+        let version = document.snapshot.version();
+        if self.documents.get(&document.uri).is_none_or(|current| {
+            current.snapshot.version() != version
+                || !current.snapshot.shares_text(&document.snapshot)
+        }) {
+            return actions;
+        }
+        let report = |message: &str| {
+            Action::Event(LspMessage::Format {
+                request,
+                uri: document.uri.clone(),
+                version,
+                result: Err(message.into()),
+            })
+        };
+        let Ok(uri) = document.uri.parse() else {
+            actions.push(report("invalid formatting document URI"));
+            return actions;
+        };
+        let options = FormattingOptions {
+            tab_size,
+            insert_spaces,
+            ..Default::default()
+        };
+        let text_document = TextDocumentIdentifier { uri };
+        let id = self.next_id();
+        let message = if let Some(range) = range {
+            if !ready.range_formatting {
+                actions.push(report("server does not support range formatting"));
+                return actions;
+            }
+            let encode = |pos| ready.encoding.encode(&document.snapshot, pos);
+            let (Some(start), Some(end)) = (encode(range.start), encode(range.end)) else {
+                actions.push(report("invalid formatting range"));
+                return actions;
+            };
+            rpc_request(
+                id,
+                "textDocument/rangeFormatting",
+                DocumentRangeFormattingParams {
+                    text_document,
+                    range: lsp_types::Range { start, end },
+                    options,
+                    work_done_progress_params: Default::default(),
+                },
+            )
+        } else {
+            if !ready.formatting {
+                actions.push(report("server does not support document formatting"));
+                return actions;
+            }
+            rpc_request(
+                id,
+                "textDocument/formatting",
+                DocumentFormattingParams {
+                    text_document,
+                    options,
+                    work_done_progress_params: Default::default(),
+                },
+            )
+        };
+        self.pending.insert(
+            id,
+            PendingRequest {
+                kind: PendingKind::Format,
+                request,
+                uri: document.uri,
+                version,
+            },
+        );
+        actions.push(Action::Send(message));
         actions
     }
 
@@ -893,6 +1027,37 @@ fn decode_references(
             utf16: encoding == PositionEncoding::Utf16,
         })
         .collect())
+}
+
+fn decode_formatting(
+    message: &Value,
+    encoding: PositionEncoding,
+    snapshot: &Snapshot,
+) -> Result<Vec<rv_core::LspTextEdit>, String> {
+    if let Some(remote) = message.get("error") {
+        return Err(remote["message"]
+            .as_str()
+            .unwrap_or("LSP formatting failed")
+            .into());
+    }
+    let invalid = "invalid LSP formatting response";
+    let result = message.get("result").ok_or(invalid)?;
+    let edits = Option::<Vec<lsp_types::TextEdit>>::deserialize(result).map_err(|_| invalid)?;
+    let decode = |position| {
+        let decoded = encoding.decode(snapshot, position)?;
+        (encoding.encode(snapshot, decoded)? == position).then_some(decoded)
+    };
+    edits
+        .into_iter()
+        .flatten()
+        .map(|edit| {
+            Ok(rv_core::LspTextEdit {
+                range: decode(edit.range.start).ok_or(invalid)?
+                    ..decode(edit.range.end).ok_or(invalid)?,
+                text: edit.new_text,
+            })
+        })
+        .collect()
 }
 
 fn hover_text(contents: HoverContents) -> String {

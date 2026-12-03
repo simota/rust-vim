@@ -385,7 +385,7 @@ impl Candidate {
     }
 }
 
-fn move_past_edit(pos: Pos, edit: &EditCoordinates) -> Pos {
+pub(super) fn move_past_edit(pos: Pos, edit: &EditCoordinates) -> Pos {
     if key(pos) < key(edit.old_end) {
         return edit.start;
     }

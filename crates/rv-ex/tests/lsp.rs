@@ -60,6 +60,202 @@ fn filenames_are_encoded_as_file_uris_without_dropping_native_bytes() {
     assert!(rv_core::file_uri(Path::new("relative")).is_none());
 }
 
+#[test]
+fn formatting_requests_leave_text_unchanged_until_the_reply() {
+    let mut editor = loaded_editor("/work/format.rs", "fn main( ) {}");
+    let effects = editor.execute_ex("lspformat");
+    let (request, uri, version) = formatting_request(&effects, None, 8, false);
+    assert_eq!(editor.buffer().text(), "fn main( ) {}");
+    assert!(!editor.is_modified());
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![
+            format_edit(0, 12, 13, "}\r\n"),
+            format_edit(0, 8, 9, ""),
+        ]),
+    }));
+    assert_eq!(editor.buffer().text(), "fn main() {}");
+    assert!(editor.is_modified());
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "fn main( ) {}");
+    assert!(!editor.is_modified());
+    editor.handle(Event::Key(Key::Control('r')));
+    assert_eq!(editor.buffer().text(), "fn main() {}");
+}
+
+fn formatting_request(
+    effects: &[Effect],
+    scope: Option<std::ops::Range<Pos>>,
+    width: u32,
+    spaces: bool,
+) -> (u64, String, u64) {
+    effects
+        .iter()
+        .find_map(|effect| {
+            let Effect::Lsp(LspRequest::Format {
+                document,
+                request,
+                range,
+                tab_size,
+                insert_spaces,
+            }) = effect
+            else {
+                return None;
+            };
+            assert_eq!(range, &scope);
+            assert_eq!(*tab_size, width);
+            assert_eq!(*insert_spaces, spaces);
+            Some((*request, document.uri.clone(), document.snapshot.version()))
+        })
+        .expect("format request")
+}
+
+fn format_edit(line: usize, from: usize, to: usize, text: &str) -> LspTextEdit {
+    LspTextEdit {
+        range: Pos { line, byte: from }..Pos { line, byte: to },
+        text: text.into(),
+    }
+}
+
+#[test]
+fn range_formatting_sends_local_options_and_rejects_edits_outside_the_selection() {
+    let mut editor = loaded_editor("/work/format.rs", "unformatted\n😀  selected\nunformatted");
+    editor.execute_ex("setlocal shiftwidth=3 expandtab");
+    let scope = Pos { line: 1, byte: 0 }..Pos { line: 1, byte: 14 };
+    let (request, uri, version) = formatting_request(
+        &editor.execute_ex("2lspformat"),
+        Some(scope.clone()),
+        3,
+        true,
+    );
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![format_edit(1, 4, 6, " "), format_edit(2, 0, 2, "X")]),
+    }));
+    assert_eq!(editor.message(), Some("LSP: 無効な整形編集を受信しました"));
+    assert_eq!(
+        editor.buffer().text(),
+        "unformatted\n😀  selected\nunformatted"
+    );
+    assert!(!editor.is_modified());
+    let (request, uri, version) = formatting_request(
+        &editor.execute_ex("2lspformat"),
+        Some(scope.clone()),
+        3,
+        true,
+    );
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![format_edit(2, 0, 0, "X")]),
+    }));
+    assert_eq!(
+        editor.buffer().text(),
+        "unformatted\n😀  selected\nunformatted"
+    );
+    assert!(!editor.is_modified());
+    let (request, uri, version) =
+        formatting_request(&editor.execute_ex("2lspformat"), Some(scope), 3, true);
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![format_edit(1, 4, 6, " ")]),
+    }));
+    assert_eq!(
+        editor.buffer().text(),
+        "unformatted\n😀 selected\nunformatted"
+    );
+}
+
+#[test]
+fn checking_a_nonmodifiable_buffer_reports_changes_without_affecting_undo() {
+    let mut editor = loaded_editor("/work/format.rs", "bad");
+    editor.execute_ex("setlocal nomodifiable");
+    let effects = editor.execute_ex("lspformat");
+    assert!(effects.is_empty());
+    assert!(editor.message().unwrap().starts_with("E21:"));
+    let version_before = editor.buffer().version();
+    for (text, message) in [
+        ("good", "LSP: 整形が必要です"),
+        ("bad", "LSP: 整形済みです"),
+    ] {
+        let (request, uri, version) =
+            formatting_request(&editor.execute_ex("lspformatcheck"), None, 8, false);
+        editor.handle(Event::Lsp(LspMessage::Format {
+            request,
+            uri,
+            version,
+            result: Ok(vec![format_edit(0, 0, 3, text)]),
+        }));
+        assert_eq!(editor.message(), Some(message));
+        assert_eq!(editor.buffer().text(), "bad");
+        assert_eq!(editor.buffer().version(), version_before);
+        assert!(!editor.is_modified());
+    }
+}
+
+#[test]
+fn overlapping_format_edits_are_rejected_but_ordered_insertions_at_one_position_work() {
+    let mut editor = loaded_editor("/work/format.rs", "abc");
+    let (request, uri, version) =
+        formatting_request(&editor.execute_ex("lspformat"), None, 8, false);
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![format_edit(0, 0, 2, "X"), format_edit(0, 1, 3, "Y")]),
+    }));
+    assert!(!editor.is_modified());
+    assert_eq!(editor.buffer().text(), "abc");
+
+    let (request, uri, version) =
+        formatting_request(&editor.execute_ex("lspformat"), None, 8, false);
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![
+            format_edit(0, 1, 1, "X"),
+            format_edit(0, 1, 1, "Y"),
+            format_edit(0, 1, 2, "Z"),
+        ]),
+    }));
+    assert_eq!(editor.buffer().text(), "aXYZc");
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "abc");
+}
+
+#[test]
+fn formatting_replies_cannot_overwrite_edits_or_resume_after_interrupt() {
+    let mut editor = loaded_editor("/work/format.rs", "abc");
+    let (request, uri, version) =
+        formatting_request(&editor.execute_ex("lspformat"), None, 8, false);
+    keys(&mut editor, "x");
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![format_edit(0, 1, 2, "X")]),
+    }));
+    assert_eq!(editor.buffer().text(), "bc");
+    let (request, uri, version) =
+        formatting_request(&editor.execute_ex("lspformat"), None, 8, false);
+    editor.handle(Event::Key(Key::Control('c')));
+    editor.handle(Event::Lsp(LspMessage::Format {
+        request,
+        uri,
+        version,
+        result: Ok(vec![format_edit(0, 0, 1, "Y")]),
+    }));
+    assert_eq!(editor.buffer().text(), "bc");
+}
+
 fn loaded_editor(path: &str, text: &str) -> Editor {
     let mut editor = Editor::with_text(String::new());
     editor = editor.with_ex_handler(std::rc::Rc::new(rv_ex::Executor));

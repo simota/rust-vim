@@ -204,6 +204,8 @@ impl CommandDef {
                     | "center"
                     | "right"
                     | "retab"
+                    | "lspformat"
+                    | "lspformatcheck"
                     | "mark"
                     | "k"
             )
@@ -264,6 +266,8 @@ impl CommandDef {
                     | "center"
                     | "right"
                     | "retab"
+                    | "lspformat"
+                    | "lspformatcheck"
                     | "mark"
                     | "k"
                     | "bdelete"
@@ -397,6 +401,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("redraw", "redr", Split),
     command!("lsphover", "lsphover", Keep),
     command!("lspdefinition", "lspdefinition", Keep),
+    command!("lspformat", "lspf", Keep),
+    command!("lspformatcheck", "lspformatc", Keep),
     command!("lspreferences", "lspref", Keep),
     command!("lspdiagnostics", "lspdiagnostics", Keep),
     command!("lspdiagnext", "lspdiagnext", Keep),

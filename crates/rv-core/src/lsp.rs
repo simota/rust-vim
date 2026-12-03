@@ -31,6 +31,13 @@ pub enum LspRequest {
         position: Pos,
         include_declaration: bool,
     },
+    Format {
+        document: LspDocument,
+        request: u64,
+        range: Option<Range<Pos>>,
+        tab_size: u32,
+        insert_spaces: bool,
+    },
     Completion {
         document: LspDocument,
         request: u64,
@@ -132,6 +139,12 @@ pub enum LspMessage {
         uri: String,
         version: u64,
         result: Result<Vec<LspLocation>, String>,
+    },
+    Format {
+        request: u64,
+        uri: String,
+        version: u64,
+        result: Result<Vec<LspTextEdit>, String>,
     },
     Completion {
         request: u64,

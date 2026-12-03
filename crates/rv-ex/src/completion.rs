@@ -96,6 +96,8 @@ fn commands(
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
     let lsp_commands = [
         "lspdefinition",
+        "lspformat",
+        "lspformatcheck",
         "lspquickfix",
         "lspquickfixadd",
         "lspreferences",

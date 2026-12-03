@@ -8,6 +8,7 @@ use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
 
 mod completion;
+mod formatting;
 
 /// Line edits kept per buffer so late diagnostics can be carried forward.
 const ANCHOR_LOG: usize = 64;
@@ -20,6 +21,7 @@ pub(super) struct LspState {
     hover: Option<u64>,
     definition: Option<u64>,
     locations: Option<PendingLocations>,
+    formatting: Option<formatting::Pending>,
     completion: Option<completion::State>,
     diagnostics: HashMap<BufferId, BufferDiagnostics>,
     anchors: HashMap<BufferId, AnchorLog>,
@@ -155,6 +157,7 @@ impl Editor {
                 self.lsp.hover = None;
                 self.lsp.definition = None;
                 self.lsp.locations = None;
+                self.lsp.formatting = None;
             }
             effects.push(Effect::Lsp(LspRequest::Track(document.clone())));
             if let std::collections::hash_map::Entry::Vacant(entry) = self.lsp.anchors.entry(id) {
@@ -525,8 +528,9 @@ impl Editor {
         });
     }
 
-    pub(super) fn cancel_lsp_locations(&mut self) {
+    pub(super) fn cancel_lsp_commands(&mut self) {
         self.lsp.locations = None;
+        self.lsp.formatting = None;
     }
 
     fn lsp_position_request(&mut self) -> Result<(Vec<Effect>, LspDocument, u64, Pos), String> {
@@ -601,6 +605,14 @@ impl Editor {
                 result,
             } => {
                 return self.receive_lsp_locations(request, &uri, version, result);
+            }
+            LspMessage::Format {
+                request,
+                uri,
+                version,
+                result,
+            } => {
+                self.receive_lsp_format(request, &uri, version, result);
             }
             LspMessage::Completion {
                 request,
