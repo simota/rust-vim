@@ -296,8 +296,23 @@ In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language serve
 | --- | --- |
 | `:lspdiagnostics` | List the current buffer's diagnostics |
 | `:lspdiagnext`, `:lspdiagprev` | Move to the next or previous diagnostic and show its message |
+| `:lspquickfix[!] [severity]` | Snapshot diagnostics from all loaded files into quickfix. Use `!` for the current buffer |
+| `:lspquickfixadd[!] [severity]` | Append a diagnostic snapshot to the selected quickfix list |
 | `:lspdefinition` | Jump to the definition; `Ctrl-O` returns |
 | `:lsphover` | Show information about the symbol under the cursor |
+
+Run `:lspquickfix warning | cwindow` to review errors and warnings across
+loaded files. Press Enter on a row to jump to it, or use `:cnext` and
+`:cprevious`. The optional severity sets the lowest level to include
+(`error`, `warning`, `info`, or `hint`). Omit it to include all levels.
+Tab completes the command and severity. Entries use the latest diagnostics
+the server has published for loaded documents, including any positions the
+editor has carried forward through unsaved edits.
+Use `:set hidden` to keep files loaded when switching buffers.
+
+Use `:lspquickfixadd error` to combine live errors with an existing build
+list. Replace a snapshot by running `:lspquickfix` again after the server
+publishes its updates, and use `:colder` to restore an earlier list.
 
 In Insert mode, press `Ctrl-X Ctrl-O` to request language-server completion. Type more of the identifier or use Backspace to update the candidates. Move through the candidates with `Ctrl-N`/`Ctrl-P` or the arrow keys, accept with `Ctrl-Y` or Enter, and dismiss with `Ctrl-E`. Plain-text completions can include additional edits such as imports.
 

@@ -94,10 +94,14 @@ fn commands(
     smartcase: bool,
 ) -> CommandLineCompletion {
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
+    let lsp_commands = ["lspquickfix", "lspquickfixadd"]
+        .into_iter()
+        .filter(|_| starts_with(prefix, "lsp", ignorecase));
     CommandLineCompletion::Matches {
         start,
         matches: include_str!("completion/commands.txt")
             .lines()
+            .chain(lsp_commands)
             .filter(|name| starts_with(name, prefix, ignorecase))
             .map(Into::into)
             .collect(),
@@ -464,6 +468,19 @@ fn complete_impl(
             if parsed.terminator == Some('"') {
                 return CommandLineCompletion::Literal;
             }
+        }
+        if matches!(parsed.command.name, "lspquickfix" | "lspquickfixadd") {
+            let arguments = parsed.arguments;
+            let start = offset + arguments.as_ptr() as usize - text.as_ptr() as usize;
+            return CommandLineCompletion::Matches {
+                start,
+                matches: crate::LSP_DIAGNOSTIC_SEVERITIES
+                    .into_iter()
+                    .map(|severity| severity.label())
+                    .filter(|label| label.starts_with(arguments))
+                    .map(Into::into)
+                    .collect(),
+            };
         }
         if matches!(parsed.command.name, "set" | "setlocal" | "setglobal") {
             let argument_offset = parsed.arguments.as_ptr() as usize - text.as_ptr() as usize;

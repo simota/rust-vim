@@ -1,3 +1,4 @@
+use crate::quickfix::{Item, QuickfixEntry, QuickfixUpdate};
 use crate::{BufferId, Editor, Effect};
 use rv_core::{
     AnchorChanges, Buffer, DiagnosticSeverity, LineChanges, LspDiagnostic, LspDocument,
@@ -26,6 +27,7 @@ pub(super) struct LspState {
 
 /// Diagnostics positioned against one version of one buffer instance.
 struct BufferDiagnostics {
+    uri: String,
     instance: u64,
     version: u64,
     items: Vec<LspDiagnostic>,
@@ -274,6 +276,7 @@ impl Editor {
         self.lsp.diagnostics.insert(
             id,
             BufferDiagnostics {
+                uri: uri.into(),
                 instance: log.instance,
                 version: current,
                 items: mapped,
@@ -305,6 +308,56 @@ impl Editor {
             .get(&id)
             .filter(|stored| stored.version == self.buffer().version())
             .map_or(&[], |stored| stored.items.as_slice())
+    }
+
+    pub fn lsp_quickfix(
+        &mut self,
+        current_only: bool,
+        severity: DiagnosticSeverity,
+        update: QuickfixUpdate,
+        title: String,
+    ) -> Result<usize, String> {
+        if !self.lsp.enabled {
+            return Err("LSPサーバが設定されていません".into());
+        }
+        self.sync_lsp_anchors();
+        let current = self.windows[self.active_window].buffer;
+        let mut targets: Vec<_> = self
+            .lsp
+            .diagnostics
+            .iter()
+            .filter(|&(&id, _)| !current_only || id == current)
+            .filter(|&(&id, stored)| {
+                self.lsp.documents.contains_key(&id)
+                    && self.buffer_uri(id).as_deref() == Some(&stored.uri)
+            })
+            .collect();
+        targets.sort_unstable_by_key(|&(id, _)| self.buffer_number(*id));
+
+        let mut items = Vec::new();
+        for (&id, stored) in targets {
+            for diagnostic in stored.items.iter().filter(|item| item.severity <= severity) {
+                let start = diagnostic.range.start;
+                let end = diagnostic.range.end;
+                items.push(Item::from_entry(
+                    Some(id),
+                    QuickfixEntry {
+                        lnum: start.line + 1,
+                        col: start.byte + 1,
+                        end_lnum: end.line + 1,
+                        end_col: end.byte + 1,
+                        text: summary(diagnostic),
+                        valid: true,
+                        ..Default::default()
+                    },
+                ));
+            }
+        }
+        let count = items.len();
+        if count != 0 || update == QuickfixUpdate::Replace {
+            self.install_quickfix_items(items, update, title);
+        }
+        Ok(count)
     }
 
     pub fn list_lsp_diagnostics(&mut self) -> Result<Vec<Effect>, String> {

@@ -78,6 +78,8 @@ pub(super) fn is_quickfix(name: &str) -> bool {
             | "chistory"
             | "cbottom"
             | "cwindow"
+            | "lspquickfix"
+            | "lspquickfixadd"
     )
 }
 
@@ -682,11 +684,33 @@ pub(super) fn execute(
 fn quickfix(context: &mut Context<'_, '_>, name: &str, address_count: usize) -> Outcome {
     use rv_engine::quickfix::{QuickfixMove, QuickfixSource, QuickfixUpdate};
     let update = match name {
-        "caddfile" | "caddbuffer" => QuickfixUpdate::Append,
+        "caddfile" | "caddbuffer" | "lspquickfixadd" => QuickfixUpdate::Append,
         _ => QuickfixUpdate::Replace,
     };
     let force = context.command.force;
     match name {
+        "lspquickfix" | "lspquickfixadd" => {
+            let argument = context.arguments();
+            let severity = if argument.is_empty() {
+                rv_engine::DiagnosticSeverity::Hint
+            } else if let Some(severity) = crate::LSP_DIAGNOSTIC_SEVERITIES
+                .into_iter()
+                .find(|severity| severity.label() == argument)
+            {
+                severity
+            } else {
+                return context.fail(format!("E474: Invalid argument: {argument}"));
+            };
+            let bang = context.bang();
+            let title = format!(":{name}{bang} {argument}").trim_end().to_owned();
+            let result = context.editor.lsp_quickfix(force, severity, update, title);
+            if result == Ok(0) && context.silence == ExSilence::Inherit {
+                context
+                    .editor
+                    .report_text_cursor_message("LSP: 診断はありません".into());
+            }
+            context.finish(result.map(|_| ()))
+        }
         "cc" | "crewind" | "cfirst" | "clast" => {
             let number = match context.quickfix_number(address_count) {
                 Ok(number) => number,

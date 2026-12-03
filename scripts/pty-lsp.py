@@ -26,15 +26,19 @@ import sys
 from pathlib import Path
 
 encoding = os.environ['RV_LSP_TEST_ENCODING']
+quickfix = os.environ.get('RV_LSP_TEST_QUICKFIX') == '1'
 log = Path(os.environ['RV_LSP_TEST_LOG'])
 def event(message):
     with log.open('a', encoding='utf8') as output:
         print(json.dumps(message), file=output, flush=True)
 
-def response(request, value):
-    message = json.dumps(dict(jsonrpc='2.0', id=request['id'], result=value), ensure_ascii=False).encode()
+def send(payload):
+    message = json.dumps(dict(jsonrpc='2.0', **payload), ensure_ascii=False).encode()
     sys.stdout.buffer.write(f'Content-Length: {len(message)}\r\n\r\n'.encode() + message)
     sys.stdout.buffer.flush()
+
+def response(request, value):
+    send(dict(id=request['id'], result=value))
 
 pending = None
 completions = []
@@ -54,8 +58,23 @@ while True:
         if encoding == 'utf-8':
             caps["positionEncoding"] = encoding
         response(message, dict(capabilities=caps))
+    elif method == 'textDocument/didOpen' and quickfix:
+        document = message['params']['textDocument']
+        first = document['text'].startswith('😀')
+        column = (4 if first else 3) if encoding == 'utf-8' else (2 if first else 1)
+        def diagnostic(severity, message):
+            start = dict(line=0, character=column)
+            end = dict(line=0, character=column + 6)
+            return dict(range=dict(start=start, end=end), severity=severity, message=message)
+        send(dict(method='textDocument/publishDiagnostics', params=dict(
+            uri=document['uri'], version=document['version'], diagnostics=[
+                diagnostic(1 if first else 2, 'QfFirst' if first else 'QfSecond'),
+                diagnostic(4, 'QfHint'),
+            ])))
     elif method == 'textDocument/hover':
-        if pending is None:
+        if quickfix:
+            response(message, {"contents": {"kind":"plaintext","value":"QFREADY"}})
+        elif pending is None:
             pending = message
         else:
             response(message, {"contents": {"kind":"plaintext","value":"LSP 新しい応答"}})
@@ -89,11 +108,14 @@ while True:
 '''
 
 
-def check(encoding):
+def check(encoding, quickfix=False):
     with tempfile.TemporaryDirectory(prefix='rv-lsp-') as directory:
         root = Path(directory)
         source = root / 'sample name.rs'
-        source.write_bytes('😀name\n'.encode())
+        source.write_bytes(('😀broken\n' if quickfix else '😀name\n').encode())
+        second = root / 'second.rs'
+        if quickfix:
+            second.write_bytes('猫broken\n'.encode())
         server = root / 'server'
         server.write_text(f'#!{sys.executable}\n' + SERVER)
         server.chmod(0o700)
@@ -102,11 +124,13 @@ def check(encoding):
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 80, 0, 0))
         before = termios.tcgetattr(slave)
         child = subprocess.Popen(
-            [BINARY, '-u', 'NONE', source.name], cwd=root, stdin=slave,
+            [BINARY, '-u', 'NONE', source.name, *([second.name] if quickfix else [])],
+            cwd=root, stdin=slave,
             stdout=slave, stderr=slave,
             env={**os.environ, 'TERM': 'xterm-256color', 'HOME': directory, 'TMPDIR': directory,
                  'RUST_VIM_LSP_SERVER': str(server), 'RV_LSP_TEST_LOG': str(log),
-                 'RV_LSP_TEST_ENCODING': encoding, 'LC_ALL':'C.UTF-8'},
+                 'RV_LSP_TEST_ENCODING': encoding, 'RV_LSP_TEST_QUICKFIX': str(int(quickfix)),
+                 'LC_ALL':'C.UTF-8'},
         )
         output = bytearray()
 
@@ -130,6 +154,21 @@ def check(encoding):
 
         try:
             until(lambda: count('textDocument/didOpen') == 1)
+            if quickfix:
+                os.write(master, b':set hidden | next\r')
+                until(lambda: count('textDocument/didOpen') == 2)
+                os.write(master, b':lsphover\r')
+                until(lambda: b'QFREADY' in ANSI.sub(b'', output))
+                os.write(master, b'\r:lspquickfix warning | copen\r')
+                until(lambda: all(name in ANSI.sub(b'', output) for name in [b'QfFirst', b'QfSecond']))
+                assert b'QfHint' not in ANSI.sub(b'', output)
+                os.write(master, b'\r:silent cdo s/broken/fixed/ | update\r')
+                until(lambda: source.read_bytes() == '😀fixed\n'.encode()
+                      and second.read_bytes() == '猫fixed\n'.encode())
+                os.write(master, b':qa\r')
+                assert wait_for_exit(child, master, output, timeout=10) == 0
+                assert termios.tcgetattr(slave) == before
+                return
             os.write(master, b'l:lsphover\r')
             until(lambda: count('textDocument/hover') == 1)
             os.write(master, b'A!\x1b0l')
@@ -179,3 +218,5 @@ def check(encoding):
 for kind in ('utf-8', 'utf-16'):
     check(kind)
     print(f'{kind}: synced edits, ignored stale replies, displayed hover and completion, saved the selected edit')
+    check(kind, quickfix=True)
+    print(f'{kind}: filtered diagnostics across loaded files, reviewed quickfix, and saved both edits')

@@ -169,6 +169,8 @@ impl CommandDef {
                 | "grepadd"
                 | "vimgrep"
                 | "vimgrepadd"
+                | "lspquickfix"
+                | "lspquickfixadd"
         )
     }
     fn uses_line_addresses(&self) -> bool {
@@ -396,6 +398,8 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("lspdiagnostics", "lspdiagnostics", Keep),
     command!("lspdiagnext", "lspdiagnext", Keep),
     command!("lspdiagprev", "lspdiagprev", Keep),
+    command!("lspquickfix", "lspq", Split),
+    command!("lspquickfixadd", "lspquickfixa", Split),
     command!("print", "p", Split),
     command!("list", "l", Split),
     command!("number", "nu", Split),
@@ -507,6 +511,13 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("grep", "gr", Split, literal),
     command!("vimgrep", "vim", Split, literal),
     command!("vimgrepadd", "vimgrepa", Split, literal),
+];
+
+const LSP_DIAGNOSTIC_SEVERITIES: [rv_engine::DiagnosticSeverity; 4] = [
+    rv_engine::DiagnosticSeverity::Error,
+    rv_engine::DiagnosticSeverity::Warning,
+    rv_engine::DiagnosticSeverity::Information,
+    rv_engine::DiagnosticSeverity::Hint,
 ];
 
 pub fn resolve_command(name: &str) -> Option<&'static CommandDef> {

@@ -43,7 +43,7 @@ pub struct Vimgrep {
 
 /// One entry of the quickfix list, with its file turned into a buffer.
 #[derive(Clone, Debug)]
-struct Item {
+pub(super) struct Item {
     buffer: Option<BufferId>,
     module: String,
     lnum: usize,
@@ -56,6 +56,25 @@ struct Item {
     kind: u8,
     text: String,
     valid: bool,
+}
+
+impl Item {
+    pub(super) fn from_entry(buffer: Option<BufferId>, entry: QuickfixEntry) -> Self {
+        Self {
+            buffer,
+            module: entry.module,
+            lnum: entry.lnum,
+            end_lnum: entry.end_lnum,
+            col: entry.col,
+            end_col: entry.end_col,
+            vcol: entry.vcol,
+            pattern: entry.pattern,
+            nr: entry.nr,
+            kind: entry.kind,
+            text: entry.text,
+            valid: entry.valid,
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -663,8 +682,8 @@ impl Editor {
     ) {
         let directory = self.working_directory.clone();
         let mut items = Vec::with_capacity(entries.len());
-        for entry in entries {
-            let buffer = entry.filename.map(|name| {
+        for mut entry in entries {
+            let buffer = entry.filename.take().map(|name| {
                 // Keep names relative to the working directory, as `:edit`
                 // does, so that listings show them like Vim's short names.
                 let path = match &directory {
@@ -682,20 +701,7 @@ impl Editor {
                     id
                 })
             });
-            items.push(Item {
-                buffer,
-                module: entry.module,
-                lnum: entry.lnum,
-                end_lnum: entry.end_lnum,
-                col: entry.col,
-                end_col: entry.end_col,
-                vcol: entry.vcol,
-                pattern: entry.pattern,
-                nr: entry.nr,
-                kind: entry.kind,
-                text: entry.text,
-                valid: entry.valid,
-            });
+            items.push(Item::from_entry(buffer, entry));
         }
         self.install_quickfix_items(items, update, title);
     }
@@ -758,7 +764,12 @@ impl Editor {
         Ok(())
     }
 
-    fn install_quickfix_items(&mut self, items: Vec<Item>, update: QuickfixUpdate, title: String) {
+    pub(super) fn install_quickfix_items(
+        &mut self,
+        items: Vec<Item>,
+        update: QuickfixUpdate,
+        title: String,
+    ) {
         if update == QuickfixUpdate::Replace && self.quickfix.current.title.is_some() {
             self.quickfix.newer.clear();
             self.quickfix
@@ -1329,15 +1340,25 @@ impl Editor {
                 if item.buffer != Some(buffer) {
                     continue;
                 }
-                let old = item.lnum;
+                let old = (item.lnum, item.end_lnum);
                 for change in changes {
                     // Vim keeps the reported number for a deleted diagnostic;
                     // only entries below the old extent shift.
-                    if item.lnum > change.end.saturating_add_signed(-change.line_delta) {
+                    let old_end = change.end.saturating_add_signed(-change.line_delta);
+                    if item.lnum > old_end {
                         item.lnum = item.lnum.saturating_add_signed(change.line_delta);
                     }
+                    if item.end_lnum > old_end {
+                        item.end_lnum = item.end_lnum.saturating_add_signed(change.line_delta);
+                    }
                 }
-                changed |= old != item.lnum;
+                if old != (item.lnum, item.end_lnum) {
+                    if item.end_lnum != 0 && item.end_lnum < item.lnum {
+                        item.end_lnum = 0;
+                        item.end_col = 0;
+                    }
+                    changed = true;
+                }
             }
             changed
         };

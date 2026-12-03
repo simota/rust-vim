@@ -531,6 +531,152 @@ fn listing_without_diagnostics_or_server_reports_it() {
     assert_eq!(plain.message(), Some("LSPサーバが設定されていません"));
 }
 
+#[test]
+fn lsp_quickfix_filters_and_jumps_across_loaded_files() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    editor.execute_ex("set hidden");
+    let main_version = tracked_version(&editor.refresh_lsp()).unwrap();
+    publish(
+        &mut editor,
+        main_version,
+        vec![
+            diagnostic(3, 17, 25, "main issue"),
+            rv_core::LspDiagnostic {
+                severity: rv_core::DiagnosticSeverity::Hint,
+                ..diagnostic(4, 4, 8, "main hint")
+            },
+        ],
+    );
+    let effects = editor.execute_ex("edit /work/util.rs");
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    editor.handle(Event::FileLoaded {
+        request: *request,
+        result: Ok(rv_core::Loaded {
+            text: "猫 bad".into(),
+            options: Default::default(),
+            readonly: false,
+            meta: None,
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+    let version = tracked_version(&editor.refresh_lsp()).unwrap();
+    editor.handle(Event::Lsp(LspMessage::Diagnostics {
+        uri: "file:///work/util.rs".into(),
+        version: Some(version),
+        diagnostics: vec![rv_core::LspDiagnostic {
+            severity: rv_core::DiagnosticSeverity::Warning,
+            source: Some("server".into()),
+            ..diagnostic(0, 4, 7, "utility issue\nmore detail")
+        }],
+    }));
+    editor.execute_ex("lspquickfix warning | copen");
+    assert_eq!(editor.quickfix_len(), 2);
+    assert_eq!(editor.window_areas().len(), 2);
+    assert!(
+        editor
+            .buffer()
+            .text()
+            .contains("warning: utility issue more detail [server]")
+    );
+    keys(&mut editor, "\r");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new(MAIN)));
+    assert_eq!(editor.cursor(), (3, 17));
+    editor.execute_ex("cnext");
+    assert_eq!(editor.ex_filename('%'), Some(Path::new("/work/util.rs")));
+    assert_eq!(editor.cursor(), (0, 4));
+    editor.execute_ex("lspquickfix!");
+    assert_eq!(editor.quickfix_len(), 1);
+    editor.execute_ex("colder");
+    assert_eq!(editor.quickfix_len(), 2);
+    assert_eq!(editor.quickfix_index(), 2);
+}
+
+#[test]
+fn lsp_quickfix_append_keeps_build_results_and_selection() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let version = tracked_version(&editor.refresh_lsp()).unwrap();
+    publish(
+        &mut editor,
+        version,
+        vec![diagnostic(3, 17, 25, "live issue")],
+    );
+    let effects = editor.execute_ex("cgetfile build.log");
+    let [Effect::ReadQuickfix { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    editor.handle(Event::QuickfixRead {
+        request: *request,
+        result: Ok(vec![rv_engine::quickfix::QuickfixEntry {
+            filename: Some(MAIN.into()),
+            lnum: 5,
+            col: 5,
+            text: "build issue".into(),
+            valid: true,
+            ..Default::default()
+        }]),
+    });
+    editor.execute_ex("cc");
+    editor.execute_ex("lspquickfixadd error");
+    assert_eq!(editor.quickfix_len(), 2);
+    assert_eq!(editor.quickfix_index(), 1);
+    assert_eq!(editor.cursor(), (4, 4));
+    editor.execute_ex("cnext");
+    assert_eq!(editor.cursor(), (3, 17));
+    assert!(editor.message().unwrap().contains("live issue"));
+}
+
+#[test]
+fn lsp_quickfix_refresh_carries_lines_and_clears_resolved_diagnostics() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let version = tracked_version(&editor.refresh_lsp()).unwrap();
+    publish(
+        &mut editor,
+        version,
+        vec![diagnostic(3, 17, 25, "live issue")],
+    );
+    keys(&mut editor, "ggO// unsaved\x1b");
+    editor.execute_ex("lspquickfix | cc");
+    assert_eq!(editor.cursor(), (4, 17));
+    editor.execute_ex("lspquickfix status");
+    assert!(editor.message().unwrap().starts_with("E474:"));
+    assert_eq!(editor.quickfix_len(), 1);
+    keys(&mut editor, "dd");
+    editor.execute_ex("lspquickfix | cwindow");
+    assert_eq!(editor.quickfix_len(), 0);
+    assert_eq!(editor.window_areas().len(), 1);
+    editor.execute_ex("colder");
+    assert_eq!(editor.quickfix_len(), 1);
+}
+
+#[test]
+fn lsp_quickfix_keeps_both_ends_of_a_range_after_an_insertion() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    let version = tracked_version(&editor.refresh_lsp()).unwrap();
+    publish(
+        &mut editor,
+        version,
+        vec![diagnostic(3, 17, 25, "live issue")],
+    );
+    editor.execute_ex("lspquickfix");
+    keys(&mut editor, "ggO// inserted\x1b");
+    let mut lines = Vec::new();
+    editor.list_quickfix("", false, &mut lines).unwrap();
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].display().contains(":5 col 18-26:"), "{lines:?}");
+}
+
+#[test]
+fn lsp_quickfix_completes_commands_and_severity() {
+    let mut editor = loaded_editor(MAIN, SOURCE);
+    keys(&mut editor, ":lspq\t");
+    assert_eq!(editor.command_line(), Some("lspquickfix"));
+    keys(&mut editor, "\x1b:lspquickfixadd! wa\t");
+    assert_eq!(editor.command_line(), Some("lspquickfixadd! warning"));
+}
+
 fn definition_request(effects: &[Effect]) -> (u64, String, u64) {
     effects
         .iter()
