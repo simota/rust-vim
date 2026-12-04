@@ -113,7 +113,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         output.push(serde_json::json!({
             "grid": grid,
             "screen_cursor": [row + 1, col + 1],
-            "cursor": [line + 1, editor.buffer().native_byte_column(Pos { line, byte }).unwrap() + 1],
+            "cursor": [line + 1, editor.buffer().native_byte_column(Pos { line, byte }) + 1],
         }));
     }
     println!("{}", serde_json::to_string(&output)?);

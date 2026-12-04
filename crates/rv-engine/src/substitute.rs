@@ -508,15 +508,6 @@ impl Editor {
 }
 
 impl Editor {
-    /// 明示的な :s/\n// の特別経路。保存済みflagsと展開済みreplacementは保つ。
-    pub fn substitute_join(
-        &mut self,
-        lines: std::ops::Range<usize>,
-        flags: &str,
-    ) -> Result<(), String> {
-        self.substitute_join_with_silence(lines, flags, crate::ExSilence::Inherit)
-    }
-
     pub fn substitute_join_with_silence(
         &mut self,
         lines: std::ops::Range<usize>,
@@ -699,11 +690,6 @@ impl Editor {
         Ok(())
     }
 
-    pub fn take_substitute_report(&mut self) -> Option<String> {
-        self.take_substitute_report_line()
-            .map(|line| line.text().to_owned())
-    }
-
     pub fn take_substitute_report_line(&mut self) -> Option<crate::MessageLine> {
         self.take_substitute_reports().pop()
     }
@@ -845,16 +831,6 @@ impl Editor {
         Ok((regex, replacement))
     }
 
-    /// 検索・置換履歴を更新し、行を訪問せずに一致なしの結果を返す。
-    pub fn substitute_without_lines(
-        &mut self,
-        pattern: Option<&str>,
-        replacement: Option<&str>,
-        options: SubstituteOptions,
-    ) -> Result<(), String> {
-        let pattern = pattern.map(ByteText::from);
-        self.substitute_without_lines_text(pattern.as_ref(), replacement, options)
-    }
     pub fn substitute_without_lines_text(
         &mut self,
         pattern: Option<&ByteText>,

@@ -734,7 +734,7 @@ impl Editor {
             let column = if name.is_ascii_uppercase() {
                 pos.byte
             } else {
-                self.buffer().native_byte_column(pos).unwrap_or(pos.byte)
+                self.buffer().native_byte_column(pos)
             };
             let mut line = format!(" {name} {:6} {:4} ", pos.line + 1, column).into_bytes();
             line.extend(text);
@@ -821,8 +821,8 @@ impl Editor {
         Ok(())
     }
 
-    /// `:[line]mark {a-zA-Z'}` and `:k{a-zA-Z'}`: sets a mark on `line`
-    /// (0-based), column 0.
+    /// `:[line]mark {a-zA-Z'}` and `:k{a-zA-Z'}`: sets a mark on the first
+    /// non-blank character of `line` (0-based, clamped to the last line).
     pub fn set_line_mark(&mut self, name: &str, line: usize) -> Result<(), String> {
         let name = name.trim();
         let mut chars = name.chars();
@@ -862,12 +862,6 @@ impl Editor {
     /// Puts a buffer back in the list, as `:buffer N` does in Vim.
     pub fn relist_buffer(&mut self, id: BufferId) {
         self.unlisted_buffers.remove(&id);
-    }
-
-    /// `:ls`, `:buffers`, `:files`; `all` (the `!` form) includes unlisted
-    /// buffers.
-    pub fn show_buffers(&mut self, all: bool, output: &mut Vec<MessageLine>) {
-        self.show_buffers_filtered(all, "", output);
     }
 
     pub fn show_buffers_filtered(&mut self, all: bool, flags: &str, output: &mut Vec<MessageLine>) {
@@ -1153,11 +1147,6 @@ impl Editor {
             return Err("E445: Other window contains changes".into());
         }
         Ok(())
-    }
-
-    /// `:tabclose[!]`: closes the current tab page.
-    pub fn close_tab(&mut self, force: bool) -> Result<(), String> {
-        self.close_tab_at(self.active_tab, force)
     }
 
     pub fn close_tab_at(&mut self, index: usize, force: bool) -> Result<(), String> {

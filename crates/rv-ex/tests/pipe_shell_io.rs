@@ -30,7 +30,7 @@ fn pipe_read_uses_last_address_for_undo_and_preserves_operation_columns() {
     assert_eq!(e.buffer().text(), "  aaa\nbbb\nX\nccc\nddd");
     assert_eq!(
         e.buffer().native_byte_column(e.mark(']').unwrap()),
-        Some(i32::MAX as usize - 1)
+        i32::MAX as usize - 1
     );
     e.handle(Event::Key(Key::Char('u')));
     assert_eq!(e.cursor(), (1, 0));

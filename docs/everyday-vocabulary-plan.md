@@ -42,7 +42,7 @@ With the commands in the table above, rust-vim edits text, moves the cursor, fil
 
 ## Unverified assumptions
 
-- The reference is pinned Vim 8.2.3995. It could not be built in this environment (building it was refused), so differential runs use the system Vim 9.1 (`vim -u NONE -N`) with the same harness. Vim 9.1 is known to differ from 8.2 in some text-object cases (for example `va(i(d`). Every new case is run against 9.1; where the documented 8.2 behavior is known to differ, the 8.2 behavior is followed and the case is recorded. A run against pinned 8.2 (the Docker image) is still required before calling the corpus "matching pinned Vim".
+- The reference is pinned Vim 8.2.3995. It could not be built in this environment (building it was refused), so differential runs use the system Vim 9.1 (`vim -u NONE -N`) with the same harness. Vim 9.1 is known to differ from 8.2 in some text-object cases (for example `va(i(d`). Every new case is run against 9.1; where the documented 8.2 behavior is known to differ, the 8.2 behavior is followed and the case is recorded. A run against pinned 8.2 (the Docker image) was required before calling the corpus "matching pinned Vim"; that run was done on 2026-12-01 (see "Open items").
 
 ## Not in this goal
 
@@ -50,7 +50,7 @@ With the commands in the table above, rust-vim edits text, moves the cursor, fil
 
 ## Results
 
-Reference for all comparisons: the system Vim 9.1 (`vim -u NONE -N`, `backspace=indent,eol,start`), see "Unverified assumptions".
+Reference for the comparisons in this table: the system Vim 9.1 (`vim -u NONE -N`, `backspace=indent,eol,start`), see "Unverified assumptions". The later run against pinned Vim 8.2.3995, which matches all 7,686 cases, is recorded under "Open items".
 
 | Criterion | Evidence |
 | --- | --- |

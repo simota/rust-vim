@@ -88,9 +88,7 @@ impl Buffer {
         let before_empty = self.empty;
         let cursor_native = NativePos {
             line: tx.cursor_before.line,
-            column: self
-                .native_byte_column(tx.cursor_before)
-                .expect("undo cursor"),
+            column: self.native_byte_column(tx.cursor_before),
         };
         let (notice, lines) = self.apply_raw(tx);
         self.undo.record(
@@ -130,7 +128,7 @@ impl Buffer {
         let mut c1_controls = (*self.c1_controls).clone();
         let mut marks = self.marks.clone();
         for pos in marks.values_mut() {
-            pos.byte = self.native_byte_column(*pos).expect("mark line");
+            pos.byte = self.native_byte_column(*pos);
         }
         let mut inverse = Vec::with_capacity(tx.edits.len());
         for edit in &tx.edits {
@@ -180,7 +178,6 @@ impl Buffer {
                         byte: edit.range.start - rope.line_to_byte(first),
                     },
                 )
-                .unwrap()
             };
             let end_column = native_column(
                 &rope,
@@ -189,8 +186,7 @@ impl Buffer {
                     line: last,
                     byte: edit.range.end - rope.line_to_byte(last),
                 },
-            )
-            .unwrap();
+            );
             if tx.mark_policy == MarkPolicy::Join {
                 assert_eq!(last, first + 1, "join must span adjacent lines");
                 assert_eq!(inserted, 0, "join cannot insert a newline");
@@ -224,16 +220,13 @@ impl Buffer {
             }
 
             marks.retain(|name, pos| {
-                if *name == '"' && *pos == Pos::default() {
+                if is_unset_last_position(*name, *pos) {
                     return true;
                 }
                 match tx.mark_policy {
                     MarkPolicy::SubstituteSpan => {
                         if pos.line > first && pos.line <= last {
-                            if matches!(name, '<' | '>')
-                                || name.is_ascii_uppercase()
-                                || name.is_ascii_digit()
-                            {
+                            if survives_line_deletion(*name) {
                                 pos.line = first + inserted + 1;
                             } else {
                                 return false;
@@ -249,10 +242,7 @@ impl Buffer {
                         if pos.line > last {
                             pos.line = pos.line - (last - first) + inserted;
                         } else if pos.line > first && pos.line < last {
-                            if (matches!(name, '<' | '>')
-                                || name.is_ascii_uppercase()
-                                || name.is_ascii_digit())
-                            {
+                            if survives_line_deletion(*name) {
                                 pos.line = first;
                                 pos.byte += start_column;
                             } else {
@@ -435,7 +425,7 @@ impl Buffer {
                 });
             }
             marks.retain(|name, pos| {
-                if *name == '"' && *pos == Pos::default() {
+                if is_unset_last_position(*name, *pos) {
                     return true;
                 }
                 if deleted == 0 && at >= self.line_count() {
@@ -445,10 +435,7 @@ impl Buffer {
                     if keep_filter_marks && pos.line < at + inserted {
                         return true;
                     }
-                    if (matches!(name, '<' | '>')
-                        || name.is_ascii_uppercase()
-                        || name.is_ascii_digit())
-                    {
+                    if survives_line_deletion(*name) {
                         pos.line = at;
                         return true;
                     }
@@ -503,7 +490,7 @@ impl Buffer {
                 }
             };
             for (name, pos) in &mut marks {
-                if *name == '"' && *pos == Pos::default() {
+                if is_unset_last_position(*name, *pos) {
                     continue;
                 }
                 pos.line = move_line(pos.line);
@@ -594,11 +581,7 @@ impl Buffer {
                 end: change.at + change.after,
                 line_delta: change.after as isize - change.before as isize,
             };
-            if let Some(region) = self.line_changes.as_mut() {
-                region.merge(later);
-            } else {
-                self.line_changes = Some(later);
-            }
+            LineChanges::merge_into(&mut self.line_changes, later);
             self.anchor.record(later);
             if later.line_delta != 0
                 && !matches!(tx.mark_policy, MarkPolicy::Reload { .. })
@@ -697,6 +680,17 @@ fn replace_edit_text(
     rope.remove(chars.clone());
     rope.insert(chars.start, edit.text.as_str());
     (raw, c1_controls)
+}
+
+/// Marks that Vim moves to the first remaining line instead of deleting when
+/// their line is deleted: Visual `<`/`>`, file marks `A`-`Z` and numbered `0`-`9`.
+pub(crate) fn survives_line_deletion(name: char) -> bool {
+    matches!(name, '<' | '>') || name.is_ascii_uppercase() || name.is_ascii_digit()
+}
+
+/// The `"` mark at the default position has never been set and must not move.
+pub(crate) fn is_unset_last_position(name: char, pos: Pos) -> bool {
+    name == '"' && pos == Pos::default()
 }
 
 #[cfg(test)]

@@ -90,6 +90,13 @@ pub enum MarkPolicy {
     },
 }
 
+/// A position in buffer storage: a 0-based line and a 0-based byte offset
+/// from the start of that line in the stored UTF-8 text.
+///
+/// The offset counts storage bytes, not file bytes: a raw byte kept from an
+/// undecodable input occupies 2 storage bytes. Convert with
+/// [`Buffer::native_byte_column`] and [`NativePos`] for original-byte columns.
+/// Marks may hold offsets inside a character or past the end of the line.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Pos {
     pub line: usize,
@@ -141,6 +148,14 @@ pub struct LineChanges {
 }
 impl LineChanges {
     /// 後続編集の座標系へ既存の下端を移し、再計算する領域をまとめる。
+    /// Merge `later` into an accumulated region, starting one if none exists.
+    pub fn merge_into(region: &mut Option<Self>, later: Self) {
+        match region {
+            Some(region) => region.merge(later),
+            None => *region = Some(later),
+        }
+    }
+
     pub fn merge(&mut self, later: Self) {
         self.first = self.first.min(later.first);
         if later.first < self.end {
@@ -223,17 +238,6 @@ impl Snapshot {
             .contains(&byte)
             .then(|| self.rope.char(self.rope.byte_to_char(byte)) as u8)
     }
-    /// 原byteとして保持された非正規ASCIIと、その格納位置を対応させる。
-    pub fn overlong_ascii_at(&self, byte: usize) -> Option<u8> {
-        if !self.raw.contains(&byte) || !self.raw.contains(&(byte + 2)) {
-            return None;
-        }
-        let character = self.rope.byte_to_char(byte);
-        let first = self.rope.char(character) as u32;
-        let second = self.rope.char(character + 1) as u32;
-        (matches!(first, 0xc0 | 0xc1) && (0x80..=0xbf).contains(&second))
-            .then_some((((first & 1) << 6) | (second & 63)) as u8)
-    }
     /// 行範囲だけを保存するための不変ビュー。末尾LFはFileOptionsで管理する。
     pub fn select_lines(&self, lines: Range<usize>) -> Option<Self> {
         if lines.start >= lines.end || lines.end > self.line_count() {
@@ -274,6 +278,8 @@ impl Snapshot {
         let (chunk, start, _, _) = self.rope.chunk_at_byte(byte);
         Some((chunk, start))
     }
+    /// Text in the storage byte `range`, or `None` when the range is out of
+    /// bounds or splits a character.
     pub fn text_range(&self, range: Range<usize>) -> Option<ByteText> {
         let text = self.rope.get_byte_slice(range.clone())?;
         Some(ByteText {
@@ -285,6 +291,7 @@ impl Snapshot {
                 .collect(),
         })
     }
+    /// The whole text with its raw-byte positions.
     pub fn byte_text(&self) -> ByteText {
         ByteText {
             utf8: self.text(),
@@ -310,6 +317,8 @@ impl Snapshot {
     pub fn line_count(&self) -> usize {
         self.rope.len_lines()
     }
+    /// Line `index` (0-based) as decoded text, including its trailing LF when
+    /// one follows. `None` past the last line.
     pub fn line(&self, index: usize) -> Option<String> {
         self.rope.get_line(index).map(|line| line.to_string())
     }
@@ -386,11 +395,7 @@ impl AnchorState {
     }
 
     fn record(&mut self, later: LineChanges) {
-        if let Some(region) = self.lines.as_mut() {
-            region.merge(later);
-        } else {
-            self.lines = Some(later);
-        }
+        LineChanges::merge_into(&mut self.lines, later);
     }
 }
 
@@ -411,6 +416,9 @@ impl Buffer {
             ..Self::default()
         }
     }
+    /// Text in the storage byte `range`. Unlike [`Snapshot::byte_text`], which
+    /// returns the whole text, this takes a range; it panics where
+    /// [`Snapshot::text_range`] returns `None`.
     pub fn byte_text(&self, range: Range<usize>) -> ByteText {
         ByteText {
             utf8: self.rope.byte_slice(range.clone()).to_string(),
@@ -421,7 +429,10 @@ impl Buffer {
                 .collect(),
         }
     }
-    pub fn native_byte_column(&self, pos: Pos) -> Option<usize> {
+    /// Native (original-byte) column of a storage position. Total: a line past
+    /// the end or a column past EOL is converted as far as the text allows and
+    /// otherwise returned unchanged.
+    pub fn native_byte_column(&self, pos: Pos) -> usize {
         native_column(&self.rope, &self.raw, pos)
     }
     pub fn is_empty_buffer(&self) -> bool {
@@ -467,7 +478,6 @@ impl Buffer {
             })
             .map(|(_, from)| *from)
     }
-    /// Window所有の前位置も、名前付きマークと同じ編集規則で追従させる。
     /// Enable capture of editing transactions for a document journal.
     pub fn set_journal_recording(&mut self, enabled: bool) {
         if enabled {
@@ -484,6 +494,7 @@ impl Buffer {
             .map_or_else(Vec::new, std::mem::take)
     }
 
+    /// Window所有の前位置も、名前付きマークと同じ編集規則で追従させる。
     pub fn with_tracked_positions<T>(
         &mut self,
         jumps: &mut Vec<NativePos>,
@@ -631,6 +642,8 @@ impl Buffer {
     pub fn line_count(&self) -> usize {
         self.rope.len_lines()
     }
+    /// Line `index` (0-based) as decoded text, including its trailing LF when
+    /// one follows. `None` past the last line.
     pub fn line(&self, index: usize) -> Option<String> {
         self.rope.get_line(index).map(|line| line.to_string())
     }
@@ -645,33 +658,31 @@ impl Buffer {
     }
 }
 
-// Marks retain byte columns even when edits leave them inside a UTF-8 character or past EOL.
-fn native_column(rope: &Rope, raw: &BTreeSet<usize>, pos: Pos) -> Option<usize> {
-    if pos.line >= rope.len_lines() {
-        return Some(pos.byte);
-    }
-    if raw.is_empty() {
-        return Some(pos.byte);
-    }
-    let start = rope.line_to_byte(pos.line);
-    let end = if pos.line + 1 < rope.len_lines() {
-        rope.line_to_byte(pos.line + 1)
-    } else {
-        rope.len_bytes()
-    };
-    let limit = start.saturating_add(pos.byte).min(end);
-    Some(pos.byte - raw.range(start..limit).count())
-}
-fn internal_column(rope: &Rope, raw: &BTreeSet<usize>, line: usize, column: usize) -> usize {
-    if raw.is_empty() || line >= rope.len_lines() {
-        return column;
-    }
+/// Storage byte range of `line`, including its trailing LF when one exists.
+fn line_span_with_newline(rope: &Rope, line: usize) -> Range<usize> {
     let start = rope.line_to_byte(line);
     let end = if line + 1 < rope.len_lines() {
         rope.line_to_byte(line + 1)
     } else {
         rope.len_bytes()
     };
+    start..end
+}
+
+// Marks retain byte columns even when edits leave them inside a UTF-8 character or past EOL.
+fn native_column(rope: &Rope, raw: &BTreeSet<usize>, pos: Pos) -> usize {
+    if raw.is_empty() || pos.line >= rope.len_lines() {
+        return pos.byte;
+    }
+    let Range { start, end } = line_span_with_newline(rope, pos.line);
+    let limit = start.saturating_add(pos.byte).min(end);
+    pos.byte - raw.range(start..limit).count()
+}
+fn internal_column(rope: &Rope, raw: &BTreeSet<usize>, line: usize, column: usize) -> usize {
+    if raw.is_empty() || line >= rope.len_lines() {
+        return column;
+    }
+    let Range { start, end } = line_span_with_newline(rope, line);
     let mut extra = 0;
     for &at in raw.range(start..end) {
         if at - start - extra >= column {

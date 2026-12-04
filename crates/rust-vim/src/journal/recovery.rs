@@ -1,4 +1,5 @@
-use super::{HASH_START, MAGIC, fingerprint, hash_bytes};
+use super::{MAGIC, fingerprint};
+use crate::fnv1a;
 use rv_core::{ByteText, Edit, Pos, Snapshot};
 use std::{
     fs::{self, File},
@@ -58,7 +59,7 @@ fn read_frame(file: &mut File, length: u64) -> io::Result<Frame> {
     bytes.try_reserve_exact(size).map_err(io::Error::other)?;
     bytes.resize(size, 0);
     file.read_exact(&mut bytes)?;
-    if hash_bytes(HASH_START, &bytes) != checksum {
+    if fnv1a::extend(fnv1a::OFFSET_BASIS, &bytes) != checksum {
         return Err(invalid());
     }
     Ok(Frame::Complete(bytes))

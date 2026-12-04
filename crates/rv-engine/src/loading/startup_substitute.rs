@@ -77,12 +77,6 @@ impl Editor {
             .expect("confirmation owns its original Ex continuation");
         effects
     }
-    pub fn take_startup_substitute_load(
-        &mut self,
-        after: &str,
-    ) -> Result<Option<Vec<Effect>>, String> {
-        self.take_startup_substitute_load_text(&after.into())
-    }
     pub fn take_startup_substitute_load_text(
         &mut self,
         after: &ByteText,

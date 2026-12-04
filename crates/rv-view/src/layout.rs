@@ -1599,29 +1599,13 @@ fn ensure_geometry(
     (top, skip)
 }
 /// 確認中の候補を画面外へ出さず、一つの論理行だけスクロールする。
+/// 既定のTextMetrics（ambiwidth=single）を使う。オプションを反映するには`_with_metrics`を使う。
 pub fn scroll_substitute_confirmation(
     snapshot: &rv_core::Snapshot,
     cursor: rv_core::Pos,
     viewport: (usize, usize),
     dimensions: (u16, u16),
     up: bool,
-) -> (usize, usize) {
-    scroll_substitute_confirmation_with_ambiwidth(
-        snapshot,
-        cursor,
-        viewport,
-        dimensions,
-        up,
-        rv_engine::Ambiwidth::Single,
-    )
-}
-pub fn scroll_substitute_confirmation_with_ambiwidth(
-    snapshot: &rv_core::Snapshot,
-    cursor: rv_core::Pos,
-    viewport: (usize, usize),
-    dimensions: (u16, u16),
-    up: bool,
-    ambiwidth: rv_engine::Ambiwidth,
 ) -> (usize, usize) {
     scroll_substitute_confirmation_with_metrics(
         snapshot,
@@ -1631,7 +1615,7 @@ pub fn scroll_substitute_confirmation_with_ambiwidth(
         up,
         rv_engine::TextMetrics {
             columns: dimensions.0,
-            ambiwidth,
+            ambiwidth: rv_engine::Ambiwidth::Single,
             ..Default::default()
         },
     )

@@ -144,7 +144,7 @@ fn every_byte_slice_and_edit_matches_the_physical_byte_oracle() {
                     expected,
                     "edit {first}..{last} {replacement:?}"
                 );
-                assert_eq!(buffer.native_byte_column(after), Some(cursor.column));
+                assert_eq!(buffer.native_byte_column(after), cursor.column);
                 if expected != original {
                     buffer.undo().unwrap();
                     assert_eq!(

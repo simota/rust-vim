@@ -3,9 +3,6 @@ use rv_engine::{
     ByteText, Editor, ExSilence, Key, MappingMode, MappingOptions, MappingScope, MessageLine,
 };
 
-pub(super) fn handles(name: &str) -> bool {
-    name.ends_with("map") || name.ends_with("mapclear")
-}
 fn modes(name: &str, force: bool) -> Result<Vec<MappingMode>, String> {
     if matches!(name, "map" | "noremap" | "unmap" | "mapclear") {
         return Ok(if force {

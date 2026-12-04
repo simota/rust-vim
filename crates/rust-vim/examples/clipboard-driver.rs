@@ -49,22 +49,16 @@ fn main() -> io::Result<()> {
     let service = ClipboardService::new(sender);
     replay(&mut editor, &service, &receiver, &keys)?;
     let (line, internal) = editor.cursor();
-    let byte = editor
-        .buffer()
-        .native_byte_column(rv_core::Pos {
-            line,
-            byte: internal,
-        })
-        .unwrap();
+    let byte = editor.buffer().native_byte_column(rv_core::Pos {
+        line,
+        byte: internal,
+    });
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')
         .map(|name| {
             (
                 name.to_string(),
                 editor.buffer().mark(name).map_or([0, 0], |pos| {
-                    [
-                        pos.line + 1,
-                        editor.buffer().native_byte_column(pos).unwrap() + 1,
-                    ]
+                    [pos.line + 1, editor.buffer().native_byte_column(pos) + 1]
                 }),
             )
         })

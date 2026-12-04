@@ -36,13 +36,10 @@ impl Editor {
                 let len = self.buffer().line_content(previous).unwrap().len_bytes();
                 native_end_override = Some(Pos {
                     line: previous,
-                    byte: self
-                        .buffer()
-                        .native_byte_column(Pos {
-                            line: previous,
-                            byte: len,
-                        })
-                        .unwrap(),
+                    byte: self.buffer().native_byte_column(Pos {
+                        line: previous,
+                        byte: len,
+                    }),
                 });
             }
         }
@@ -91,12 +88,9 @@ impl Editor {
                 .unwrap()
                 .editing_previous_boundary(mark_end.byte)
                 .unwrap_or(0);
-            self.buffer().native_byte_column(mark_end).unwrap()
+            self.buffer().native_byte_column(mark_end)
         } else {
-            self.buffer()
-                .native_byte_column(mark_end)
-                .unwrap()
-                .saturating_sub(1)
+            self.buffer().native_byte_column(mark_end).saturating_sub(1)
         };
         let mut replacements = Vec::new();
         for row in first.line..=last.line {
@@ -121,7 +115,7 @@ impl Editor {
         self.with_context_marks(|buffer| {
             buffer.apply_line_replacements(replacements, UndoSave::Continue, cursor)
         });
-        let native_first = self.buffer().native_byte_column(first).unwrap();
+        let native_first = self.buffer().native_byte_column(first);
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_native_operation_marks(
             Pos {
@@ -210,12 +204,8 @@ impl Editor {
         };
         if changed {
             let id = self.windows[self.active_window].buffer;
-            let first = self.buffer().native_byte_column(before).unwrap();
-            let last = self
-                .buffer()
-                .native_byte_column(after)
-                .unwrap()
-                .saturating_sub(1);
+            let first = self.buffer().native_byte_column(before);
+            let last = self.buffer().native_byte_column(after).saturating_sub(1);
             self.buffers[id].set_native_operation_marks(
                 Pos {
                     line: before.line,

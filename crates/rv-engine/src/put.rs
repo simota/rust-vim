@@ -549,12 +549,10 @@ impl Editor {
         let last_line = inserted.line_count() - 1;
         let content = inserted.line_content(last_line).unwrap();
         let byte_column = |byte| {
-            inserted
-                .native_byte_column(Pos {
-                    line: last_line,
-                    byte,
-                })
-                .unwrap()
+            inserted.native_byte_column(Pos {
+                line: last_line,
+                byte,
+            })
         };
         let after = if advance {
             rv_core::NativePos {
@@ -575,12 +573,10 @@ impl Editor {
             rv_core::NativePos {
                 line: first.line,
                 column: first.column
-                    + inserted
-                        .native_byte_column(Pos {
-                            line: 0,
-                            byte: text.len(),
-                        })
-                        .unwrap()
+                    + inserted.native_byte_column(Pos {
+                        line: 0,
+                        byte: text.len(),
+                    })
                     - 1,
             }
         };
@@ -589,12 +585,10 @@ impl Editor {
         let last = rv_core::NativePos {
             line: first.line + last_line,
             column: usize::from(last_line == 0) * first.column
-                + inserted
-                    .native_byte_column(Pos {
-                        line: last_line,
-                        byte,
-                    })
-                    .unwrap(),
+                + inserted.native_byte_column(Pos {
+                    line: last_line,
+                    byte,
+                }),
         };
         let prepared = self
             .buffer()
@@ -636,10 +630,7 @@ impl Editor {
         self.set_cursor(after);
     }
     fn advancing_multiline_mark(&self, end: Pos) -> Pos {
-        let column = self
-            .buffer()
-            .native_byte_column(end)
-            .expect("end of pasted text");
+        let column = self.buffer().native_byte_column(end);
         self.buffer().native_mark_position(NativePos {
             line: end.line,
             column: if column > 1 { column - 1 } else { column },
@@ -711,12 +702,10 @@ fn last_native_byte(text: &rv_core::ByteText) -> usize {
         return text.len() - 1;
     }
     let buffer = rv_core::Buffer::with_empty_buffer(text.clone(), false);
-    let length = buffer
-        .native_byte_column(Pos {
-            line: 0,
-            byte: text.len(),
-        })
-        .unwrap();
+    let length = buffer.native_byte_column(Pos {
+        line: 0,
+        byte: text.len(),
+    });
     buffer
         .native_storage_position(rv_core::NativePos {
             line: 0,

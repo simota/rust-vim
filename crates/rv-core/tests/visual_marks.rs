@@ -36,7 +36,7 @@ fn linewise_visual_marks_can_remain_past_eof_when_the_line_is_removed() {
     });
     let mark = b.mark('>').unwrap();
     assert_eq!(mark.line, 1);
-    assert_eq!(b.native_byte_column(mark), Some(i32::MAX as usize - 1));
+    assert_eq!(b.native_byte_column(mark), i32::MAX as usize - 1);
 }
 
 #[test]

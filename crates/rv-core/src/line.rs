@@ -254,17 +254,6 @@ impl<'a> Line<'a> {
                 .flatten()
         })
     }
-    /// 元の2byteが、位置集合では4byteの代理文字として保持されている場合。
-    pub fn overlong_ascii_at(self, byte: usize) -> Option<u8> {
-        let first = self.raw_byte_at(byte)?;
-        if !matches!(first, 0xc0 | 0xc1) {
-            return None;
-        }
-        let second = self.raw_byte_at(byte + 2)?;
-        (0x80..=0xbf)
-            .contains(&second)
-            .then_some(((first & 1) << 6) | (second & 0x3f))
-    }
     /// 文字値の投影。元のbyte範囲は入力の書記素が保持する。
     #[inline]
     pub fn decoded_grapheme<'text>(self, byte: usize, text: Cow<'text, str>) -> Cow<'text, str> {

@@ -4,8 +4,7 @@ mod layout;
 mod wildmenu;
 pub use layout::{
     Renderer, ensure_cursor_visible, prepare_continued_startup_confirmation, render_status_row,
-    scroll_substitute_confirmation, scroll_substitute_confirmation_with_ambiwidth,
-    scroll_substitute_confirmation_with_metrics, update_topline,
+    scroll_substitute_confirmation, scroll_substitute_confirmation_with_metrics, update_topline,
 };
 
 pub use rv_core::{DiagnosticSeverity, HighlightKind};
@@ -484,11 +483,6 @@ fn render_completion_input(editor: &Editor, frame: &mut Frame) {
     }
     wildmenu::render(editor, frame);
 }
-/// Paint initial buffer cells over cooked output, preserving text-line suffixes.
-pub fn render_startup_buffer(editor: &Editor, frame: &mut Frame) {
-    render_startup_buffer_update(editor, frame, None);
-}
-
 /// The logical body and its row boundaries before the first cooked question.
 pub fn startup_body(editor: &Editor) -> (Frame, Vec<bool>, u16) {
     let (cols, rows) = editor.dimensions();

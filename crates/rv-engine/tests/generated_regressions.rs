@@ -218,10 +218,7 @@ fn line_yank_end_columns_are_native_maxcol_even_with_raw_macro_bytes() {
     let mut e = Editor::with_text("abc".into());
     keys(&mut e, "qaiX\x7fY\x1bq\"apyy");
     let end = e.mark(']').unwrap();
-    assert_eq!(
-        e.buffer().native_byte_column(end),
-        Some(i32::MAX as usize - 1)
-    );
+    assert_eq!(e.buffer().native_byte_column(end), i32::MAX as usize - 1);
 }
 
 #[test]

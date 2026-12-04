@@ -50,10 +50,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }));
         }
         let (line, byte) = editor.cursor();
-        let column = editor
-            .buffer()
-            .native_byte_column(Pos { line, byte })
-            .unwrap();
+        let column = editor.buffer().native_byte_column(Pos { line, byte });
         let register = editor.register(RegisterName::new('"').unwrap());
         output.push(serde_json::json!({
             "bytes": editor.buffer().snapshot().byte_text().to_bytes(),

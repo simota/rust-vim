@@ -687,8 +687,7 @@ fn main() -> io::Result<()> {
     let (line, byte) = editor.cursor();
     let byte = editor
         .buffer()
-        .native_byte_column(rv_core::Pos { line, byte })
-        .unwrap();
+        .native_byte_column(rv_core::Pos { line, byte });
     let marks: std::collections::BTreeMap<_, _> =
         "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789[]^.'`\"<>"
             .chars()
@@ -696,10 +695,7 @@ fn main() -> io::Result<()> {
                 (
                     name.to_string(),
                     editor.mark(name).map_or([0, 0], |pos| {
-                        [
-                            pos.line + 1,
-                            editor.buffer().native_byte_column(pos).unwrap() + 1,
-                        ]
+                        [pos.line + 1, editor.buffer().native_byte_column(pos) + 1]
                     }),
                 )
             })

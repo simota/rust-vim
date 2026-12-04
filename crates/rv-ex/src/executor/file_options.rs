@@ -1,9 +1,9 @@
-pub(super) enum ParseError {
+pub(super) enum FileOptionError {
     InvalidArgument,
 }
 pub(super) fn parse(
     source: &rv_engine::ByteText,
-) -> Result<(rv_engine::FileIoOptions, usize), ParseError> {
+) -> Result<(rv_engine::FileIoOptions, usize), FileOptionError> {
     let mut argument = source.as_str();
     let mut options = rv_engine::FileIoOptions::default();
     while argument.starts_with("++") {
@@ -28,7 +28,7 @@ pub(super) fn parse(
                 "unix" => Some(rv_engine::FileFormat::Unix),
                 "dos" => Some(rv_engine::FileFormat::Dos),
                 "mac" => Some(rv_engine::FileFormat::Mac),
-                _ => return Err(ParseError::InvalidArgument),
+                _ => return Err(FileOptionError::InvalidArgument),
             };
         } else if let Some(value) = word
             .strip_prefix("enc=")
@@ -48,10 +48,10 @@ pub(super) fn parse(
             {
                 rv_engine::BadCharBehavior::Replace(*byte)
             } else {
-                return Err(ParseError::InvalidArgument);
+                return Err(FileOptionError::InvalidArgument);
             });
         } else {
-            return Err(ParseError::InvalidArgument);
+            return Err(FileOptionError::InvalidArgument);
         }
         argument = argument[end..].trim_start_matches([' ', '\t']);
     }

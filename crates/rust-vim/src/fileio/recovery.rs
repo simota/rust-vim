@@ -38,7 +38,7 @@ pub(super) fn reopen(file: &File, path: &Path, options: &OpenOptions) -> io::Res
     }
 }
 const MAGIC: &[u8; 8] = b"RVBACK01";
-const HASH_START: u64 = 0xcbf29ce484222325;
+use crate::fnv1a;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecoveryStage {
     PermissionsRaised,
@@ -48,16 +48,10 @@ pub enum RecoveryStage {
     Committed,
     Completed,
 }
-fn checksum(bytes: &[u8], mut hash: u64) -> u64 {
-    for &byte in bytes {
-        hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
-    }
-    hash
-}
 pub(super) fn copy_original(input: &mut File, output: &mut File) -> io::Result<(u64, u64)> {
     let mut bytes = [0u8; 64 * 1024];
     let mut length = 0;
-    let mut hash = HASH_START;
+    let mut hash = fnv1a::OFFSET_BASIS;
     loop {
         let count = input.read(&mut bytes)?;
         if count == 0 {
@@ -65,7 +59,7 @@ pub(super) fn copy_original(input: &mut File, output: &mut File) -> io::Result<(
         }
         output.write_all(&bytes[..count])?;
         length += count as u64;
-        hash = checksum(&bytes[..count], hash);
+        hash = fnv1a::extend(hash, &bytes[..count]);
     }
     Ok((length, hash))
 }
@@ -165,7 +159,7 @@ fn read_backup(directory: &Path, target: &Path) -> io::Result<Backup> {
     }
     let mut bytes = Vec::new();
     regular(&directory.join("original"))?.read_to_end(&mut bytes)?;
-    if bytes.len() as u64 != values[2] || checksum(&bytes, HASH_START) != values[3] {
+    if bytes.len() as u64 != values[2] || fnv1a::extend(fnv1a::OFFSET_BASIS, &bytes) != values[3] {
         return Err(io::Error::other("バックアップの完全性検査に失敗しました"));
     }
     Ok(Backup {

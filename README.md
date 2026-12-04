@@ -13,7 +13,7 @@ Scope is a personal-use terminal editor with Vim's editing model, not a Neovim r
 
 ## Status
 
-Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/progress.md) for the latest verification results and [docs/human-verification.md](docs/human-verification.md) for items awaiting manual checks.
+Milestones M0–M5 have met their exit criteria, apart from the hosted-CI items that remain open in [docs/human-verification.md](docs/human-verification.md). See [docs/progress.md](docs/progress.md) for the latest verification results and [docs/human-verification.md](docs/human-verification.md) for items awaiting manual checks.
 
 After M5 the everyday command vocabulary was added ([plan and results](docs/everyday-vocabulary-plan.md)): `f` `F` `t` `T` `;` `,`, `E` `ge` `gE`, `%`, `*` `#`, `H` `M` `L`, `{` `}`, `Ctrl-F` `Ctrl-B` `Ctrl-E` `Ctrl-Y` and the `z` scroll commands, `>` `<`, `Ctrl-A` `Ctrl-X`, `gv`, `gi`, `R`, Visual `o` `J` `~` `U` `r` `p`, the `iW` `i'` `` i` `` `i[` `i{` `i<` `ip` text objects (and their `a` forms), `autoindent`, Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O`, `softtabstop`/`smarttab`, and keyword completion with `Ctrl-N`/`Ctrl-P` and a candidate menu.
 
@@ -73,7 +73,7 @@ cargo build --release -p rust-vim --locked
 cargo build --release -p rust-vim --no-default-features --locked
 ```
 
-The default build includes all extensions: `syntax`, `lsp`, and `lua`. To pick a subset, add `--no-default-features --features <list>`.
+The default build includes all extensions: `syntax`, `lsp`, and `lua`. To pick a subset, add `--no-default-features --features <list>`. The `lsp` feature starts the server named by `RUST_VIM_LSP_SERVER` (see [Language servers](#language-servers)), and the `lua` feature loads the hook file named by `RUST_VIM_LUA` (see [docs/design.md](docs/design.md)); either is inactive while its variable is unset or empty.
 
 ## Install
 
@@ -99,10 +99,10 @@ rust-vim [-u <config>] [-i <viminfo>] [--] [file ...]
 | Option | Meaning |
 | --- | --- |
 | `-u <config>` | Read `<config>` instead of the default configuration file. `-u NONE` skips configuration |
-| `-i <viminfo>` | Use `<viminfo>` as the history file. `-i NONE` disables it |
+| `-i <viminfo>` | Read the `:oldfiles` list from `<viminfo>` instead of the default viminfo file. `-i NONE` skips it |
 | `--` | Treat every following argument as a file name |
 
-The default configuration file is `~/.config/rust-vim/init.vim`, and the default history file is `~/.viminfo`. Configuration uses Vim's Ex command syntax.
+The default configuration file is `~/.config/rust-vim/init.vim`, and the default viminfo file is `~/.viminfo` (or the `n` item of `viminfo` and the `viminfofile` option). At startup rust-vim reads only the file-mark entries that make up `:oldfiles`; it never writes the viminfo file, so command and search history are not kept between sessions. Configuration uses Vim's Ex command syntax.
 
 To format headings or columns of text, use `:center 40` on the current line,
 `:2,8right 24` on a range, or `:%left 4` to set a common indent. Center and
@@ -290,7 +290,7 @@ For example, `:set makeprg=cargo\ build\ --quiet\ --message-format=short` report
 
 ### Language servers
 
-In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language server executable and start rust-vim from the project directory, for example `RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs`. Diagnostics published by the server are underlined (colored by severity) and move with the text as you edit.
+In a build with the `lsp` feature, set `RUST_VIM_LSP_SERVER` to a language server executable (a path or a name on `PATH`, without arguments) and start rust-vim from the project directory, for example `RUST_VIM_LSP_SERVER=rust-analyzer rust-vim src/main.rs`. Diagnostics published by the server are underlined (colored by severity) and move with the text as you edit.
 
 | Command | Effect |
 | --- | --- |
@@ -410,6 +410,8 @@ cargo test --workspace --all-features --locked
 ```
 
 ## Documentation
+
+[docs/README.md](docs/README.md) says which documents describe the current contract and which are historical records. The most used ones:
 
 - [docs/design.md](docs/design.md): architecture, data model, compatibility policy, test strategy, roadmap
 - [docs/decisions.md](docs/decisions.md): design decisions and their rationale

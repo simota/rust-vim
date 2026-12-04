@@ -228,10 +228,6 @@ impl Editor {
             })
             .map(|load| self.file_report_text(&load.path))
     }
-    pub fn startup_edit_read_name(&self, request: RequestId) -> Option<String> {
-        self.startup_edit_read_name_text(request)
-            .map(|name| String::from_utf8_lossy(&name.to_bytes()).into_owned())
-    }
     pub fn startup_edit_read_name_text(&self, request: RequestId) -> Option<ByteText> {
         self.pending_load
             .as_ref()
@@ -2288,9 +2284,7 @@ impl Editor {
                             id,
                             rv_core::NativePos {
                                 line: pane.cursor.line,
-                                column: self.buffers[target]
-                                    .native_byte_column(pane.cursor)
-                                    .expect("inactive cursor"),
+                                column: self.buffers[target].native_byte_column(pane.cursor),
                             },
                         )
                     })

@@ -328,6 +328,7 @@ fn quote_info(buffer: &Buffer, pos: Pos) -> (bool, bool, bool) {
     )
 }
 
+/// 既定の`paragraphs`/`sections`マクロで選択する。Editorのオプションは反映しない。
 pub fn resolve_text_object(
     buffer: &Buffer,
     pos: Pos,

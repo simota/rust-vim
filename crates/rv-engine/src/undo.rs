@@ -110,36 +110,37 @@ impl Editor {
         self.execute_history(later, count, true);
     }
     fn execute_history(&mut self, later: bool, count: usize, ex: bool) {
+        self.go_to_history_destination(!later && count != 0, ex, |buffer| {
+            buffer.undo_sequence_destination(later, count)
+        });
+    }
+    pub fn execute_ex_file_history(&mut self, later: bool, count: usize) {
+        self.go_to_history_destination(!later && count != 0, true, |buffer| {
+            buffer.undo_file_destination(later, count)
+        });
+    }
+    pub fn execute_ex_time_history(&mut self, step: isize) {
+        self.go_to_history_destination(step < 0, true, |buffer| {
+            buffer.find_undo_time_destination(step)
+        });
+    }
+    /// Close the open undo group, then move to the destination `find` picks,
+    /// or report the history boundary in direction `backwards` when it finds
+    /// none. A readonly buffer defers the move to its confirmation.
+    fn go_to_history_destination(
+        &mut self,
+        backwards: bool,
+        ex: bool,
+        find: impl FnOnce(&rv_core::Buffer) -> Option<rv_core::HistoryTarget>,
+    ) {
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].close_undo_group();
-        if let Some(target) = self.buffers[id].undo_sequence_destination(later, count) {
+        if let Some(target) = find(&self.buffers[id]) {
             if !self.defer_readonly_history(target) {
                 self.apply_history_target(target, ex);
             }
         } else {
-            self.report_history_boundary(!later && count != 0, ex);
-        }
-    }
-    pub fn execute_ex_file_history(&mut self, later: bool, count: usize) {
-        let id = self.windows[self.active_window].buffer;
-        self.buffers[id].close_undo_group();
-        if let Some(target) = self.buffers[id].undo_file_destination(later, count) {
-            if !self.defer_readonly_history(target) {
-                self.apply_history_target(target, true);
-            }
-        } else {
-            self.report_history_boundary(!later && count != 0, true);
-        }
-    }
-    pub fn execute_ex_time_history(&mut self, step: isize) {
-        let id = self.windows[self.active_window].buffer;
-        self.buffers[id].close_undo_group();
-        if let Some(target) = self.buffers[id].find_undo_time_destination(step) {
-            if !self.defer_readonly_history(target) {
-                self.apply_history_target(target, true);
-            }
-        } else {
-            self.report_history_boundary(step < 0, true);
+            self.report_history_boundary(backwards, ex);
         }
     }
     pub(super) fn apply_history_target(&mut self, target: rv_core::HistoryTarget, ex: bool) {
@@ -177,7 +178,7 @@ impl Editor {
     fn move_to_history_target(&mut self, target: usize, ex: bool) -> HistoryCounts {
         let id = self.windows[self.active_window].buffer;
         let mut counts = HistoryCounts::new(self, ex);
-        while self.buffers[id].undo_position() != target {
+        while self.buffers[id].applied_undo_sequence() != target {
             counts.add(&self.step_history_target(target));
         }
         self.check_pcmark();

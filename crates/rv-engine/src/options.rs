@@ -18,10 +18,13 @@ pub enum OptionTarget {
     Global,
     Both,
 }
+/// What `:set` stores before reporting an error when a number is below the
+/// option's `minimum`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BelowMinimum {
+    /// Store the minimum itself.
     Clamp,
-    Default,
+    /// Store this value instead (used by `report`).
     Value(i64),
 }
 #[derive(Clone, Debug)]
@@ -1531,7 +1534,6 @@ impl super::Editor {
         {
             let fallback = match def.below_minimum {
                 BelowMinimum::Clamp => OptionValue::Int(minimum),
-                BelowMinimum::Default => def.default.clone(),
                 BelowMinimum::Value(value) => OptionValue::Int(value),
             };
             self.assign_option(def, fallback, target)?;

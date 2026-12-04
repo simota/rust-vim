@@ -1,8 +1,9 @@
 # Opt-in emacs/readline key bindings (`emacskeys`): implementation spec
 
-Status: plan, 2026-11-30. Scaffolding: once all units have merged, the
-decisions and reasons in this file move to `docs/design.md` and
-`docs/known-differences.md` (unit 4), and this file can be deleted.
+Status: implemented. The resulting contract is in `docs/design.md` (the
+`emacskeys` option) and `docs/known-differences.md`; when they disagree with
+this spec, they win. The spec is kept for its findings, rejected alternatives
+and open questions, which those documents do not repeat.
 
 ## Goal and scope
 

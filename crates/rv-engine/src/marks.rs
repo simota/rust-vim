@@ -41,12 +41,15 @@ pub(super) fn relative_mark(
 }
 
 impl Editor {
-    /// Exのsemicolonは0/負の現在行を残せるが、CoreのPosは常にbuffer内に保つ。
+    /// Exアドレスの現在行（1始まり）。Exのsemicolonは0/負の現在行を残せるが、
+    /// CoreのPosは常にbuffer内に保つ。
     pub fn ex_current_line(&self) -> i64 {
         self.windows[self.active_window]
             .ex_line_context
             .unwrap_or(self.cursor().0 as i64 + 1)
     }
+    /// 1始まりのEx行`line`へcursorを移し、列は可能な範囲で保つ。0以下は
+    /// cursorを1行目に置き、Exの現在行として値を保持する。
     pub fn set_ex_current_line(&mut self, line: i64) {
         let row = (line.max(1) as usize - 1).min(self.buffer().line_count() - 1);
         let byte = if line > 0 {
@@ -66,6 +69,7 @@ impl Editor {
     pub(super) fn clear_ex_line_context(&mut self) {
         self.windows[self.active_window].ex_line_context = None;
     }
+    /// `:{line}`: 1始まりの`line`（bufferへ切り詰め）の最初の非空白へ移る。
     pub fn execute_address_jump(&mut self, line: usize) {
         self.clear_ex_line_context();
         self.set_cursor(Pos {
@@ -127,9 +131,7 @@ impl Editor {
             .map(|(window, pane)| {
                 let cursor = NativePos {
                     line: pane.cursor.line,
-                    column: buffer
-                        .native_byte_column(pane.cursor)
-                        .expect("window cursor"),
+                    column: buffer.native_byte_column(pane.cursor),
                 };
                 (
                     window,
@@ -226,7 +228,7 @@ impl Editor {
             let buffer = &self.buffers[target];
             let position = NativePos {
                 line: pos.line,
-                column: buffer.native_byte_column(pos).expect("file mark"),
+                column: buffer.native_byte_column(pos),
             };
             return self.jump_to_file_position(
                 target,

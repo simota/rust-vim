@@ -103,23 +103,17 @@ fn main() -> io::Result<()> {
         finish_input(&mut editor);
     }
     let (line, internal) = editor.cursor();
-    let byte = editor
-        .buffer()
-        .native_byte_column(rv_core::Pos {
-            line,
-            byte: internal,
-        })
-        .unwrap();
+    let byte = editor.buffer().native_byte_column(rv_core::Pos {
+        line,
+        byte: internal,
+    });
     let marks: std::collections::BTreeMap<_, _> = ('a'..='z')
         .chain(args.get(8).map(String::as_str).unwrap_or("").chars())
         .map(|name| {
             (
                 name.to_string(),
                 editor.mark(name).map_or([0, 0], |pos| {
-                    [
-                        pos.line + 1,
-                        editor.buffer().native_byte_column(pos).unwrap() + 1,
-                    ]
+                    [pos.line + 1, editor.buffer().native_byte_column(pos) + 1]
                 }),
             )
         })

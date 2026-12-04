@@ -1,4 +1,4 @@
-name: Nightly parser fuzzing
+name: Parser fuzzing
 on:
   workflow_dispatch:
 jobs:

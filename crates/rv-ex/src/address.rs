@@ -141,7 +141,7 @@ fn resolve_with_mode(
     let mut lookup = |address: &crate::Address<'_>, current: i64| {
         if let Some(command) = validation {
             if !command.accepts_range() {
-                return Err("E481: No range allowed".into());
+                return Err(crate::NO_RANGE_ALLOWED.into());
             }
             if command.name == "undo" {
                 return Err("E16: Invalid range".into());

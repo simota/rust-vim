@@ -162,9 +162,9 @@ pub(crate) fn vimgrep(
                 entries.push(QuickfixEntry {
                     filename: Some(path.clone()),
                     lnum: first.line + 1,
-                    col: buffer.native_byte_column(first).expect("match column") + 1,
+                    col: buffer.native_byte_column(first) + 1,
                     end_lnum: last.line + 1,
-                    end_col: buffer.native_byte_column(last).expect("match column") + 1,
+                    end_col: buffer.native_byte_column(last) + 1,
                     text: buffer
                         .line_content(first.line)
                         .expect("match line")

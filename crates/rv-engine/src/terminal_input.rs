@@ -112,10 +112,6 @@ impl Editor {
         )
         .expect("nonnegative timeout");
     }
-    pub fn use_timeoutlen_for_terminal(&mut self) {
-        self.set_option("ttimeoutlen", crate::OptionValue::Int(-1))
-            .expect("timeout fallback");
-    }
 
     pub(super) fn terminal_key(&mut self, key: Key) -> Vec<Effect> {
         if key == Key::Char('\x03') {

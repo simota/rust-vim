@@ -275,14 +275,14 @@ impl Executor {
                     if let Ok(range) = crate::range_prefix(input, editor.magic()) {
                         crate::address::resolve(editor, &range, source)?;
                     }
-                    if error.message == "E481: No range allowed" {
+                    if error.message == crate::NO_RANGE_ALLOWED {
                         return Err(report_command_error(
                             editor,
                             &mut messages,
                             error.message.into(),
                         ));
                     }
-                    if error.message == "未対応のExコマンドです" {
+                    if error.message == crate::UNSUPPORTED_COMMAND {
                         let input = if silence == ExSilence::Inherit {
                             input
                         } else {
@@ -335,7 +335,7 @@ impl Executor {
             let address_count = everyday::address_count(&command.range);
             let line_operator = matches!(name, "delete" | "yank");
             let line_transfer = matches!(name, "move" | "copy" | "t");
-            let is_mapping = mapping::handles(name);
+            let is_mapping = command.command.is_mapping();
             let put = matches!(name, "put" | "iput");
             let write = matches!(name, "write" | "wq");
             let write_all = command.command.is_write_all();
@@ -506,7 +506,7 @@ impl Executor {
             let original_arguments = command.arguments;
             if crate::preliminary_command(input) != Some(name) {
                 crate::address::resolve(editor, &command.range, source)?;
-                return Err("未対応のExコマンドです".into());
+                return Err(crate::UNSUPPORTED_COMMAND.into());
             }
             if (command.force && !command.command.accepts_bang())
                 || (command.range != RangeSpec::Default && !command.command.accepts_range())
@@ -526,7 +526,7 @@ impl Executor {
                     _ if command.range != RangeSpec::Default
                         && !command.command.accepts_range() =>
                     {
-                        "E481: No range allowed".to_owned()
+                        crate::NO_RANGE_ALLOWED.to_owned()
                     }
                     _ => "E477: No ! allowed".to_owned(),
                 };
@@ -792,7 +792,7 @@ impl Executor {
                             command.arguments = &command.arguments[used..];
                             options
                         }
-                        Err(file_options::ParseError::InvalidArgument) => {
+                        Err(file_options::FileOptionError::InvalidArgument) => {
                             if suppress_file_errors {
                                 return Ok(Vec::new());
                             }
@@ -1652,10 +1652,8 @@ impl Executor {
                     Err(_) if silence == ExSilence::MessagesAndErrors => return Ok(Vec::new()),
                     Err(error) if put => {
                         let error = match error.as_str() {
-                            "行番号が範囲外です" => "E16: Invalid range",
-                            "範囲の開始行が終了行より後です" => {
-                                "E493: Backwards range given"
-                            }
+                            crate::LINE_OUT_OF_RANGE => "E16: Invalid range",
+                            crate::BACKWARDS_RANGE => "E493: Backwards range given",
                             _ => return Err(report_command_error(editor, &mut messages, error)),
                         };
                         let input = (remaining.as_ptr() as usize)
@@ -2396,7 +2394,7 @@ fn report_command_error(
     }
     let error = match error.as_str() {
         "マークがありません" => "E20: Mark not set".to_owned(),
-        "行番号が範囲外です" => "E16: Invalid range".to_owned(),
+        crate::LINE_OUT_OF_RANGE => "E16: Invalid range".to_owned(),
         _ => error,
     };
     let mut bytes = prefix.join("\n").into_bytes();

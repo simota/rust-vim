@@ -29,7 +29,7 @@ fn storage_position(rope: &Rope, raw: &BTreeSet<usize>, pos: NativePos) -> Optio
             line: pos.line,
             byte: length,
         },
-    )?;
+    );
     if pos.column > limit {
         return None;
     }
@@ -51,7 +51,7 @@ impl Buffer {
     pub fn native_position(&self, pos: Pos) -> Option<NativePos> {
         let native = NativePos {
             line: pos.line,
-            column: self.native_byte_column(pos)?,
+            column: self.native_byte_column(pos),
         };
         (self.native_storage_position(native)? == pos).then_some(native)
     }

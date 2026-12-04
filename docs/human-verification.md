@@ -2,7 +2,7 @@
 
 ## M0 CI
 
-Leave the following items `[ ]` because they require an actual CI run.
+Leave the following items `[ ]` because they require an actual CI run. Since `a73ee4a` the hosted `CI` workflow only builds the workspace, so it cannot satisfy them as configured; closing them needs either a hosted job that runs these checks or an owner decision to accept the local Docker run instead.
 
 - Pin Vim 8.2 in the CI image
 - Run `cargo test` in CI on every commit
@@ -10,7 +10,7 @@ Leave the following items `[ ]` because they require an actual CI run.
 
 Locally, `sh scripts/ci.sh` ran to completion with exit code 0 in a fresh clone of `a88eaf5` using pinned Vim 8.2.3995. It ran the build, formatting checks, Clippy, 2,995 Rust tests, save fault injection, terminal tests, and differential tests against pinned Vim. The Dockerfile pins the Vim 8.2.3995 source by SHA-256 and uses the same CI script. [Full CI verification record](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/ci.log)
 
-Reference version note. Older local runs used /usr/bin/vim with Ubuntu security patches. Because count boundaries differ from upstream 3995, check-vim-reference.py now requires patch range 1-3995 and a saved-byte control at the start of scripts/ci.sh. Select a vim on PATH built from source with the same SHA as the Dockerfile. Earlier Ubuntu successes remain evidence for that build only. Full CI verification against upstream remains local work and adds no item awaiting human verification.
+Reference version note. Older local runs used /usr/bin/vim with Ubuntu security patches. Because count boundaries differ from upstream 3995, check-vim-reference.py now requires patch range 1-3995 and a saved-byte control, which `scripts/ci-build.sh` (the first phase of `scripts/ci.sh`) runs before building. Select a vim on PATH built from source with the same SHA as the Dockerfile. Earlier Ubuntu successes remain evidence for that build only. Full CI verification against upstream remains local work and adds no item awaiting human verification.
 
 When the executable hash differs from the one used to capture fixtures, the Unicode shell conversion CI test checks the same version and saved bytes for the target executable. It cross-checks execution path, hash, and attributes with the check results, applies 756 fixed expectations and save protections, and checks hashes before and after execution. Standalone execution requires the capture-time hash. Specify `--verify-reference-build` to use the same checks as CI.
 
@@ -20,15 +20,15 @@ Local Docker verification at `9e5daca` launched that commit's executable and scr
 
 Local full CI follow-up on 2026-11-16. The original job on pinned 30d7062 exited 1 on an assertion in the 757 encoding-name comparisons. The final audit found 0 differences across 1144 source/39 runtime/5 helper files, but full CI failed. All 757 fenc and empty-text observations matched with 0 Native errors, but the assertion expected Root's normal [New] report to be empty. The candidate that captured normal reports from Native PTY in Normal mode passed all original 757 inputs and also required equality with the original batch's input/fenc/error/text. After updating the permanent script, we verified the original 757 failures became 757 matches and that 2319 standard Rust tests passed on the current version. The same comparison subsequently passed in local full CI at `a88eaf5`.
 
-Manual steps. Run the GitHub Actions CI workflow and confirm from logs that docker build and docker run succeed, the Vim version is pinned, and the saved-byte controls and differential tests pass. To verify automatic execution, confirm the same job starts for each subsequent commit. This work does not push or publish externally.
+Manual steps. Since `a73ee4a` the hosted `CI` workflow only builds the workspace (see [ci.md](ci.md#github-actions)), so it cannot confirm this item. Run `docker build -t rust-vim-ci .` and `docker run --rm rust-vim-ci` on a Linux host and confirm from the logs that both succeed, the Vim version is pinned, and the saved-byte controls and differential tests pass. This work does not push or publish externally.
 
 ## M1 nightly performance measurement
 
 - Run nightly performance measurement in CI
 
-Substitute verification. We created `.github/workflows/nightly.yml` and ran the same `sh scripts/bench.sh` locally with exit 0. The release build with all features passed the performance gates for all 10 conditions × 100 samples, including 3 types of 100 MB files, and all 10 Criterion measurements. Maximum startup time was 2.993 ms, open time was 219.110 ms, and maximum input p99 was 0.715 ms. Details and all samples are in performance.md/performance-indexed.json.
+Substitute verification. We created the performance workflow (then `.github/workflows/nightly.yml`, now `.github/workflows/performance.yml`) and ran the same `sh scripts/bench.sh` locally with exit 0. The release build with all features passed the performance gates for all 10 conditions × 100 samples, including 3 types of 100 MB files, and all 10 Criterion measurements. Maximum startup time was 2.993 ms, open time was 219.110 ms, and maximum input p99 was 0.715 ms. Details and all samples are in performance.md/performance-indexed.json.
 
-Manual steps. Run GitHub Actions `Nightly performance` manually or on its schedule. Confirm job success and that observations.json in the performance artifact contains all 10 conditions, at least 100 samples each, and passed=true, along with Criterion results. It runs at 18:17 UTC (03:17 JST the next day). This work did not run or submit the workflow.
+Manual steps. Dispatch the GitHub Actions `Performance measurement` workflow manually; its nightly schedule was removed in `a73ee4a`, so a recurring nightly run needs the schedule to be restored first. Confirm job success and that observations.json in the performance artifact contains all 10 conditions, at least 100 samples each, and passed=true, along with Criterion results. This work did not run or submit the workflow.
 
 ## M3 nightly parser fuzzing
 
@@ -67,7 +67,7 @@ Local reverification on 2026-11-26 used an isolated environment at pinned commit
 
 Both exited 0. Hashes matched for 85,354 initial corpus entries, 1,455 source files, and the lockfile. Local result JSON and run logs are in the directory referenced by `/tmp/rust-vim-m3-final-fuzz-latest`.
 
-Manual steps. Run GitHub Actions `Nightly parser fuzzing` manually or on its schedule and confirm both matrix jobs succeed. Check the artifact's result.json for status=passed, returncode=0, fuzz_seconds>=1800, and lock_unchanged=true, and confirm that run.log and corpus/artifacts were saved. It runs at 18:47 UTC (03:47 JST the next day). This work did not start an external workflow or push.
+Manual steps. Dispatch the GitHub Actions `Parser fuzzing` workflow manually and confirm both matrix jobs succeed; its nightly schedule was removed in `a73ee4a`, so a recurring nightly run needs the schedule to be restored first. Check the artifact's result.json for status=passed, returncode=0, fuzz_seconds>=1800, and lock_unchanged=true, and confirm that run.log and corpus/artifacts were saved. This work did not start an external workflow or push.
 
 ## M4 terminal character widths
 

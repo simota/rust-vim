@@ -2,11 +2,17 @@
 
 ## GitHub Actions
 
-The `CI` workflow runs the `build` job on pull requests, pushes to `master`,
-and manual dispatch. It installs Rust 1.92.0 on Ubuntu and runs
-`cargo build --workspace --all-features --locked`. A green job confirms that
-this build succeeded. Fuzzing and performance measurements each have their
-own manually dispatched workflow.
+The `CI` workflow (`.github/workflows/ci.yml`) runs the `build` job on pull
+requests, pushes to `main`, and manual dispatch. It installs Rust 1.92.0 on
+Ubuntu, runs `scripts/check-project-invariants.py`, and runs
+`cargo build --workspace --all-features --locked`. A green job confirms only
+that these two steps succeeded: formatting, Clippy, Rust tests, and the Vim
+comparisons run only in the local verification below.
+
+Parser fuzzing (`Parser fuzzing`, `.github/workflows/fuzz.yml`) and
+performance measurement (`Performance measurement`,
+`.github/workflows/performance.yml`) run only when dispatched manually. Their
+nightly schedules were removed in `a73ee4a`.
 
 ## Full local verification
 
@@ -51,9 +57,29 @@ python3 scripts/pty-tabs.py
 ```
 
 To find the other commands and arguments in the compatibility suite, run
-`python3 scripts/ci-tests.py --list`. When adding a command to the suite,
-record its full argument list in `scripts/ci-tests.json`, review the change
-to the inventory snapshot in `scripts/test-ci-tests.py`, and run that test.
+`python3 scripts/ci-tests.py --list`.
+
+Some comparison scripts are not in `scripts/ci-tests.json`, so `scripts/ci.sh`
+does not run them:
+
+- Run by a Rust test instead: `pty-recover.py` (from
+  `crates/rust-vim/tests/recovery.rs`).
+- Run by hand for the feature records that cite them:
+  `differential-everyday.py`, `differential-everyday-ex.py` and
+  `pty-everyday.py` ([everyday vocabulary](everyday-vocabulary-plan.md));
+  `differential-errorformat.py`, `pty-quickfix.py` and
+  `pty-quickfix-session.py` ([quickfix](quickfix-plan.md));
+  `pty-lsp-rust-analyzer.py`, which needs an installed rust-analyzer
+  ([LSP](lsp-feedback-loop-plan.md)); `differential-fuzz.py` and
+  `differential-received-characters.py` ([bug ledger](bug-ledger.md)).
+- Not run by any entry point: `pty-filter-footer.py` and
+  `pty-read-file-report.py`. Their progress-log entries call them permanent,
+  but they were never added to the manifest; adding them needs a run against
+  pinned Vim first.
+
+When adding a command to the suite, record its full argument list in
+`scripts/ci-tests.json`, review the change to the inventory snapshot in
+`scripts/test-ci-tests.py`, and run that test.
 
 For changes to buffer deletion or commands that resume after file I/O, use
 these additional checks in the same environment.

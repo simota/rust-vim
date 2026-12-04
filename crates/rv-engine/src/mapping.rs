@@ -442,25 +442,6 @@ impl Editor {
         self.pending_mapping = None;
         Ok(())
     }
-    pub fn set_mapping_pair(
-        &mut self,
-        modes: &[MappingMode],
-        simplified: Vec<Key>,
-        primary: Vec<Key>,
-        rhs: Vec<Key>,
-        remap: bool,
-    ) -> Result<(), String> {
-        self.set_mapping_pair_with_options(
-            modes,
-            simplified,
-            primary,
-            rhs,
-            MappingOptions {
-                remap,
-                ..MappingOptions::default()
-            },
-        )
-    }
     pub fn set_mapping_pair_with_options(
         &mut self,
         modes: &[MappingMode],
@@ -659,9 +640,6 @@ impl Editor {
         } else {
             Err("E31: No such mapping".into())
         }
-    }
-    pub fn clear_mappings(&mut self, modes: &[MappingMode]) {
-        self.clear_mappings_in_scope(MappingScope::Global, modes);
     }
     pub fn clear_mappings_in_scope(&mut self, scope: MappingScope, modes: &[MappingMode]) {
         self.pending_mapping = None;

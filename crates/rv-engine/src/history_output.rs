@@ -1770,9 +1770,6 @@ impl Editor {
             .as_ref()
             .is_some_and(|restore| restore.before_input)
     }
-    pub fn take_history_restore_viewport(&mut self) -> Option<(usize, usize)> {
-        self.take_history_restore().map(|restore| restore.viewport)
-    }
     pub fn take_history_restore(&mut self) -> Option<HistoryRestore> {
         self.history_restore.take()
     }

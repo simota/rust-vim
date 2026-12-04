@@ -357,22 +357,6 @@ fn child_menu_pattern(current: &ByteText) -> Option<ByteText> {
 }
 
 impl Editor {
-    pub fn filter_completion_candidates(
-        &self,
-        pattern: &str,
-        candidates: Vec<String>,
-    ) -> Result<Vec<String>, String> {
-        self.filter_completion_text_candidates(
-            pattern,
-            candidates.into_iter().map(Into::into).collect(),
-        )
-        .map(|matches| {
-            matches
-                .into_iter()
-                .map(|text| text.as_str().to_owned())
-                .collect()
-        })
-    }
     pub fn filter_completion_text_candidates(
         &self,
         pattern: &str,

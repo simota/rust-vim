@@ -126,15 +126,6 @@ impl TextCells {
     }
 }
 
-pub fn text_cells(
-    line: Line<'_>,
-    byte: usize,
-    text: &str,
-    column: usize,
-    columns: u16,
-) -> TextCells {
-    TextMetrics::from(columns).cells(line, byte, text, column)
-}
 fn text_cells_with_metrics(
     line: Line<'_>,
     byte: usize,

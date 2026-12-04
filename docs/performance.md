@@ -36,7 +36,7 @@ The [raw data](performance-baseline.json) comes from the 2026-11-06 diagnostic w
 
 Single-line input latency exceeded the target. Retain the condition, improve whole-line String conversion and width/grapheme scanning to the end, then run formal measurements with at least 100 samples and Criterion statistical measurements. M1 performance checks remained open at this point.
 
-The nightly workflow runs the same official command in Docker and preserves raw data on failure. Substitute verification for the nightly run requires passing formal measurements locally.
+The manually dispatched `Performance measurement` workflow (`.github/workflows/performance.yml`) runs the same official command in Docker and preserves raw data on failure. Substitute verification for a hosted run requires passing formal measurements locally.
 
 ## Isolating single-line costs
 

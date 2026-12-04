@@ -47,10 +47,7 @@ fn reload_converts_preserved_native_columns_and_undo_keeps_raw_byte_provenance()
         MarkPolicy::Text,
     );
     buffer.set_mark('a', Pos { line: 0, byte: 4 });
-    assert_eq!(
-        buffer.native_byte_column(buffer.mark('a').unwrap()),
-        Some(3)
-    );
+    assert_eq!(buffer.native_byte_column(buffer.mark('a').unwrap()), 3);
     buffer.close_undo_group();
     replace(
         &mut buffer,
@@ -58,10 +55,7 @@ fn reload_converts_preserved_native_columns_and_undo_keeps_raw_byte_provenance()
         MarkPolicy::Reload { empty: false },
     );
     assert_eq!(buffer.mark('a'), Some(Pos { line: 0, byte: 3 }));
-    assert_eq!(
-        buffer.native_byte_column(buffer.mark('a').unwrap()),
-        Some(3)
-    );
+    assert_eq!(buffer.native_byte_column(buffer.mark('a').unwrap()), 3);
     buffer.undo().unwrap();
     assert_eq!(buffer.line_content(0).unwrap().raw_byte_at(0), Some(0x80));
     assert_eq!(buffer.mark('a'), Some(Pos { line: 0, byte: 4 }));
