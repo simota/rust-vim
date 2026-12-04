@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+/// [`expand_completion_filename_pattern_with_shell`] with `sh` quoting rules.
+/// The editor passes its `shell` option to the `_with_shell` form instead.
 pub fn expand_completion_filename_pattern(
     pattern: &ByteText,
     expression: Option<&FilenameCompletionExpression>,

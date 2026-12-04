@@ -133,15 +133,6 @@ impl Editor {
             false,
         )
     }
-    /// bare Ex検索番地では、検索のwrap情報を本文cursorのまま表示する。
-    pub fn search_address_with_messages(
-        &mut self,
-        pattern: &str,
-        forward: bool,
-        current: i64,
-    ) -> Result<usize, String> {
-        self.search_address_with_messages_text(&pattern.into(), forward, current)
-    }
     pub fn search_address_with_messages_text(
         &mut self,
         pattern: &rv_core::ByteText,

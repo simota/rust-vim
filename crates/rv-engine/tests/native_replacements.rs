@@ -44,10 +44,7 @@ fn check(case: &Value, typed: bool) {
         case["mode"]
     );
     let (line, byte) = editor.cursor();
-    let column = editor
-        .buffer()
-        .native_byte_column(Pos { line, byte })
-        .unwrap();
+    let column = editor.buffer().native_byte_column(Pos { line, byte });
     assert_eq!(
         serde_json::json!([line + 1, column + 1]),
         case["cursor"],

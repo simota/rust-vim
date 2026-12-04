@@ -22,7 +22,7 @@ pub(super) fn execute(
     silence: ExSilence,
 ) -> Result<(), Failure> {
     let range = crate::address::resolve(editor, &command.range, source).map_err(|message| {
-        if message == "行番号が範囲外です" {
+        if message == crate::LINE_OUT_OF_RANGE {
             report_error(editor, "E16: Invalid range".into())
         } else {
             message

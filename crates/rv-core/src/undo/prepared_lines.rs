@@ -198,9 +198,7 @@ impl Buffer {
         };
         let cursor = NativePos {
             line: saved.cursor.line,
-            column: self
-                .native_byte_column(saved.cursor)
-                .expect("saved undo cursor"),
+            column: self.native_byte_column(saved.cursor),
         };
         working.undo = std::mem::take(&mut self.undo);
         working.undo.record(

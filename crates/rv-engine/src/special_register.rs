@@ -460,9 +460,7 @@ impl Editor {
                     number,
                     position: rv_core::NativePos {
                         line: pos.line,
-                        column: previous
-                            .native_byte_column(pos)
-                            .expect("file mark byte column"),
+                        column: previous.native_byte_column(pos),
                     },
                 };
                 true

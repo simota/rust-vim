@@ -172,7 +172,7 @@ pub(super) struct PendingSave {
     batch: Option<SaveBatch>,
     version: u64,
     state_version: u64,
-    undo_sequence: usize,
+    applied_undo_sequence: usize,
     manual_epoch: u64,
     path: PathBuf,
     // The save checkpoint uses the buffer settings captured before applying write overrides.
@@ -951,7 +951,7 @@ impl Editor {
             buffer,
             batch: None,
             state_version: self.buffers[buffer].state_version(),
-            undo_sequence: self.buffers[buffer].undo_position(),
+            applied_undo_sequence: self.buffers[buffer].applied_undo_sequence(),
             manual_epoch: self.buffers[buffer].manual_modified_epoch(),
             written: Some(snapshot.clone()),
             version: snapshot.version(),
@@ -1107,7 +1107,7 @@ impl Editor {
             written: None,
             version: 0,
             state_version: 0,
-            undo_sequence: 0,
+            applied_undo_sequence: 0,
             manual_epoch: self.buffer().manual_modified_epoch(),
             path: path.clone(),
             fileencoding: self
@@ -1286,13 +1286,13 @@ impl Editor {
                     if pending.whole {
                         if pending.recovery {
                             self.buffers[pending.buffer].mark_saved_state_after(
-                                pending.undo_sequence,
+                                pending.applied_undo_sequence,
                                 pending.state_version,
                                 pending.manual_epoch,
                             );
                         } else {
                             self.buffers[pending.buffer].record_undo_save_after(
-                                pending.undo_sequence,
+                                pending.applied_undo_sequence,
                                 pending.state_version,
                                 pending.manual_epoch,
                             );

@@ -35,7 +35,7 @@ fn complete_native_utf8_units_keep_one_boundary_and_original_bytes() {
         );
         assert_eq!(
             buffer.native_byte_column(Pos { line: 0, byte: end }),
-            Some(1 + bytes.len())
+            1 + bytes.len()
         );
         assert_eq!(buffer.snapshot().byte_text().to_bytes(), source);
     }

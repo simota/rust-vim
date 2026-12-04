@@ -2,7 +2,7 @@
 
 ## M0 CI
 
-Leave the following items `[ ]` because they require an actual CI run.
+Leave the following items `[ ]` because they require an actual CI run. Since `a73ee4a` the hosted `CI` workflow only builds the workspace, so it cannot satisfy them as configured; closing them needs either a hosted job that runs these checks or an owner decision to accept the local Docker run instead.
 
 - Pin Vim 8.2 in the CI image
 - Run `cargo test` in CI on every commit
@@ -10,7 +10,7 @@ Leave the following items `[ ]` because they require an actual CI run.
 
 Locally, `sh scripts/ci.sh` ran to completion with exit code 0 in a fresh clone of `a88eaf5` using pinned Vim 8.2.3995. It ran the build, formatting checks, Clippy, 2,995 Rust tests, save fault injection, terminal tests, and differential tests against pinned Vim. The Dockerfile pins the Vim 8.2.3995 source by SHA-256 and uses the same CI script. [Full CI verification record](../target/verification/release-a88eaf54a71a1b2a7749e5f5c33fb33e9a82c516/ci.log)
 
-Reference version note. Older local runs used /usr/bin/vim with Ubuntu security patches. Because count boundaries differ from upstream 3995, check-vim-reference.py now requires patch range 1-3995 and a saved-byte control at the start of scripts/ci.sh. Select a vim on PATH built from source with the same SHA as the Dockerfile. Earlier Ubuntu successes remain evidence for that build only. Full CI verification against upstream remains local work and adds no item awaiting human verification.
+Reference version note. Older local runs used /usr/bin/vim with Ubuntu security patches. Because count boundaries differ from upstream 3995, check-vim-reference.py now requires patch range 1-3995 and a saved-byte control, which `scripts/ci-build.sh` (the first phase of `scripts/ci.sh`) runs before building. Select a vim on PATH built from source with the same SHA as the Dockerfile. Earlier Ubuntu successes remain evidence for that build only. Full CI verification against upstream remains local work and adds no item awaiting human verification.
 
 When the executable hash differs from the one used to capture fixtures, the Unicode shell conversion CI test checks the same version and saved bytes for the target executable. It cross-checks execution path, hash, and attributes with the check results, applies 756 fixed expectations and save protections, and checks hashes before and after execution. Standalone execution requires the capture-time hash. Specify `--verify-reference-build` to use the same checks as CI.
 

@@ -3,6 +3,7 @@ pub mod app;
 pub mod clipboard;
 pub mod config;
 pub mod fileio;
+mod fnv1a;
 mod history_time;
 pub mod input;
 mod journal;

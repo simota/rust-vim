@@ -89,10 +89,13 @@ pub enum EngineKind {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Match {
-    /// Nativeの報告byte範囲。literal高速経路ではUTF-8途中/行外の終端もある。
+    /// Nativeの報告byte範囲（`\zs`/`\ze`適用後）。literal高速経路では終端が
+    /// UTF-8途中や本文の外になり得る。
     pub range: Range<usize>,
+    /// `\zs`/`\ze`を適用する前の、照合が実際に読んだ範囲。
     pub consumed: Range<usize>,
-    /// 実在する捕捉範囲。文字列の取得にはcaptureを使う。
+    /// 実在する捕捉範囲。`groups[0]`は一致全体で、`range`と同じ始点を持ち、
+    /// 終端は本文内に切り詰められる（`range.end`以下）。文字列の取得にはcaptureを使う。
     pub groups: Vec<Option<Range<usize>>>,
 }
 enum Engine {

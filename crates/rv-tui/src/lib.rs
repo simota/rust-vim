@@ -285,9 +285,6 @@ impl Drop for RawModeRestore {
 }
 
 /// The opening filename is printed before the deferred terminal codes are flushed.
-pub fn startup_read_prefix(out: &mut impl Write, name: &str) -> io::Result<()> {
-    startup_read_prefix_bytes(out, name.as_bytes())
-}
 pub fn startup_read_prefix_bytes(out: &mut impl Write, name: &[u8]) -> io::Result<()> {
     out.write_all(b"\"")?;
     out.write_all(name)?;
@@ -323,9 +320,6 @@ pub fn clear_initial_edit_read_prefix(out: &mut impl Write, erase: &[u8]) -> io:
     out.write_all(b"\r")?;
     out.write_all(erase)?;
     out.flush()
-}
-pub fn startup_read_report(out: &mut impl Write, report: &str, clear: bool) -> io::Result<()> {
-    startup_read_report_bytes(out, report.as_bytes(), clear)
 }
 pub fn startup_read_report_bytes(
     out: &mut impl Write,
@@ -409,13 +403,6 @@ pub fn finish_startup_confirmation(out: &mut impl Write) -> io::Result<()> {
 }
 
 /// A cooked response without a newline leaves Native's hit-return pending.
-pub fn startup_confirmation_ack(
-    out: &mut impl Write,
-    report: Option<&str>,
-    new_file: bool,
-) -> io::Result<()> {
-    startup_confirmation_ack_bytes(out, report.map(str::as_bytes), new_file)
-}
 pub fn startup_confirmation_ack_bytes(
     out: &mut impl Write,
     report: Option<&[u8]>,
@@ -480,33 +467,21 @@ pub fn startup_silent_interrupt(
 }
 
 /// Show an interrupted initial open before entering the alternate screen.
-pub fn startup_read_interrupt(
-    out: &mut impl Write,
-    name: &str,
-    source: &std::path::Path,
-    line: usize,
-) -> io::Result<()> {
-    startup_read_interrupt_bytes(out, name.as_bytes(), source, line)
-}
-pub fn startup_read_interrupt_bytes(
-    out: &mut impl Write,
-    name: &[u8],
-    source: &std::path::Path,
-    line: usize,
-) -> io::Result<()> {
-    startup_read_interrupt_at_stage(out, name, source, line, false)
-}
-
+///
+/// `read_started` tells whether the file had been opened and reading begun
+/// when Ctrl-C arrived. As in Vim, an interrupt during reading reports
+/// `Interrupted`, while one before the open completes reports the failed open
+/// as `[Permission Denied]`.
 pub fn startup_read_interrupt_at_stage(
     out: &mut impl Write,
     name: &[u8],
     source: &std::path::Path,
     line: usize,
-    reading: bool,
+    read_started: bool,
 ) -> io::Result<()> {
     out.write_all(b"\"")?;
     out.write_all(name)?;
-    out.write_all(if reading {
+    out.write_all(if read_started {
         b"\" Interrupted"
     } else {
         b"\" [Permission Denied]"

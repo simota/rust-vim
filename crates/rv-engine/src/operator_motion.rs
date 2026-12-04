@@ -36,6 +36,10 @@ impl Motion {
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MotionResult {
+    /// Ordered start and end of the motion. Whether `end` is covered depends
+    /// on `kind`, unlike a half-open `Range`: Exclusive stops before it,
+    /// Inclusive covers the grapheme at it, and Linewise covers whole lines
+    /// from `start.line` through `end.line`. Do not use `is_empty`/`contains`.
     pub range: Range<Pos>,
     pub kind: MotionKind,
 }
@@ -51,6 +55,8 @@ fn indent(buffer: &Buffer, pos: Pos) -> bool {
         .all(|(_, c)| matches!(c, ' ' | '\t'))
 }
 /// 範囲は順方向へ正規化する。Inclusiveは終端書記素、Linewiseは終端行を含む。
+/// 既定の`TextMetrics`（tabstop 8、ambiwidth single）を使い、Editorのオプションは
+/// 反映しない。
 pub fn resolve_operator_motion(
     buffer: &Buffer,
     pos: Pos,

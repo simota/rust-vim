@@ -23,7 +23,7 @@ fn a_recorded_backspace_keeps_its_raw_bytes_when_put_in_the_buffer() {
     let (line, byte) = e.cursor();
     assert_eq!(
         e.buffer().native_byte_column(rv_core::Pos { line, byte }),
-        Some(7)
+        7
     );
 }
 #[test]

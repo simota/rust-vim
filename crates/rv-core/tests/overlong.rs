@@ -20,7 +20,7 @@ fn overlong_ascii_has_one_grapheme_and_preserves_native_byte_columns() {
                 line.char_indices().map(|(at, _)| at).collect::<Vec<_>>(),
                 [0, 1, 5]
             );
-            assert_eq!(buffer.native_byte_column(Pos { line: 0, byte: 3 }), Some(2));
+            assert_eq!(buffer.native_byte_column(Pos { line: 0, byte: 3 }), 2);
             assert_eq!(buffer.snapshot().byte_text().to_bytes(), bytes);
         }
     }

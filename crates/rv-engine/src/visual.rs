@@ -439,11 +439,7 @@ impl Editor {
             buffer.save_undo_lines(first.line, last.line - first.line + 1, first)
         });
         let mut changed = false;
-        let native_end = self
-            .buffer()
-            .native_byte_column(last)
-            .unwrap()
-            .saturating_sub(1);
+        let native_end = self.buffer().native_byte_column(last).saturating_sub(1);
         for row in first.line..=last.line {
             let start = self
                 .buffer()
@@ -473,7 +469,7 @@ impl Editor {
                 });
             }
         }
-        let native_first = self.buffer().native_byte_column(first).unwrap();
+        let native_first = self.buffer().native_byte_column(first);
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_native_operation_marks(
             Pos {

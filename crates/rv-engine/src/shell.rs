@@ -432,7 +432,7 @@ impl Editor {
         let operation_columns = ['[', ']'].map(|name| {
             self.buffer()
                 .mark(name)
-                .and_then(|pos| self.buffer().native_byte_column(pos))
+                .map(|pos| self.buffer().native_byte_column(pos))
                 .unwrap_or(0)
         });
         self.filter_has_following_lines = lines.end < self.buffer().line_count()

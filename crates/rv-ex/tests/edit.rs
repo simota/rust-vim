@@ -441,7 +441,7 @@ fn reload_resets_context_and_converts_named_mark_columns_from_raw_bytes() {
         editor
             .buffer()
             .native_byte_column(editor.mark('\'').unwrap()),
-        Some(3)
+        3
     );
     let id = request(&editor.execute_ex("e!"), "one");
     complete(&mut editor, id, "日x");
@@ -451,7 +451,7 @@ fn reload_resets_context_and_converts_named_mark_columns_from_raw_bytes() {
         editor
             .buffer()
             .native_byte_column(editor.mark('a').unwrap()),
-        Some(3)
+        3
     );
 }
 

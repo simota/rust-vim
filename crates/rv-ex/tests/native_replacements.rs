@@ -23,10 +23,7 @@ fn ex_preserves_native_replacement_bytes_history_cursor_and_search_register() {
             editor.message()
         );
         let (line, byte) = editor.cursor();
-        let column = editor
-            .buffer()
-            .native_byte_column(Pos { line, byte })
-            .unwrap();
+        let column = editor.buffer().native_byte_column(Pos { line, byte });
         assert_eq!((line + 1, column + 1), case.cursor, "{} cursor", case.name);
         assert_eq!(
             editor

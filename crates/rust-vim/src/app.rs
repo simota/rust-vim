@@ -691,7 +691,7 @@ pub fn run(
         config,
         files: arguments,
         viminfo,
-    } = startup_paths(args, std::env::var_os("HOME"))?;
+    } = startup_paths(args, home.clone().map(std::path::PathBuf::into_os_string))?;
     if let Some(path) = viminfo {
         editor
             .set_option("viminfofile", rv_engine::OptionValue::Str(path))

@@ -71,7 +71,7 @@ fn missing_sequence_reserves_the_other_branch_before_its_first_header() {
     buffer.move_to_undo_sequence(target.sequence).unwrap();
     assert!(buffer.finish_undo_target(target));
     assert_eq!(buffer.text(), "def");
-    assert_eq!(buffer.undo_position(), 0);
+    assert_eq!(buffer.applied_undo_sequence(), 0);
     assert_eq!(buffer.undo_sequence(), 3);
     assert!(buffer.undo_sequence_destination(false, 1).is_none());
     assert_eq!(

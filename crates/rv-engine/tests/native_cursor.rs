@@ -32,10 +32,7 @@ fn keys(editor: &mut Editor, keys: &str) {
 
 fn column(editor: &Editor) -> usize {
     let (line, byte) = editor.cursor();
-    editor
-        .buffer()
-        .native_byte_column(Pos { line, byte })
-        .unwrap()
+    editor.buffer().native_byte_column(Pos { line, byte })
 }
 
 #[test]

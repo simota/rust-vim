@@ -186,10 +186,7 @@ fn a_linewise_visual_end_is_derived_after_edits_and_history_replay() {
     keys(&mut e, "Vjjyljd3wu\x12");
     let end = e.buffer().mark('>').unwrap();
     assert_eq!(end.line, 1);
-    assert_eq!(
-        e.buffer().native_byte_column(end),
-        Some(i32::MAX as usize - 1)
-    );
+    assert_eq!(e.buffer().native_byte_column(end), i32::MAX as usize - 1);
 }
 
 #[test]

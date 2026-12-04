@@ -11,7 +11,16 @@ fn text_part(source: &rv_engine::ByteText, part: &str) -> rv_engine::ByteText {
 }
 
 mod range;
-pub use range::{ResolvedRange, resolve_range, resolve_range_with_current};
+/// Parser and range errors whose text the executor matches to choose a
+/// follow-up (reporting, fallback, or Vim's error number). Producers and
+/// matchers use these constants so the text and the control flow change
+/// together.
+pub(crate) const NO_RANGE_ALLOWED: &str = "E481: No range allowed";
+pub(crate) const UNSUPPORTED_COMMAND: &str = "未対応のExコマンドです";
+pub(crate) const LINE_OUT_OF_RANGE: &str = "行番号が範囲外です";
+pub(crate) const BACKWARDS_RANGE: &str = "範囲の開始行が終了行より後です";
+
+pub use range::{ResolvedRange, resolve_range};
 mod executor;
 mod filename;
 pub use filename::{escape_completion_filename, escape_completion_shell_filename};
@@ -296,6 +305,11 @@ impl CommandDef {
                     | "copen"
                     | "cwindow"
             )
+    }
+
+    /// `:map`, `:nnoremap`, `:unmap`, `:mapclear` and the other mapping commands.
+    pub(crate) fn is_mapping(&self) -> bool {
+        self.name.ends_with("map") || self.name.ends_with("mapclear")
     }
 
     fn is_vimgrep(&self) -> bool {
@@ -904,7 +918,7 @@ fn argument_end(
             (at, (c != '"').then_some(at + 1))
         });
     }
-    if definition.name.ends_with("map") || definition.name.ends_with("mapclear") {
+    if definition.is_mapping() {
         let backslash_quotes = !cpo_bar || definition.trailing_comment;
         return argument_separators(text, definition.trailing_comment)
             .find(|&(at, _)| !backslash_quotes || !backslash_before(text, at))
@@ -1191,6 +1205,9 @@ fn range_prefix(input: &str, magic: bool) -> Result<RangeSpec<'_>, ParseError> {
 }
 
 /// 一つずつ解析できるため、後続コマンドのエラー前に成功した編集を保てる。
+///
+/// 構文検査用の厳格な解析で、`magic`は常に有効とする。実行時の解析
+/// （`Executor`）と異なり、範囲外の行番号や閉じていない検索アドレスはエラーになる。
 pub fn parse_next(input: &str) -> Result<Option<(ParsedCommand<'_>, &str)>, ParseError> {
     parse_next_with_mode(input, false, true, false, None)
 }
@@ -1208,9 +1225,11 @@ pub(crate) fn parse_next_text<'a>(
 ) -> Result<Option<(ParsedCommand<'a>, &'a str)>, ParseError> {
     parse_next_with_mode(input, true, magic, cpo_bar, Some(source))
 }
+/// `execution`はNativeの実行時解析に合わせ、上限を超える行番号を飽和させ、
+/// 閉じていない検索アドレスは入力の末尾までをパターンとして受け付ける。
 fn parse_next_with_mode<'a>(
     input: &'a str,
-    saturate_line_numbers: bool,
+    execution: bool,
     magic: bool,
     cpo_bar: bool,
     source: Option<&rv_engine::ByteText>,
@@ -1218,8 +1237,8 @@ fn parse_next_with_mode<'a>(
     let mut cursor = Cursor {
         text: input,
         at: 0,
-        saturate_line_numbers,
-        allow_unterminated_search: saturate_line_numbers,
+        saturate_line_numbers: execution,
+        allow_unterminated_search: execution,
         magic,
     };
     cursor.spaces();
@@ -1242,7 +1261,7 @@ fn parse_next_with_mode<'a>(
     if range != RangeSpec::Default && name.len() >= 3 && "silent".starts_with(name) {
         return Err(ParseError {
             offset: name_at,
-            message: "E481: No range allowed",
+            message: crate::NO_RANGE_ALLOWED,
         });
     }
     let implicit = name.is_empty();
@@ -1251,7 +1270,7 @@ fn parse_next_with_mode<'a>(
     } else {
         resolve_command(name).ok_or(ParseError {
             offset: name_at,
-            message: "未対応のExコマンドです",
+            message: crate::UNSUPPORTED_COMMAND,
         })?
     };
     // substituteの!は区切り文字であり、強制指定ではない。
@@ -1296,7 +1315,7 @@ fn parse_next_with_mode<'a>(
     )))
 }
 
-/// コマンド引数中の単一アドレスを解析し、未消費部分を返す。
+/// コマンド引数中の単一アドレスを解析し、未消費部分を返す。`magic`は有効とする。
 pub fn parse_address(input: &str) -> Result<(Address<'_>, &str), ParseError> {
     parse_address_with_magic(input, true)
 }

@@ -57,6 +57,9 @@ impl Plugin {
         Ok(Self { lua, hooks })
     }
 
+    /// Run the `event` hook with only `event`, `bytes` and `mode` in its context.
+    /// The editor calls hooks through [`ScriptHook::run`], which also passes the
+    /// cursor, the path and `read`.
     pub fn invoke(&self, event: &str, bytes: usize, mode: &str) -> Result<Vec<ScriptEdit>, String> {
         self.invoke_lua(event, bytes, mode, |_| Ok(()))
             .map_err(|error| error.to_string())

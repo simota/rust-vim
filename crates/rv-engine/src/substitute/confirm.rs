@@ -164,9 +164,6 @@ impl Editor {
             })
             .unwrap_or_else(|| self.buffer())
     }
-    pub fn defer_substitute(&mut self, after: &str) {
-        self.defer_substitute_text(&after.into());
-    }
     pub fn defer_substitute_text(&mut self, after: &ByteText) {
         self.input_scheduled = true;
         if let Some(task) = self.pending_substitute.as_mut() {

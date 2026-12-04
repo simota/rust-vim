@@ -494,7 +494,7 @@ See `docs/design.md` for agreed defaults. Verified on Linux only. Lua 5.4 is ven
 - [x] Text objects `iW` `aW` `i'` `a'` `` i` `` `` a` `` `i[` `a[` `i{` `a{` `iB` `aB` `i<` `a<` `ip` `ap`
 - [x] Options `autoindent` `shiftround` `softtabstop` `smarttab` `nrformats`
 - [x] Insert `Ctrl-W` `Ctrl-U` `Ctrl-T` `Ctrl-D` `Ctrl-R` `Ctrl-O` `Ctrl-Y` `Ctrl-E`, keyword completion `Ctrl-N` `Ctrl-P` with a menu
-- [ ] Compare the everyday corpus against pinned Vim 8.2.3995 (so far against Vim 9.1)
+- [x] Compare the everyday corpus against pinned Vim 8.2.3995 (all 7,686 cases match; see the [plan's open items](everyday-vocabulary-plan.md#open-items) and the [bug ledger](bug-ledger.md))
 
 ## Everyday Ex commands
 

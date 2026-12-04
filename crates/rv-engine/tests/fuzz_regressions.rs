@@ -27,7 +27,7 @@ fn pos(line: usize, byte: usize) -> Option<Pos> {
 
 fn native_mark(editor: &Editor, name: char) -> Option<(usize, usize)> {
     let mark = editor.mark(name)?;
-    Some((mark.line, editor.buffer().native_byte_column(mark)?))
+    Some((mark.line, editor.buffer().native_byte_column(mark)))
 }
 
 #[test]

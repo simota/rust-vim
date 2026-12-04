@@ -134,6 +134,10 @@ pub(super) fn home_relative(path: &Path, home: Option<&Path>) -> Option<PathBuf>
 }
 
 /// I/Oを要する先頭の:pと、その後の:./:~/Linuxの:8を消費する。
+///
+/// `~`の展開に必要なshellは、Editorの`shell`/`shellcmdflag`ではなく環境の
+/// `$SHELL`（未設定・空なら`/bin/sh`）と`-c`を使う。Editorのオプションに従う展開は
+/// `path_modifiers_controlled`が行う。
 pub fn path_modifiers(
     path: &Path,
     modifiers: &str,
@@ -142,7 +146,9 @@ pub fn path_modifiers(
 ) -> (PathBuf, usize) {
     path_modifiers_with(path, modifiers, cwd, home, |path| {
         let options = FilenameModifierOptions {
-            shell: std::env::var_os("SHELL").map_or_else(|| "/bin/sh".into(), PathBuf::from),
+            shell: std::env::var_os("SHELL")
+                .filter(|shell| !shell.is_empty())
+                .map_or_else(|| "/bin/sh".into(), PathBuf::from),
             command_flag: "-c".into(),
             ..Default::default()
         };

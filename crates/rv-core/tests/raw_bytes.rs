@@ -25,7 +25,7 @@ fn an_edit_and_its_inverse_preserve_raw_byte_origins() {
     let mut b = Buffer::new("abc".into());
     edit(&mut b, 0..0, b"Yix\x80kbY\x1b");
     assert_eq!(b.snapshot().byte_text().to_bytes(), b"Yix\x80kbY\x1babc");
-    assert_eq!(b.native_byte_column(Pos { line: 0, byte: 8 }), Some(7));
+    assert_eq!(b.native_byte_column(Pos { line: 0, byte: 8 }), 7);
     b.close_undo_group();
     b.undo().unwrap();
     assert_eq!(b.snapshot().byte_text().to_bytes(), b"abc");
@@ -93,31 +93,31 @@ fn mark_observation_allows_a_column_inside_an_edited_utf8_character() {
     edit(&mut b, 1..1, "日".as_bytes());
     let mark = b.mark('m').unwrap();
     assert!(b.pos_to_byte(mark).is_none());
-    assert_eq!(b.native_byte_column(mark), Some(2));
+    assert_eq!(b.native_byte_column(mark), 2);
 }
 #[test]
 fn raw_edits_keep_the_numeric_vim_mark_column_through_history() {
     let mut b = Buffer::new("abcdef".into());
     b.set_mark('m', Pos { line: 0, byte: 4 });
     edit(&mut b, 1..1, b"\x80");
-    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), Some(4));
+    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), 4);
     b.close_undo_group();
     b.undo().unwrap();
-    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), Some(4));
+    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), 4);
     b.redo().unwrap();
-    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), Some(4));
+    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), 4);
 }
 #[test]
 fn a_mark_created_after_a_raw_edit_keeps_its_native_column_on_undo() {
     let mut b = Buffer::new("abcdef".into());
     edit(&mut b, 1..1, b"\x80");
     b.set_mark('m', Pos { line: 0, byte: 5 });
-    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), Some(4));
+    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), 4);
     b.close_undo_group();
     b.undo().unwrap();
-    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), Some(4));
+    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), 4);
     b.redo().unwrap();
-    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), Some(4));
+    assert_eq!(b.native_byte_column(b.mark('m').unwrap()), 4);
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn initial_buffer_keeps_raw_bytes_without_creating_an_undo_entry() {
     let mut buffer = Buffer::with_empty_buffer(text.clone(), false);
     assert_eq!(buffer.snapshot().byte_text(), text);
     assert_eq!(buffer.line_content(0).unwrap().raw_byte_at(1), Some(0xc1));
-    assert_eq!(buffer.native_byte_column(Pos { line: 0, byte: 5 }), Some(3));
+    assert_eq!(buffer.native_byte_column(Pos { line: 0, byte: 5 }), 3);
     assert_eq!(buffer.state_version(), 0);
     assert!(buffer.undo().is_none());
     edit(&mut buffer, 0..1, b"B");

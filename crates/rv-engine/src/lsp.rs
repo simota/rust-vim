@@ -743,7 +743,7 @@ impl Editor {
             crate::jumplist::JumpDestination {
                 position: NativePos {
                     line,
-                    column: buffer.native_byte_column(pos).unwrap_or(byte),
+                    column: buffer.native_byte_column(pos),
                 },
                 linewise: false,
                 utf16: false,

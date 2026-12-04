@@ -266,8 +266,8 @@ fn quote_char(
         return None;
     }
     let line = PhysicalLine::new(buffer, pos.line);
-    let a = buffer.native_byte_column(anchor)?;
-    let c = buffer.native_byte_column(pos)?;
+    let a = buffer.native_byte_column(anchor);
+    let c = buffer.native_byte_column(pos);
     let empty = a == c;
     let before = a < c;
     let (left, right) = if before { (a, c) } else { (c, a) };

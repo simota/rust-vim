@@ -132,7 +132,7 @@ impl Editor {
             return;
         }
         let first = start.line;
-        let start_column = self.buffer().native_byte_column(start).unwrap_or(0);
+        let start_column = self.buffer().native_byte_column(start);
         // op_shift() saves the lines for undo with the cursor where the
         // caller left it: on oap->start for an operator, on the first
         // non-blank of the first line for `:>`.
@@ -197,7 +197,6 @@ impl Editor {
                 line: last,
                 byte: end_text.len_bytes(),
             })
-            .unwrap_or(0)
             .saturating_sub(1);
         self.buffers[id].set_native_operation_marks(
             Pos {

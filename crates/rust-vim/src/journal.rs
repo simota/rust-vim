@@ -15,27 +15,20 @@ use std::{
 };
 
 const MAGIC: &[u8; 8] = b"RVEDJR01";
-const HASH_START: u64 = 0xcbf29ce484222325;
-
-fn hash_bytes(mut hash: u64, bytes: &[u8]) -> u64 {
-    for &byte in bytes {
-        hash = (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3);
-    }
-    hash
-}
+use crate::fnv1a;
 
 fn fingerprint(snapshot: &Snapshot) -> u64 {
-    let mut hash = HASH_START;
+    let mut hash = fnv1a::OFFSET_BASIS;
     let mut offset = 0;
     while offset < snapshot.len_bytes() {
         let (chunk, _) = snapshot.chunk_at_byte(offset).expect("snapshot chunk");
-        hash = hash_bytes(hash, chunk.as_bytes());
+        hash = fnv1a::extend(hash, chunk.as_bytes());
         offset += chunk.len();
     }
     for offset in snapshot.raw_offsets() {
-        hash = hash_bytes(hash, &(offset as u64).to_le_bytes());
+        hash = fnv1a::extend(hash, &(offset as u64).to_le_bytes());
     }
-    hash_bytes(hash, &[u8::from(snapshot.is_empty_buffer())])
+    fnv1a::extend(hash, &[u8::from(snapshot.is_empty_buffer())])
 }
 
 fn number(bytes: &mut Vec<u8>, value: u64) {
@@ -51,7 +44,7 @@ fn write_frame(file: &mut File, bytes: &[u8]) -> io::Result<()> {
 /// Appends one frame (length, hash, bytes) to `out`.
 fn push_frame(out: &mut Vec<u8>, bytes: &[u8]) {
     out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
-    out.extend_from_slice(&hash_bytes(HASH_START, bytes).to_le_bytes());
+    out.extend_from_slice(&fnv1a::extend(fnv1a::OFFSET_BASIS, bytes).to_le_bytes());
     out.extend_from_slice(bytes);
 }
 

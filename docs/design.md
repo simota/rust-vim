@@ -886,7 +886,7 @@ With the executable's `syntax` feature enabled, use the Rust grammar for the `.r
 - **Position encoding**: LSP defaults to UTF-16 code units. Prefer UTF-8 during initialization and convert at the `rv-lsp` boundary if negotiation fails.
 - **Stale replies**: Record `version` when requesting and discard a reply if the buffer has advanced.
 
-`cargo build -p rust-vim --features lsp` builds in communication. Set `RUST_VIM_LSP_SERVER` to the path of the server executable and start from the directory of the project that uses that server. The executable communicates over JSON-RPC on standard input and output. Every loaded buffer with a file name is open in the server and synchronized after each change; unloading a buffer closes it, and a whole-buffer save sends `didSave` (with the written text when the server asks for `includeText`). The written text, not the latest synchronized one, is what the client treats as the file's contents. When shutting down the process, close open documents, then send shutdown and exit in order.
+The `lsp` feature (enabled in the default build) builds in communication. Set `RUST_VIM_LSP_SERVER` to the server executable, either a path or a program name looked up on `PATH`; the whole value is the program name, so arguments cannot be added, and an empty value disables LSP. If the server cannot be started, rust-vim stops at startup with the error. Start from the directory of the project that uses that server. The executable communicates over JSON-RPC on standard input and output. Every loaded buffer with a file name is open in the server and synchronized after each change; unloading a buffer closes it, and a whole-buffer save sends `didSave` (with the written text when the server asks for `includeText`). The written text, not the latest synchronized one, is what the client treats as the file's contents. When shutting down the process, close open documents, then send shutdown and exit in order.
 
 | Command | Behavior |
 | --- | --- |
@@ -911,7 +911,7 @@ Run Lua synchronously on the main thread and route buffer edits through the usua
 
 Compatibility with Neovim Lua plugins is outside the project's goals. The API is large, and keeping up with it would compete with the project's main purpose.
 
-`cargo build -p rust-vim --features lua` embeds Lua 5.4. Set `RUST_VIM_LUA` to a UTF-8 Lua file that returns a table keyed by hook name. Hooks receive `event`, `mode`, `bytes`, `cursor_line`, `cursor_byte`, and `path`. `read(start, finish)` reads a half-open range in UTF-8 bytes. Returning an array of `{start, finish, text}` tables validates edits in order in the coordinates following the previous edit and applies them together.
+The `lua` feature (enabled in the default build) embeds Lua 5.4. Set `RUST_VIM_LUA` to a UTF-8 Lua file; an empty value loads no plugin, and a file that cannot be read or loaded stops startup with the error. The plugin is loaded before the configuration file. The file returns a table keyed by hook name. Hooks receive `event`, `mode`, `bytes`, `cursor_line`, `cursor_byte`, and `path`. `read(start, finish)` reads a half-open range in UTF-8 bytes. Returning an array of `{start, finish, text}` tables validates edits in order in the coordinates following the previous edit and applies them together.
 
 ```lua
 return {

@@ -31,7 +31,7 @@ fn check(register: &[u8], keys: &str, expected: &[u8], column: usize) {
     let (line, byte) = editor.cursor();
     assert_eq!(
         editor.buffer().native_byte_column(Pos { line, byte }),
-        Some(column)
+        column
     );
 }
 

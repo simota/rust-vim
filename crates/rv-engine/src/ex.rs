@@ -634,27 +634,7 @@ impl Editor {
         if self.pending_ex.is_some() || !self.is_pending_save(request) {
             return Err("Exの継続を保存要求へ結び付けられません".into());
         }
-        self.pending_ex = Some(PendingEx {
-            request,
-            command,
-            load_command: None,
-            load_command_silence: crate::ExSilence::Inherit,
-            suffix_silence: self.ex_suffix_silence,
-            file_transition_output: None,
-            read_after_output: false,
-            input: self.current_input,
-            filename: false,
-            filename_command_scroll: 0,
-            option: None,
-            filename_source: None,
-            filename_messages: Vec::new(),
-            filename_warning: None,
-            suppress_filename_error: false,
-            resolved: Vec::new(),
-            warning: None,
-            previous_command: self.last_command.clone(),
-        });
-        Ok(())
+        self.defer_ex_after_request(request, command)
     }
 
     pub fn defer_edit_after_autowrite(

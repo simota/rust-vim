@@ -345,7 +345,7 @@ impl Buffer {
                 self.empty,
                 crate::NativePos {
                     line: cursor.line,
-                    column: self.native_byte_column(cursor).expect("undo cursor"),
+                    column: self.native_byte_column(cursor),
                 },
             ),
             self.visual_linewise,
@@ -365,11 +365,12 @@ impl Buffer {
     pub fn latest_undo_sequence(&self) -> usize {
         self.undo.base + self.undo.nodes.len() - 1
     }
-    /// Nativeが報告する変更番号。枝の直前では適用済みheaderの番号と異なり得る。
+    /// Nativeが報告する変更番号（`undotree().seq_cur`）。枝の直前では
+    /// `applied_undo_sequence`と異なり得る。
     pub fn undo_sequence(&self) -> usize {
         self.undo
             .sequence_current
-            .unwrap_or_else(|| self.undo_position())
+            .unwrap_or_else(|| self.applied_undo_sequence())
     }
     /// undo後は次のredo先、redo後は現在のheaderを返す。leafでは現在地を使う。
     pub fn undo_header(&self, backwards: bool) -> Option<UndoHeader> {
@@ -385,8 +386,9 @@ impl Buffer {
             timestamp: self.undo.nodes[index].timestamp,
         })
     }
-    /// 現在の本文を作ったheaderの位置。
-    pub fn undo_position(&self) -> usize {
+    /// 現在の本文を作ったheaderの変更番号（適用済みの番号）。
+    /// 枝の直前では、Nativeが報告する`undo_sequence`と異なり得る。
+    pub fn applied_undo_sequence(&self) -> usize {
         self.index_sequence(self.undo.current)
     }
     fn index_sequence(&self, index: usize) -> usize {
@@ -414,7 +416,7 @@ impl Buffer {
     }
     /// 最寄りの別の枝の直前へ止まった場合、その枝を次のredo先へ残す。
     pub fn finish_undo_target(&mut self, target: HistoryTarget) -> bool {
-        if self.undo_position() != target.sequence {
+        if self.applied_undo_sequence() != target.sequence {
             return false;
         }
         if let Some(sequence) = target.resume_before {
@@ -577,7 +579,7 @@ impl Buffer {
     /// 保存回数で指定した履歴位置を返す。未保存の編集全体を一回分と数える。
     pub fn undo_file_target(&self, later: bool, count: usize) -> usize {
         self.undo_file_destination(later, count)
-            .map_or_else(|| self.undo_position(), |target| target.sequence)
+            .map_or_else(|| self.applied_undo_sequence(), |target| target.sequence)
     }
     pub fn undo_file_destination(&self, later: bool, count: usize) -> Option<HistoryTarget> {
         let backwards = !later && count != 0;
@@ -710,7 +712,7 @@ impl Buffer {
     /// unload後の履歴に存在しない変更番号を飛び越して本文の移動先を返す。
     pub fn undo_sequence_target(&self, later: bool, count: usize) -> usize {
         self.undo_sequence_destination(later, count)
-            .map_or_else(|| self.undo_position(), |target| target.sequence)
+            .map_or_else(|| self.applied_undo_sequence(), |target| target.sequence)
     }
     fn undo_index(&self, sequence: usize) -> Option<usize> {
         if sequence == self.undo.root_sequence {
@@ -760,7 +762,7 @@ impl Buffer {
         self.undo_index(target)?;
         self.close_undo_group();
         let mut notices = Vec::new();
-        while self.undo_position() != target {
+        while self.applied_undo_sequence() != target {
             notices.push(
                 self.step_to_undo_sequence(target)
                     .expect("existing history target"),
@@ -802,7 +804,7 @@ impl Buffer {
             .contains_key(&'<')
             .then_some(self.visual_linewise);
         for pos in marks.values_mut() {
-            pos.byte = self.native_byte_column(*pos).expect("mark line");
+            pos.byte = self.native_byte_column(*pos);
         }
         let mut saved_marks = node.saved_marks.clone();
         saved_marks.retain(|name, _| name.is_ascii_lowercase() || matches!(name, '<' | '>'));
@@ -866,14 +868,11 @@ impl Buffer {
                 continue;
             }
             marks.retain(|name, pos| {
-                if *name == '"' && *pos == Pos::default() {
+                if crate::apply::is_unset_last_position(*name, *pos) {
                     return true;
                 }
                 if pos.line >= change.at && pos.line < change.at + change.before {
-                    if (matches!(name, '<' | '>')
-                        || name.is_ascii_uppercase()
-                        || name.is_ascii_digit())
-                    {
+                    if crate::apply::survives_line_deletion(*name) {
                         pos.line = change.at;
                         return true;
                     }

@@ -261,7 +261,7 @@ fn native_patterns_and_replacements_use_the_original_source_slices() {
             case.name
         );
         let (line, byte) = e.cursor();
-        let column = e.buffer().native_byte_column(Pos { line, byte }).unwrap();
+        let column = e.buffer().native_byte_column(Pos { line, byte });
         assert_eq!((line + 1, column + 1), case.cursor, "{} cursor", case.name);
         assert_eq!(search(&e), case.register, "{} register", case.name);
     }

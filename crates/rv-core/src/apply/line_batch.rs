@@ -76,7 +76,7 @@ impl Buffer {
         // line-preserving Substitute edit moves no mark, jump or view line.
         let cursor_native = NativePos {
             line: cursor_before.line,
-            column: self.native_byte_column(cursor_before).expect("undo cursor"),
+            column: self.native_byte_column(cursor_before),
         };
         let mut opening_marks = Some(self.marks.clone());
         let mut baseline = self

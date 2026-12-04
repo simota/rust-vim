@@ -133,7 +133,7 @@ fn stopping_before_an_alternate_branch_keeps_its_redo_head_and_reported_sequence
     buffer.move_to_undo_sequence(target.sequence).unwrap();
     assert!(buffer.finish_undo_target(target));
     assert_eq!(buffer.text(), "bcdef");
-    assert_eq!(buffer.undo_position(), 1);
+    assert_eq!(buffer.applied_undo_sequence(), 1);
     assert_eq!(buffer.undo_sequence(), 2);
     buffer.redo().unwrap();
     assert_eq!(buffer.text(), "Zbcdef");

@@ -801,7 +801,7 @@ impl Editor {
         };
         let old_line_count = self.buffer().line_count();
         let operation_start = Pos {
-            byte: self.buffer().native_byte_column(undo_start).unwrap(),
+            byte: self.buffer().native_byte_column(undo_start),
             ..undo_start
         };
         let id = self.windows[self.active_window].buffer;

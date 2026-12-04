@@ -283,25 +283,6 @@ impl Editor {
         }
     }
 
-    /// Run `:make`/`:grep` with its expanded command line: through the
-    /// shell with 'shellpipe' into a temporary file, then read the file with
-    /// 'errorformat' (or 'grepformat') and, without `!`, jump to the first
-    /// entry (Vim's `ex_make()`).
-    pub fn run_quickfix_program(
-        &mut self,
-        grep: bool,
-        command: &std::ffi::OsStr,
-        force: bool,
-        silence: crate::ExSilence,
-    ) -> Result<Vec<Effect>, String> {
-        let program = if grep {
-            QuickfixProgram::Grep
-        } else {
-            QuickfixProgram::Make
-        };
-        self.run_quickfix_tool(program, command, force, silence)
-    }
-
     pub fn run_quickfix_tool(
         &mut self,
         program: QuickfixProgram,
@@ -424,18 +405,6 @@ impl Editor {
             Some(crate::OptionValue::Str(value)) => value.to_string_lossy().into_owned(),
             _ => String::new(),
         }
-    }
-
-    /// Start reading an error list. With `jump` the first entry is shown
-    /// when the list arrives (`:cfile`, `:cbuffer`, `:make`).
-    pub fn read_quickfix(
-        &mut self,
-        source: QuickfixSource,
-        format_option: &str,
-        jump: bool,
-        force: bool,
-    ) -> Result<Vec<Effect>, String> {
-        self.read_quickfix_with_update(source, format_option, jump, force, QuickfixUpdate::Replace)
     }
 
     pub fn read_quickfix_with_update(

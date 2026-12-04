@@ -111,9 +111,10 @@ pub(super) fn has_uppercase_pattern(pattern: &str, magic: bool) -> bool {
     }
     false
 }
-pub fn search_pattern_end(text: &str, start: usize, delimiter: char) -> Option<usize> {
-    search_pattern_end_with_magic(text, start, delimiter, true)
-}
+/// Find the unescaped `delimiter` that ends a pattern starting at byte
+/// `start` of `text`, and return the byte offset just past it (where the rest
+/// of the command begins). `None` when the pattern is not closed. Unlike
+/// [`search_pattern_byte_delimiter`], offsets are UTF-8 bytes of `text`.
 pub fn search_pattern_end_with_magic(
     text: &str,
     start: usize,
@@ -130,7 +131,8 @@ pub fn search_pattern_end_with_magic(
     .map(|at| at + delimiter.len_utf8())
 }
 
-/// Returns the native byte offset of a delimiter tested at each character start.
+/// Returns the native byte offset of the delimiter itself (not past it),
+/// tested at each character start.
 pub fn search_pattern_byte_delimiter(
     text: &rv_core::ByteText,
     delimiter: u8,
@@ -177,15 +179,6 @@ fn native_pattern_units(text: &rv_core::ByteText) -> impl Iterator<Item = (usize
         };
         Some((start, c))
     })
-}
-pub fn normalize_search_pattern(pattern: &str, forward: bool) -> String {
-    if forward {
-        pattern.to_owned()
-    } else {
-        normalize_search_pattern_text(&pattern.into(), false)
-            .as_str()
-            .to_owned()
-    }
 }
 pub fn normalize_search_pattern_text(
     pattern: &rv_core::ByteText,

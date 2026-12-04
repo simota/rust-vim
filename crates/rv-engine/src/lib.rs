@@ -24,9 +24,7 @@ pub use mapping::{
 };
 pub use rv_core::{ByteText, DiagnosticSeverity, Line, NativeCodepoint, is_composing};
 mod cells;
-pub use cells::{
-    Ambiwidth, TextCells, TextMetrics, native_cursor_uncertain, native_unprintable, text_cells,
-};
+pub use cells::{Ambiwidth, TextCells, TextMetrics, native_cursor_uncertain, native_unprintable};
 use rv_core::{Buffer, Pos};
 pub use rv_regex::HighlightMap;
 mod block_put;
@@ -111,9 +109,8 @@ pub use search_highlights::{
 pub use syntax_highlights::SyntaxRequest;
 mod search_pattern;
 pub use search_pattern::{
-    normalize_search_pattern, normalize_search_pattern_text,
-    normalize_search_pattern_text_with_magic, replacement_byte_delimiter,
-    search_pattern_byte_delimiter, search_pattern_end, search_pattern_end_with_magic,
+    normalize_search_pattern_text, normalize_search_pattern_text_with_magic,
+    replacement_byte_delimiter, search_pattern_byte_delimiter, search_pattern_end_with_magic,
 };
 mod special_register;
 pub use register::{Register, RegisterKind};

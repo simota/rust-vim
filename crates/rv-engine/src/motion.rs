@@ -57,7 +57,7 @@ impl Editor {
         let column = if text.len_bytes() == 0 && self.mode() != crate::Mode::Insert {
             0
         } else {
-            buffer.native_byte_column(pos)? + 1
+            buffer.native_byte_column(pos) + 1
         };
         let display = drawn_column.unwrap_or_else(|| {
             let metrics = self.presentation_text_metrics();

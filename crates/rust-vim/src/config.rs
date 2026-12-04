@@ -353,6 +353,9 @@ pub(crate) fn open_config(path: &Path) -> Result<Option<ConfigSource>, IoError> 
 }
 
 /// 設定ファイルがない場合だけNoneとし、他のI/Oエラーは呼出側へ返す。
+///
+/// 継続行（`\`）は常に連結し、途中の`cpoptions`の`C`は反映しない。起動時の
+/// 読込は`Startup::from_config`が論理行ごとに現在の`cpoptions`で判断する。
 pub fn read_config(path: &Path) -> Result<Option<Vec<ConfigEntry>>, IoError> {
     Ok(open_config(path)?
         .map(|mut source| std::iter::from_fn(|| source.next_entry(true)).collect()))
