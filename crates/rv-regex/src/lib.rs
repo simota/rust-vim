@@ -815,7 +815,7 @@ impl Regex {
         start: usize,
         visual: Option<RangeInclusive<usize>>,
     ) -> Result<Option<Match>, Error> {
-        self.find_with_final_newline(snapshot, start, visual, true)
+        self.find_with_final_newline(snapshot, start, visual, true, None)
     }
     fn result(
         &self,
@@ -851,7 +851,23 @@ impl Regex {
         start: usize,
         visual: Option<RangeInclusive<usize>>,
     ) -> Result<Option<Match>, Error> {
-        self.find_with_final_newline(snapshot, start, visual, false)
+        self.find_with_final_newline(snapshot, start, visual, false, None)
+    }
+    /// `find`と同じ一致を返すが、照合開始位置(`Match::consumed`の先頭)が
+    /// `limit`を超える一致は探さずに`None`とする。
+    pub fn find_limited(
+        &self,
+        snapshot: &Snapshot,
+        start: usize,
+        visual: Option<RangeInclusive<usize>>,
+        limit: usize,
+    ) -> Result<Option<Match>, Error> {
+        if start > limit {
+            return Ok(None);
+        }
+        Ok(self
+            .find_with_final_newline(snapshot, start, visual, false, Some(limit))?
+            .filter(|found| found.consumed.start <= limit))
     }
     fn find_with_final_newline(
         &self,
@@ -859,6 +875,7 @@ impl Regex {
         start: usize,
         visual: Option<RangeInclusive<usize>>,
         final_newline: bool,
+        limit: Option<usize>,
     ) -> Result<Option<Match>, Error> {
         let Some((chunk, offset)) = snapshot.chunk_at_byte(start) else {
             return Err(Error::Search("検索位置が範囲外です".into()));
@@ -884,7 +901,7 @@ impl Regex {
             .as_ref()
             .filter(|literal| literal.ignore_case || snapshot.has_raw_bytes())
         {
-            return Ok(literal.find(snapshot, start));
+            return Ok(literal.find(snapshot, start, limit));
         }
         match &self.engine {
             Engine::Linear {
@@ -900,7 +917,16 @@ impl Regex {
                         start,
                         final_newline,
                     ))
-                    .range(start..snapshot.len_bytes() + usize::from(final_newline));
+                    .range(
+                        start..match limit.filter(|_| !self.multiline) {
+                            // A single-line match starting by `limit` ends by
+                            // the newline that follows it.
+                            Some(limit) => {
+                                (limit + 1).min(snapshot.len_bytes() + usize::from(final_newline))
+                            }
+                            None => snapshot.len_bytes() + usize::from(final_newline),
+                        },
+                    );
                     let mut captures = prefilter.create_captures();
                     prefilter.captures(input, &mut captures);
                     let Some(found) = captures.get_match() else {
@@ -915,11 +941,13 @@ impl Regex {
                 } else {
                     start
                 };
-                Ok(matcher.find(snapshot, start, final_newline).map(|slots| {
-                    self.result(matcher.group(&slots, None).expect("whole match"), |name| {
-                        matcher.group(&slots, Some(name))
-                    })
-                }))
+                Ok(matcher
+                    .find_limited(snapshot, start, final_newline, limit)
+                    .map(|slots| {
+                        self.result(matcher.group(&slots, None).expect("whole match"), |name| {
+                            matcher.group(&slots, Some(name))
+                        })
+                    }))
             }
             Engine::Backtracking { regex, coordinator } => {
                 if self.string_mode {
@@ -938,6 +966,10 @@ impl Regex {
                 }
                 let mut offset = 0;
                 for row in 0..snapshot.line_count() {
+                    // Each row reports only matches that start in it.
+                    if limit.is_some_and(|limit| offset > limit) {
+                        return Ok(None);
+                    }
                     let mut text = snapshot.line(row).expect("snapshot line");
                     let next = offset + text.len();
                     if text.ends_with('\n') {

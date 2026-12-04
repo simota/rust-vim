@@ -98,36 +98,29 @@ impl Editor {
                 .unwrap()
                 .saturating_sub(1)
         };
-        let mut changed = false;
+        let mut replacements = Vec::new();
         for row in first.line..=last.line {
-            let start = self
-                .buffer()
-                .pos_to_byte(Pos { line: row, byte: 0 })
-                .unwrap();
-            let len = self.buffer().line_content(row).unwrap().len_bytes();
+            let old = self.buffer().line_text(row).unwrap();
+            let len = old.len();
             let begin = if row == first.line { first.byte } else { 0 };
             let end = if row == last.line { last.byte } else { len };
-            let old = self.buffer().byte_text(start..start + len);
             let converted = crate::substitute::operator_case_text(&old.slice(begin..end), op);
             let mut text = old.slice(0..begin);
             text.push_text(&converted);
             text.push_text(&old.slice(end..len));
             if text != old {
-                changed = true;
-                self.with_context_marks(|buffer| {
-                    buffer.apply(Transaction {
-                        edits: vec![Edit {
-                            range: start..start + len,
-                            text,
-                        }],
-                        mark_policy: MarkPolicy::Substitute,
-                        undo_save: UndoSave::Continue,
-                        cursor_before: cursor,
-                        cursor_after: cursor,
-                    })
+                replacements.push(rv_core::LineReplacement {
+                    line: row,
+                    text,
+                    cursor_after: cursor,
                 });
             }
         }
+        // Rows are converted independently, so they apply as one batch.
+        let changed = !replacements.is_empty();
+        self.with_context_marks(|buffer| {
+            buffer.apply_line_replacements(replacements, UndoSave::Continue, cursor)
+        });
         let native_first = self.buffer().native_byte_column(first).unwrap();
         let id = self.windows[self.active_window].buffer;
         self.buffers[id].set_native_operation_marks(

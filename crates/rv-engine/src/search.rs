@@ -1030,144 +1030,209 @@ impl Editor {
             } else {
                 1
             };
-            let mut best: Option<SearchCandidate> = None;
-            let mut start = 0;
-            let mut index = 0;
-            let mut positions = SearchPositions {
-                buffer: self.buffer(),
-                line: None,
+            // Matches are visited in buffer order, and a scan begun at a line
+            // start meets exactly the matches a scan from byte 0 meets on that
+            // line and after it. A forward rank-0 match lies on the origin
+            // line or later, so the first window starts there; without one,
+            // the earliest wrap candidate is the first match from the top.
+            // Backward windows grow toward the top until one holds a rank-0
+            // match, which is then also the closest one before the origin.
+            let mut window_line = if outside == 0 && !full_scan_for_test() {
+                position.line
+            } else {
+                0
             };
-            while !cancelled() {
-                let Some(found) = regex
-                    .find(&snapshot, start, visual.clone())
-                    .map_err(|e| e.to_string())?
-                else {
-                    break;
-                };
-                let consumed = positions.at(found.consumed.start).line;
-                let reported = positions.at(found.range.start);
-                let captured_end = found.groups[0].as_ref().expect("whole capture").end;
-                let mut end_pos = positions.at(captured_end);
-                // Native reports an oversized literal end as a column on the
-                // matched line, even if that column is beyond its physical EOL.
-                end_pos.byte += found.range.end - captured_end;
-                let target = if self.search_offset.end && !preview && !found.range.is_empty() {
-                    if captured_end < found.range.end {
-                        Pos {
-                            line: end_pos.line,
-                            byte: end_pos.byte - 1,
-                        }
-                    } else {
-                        let (chunk, offset) = snapshot
-                            .chunk_at_byte(captured_end - 1)
-                            .expect("match end chunk");
-                        let mut at = captured_end - 1 - offset;
-                        while !chunk.is_char_boundary(at) {
-                            at -= 1;
-                        }
-                        positions.at(offset + at)
-                    }
-                } else {
-                    reported
-                };
-                if !forward
+            let best = loop {
+                let mut best: Option<SearchCandidate> = None;
+                let wrap_scan = forward
                     && outside == 0
-                    && consumed > position.line
-                    && best.as_ref().is_some_and(|(rank, _, _, _)| rank.0 == 0)
-                {
-                    break;
-                }
-                let mut compared = reported;
-                if forward && compared.byte == positions.length(reported.line) && compared.byte > 0
-                {
-                    compared.byte -= 1;
-                }
-                if forward
-                    && compared.line == position.line
-                    && compared.byte > position.byte
-                    && compared.byte < cluster_end
-                {
-                    compared.byte = position.byte;
-                }
-                let compare = if self.search_offset.end {
-                    (end_pos.line as i128, end_pos.byte as i128 - 1)
+                    && window_line == 0
+                    && position.line > 0
+                    && !full_scan_for_test();
+                let mut start = if window_line == 0 {
+                    0
                 } else {
-                    (compared.line as i128, compared.byte as i128)
+                    self.buffer()
+                        .pos_to_byte(Pos {
+                            line: window_line,
+                            byte: 0,
+                        })
+                        .expect("search window line")
                 };
-                let after = compare
-                    >= (
-                        position.line as i128,
-                        position.byte as i128 + start_width as i128,
-                    );
-                let before = if self.search_offset.end {
-                    compare < (position.line as i128, position.byte as i128)
-                } else {
-                    (reported.line, reported.byte) < (position.line, position.byte)
+                // A partial backward window and the wrap scan only use
+                // matches that start on or before the origin line.
+                let limit = (wrap_scan || (!forward && window_line > 0)).then(|| {
+                    self.buffer()
+                        .pos_to_byte(Pos {
+                            line: position.line + 1,
+                            byte: 0,
+                        })
+                        .map_or(snapshot.len_bytes(), |next| next - 1)
+                });
+                let mut index = 0;
+                let mut positions = SearchPositions {
+                    buffer: self.buffer(),
+                    line: None,
                 };
-                let rank = if outside != 0 {
-                    if (forward && outside < 0) || (!forward && outside > 0) {
-                        Some((
-                            0,
-                            if forward { consumed } else { total - consumed },
-                            if forward { index } else { usize::MAX - index },
-                        ))
-                    } else if wrap {
-                        Some((
-                            1,
-                            if forward { consumed } else { total - consumed },
-                            if forward { index } else { usize::MAX - index },
-                        ))
+                while !cancelled() {
+                    let found = match limit {
+                        Some(limit) => regex.find_limited(&snapshot, start, visual.clone(), limit),
+                        None => regex.find(&snapshot, start, visual.clone()),
+                    };
+                    let Some(found) = found.map_err(|e| e.to_string())? else {
+                        break;
+                    };
+                    let consumed = positions.at(found.consumed.start).line;
+                    let reported = positions.at(found.range.start);
+                    let captured_end = found.groups[0].as_ref().expect("whole capture").end;
+                    let mut end_pos = positions.at(captured_end);
+                    // Native reports an oversized literal end as a column on the
+                    // matched line, even if that column is beyond its physical EOL.
+                    end_pos.byte += found.range.end - captured_end;
+                    let target = if self.search_offset.end && !preview && !found.range.is_empty() {
+                        if captured_end < found.range.end {
+                            Pos {
+                                line: end_pos.line,
+                                byte: end_pos.byte - 1,
+                            }
+                        } else {
+                            let (chunk, offset) = snapshot
+                                .chunk_at_byte(captured_end - 1)
+                                .expect("match end chunk");
+                            let mut at = captured_end - 1 - offset;
+                            while !chunk.is_char_boundary(at) {
+                                at -= 1;
+                            }
+                            positions.at(offset + at)
+                        }
+                    } else {
+                        reported
+                    };
+                    if !forward
+                        && outside == 0
+                        && consumed > position.line
+                        && best.as_ref().is_some_and(|(rank, _, _, _)| rank.0 == 0)
+                    {
+                        break;
+                    }
+                    // Past the origin only wrap candidates remain. They matter
+                    // only when no window has a rank-0 match, and then the
+                    // final window from the top collects them.
+                    if !forward && window_line > 0 && consumed > position.line {
+                        break;
+                    }
+                    let mut compared = reported;
+                    if forward
+                        && compared.byte == positions.length(reported.line)
+                        && compared.byte > 0
+                    {
+                        compared.byte -= 1;
+                    }
+                    if forward
+                        && compared.line == position.line
+                        && compared.byte > position.byte
+                        && compared.byte < cluster_end
+                    {
+                        compared.byte = position.byte;
+                    }
+                    let compare = if self.search_offset.end {
+                        (end_pos.line as i128, end_pos.byte as i128 - 1)
+                    } else {
+                        (compared.line as i128, compared.byte as i128)
+                    };
+                    let after = compare
+                        >= (
+                            position.line as i128,
+                            position.byte as i128 + start_width as i128,
+                        );
+                    let before = if self.search_offset.end {
+                        compare < (position.line as i128, position.byte as i128)
+                    } else {
+                        (reported.line, reported.byte) < (position.line, position.byte)
+                    };
+                    let rank = if outside != 0 {
+                        if (forward && outside < 0) || (!forward && outside > 0) {
+                            Some((
+                                0,
+                                if forward { consumed } else { total - consumed },
+                                if forward { index } else { usize::MAX - index },
+                            ))
+                        } else if wrap {
+                            Some((
+                                1,
+                                if forward { consumed } else { total - consumed },
+                                if forward { index } else { usize::MAX - index },
+                            ))
+                        } else {
+                            None
+                        }
+                    } else if forward {
+                        if consumed == position.line && after {
+                            Some((0, 0, index))
+                        } else if consumed > position.line {
+                            Some((0, consumed - position.line, index))
+                        } else if wrap {
+                            Some((1, consumed, index))
+                        } else {
+                            None
+                        }
+                    } else if consumed <= position.line && before {
+                        Some((0, position.line - consumed, usize::MAX - index))
+                    } else if wrap && consumed >= position.line {
+                        Some((1, total - consumed, usize::MAX - index))
                     } else {
                         None
+                    };
+                    if let Some(rank) = rank
+                        && best
+                            .as_ref()
+                            .is_none_or(|(previous, _, _, _)| rank < *previous)
+                    {
+                        best = Some((
+                            rank,
+                            target,
+                            found.groups[0].clone().expect("whole capture"),
+                            end_pos,
+                        ));
                     }
-                } else if forward {
-                    if consumed == position.line && after {
-                        Some((0, 0, index))
-                    } else if consumed > position.line {
-                        Some((0, consumed - position.line, index))
-                    } else if wrap {
-                        Some((1, consumed, index))
-                    } else {
-                        None
+                    if forward && best.as_ref().is_some_and(|(rank, _, _, _)| rank.0 == 0) {
+                        break;
                     }
-                } else if consumed <= position.line && before {
-                    Some((0, position.line - consumed, usize::MAX - index))
-                } else if wrap && consumed >= position.line {
-                    Some((1, total - consumed, usize::MAX - index))
+                    // The earlier window found no rank-0 match, so the first
+                    // candidate from the top has the smallest wrap rank.
+                    if wrap_scan && best.is_some() {
+                        break;
+                    }
+                    index += 1;
+                    let single_line = reported.line == consumed && end_pos.line == consumed;
+                    let Some(next) = self.next_search_match_start(
+                        &found,
+                        &snapshot,
+                        consumed,
+                        single_line,
+                        skip_overlapping_matches,
+                    ) else {
+                        break;
+                    };
+                    start = next;
+                }
+                if cancelled() {
+                    return Err("検索を取り消しました".into());
+                }
+                if window_line == 0 || best.as_ref().is_some_and(|(rank, _, _, _)| rank.0 == 0) {
+                    break best;
+                }
+                window_line = if forward {
+                    // Without wrapscan, nothing before the origin line ranks.
+                    if !wrap {
+                        break None;
+                    }
+                    0
                 } else {
-                    None
+                    let distance = (position.line - window_line).max(1) * 2;
+                    position.line.saturating_sub(distance)
                 };
-                if let Some(rank) = rank
-                    && best
-                        .as_ref()
-                        .is_none_or(|(previous, _, _, _)| rank < *previous)
-                {
-                    best = Some((
-                        rank,
-                        target,
-                        found.groups[0].clone().expect("whole capture"),
-                        end_pos,
-                    ));
-                }
-                if forward && best.as_ref().is_some_and(|(rank, _, _, _)| rank.0 == 0) {
-                    break;
-                }
-                index += 1;
-                let single_line = reported.line == consumed && end_pos.line == consumed;
-                let Some(next) = self.next_search_match_start(
-                    &found,
-                    &snapshot,
-                    consumed,
-                    single_line,
-                    skip_overlapping_matches,
-                ) else {
-                    break;
-                };
-                start = next;
-            }
-            if cancelled() {
-                return Err("検索を取り消しました".into());
-            }
+            };
             let (rank, next, range, end) = best.ok_or(SearchFailure::NotFound)?;
             selected = range;
             selected_end = end;
@@ -1195,6 +1260,22 @@ impl Editor {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    static FULL_SCAN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+/// Tests compare the windowed scan against one scan from the buffer start.
+fn full_scan_for_test() -> bool {
+    #[cfg(test)]
+    {
+        FULL_SCAN.with(std::cell::Cell::get)
+    }
+    #[cfg(not(test))]
+    {
+        false
+    }
+}
+
 impl SearchMatch {
     fn wrap_for_count(&self, origin: Pos, forward: bool) -> bool {
         let origin = (origin.line, origin.byte);
@@ -1203,6 +1284,111 @@ impl SearchMatch {
             found < origin
         } else {
             found > origin
+        }
+    }
+}
+
+#[cfg(test)]
+mod window_tests {
+    use super::FULL_SCAN;
+    use crate::{Editor, Event, Key, OptionValue};
+
+    fn run(
+        text: &str,
+        cursor: (usize, usize),
+        wrap: bool,
+        cpo_c: bool,
+        keys: &str,
+        full: bool,
+    ) -> String {
+        FULL_SCAN.with(|flag| flag.set(full));
+        let mut e = Editor::with_text(text.into());
+        e.set_option("ws", OptionValue::Bool(wrap)).unwrap();
+        if !cpo_c {
+            e.set_option("cpo", OptionValue::Str("aABeFs".into()))
+                .unwrap();
+        }
+        e.set_cursor(rv_core::Pos {
+            line: cursor.0,
+            byte: cursor.1,
+        });
+        for c in keys.chars() {
+            e.handle(Event::Key(match c {
+                '\r' => Key::Enter,
+                c => Key::Char(c),
+            }));
+        }
+        FULL_SCAN.with(|flag| flag.set(false));
+        format!("{:?} {:?}", e.cursor(), e.message())
+    }
+
+    #[test]
+    fn windowed_search_matches_a_scan_from_the_top() {
+        let lines = [
+            "",
+            "a",
+            "ab",
+            "b a",
+            "ba ab",
+            "aab\tb",
+            "あa",
+            "a\u{301}b",
+            "bbb",
+            "a b a b",
+        ];
+        let patterns = [
+            "a",
+            "ab",
+            "\\<a",
+            "b$",
+            "^a",
+            "a\\nb",
+            "\\n",
+            "a\\zsb",
+            "\\(a\\|b\\)\\{2}",
+            "x",
+            ".",
+            "\\_s",
+            "b\\_.*a",
+            "\\%V",
+            "$",
+            "^",
+            "a\\ze ",
+        ];
+        let offsets = ["", "/e", "/e-1", "/s+1", "/b-2", "/+1", "/-1", "/e+3"];
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut next = |limit: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % limit as u64) as usize
+        };
+        for _ in 0..3000 {
+            let count = 1 + next(12);
+            let text: Vec<&str> = (0..count).map(|_| lines[next(lines.len())]).collect();
+            let line = next(count);
+            let byte = text[line]
+                .char_indices()
+                .map(|(at, _)| at)
+                .nth(next(text[line].chars().count().max(1)))
+                .unwrap_or(0);
+            let pattern = patterns[next(patterns.len())];
+            let offset = offsets[next(offsets.len())];
+            let direction = if next(2) == 0 { '/' } else { '?' };
+            let repeat = ["", "n", "N", "2n", "3N"][next(5)];
+            let prefix = ["", "2", "3"][next(3)];
+            let keys = format!(
+                "{prefix}{direction}{pattern}{}\r{repeat}",
+                offset.replace('/', &direction.to_string())
+            );
+            let text = text.join("\n");
+            let wrap = next(4) > 0;
+            let cpo_c = next(3) > 0;
+            assert_eq!(
+                run(&text, (line, byte), wrap, cpo_c, &keys, false),
+                run(&text, (line, byte), wrap, cpo_c, &keys, true),
+                "{text:?} {line}:{byte} {keys:?} wrap={wrap} cpo_c={cpo_c}"
+            );
         }
     }
 }

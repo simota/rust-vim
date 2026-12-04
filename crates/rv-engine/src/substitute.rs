@@ -1031,7 +1031,7 @@ impl Editor {
     pub(super) fn apply_substitute_plan(
         &mut self,
         lines: std::ops::Range<usize>,
-        planned: Vec<(usize, ByteText)>,
+        mut planned: Vec<(usize, ByteText)>,
         matches: usize,
         options: &SubstituteOptions,
     ) {
@@ -1042,6 +1042,26 @@ impl Editor {
         let substituted_lines = planned.len();
         let mut added = 0;
         let mut last = lines.start;
+        if planned
+            .iter()
+            .all(|(_, text)| !text.as_str().contains('\n'))
+        {
+            // Without inserted lines, each row keeps its number, and the rows
+            // become one batch equal to a transaction per row.
+            last = planned.last().expect("substituted line").0;
+            let replacements = planned
+                .into_iter()
+                .map(|(line, text)| rv_core::LineReplacement {
+                    line,
+                    text,
+                    cursor_after: Pos { line, byte: 0 },
+                })
+                .collect();
+            self.with_context_marks(|buffer| {
+                buffer.apply_line_replacements(replacements, UndoSave::Save, before)
+            });
+            planned = Vec::new();
+        }
         for (line, text) in planned {
             let line = line + added;
             let start = self
@@ -1168,6 +1188,11 @@ fn convert_case_text(text: &ByteText, convert: impl Fn(char) -> char, sharp_s: b
         (u32::from(first), 1)
     }
     fn composing_width(bytes: &[u8], at: usize) -> usize {
+        // No ASCII character is composing (the table starts above 0x7f), so
+        // an ASCII byte followed by ASCII or the end stands alone.
+        if bytes[at].is_ascii() && bytes.get(at + 1).is_none_or(u8::is_ascii) {
+            return 1;
+        }
         let mut width = scalar(bytes, at).1;
         while at + width < bytes.len() {
             let (next, length) = scalar(bytes, at + width);

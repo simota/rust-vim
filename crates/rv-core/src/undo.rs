@@ -47,14 +47,14 @@ pub struct HistoryTarget {
     resume_before: Option<usize>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(super) struct LineChange {
     pub at: usize,
     pub before: usize,
     pub after: usize,
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Node {
     parent: usize,
     selected: Option<usize>,
@@ -78,6 +78,7 @@ struct Node {
     empty_after: bool,
 }
 
+#[derive(Debug)]
 pub(super) struct UndoTree {
     nodes: Vec<Node>,
     current: usize,

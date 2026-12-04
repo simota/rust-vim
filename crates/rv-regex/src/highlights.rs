@@ -134,7 +134,8 @@ impl Regex {
             if cancelled() {
                 return Ok(None);
             }
-            let found = self.find_with_final_newline(snapshot, start, visual.clone(), true)?;
+            let found =
+                self.find_with_final_newline(snapshot, start, visual.clone(), true, None)?;
             if cancelled() {
                 return Ok(None);
             }

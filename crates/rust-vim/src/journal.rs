@@ -43,10 +43,21 @@ fn number(bytes: &mut Vec<u8>, value: u64) {
 }
 
 fn write_frame(file: &mut File, bytes: &[u8]) -> io::Result<()> {
-    file.write_all(&(bytes.len() as u64).to_le_bytes())?;
-    file.write_all(&hash_bytes(HASH_START, bytes).to_le_bytes())?;
-    file.write_all(bytes)
+    let mut frame = Vec::with_capacity(16 + bytes.len());
+    push_frame(&mut frame, bytes);
+    file.write_all(&frame)
 }
+
+/// Appends one frame (length, hash, bytes) to `out`.
+fn push_frame(out: &mut Vec<u8>, bytes: &[u8]) {
+    out.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
+    out.extend_from_slice(&hash_bytes(HASH_START, bytes).to_le_bytes());
+    out.extend_from_slice(bytes);
+}
+
+/// Notice frames are written in pieces of about this many bytes, so that a
+/// bulk edit costs a few writes instead of several per changed line.
+const FRAME_BATCH_BYTES: usize = 1 << 20;
 
 fn encode_notice(entry: JournalNotice) -> Vec<u8> {
     let notice = entry.notice;
@@ -171,18 +182,36 @@ impl Journals {
             }
         };
         entry.synced = false;
-        for notice in notices {
-            if entry.write_failed || notice.notice.version_before != entry.version {
+        // Frames go out in order; `entry.version` advances once the frames up
+        // to that version have been written.
+        let mut pending = Vec::new();
+        let mut version = entry.version;
+        let mut notices = notices.into_iter().peekable();
+        let flush = |entry: &mut Entry, pending: &mut Vec<u8>, version| {
+            if let Err(error) = entry.file.write_all(pending) {
+                entry.write_failed = true;
+                return Err(error);
+            }
+            pending.clear();
+            entry.version = version;
+            Ok(())
+        };
+        while let Some(notice) = notices.next() {
+            if entry.write_failed || notice.notice.version_before != version {
+                // The notices before this one are still written, as when
+                // each frame was written on its own.
+                if !entry.write_failed && !pending.is_empty() {
+                    flush(entry, &mut pending, version)?;
+                }
                 return Err(io::Error::other(
                     "編集ジャーナルの変更番号が連続していません",
                 ));
             }
-            let version = notice.notice.version_after;
-            if let Err(error) = write_frame(&mut entry.file, &encode_notice(notice)) {
-                entry.write_failed = true;
-                return Err(error);
+            version = notice.notice.version_after;
+            push_frame(&mut pending, &encode_notice(notice));
+            if pending.len() >= FRAME_BATCH_BYTES || notices.peek().is_none() {
+                flush(entry, &mut pending, version)?;
             }
-            entry.version = version;
         }
         entry.file.sync_data()?;
         entry.synced = true;

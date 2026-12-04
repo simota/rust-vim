@@ -1,6 +1,6 @@
 //! テキストの所有と変更通知。ropeyの型はこのcrateの外に公開しない。
 mod apply;
-pub use apply::Unrecorded;
+pub use apply::{LineReplacement, Unrecorded};
 mod character;
 mod composing;
 pub use character::word_class;
@@ -331,7 +331,7 @@ impl Snapshot {
 }
 
 pub struct Buffer {
-    global_lines: BTreeSet<usize>,
+    global_lines: global_lines::GlobalLines,
     line_views: std::sync::OnceLock<BTreeMap<usize, line::BoundaryLine>>,
     visual_linewise: bool,
     raw: Arc<BTreeSet<usize>>,
@@ -600,7 +600,7 @@ impl Buffer {
         let text = text.into();
         assert!(!empty || text.is_empty(), "empty buffer contains text");
         Self {
-            global_lines: BTreeSet::new(),
+            global_lines: Default::default(),
             line_views: std::sync::OnceLock::new(),
             visual_linewise: false,
             c1_controls: Arc::new(text.c1_controls()),

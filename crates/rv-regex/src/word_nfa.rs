@@ -27,6 +27,8 @@ struct Run {
     final_newline: bool,
     anchored: bool,
     end: Option<usize>,
+    /// 照合を始める位置の上限。超えた位置では新しい照合を始めない。
+    seed_limit: Option<usize>,
     bindings: Bindings,
 }
 struct Runtime<'a> {
@@ -1073,6 +1075,7 @@ impl WordNfa {
                 final_newline: false,
                 anchored: !behind,
                 end: behind.then_some(pending.at),
+                seed_limit: None,
                 bindings,
             },
             runtime,
@@ -1366,11 +1369,13 @@ impl WordNfa {
         }
         Ok(())
     }
-    pub fn find(
+    /// 最左の一致を探す。`seed_limit`より後ろでは照合を始めない。
+    pub fn find_limited(
         &self,
         snapshot: &Snapshot,
         start: usize,
         final_newline: bool,
+        seed_limit: Option<usize>,
     ) -> Option<Vec<Option<usize>>> {
         self.run(
             Run {
@@ -1378,6 +1383,7 @@ impl WordNfa {
                 final_newline,
                 anchored: false,
                 end: None,
+                seed_limit,
                 bindings: Bindings::new(),
             },
             &mut Runtime {
@@ -1406,6 +1412,7 @@ impl WordNfa {
                 final_newline: false,
                 anchored: false,
                 end: None,
+                seed_limit: None,
                 bindings: Bindings::new(),
             },
             &mut Runtime {
@@ -1591,9 +1598,10 @@ impl WordNfa {
                     self.closure(&mut next, thread, &after, &step, runtime)?;
                 }
             }
+            let seeding = run.seed_limit.is_none_or(|limit| after.at <= limit);
             if byte.is_none()
                 || run.end.is_some_and(|end| context.at >= end)
-                || (found.is_some() && next.threads.is_empty())
+                || ((found.is_some() || !seeding) && next.threads.is_empty())
             {
                 return Ok(found);
             }
@@ -1602,6 +1610,7 @@ impl WordNfa {
             }
             if found.is_none()
                 && !run.anchored
+                && seeding
                 && after.at == step.next_start
                 && self.accepts_start(&after, &next, line_start)
             {
