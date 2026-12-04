@@ -31,10 +31,11 @@ impl LiteralSearch {
         })
     }
 
-    pub fn find(&self, snapshot: &Snapshot, start: usize) -> Option<Match> {
+    /// `limit`より後ろから始まる一致は探さない。
+    pub fn find(&self, snapshot: &Snapshot, start: usize, limit: Option<usize>) -> Option<Match> {
         let first = self.characters[0];
         let mut at = start;
-        while at < snapshot.len_bytes() {
+        while at < snapshot.len_bytes() && limit.is_none_or(|limit| at <= limit) {
             let (c, width) = if first.is_ascii() {
                 scalar(snapshot, at)
             } else {

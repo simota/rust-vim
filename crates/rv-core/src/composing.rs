@@ -303,6 +303,11 @@ pub fn is_composing(character: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Case conversion treats ASCII bytes as standalone characters.
+    #[test]
+    fn no_ascii_character_is_composing() {
+        assert!((0..0x80u8).all(|byte| !is_composing(char::from(byte))));
+    }
     #[test]
     fn composing_intervals_are_sorted_disjoint_and_have_exact_edges() {
         assert_eq!(COMPOSING.len(), 290);

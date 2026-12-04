@@ -119,6 +119,20 @@ impl Buffer {
             mapped: None,
         })
     }
+    /// A line's content without its LF, located once; the same text as
+    /// `byte_text` over the line's byte range.
+    pub fn line_text(&self, index: usize) -> Option<crate::ByteText> {
+        let line = self.unmapped_line(index)?;
+        let end = line.start + line.slice.len_bytes();
+        Some(crate::ByteText {
+            utf8: line.slice.to_string(),
+            raw: self
+                .raw
+                .range(line.start..end)
+                .map(|at| at - line.start)
+                .collect(),
+        })
+    }
     pub fn line_content(&self, index: usize) -> Option<Line<'_>> {
         let mut line = self.unmapped_line(index)?;
         if !self.raw.is_empty() || !self.c1_controls.is_empty() {
