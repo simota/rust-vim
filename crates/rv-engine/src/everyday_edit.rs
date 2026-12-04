@@ -141,12 +141,16 @@ impl Editor {
         let width = self.shift_width();
         let round = self.bool_option("shiftround");
         let amount = amount as usize;
+        let mut replacements = Vec::new();
+        let tabstop = self.tab_width();
+        let expandtab = self.bool_option("expandtab");
         for line in first..=last {
-            let text = self.line_string(line);
-            if text.is_empty() {
+            let content = self.buffer().line_text(line).expect("shifted line");
+            if content.is_empty() {
                 continue;
             }
-            let count = indent_width(&text, self.tab_width());
+            let text = content.as_str();
+            let count = indent_width(text, tabstop);
             let new = if round {
                 let mut steps = count / width;
                 let mut amount = amount;
@@ -164,8 +168,25 @@ impl Editor {
             } else {
                 count + width * amount
             };
-            self.set_line_indent(line, new);
+            // set_line_indent() on each row, read from one copy of the line.
+            let old = indent_bytes(text);
+            let indent = indent_string(new, tabstop, expandtab);
+            if text[..old] == indent {
+                continue;
+            }
+            let mut replaced = rv_core::ByteText::from(indent);
+            replaced.push_text(&content.slice(old..content.len()));
+            replacements.push(rv_core::LineReplacement {
+                line,
+                text: replaced,
+                cursor_after: cursor,
+            });
         }
+        // Each row's new indent depends only on that row, so the rows apply as
+        // one batch equal to set_line_indent() on each.
+        self.with_context_marks(|buffer| {
+            buffer.apply_line_replacements(replacements, rv_core::UndoSave::Continue, cursor)
+        });
         let id = self.windows[self.active_window].buffer;
         // b_op_end.col is STRLEN() - 1: the last byte of the line, which is
         // inside a multibyte character.
