@@ -1,4 +1,4 @@
-name: Nightly performance
+name: Performance measurement
 on:
   workflow_dispatch:
 jobs:

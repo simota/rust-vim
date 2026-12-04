@@ -2,11 +2,17 @@
 
 ## GitHub Actions
 
-The `CI` workflow runs the `build` job on pull requests, pushes to `master`,
-and manual dispatch. It installs Rust 1.92.0 on Ubuntu and runs
-`cargo build --workspace --all-features --locked`. A green job confirms that
-this build succeeded. Fuzzing and performance measurements each have their
-own manually dispatched workflow.
+The `CI` workflow (`.github/workflows/ci.yml`) runs the `build` job on pull
+requests, pushes to `main`, and manual dispatch. It installs Rust 1.92.0 on
+Ubuntu, runs `scripts/check-project-invariants.py`, and runs
+`cargo build --workspace --all-features --locked`. A green job confirms only
+that these two steps succeeded: formatting, Clippy, Rust tests, and the Vim
+comparisons run only in the local verification below.
+
+Parser fuzzing (`Parser fuzzing`, `.github/workflows/fuzz.yml`) and
+performance measurement (`Performance measurement`,
+`.github/workflows/performance.yml`) run only when dispatched manually. Their
+nightly schedules were removed in `a73ee4a`.
 
 ## Full local verification
 

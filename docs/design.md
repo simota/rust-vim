@@ -970,7 +970,7 @@ Differential test expectations depend on the reference Vim, so pin the version i
 
 Differential tests against Vim itself make the final compatibility determination, because manually written expectations can incorporate their authors' assumptions. The other layers make that determination faster and more robust.
 
-| Layer | Scope | Tools | When it runs |
+| Layer | Scope | Tools | Intended cadence |
 | --- | --- | --- | --- |
 | Unit | Motions, parsers, and word classification | `cargo test` | Every commit |
 | Golden | Key sequences and editing results, plus fixed observations of terminal and save behavior | Dedicated DSL, PTY and file checks | Every commit |
@@ -981,9 +981,11 @@ Differential tests against Vim itself make the final compatibility determination
 | Performance | Metrics from the success criteria | `criterion` | Nightly |
 | Fault injection | Data integrity during saves | Dedicated harness | Nightly |
 
-Parser fuzzing runs in the `fuzz/` workspace, separately from normal builds. With nightly-2026-11-06 and cargo-fuzz0.13.2, `scripts/fuzz.py` runs each regex AST and Ex target for at least 1800 seconds. Use ASan and the cargo-fuzz default debug assertions and overflow checks. Syntax errors are normal returns, while panics, sanitizer errors, and invariant violations such as depth or capture-count violations are failures. Target UTF-8 strings accepted by the API and record a maximum input of 16 KiB, 10 seconds per input, and an RSS limit of 1024 MiB. The regex target passes the same input to both buffer and string parsers and verifies the capture limit of 9 and AST depth of 128 in both.
+The cadence column is the design target, not what hosted CI currently runs. Since `a73ee4a`, GitHub Actions builds the workspace on every pull request and push to `main`, the unit, golden, property, differential, rendering, and fault-injection layers run in the local verification `sh scripts/ci.sh`, and fuzzing and performance run through `scripts/fuzz.py` and `scripts/bench.sh`, locally or in their manually dispatched workflows without a schedule. [ci.md](ci.md) is the source for what runs where.
 
-Keep the initial seeds tracked and avoid deleting or minimizing the corpus in the runner. Preserve the runtime corpus updated by libFuzzer and failure artifacts with results. The runner records source, target, and lock hashes, tool versions, conditions, exit codes, and libFuzzer's own execution time in seconds and run count in JSON, distinguishing a short fixed-input reproduction from a 30-minute run. Nightly CI runs the 2 targets in separate jobs and saves corpus, log, and result as artifacts. Track successful local 30-minute runs separately from confirmed external nightly runs.
+Parser fuzzing runs in the `fuzz/` workspace, separately from normal builds. With nightly-2026-11-06 and cargo-fuzz 0.13.2, `scripts/fuzz.py` runs each regex AST and Ex target for at least 1800 seconds. Use ASan and the cargo-fuzz default debug assertions and overflow checks. Syntax errors are normal returns, while panics, sanitizer errors, and invariant violations such as depth or capture-count violations are failures. Target UTF-8 strings accepted by the API and record a maximum input of 16 KiB, 10 seconds per input, and an RSS limit of 1024 MiB. The regex target passes the same input to both buffer and string parsers and verifies the capture limit of 9 and AST depth of 128 in both.
+
+Keep the initial seeds tracked and avoid deleting or minimizing the corpus in the runner. Preserve the runtime corpus updated by libFuzzer and failure artifacts with results. The runner records source, target, and lock hashes, tool versions, conditions, exit codes, and libFuzzer's own execution time in seconds and run count in JSON, distinguishing a short fixed-input reproduction from a 30-minute run. The `Parser fuzzing` workflow runs the 2 targets in separate jobs and saves corpus, log, and result as artifacts. Track successful local 30-minute runs separately from confirmed hosted runs.
 
 ### Golden tests
 
