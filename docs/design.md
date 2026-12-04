@@ -862,16 +862,16 @@ All extensions live in crates outside the Core. Worker-based parsing and LSP con
 | `rv-regex` | Parsing and execution of Vim patterns | `rv-core`, `regex-cursor`, `fancy-regex` |
 | `rv-engine` | `Editor`, windows and layout, modes, key parsing, motions | `rv-core`, `rv-regex` |
 | `rv-ex` | Ex commands and options | `rv-engine` |
-| `rv-view` | `Frame` construction and line wrapping | `rv-engine`, `unicode-width` |
+| `rv-view` | `Frame` construction and line wrapping | `rv-core`, `rv-engine`, `unicode-width` |
 | `rv-tui` | Terminal I/O and diff output | `rv-view`, `crossterm` |
 | `rv-syntax` | Syntax parsing with tree-sitter | `rv-core`, `tree-sitter` |
 | `rv-lsp` | LSP protocol state | `rv-core`, `lsp-types` |
 | `rv-script` | Lua plugins | `rv-engine`, `mlua` |
-| `rust-vim` | Executable, event loop, and workers | All of the above, `tokio` |
+| `rust-vim` | Executable, event loop, and workers | All of the above |
 
-Only the executable depends on `tokio`. Keeping the libraries synchronous lets them be tested without asynchronous processing.
+Keeping the libraries synchronous lets them be tested without asynchronous processing.
 
-Dependencies go only in the directions shown above and are acyclic. `rv-engine` does not know about `rv-ex` or `rv-script`. It defines only the `ExHandler` and `ScriptHook` traits, and the executable passes implementations when creating `Editor`. `Editor::with_ex_handler` accepts `Rc<dyn ExHandler>` and clones ownership before calling it. Since it neither temporarily removes nor mutably borrows the handler, a synchronous callback can reenter the same Ex entry point. Failures return as `Result`, and the engine displays messages and discards generated input. Rendering is a `rv-view` function that only reads `&Editor`. `Highlights`, `LspMessage`, and `LspRequest` are neutral `rv-core` types, and conversion to and from `lsp-types` happens at the `rv-lsp` boundary.
+`rv-engine` does not know about `rv-ex` or `rv-script`. It defines only the `ExHandler` and `ScriptHook` traits, and the executable passes implementations when creating `Editor`. `Editor::with_ex_handler` accepts `Rc<dyn ExHandler>` and clones ownership before calling it. Since it neither temporarily removes nor mutably borrows the handler, a synchronous callback can reenter the same Ex entry point. Failures return as `Result`, and the engine displays messages and discards generated input. Rendering is a `rv-view` function that only reads `&Editor`. `Highlights`, `LspMessage`, and `LspRequest` are neutral `rv-core` types, and conversion to and from `lsp-types` happens at the `rv-lsp` boundary.
 
 ### Syntax highlighting
 
