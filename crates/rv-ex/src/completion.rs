@@ -1,4 +1,4 @@
-use crate::{BarPolicy, Cursor};
+use crate::{BarPolicy, CommandFlags, Cursor};
 use rv_engine::{ByteText, CommandLineCompletion, Editor, OptionValue};
 
 fn starts_with(name: &str, prefix: &str, ignorecase: bool) -> bool {
@@ -448,20 +448,10 @@ fn complete_impl(
                 text[start..].starts_with([' ', '\t']).then_some(start)
             })
         } else {
-            (matches!(
-                parsed.command.name,
-                "write"
-                    | "wq"
-                    | "edit"
-                    | "read"
-                    | "!"
-                    | "argadd"
-                    | "argedit"
-                    | "args"
-                    | "next"
-                    | "snext"
-            ) || parsed.command.is_buffer_add())
-            .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize)
+            parsed
+                .command
+                .has(CommandFlags::XFILE)
+                .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize)
         };
         let plus_command = file_arguments
             .is_some_and(|at| files::has_plus_command(parsed.command.name, &text[at..]));
