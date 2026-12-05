@@ -82,7 +82,7 @@ mod extra_motion;
 mod half_page;
 mod insert_completion;
 mod insert_keys;
-pub use insert_completion::InsertCompletionMenu;
+pub use insert_completion::{InsertCompletionMenu, InsertCompletionState};
 mod scroll;
 pub use scroll::ZScroll;
 mod normal_case;
@@ -798,6 +798,8 @@ pub struct Editor {
     ctrl_o_keep_cursor: bool,
     ctrl_o_command_done: bool,
     insert_completion: Option<insert_completion::InsertCompletion>,
+    /// The last `Ctrl-N`/`Ctrl-P` found nothing; shown with the mode until the next key.
+    insert_completion_missed: bool,
     /// Replace mode (`R`): the characters each typed key replaced, `None` for appended ones.
     replace_stack: Option<Vec<Option<rv_core::ByteText>>>,
     shift_amount: u32,
@@ -1035,6 +1037,7 @@ impl Default for Editor {
             ctrl_o_keep_cursor: false,
             ctrl_o_command_done: false,
             insert_completion: None,
+            insert_completion_missed: false,
             replace_stack: None,
             shift_amount: 1,
             search_input: None,

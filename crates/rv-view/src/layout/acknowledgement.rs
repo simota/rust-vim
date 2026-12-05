@@ -53,7 +53,10 @@ fn prompt(frame: &mut Frame, text: &str, previous: &str) {
     let mut last = None;
     for (x, ch) in text.chars().enumerate().take(usize::from(cols)) {
         if previous.as_bytes().get(x) != Some(&(ch as u8)) {
-            frame.set_cell(x as u16, rows - 1, Cell::new(ch.to_string(), 1));
+            let mut cell = Cell::new(ch.to_string(), 1);
+            // Vim draws the hit-enter and more prompts in MoreMsg.
+            cell.style = Style::MessagePrompt;
+            frame.set_cell(x as u16, rows - 1, cell);
             last = Some(x + 1);
         }
     }
@@ -78,6 +81,7 @@ fn replay_line(
     let bottom = rows.saturating_sub(1);
     let mut col = (column % usize::from(cols).max(1)) as u16;
     let mut glyphs = line.grapheme_indices(true);
+    let line_style = crate::message_line_style(line);
     if column >= usize::from(cols) {
         glyphs.next();
         row = row.saturating_add(1);
@@ -109,7 +113,7 @@ fn replay_line(
             frame,
             col,
             row,
-            history_cell(glyph, cells, byte, highlights),
+            history_cell(glyph, cells, byte, highlights, line_style),
         );
         col += cells;
     }
