@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use rv_engine::{Editor, Effect, ExHandler, ExSilence, FileCommand};
 
-use crate::{RangeSpec, parse_next_for_execution as parse_next};
+use crate::{CommandFlags, RangeSpec, parse_next_for_execution as parse_next};
 
 enum HistoryCount {
     Changes(usize),
@@ -355,7 +355,6 @@ impl Executor {
                     | "tablast"
             );
             let buffer_navigation = command.command.is_buffer_navigation();
-            let buffer_listing = command.command.is_buffer_listing();
             let buffer_add = command.command.is_buffer_add();
             let replacement = matches!(name, "args" | "next" | "snext") && {
                 let args = command.arguments;
@@ -392,32 +391,7 @@ impl Executor {
                 || file_transition
                 || add_file)
                 && silence == ExSilence::MessagesAndErrors;
-            if command.silence != ExSilence::Inherit
-                && !matches!(
-                    name,
-                    "normal" | "set" | "setlocal" | "setglobal" | "substitute" | "&" | "~" | "read"
-                )
-                && !command.command.is_print()
-                && !line_operator
-                && !line_transfer
-                && !is_mapping
-                && !put
-                && !write
-                && !write_all
-                && !edit
-                && !create_window
-                && !tab_navigation
-                && !file_transition
-                && !add_file
-                && !matches!(name, "clearjumps" | "jumps" | "wincmd" | "redraw")
-                && !history
-                && !batch
-                && !shell
-                && !quickfix_program
-                && !command.command.is_vimgrep()
-                && !global
-                && !everyday::handles(name)
-            {
+            if command.silence != ExSilence::Inherit && !command.command.has(CommandFlags::SILENT) {
                 return Err("このExコマンドのsilent修飾は未対応です".into());
             }
             if matches!(
@@ -455,50 +429,8 @@ impl Executor {
                 }
             }
             if source.has_raw_bytes()
-                && !(command.command.is_print()
-                    || is_mapping
-                    || buffer_navigation
-                    || argument_navigation
-                    || buffer_listing
-                    || batch
-                    || add_file
-                    || write_all
-                    || (history && silence != ExSilence::Inherit)
-                    || matches!(
-                        name,
-                        "set"
-                            | "quit"
-                            | "normal"
-                            | "setlocal"
-                            | "setglobal"
-                            | "global"
-                            | "vglobal"
-                            | "substitute"
-                            | "&"
-                            | "~"
-                            | "!"
-                            | "edit"
-                            | "split"
-                            | "vsplit"
-                            | "tabnew"
-                            | "buffer"
-                            | "sbuffer"
-                            | "argdelete"
-                            | "vimgrep"
-                            | "vimgrepadd"
-                            | "args"
-                            | "wincmd"
-                            | "redraw"
-                            | "read"
-                            | "write"
-                            | "wq"
-                            | "copy"
-                            | "t"
-                            | "move"
-                            | "undo"
-                            | "put"
-                            | "iput"
-                    ))
+                && !(command.command.has(CommandFlags::RAW)
+                    || (history && silence != ExSilence::Inherit))
                 && crate::text_part(source, command.arguments).has_raw_bytes()
             {
                 return Err("このEx引数の原バイト処理は未対応です".into());

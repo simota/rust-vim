@@ -1,4 +1,4 @@
-use crate::{BarPolicy, Cursor};
+use crate::{BarPolicy, CommandFlags, Cursor};
 use rv_engine::{ByteText, CommandLineCompletion, Editor, OptionValue};
 
 fn starts_with(name: &str, prefix: &str, ignorecase: bool) -> bool {
@@ -94,23 +94,28 @@ fn commands(
     smartcase: bool,
 ) -> CommandLineCompletion {
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
-    let lsp_commands = [
-        "lspdefinition",
-        "lspformat",
-        "lspformatcheck",
-        "lspquickfix",
-        "lspquickfixadd",
-        "lspreferences",
-        "lspsymbols",
-        "lspworkspace",
-    ]
-    .into_iter()
-    .filter(|_| starts_with(prefix, "lsp", ignorecase));
+    let vim_commands = include_str!("completion/commands.txt").lines();
+    // Commands Vim lacks come from the command table. They are offered only
+    // for a prefix that no Vim command starts with, so the list for every
+    // other prefix stays the one the reference Vim shows.
+    let editor_commands = vim_commands
+        .clone()
+        .all(|name| !starts_with(name, prefix, ignorecase))
+        .then(|| {
+            let mut names: Vec<_> = crate::COMMANDS
+                .iter()
+                .map(|command| command.name)
+                .filter(|name| !vim_commands.clone().any(|vim| vim == *name))
+                .collect();
+            names.sort_unstable();
+            names
+        })
+        .into_iter()
+        .flatten();
     CommandLineCompletion::Matches {
         start,
-        matches: include_str!("completion/commands.txt")
-            .lines()
-            .chain(lsp_commands)
+        matches: vim_commands
+            .chain(editor_commands)
             .filter(|name| starts_with(name, prefix, ignorecase))
             .map(Into::into)
             .collect(),
@@ -448,23 +453,13 @@ fn complete_impl(
                 text[start..].starts_with([' ', '\t']).then_some(start)
             })
         } else {
-            (matches!(
-                parsed.command.name,
-                "write"
-                    | "wq"
-                    | "edit"
-                    | "read"
-                    | "!"
-                    | "argadd"
-                    | "argedit"
-                    | "args"
-                    | "next"
-                    | "snext"
-            ) || parsed.command.is_buffer_add())
-            .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize)
+            parsed
+                .command
+                .has(CommandFlags::XFILE)
+                .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize)
         };
-        let plus_command = file_arguments
-            .is_some_and(|at| files::has_plus_command(parsed.command.name, &text[at..]));
+        let plus_command =
+            file_arguments.is_some_and(|at| files::has_plus_command(parsed.command, &text[at..]));
         let shell_context = file_arguments.is_some_and(|at| {
             files::is_shell_context(parsed.command.name, parsed.force, &text[at..])
         });
@@ -544,13 +539,7 @@ fn complete_impl(
             return CommandLineCompletion::BufferNames { start, matches };
         }
         if let Some(at) = file_arguments {
-            match files::complete(
-                editor,
-                parsed.command.name,
-                parsed.force,
-                original,
-                offset + at,
-            ) {
+            match files::complete(editor, parsed.command, parsed.force, original, offset + at) {
                 files::Context::Completion(value) => return value,
                 files::Context::Command(start) => {
                     debug_assert!(start > offset);

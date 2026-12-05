@@ -94,3 +94,35 @@ as resolved).
   reference Vim says which is right; it goes on hold instead.
 - Lints are judged on the pinned toolchain (1.92.0): a newer Clippy reports
   `unnecessary_unwrap` in `rv-engine/src/loading.rs` that 1.92.0 does not.
+
+## Follow-up 2026-12-05: Ex command attributes
+
+The rows above keep their state at the end of the audit. This section
+records later work on them.
+
+- **C27** (`accepts_bang` repeating group names): resolved differently. The
+  bang, range, line-range, `++opt`, `+cmd`, filename-argument, newline,
+  filename-completion, `:silent` and raw-argument rules were separate lists
+  of command names in the parser, address validation, completion and
+  executor. Each `COMMANDS` row now declares them as `CommandFlags`
+  (`7ea9706`), and the lists are gone. A temporary test compared all ten
+  attributes for all 201 commands between the old lists and the flags and
+  found them equal before the lists were removed.
+- **Drift found by that change**: command-name completion appended a
+  hand-kept list of the editor's own commands, which lacked `:lsphover`,
+  `:lspdiagnostics`, `:lspdiagnext` and `:lspdiagprev`. Fixed by deriving the
+  list from the table (`688e289`).
+- **C30** (filename-argument lists differ between parser and completion):
+  the difference is now explicit as `FILES` versus `XFILE`. Observed in
+  pinned Vim 8.2.3995 that `:split`, `:vsplit`, `:tabnew`, `:new`, `:vnew`,
+  `:xit`, `:exit`, `:update` and `:wqall` complete filenames (also after
+  `++opt` and `+cmd`) and `:quit` and `:argdelete` do not; the nine commands
+  were given `XFILE`, and completion skips `++opt`/`+cmd` by flag
+  (`810d792`). Still open: Vim gives `:new` and `:vnew` `EX_CMDARG`, but the
+  parser does not skip `+cmd` for them (execution rewrites them to
+  `:split`/`:vsplit`, which do), so a `|` inside their `+cmd` ends the
+  command early. Needs a Vim observation of that case before changing.
+- **Remaining structure**: `Executor::execute_resolved_with_messages` is one
+  function of about 2,000 lines that dispatches by command name in sequence.
+  The attribute gates before dispatch now read flags, but the handlers still
+  share its local state.

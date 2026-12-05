@@ -43,15 +43,87 @@ pub enum BarPolicy {
     Substitute,
 }
 
+/// Per-command syntax and capability attributes, declared once in the
+/// [`COMMANDS`] row of each command. The parser, address validation,
+/// completion and the executor's modifier gates read these instead of keeping
+/// their own lists of command names. Names follow Vim's `EX_*` flags in
+/// `ex_cmds.h` where the meaning matches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CommandFlags(u16);
+
+impl CommandFlags {
+    pub const NONE: Self = Self(0);
+    /// `!` after the name is accepted (Vim's `EX_BANG`). A `!` delimiter of
+    /// `:substitute` is not parsed as a bang.
+    pub const BANG: Self = Self(1 << 0);
+    /// A range may be given (Vim's `EX_RANGE`). Without it the range is
+    /// rejected with E481.
+    pub const RANGE: Self = Self(1 << 1);
+    /// The range counts buffer lines and is checked against the buffer
+    /// before the command runs. Commands whose range counts windows, tabs,
+    /// arguments, buffers or quickfix entries do not have it.
+    pub const LINES: Self = Self(1 << 2);
+    /// Leading `++opt` arguments are skipped before looking for a shell
+    /// command, bar or comment (Vim's `EX_ARGOPT`).
+    pub const ARGOPT: Self = Self(1 << 3);
+    /// A leading `+cmd` argument is skipped before looking for the end of
+    /// the arguments (Vim's `EX_CMDARG`).
+    pub const CMDARG: Self = Self(1 << 4);
+    /// The arguments end like filenames: an unescaped `|` or `"` ends them,
+    /// and `\` and Ctrl-V escape them.
+    pub const FILES: Self = Self(1 << 5);
+    /// A newline ends the arguments as `|` does.
+    pub const NEWLINE: Self = Self(1 << 6);
+    /// Command-line completion completes the arguments as filenames (Vim's
+    /// `EX_XFILE`). `:quit`, `:argdelete` and the buffer and argument
+    /// commands end their arguments like filenames but complete otherwise.
+    pub const XFILE: Self = Self(1 << 7);
+    /// The `:silent` modifier is implemented for this command; otherwise
+    /// the executor rejects it.
+    pub const SILENT: Self = Self(1 << 8);
+    /// Arguments may hold bytes that are not valid UTF-8; otherwise the
+    /// executor rejects them. `:undo`, `:earlier`, `:later` and `:undolist`
+    /// also accept them under `:silent`.
+    pub const RAW: Self = Self(1 << 9);
+
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CommandDef {
     pub name: &'static str,
     pub minimum: &'static str,
     pub bar_policy: BarPolicy,
     pub trailing_comment: bool,
+    pub flags: CommandFlags,
 }
 
 impl CommandDef {
+    pub const fn has(&self, flag: CommandFlags) -> bool {
+        self.flags.contains(flag)
+    }
+
+    /// See [`CommandFlags::BANG`].
+    pub fn accepts_bang(&self) -> bool {
+        self.has(CommandFlags::BANG)
+    }
+
+    /// See [`CommandFlags::LINES`].
+    fn uses_line_addresses(&self) -> bool {
+        self.has(CommandFlags::LINES)
+    }
+
+    /// See [`CommandFlags::RANGE`].
+    fn accepts_range(&self) -> bool {
+        self.has(CommandFlags::RANGE)
+    }
+
     fn is_print(&self) -> bool {
         matches!(self.name, "print" | "list" | "number" | "#")
     }
@@ -65,10 +137,6 @@ impl CommandDef {
             self.navigation_name(),
             "bnext" | "bprevious" | "bNext" | "bfirst" | "brewind" | "blast" | "bmodified"
         )
-    }
-
-    fn is_buffer_listing(&self) -> bool {
-        matches!(self.name, "buffers" | "files" | "ls")
     }
 
     fn is_argument_navigation(&self) -> bool {
@@ -85,226 +153,12 @@ impl CommandDef {
         )
     }
 
-    fn is_buffer_add(&self) -> bool {
+    pub(crate) fn is_buffer_add(&self) -> bool {
         matches!(self.name, "badd" | "balt")
     }
 
     fn is_write_all(&self) -> bool {
         matches!(self.name, "wall" | "wqall" | "xall")
-    }
-
-    /// NativeのEX_BANG。substituteの!区切りはforceとして解析しない。
-    pub fn accepts_bang(&self) -> bool {
-        if self.is_argument_navigation() || matches!(self.name, "argdo" | "bufdo" | "cdo" | "cfdo")
-        {
-            return true;
-        }
-        matches!(
-            self.name,
-            "write"
-                | "quit"
-                | "wq"
-                | "wall"
-                | "wqall"
-                | "xall"
-                | "edit"
-                | "enew"
-                | "read"
-                | "put"
-                | "iput"
-                | "global"
-                | "normal"
-                | "set"
-                | "setlocal"
-                | "setglobal"
-                | "buffer"
-                | "sbuffer"
-                | "args"
-                | "argedit"
-                | "split"
-                | "vsplit"
-                | "tabnew"
-                | "recover"
-                | "redraw"
-                | "!"
-                | "map"
-                | "noremap"
-                | "unmap"
-                | "mapclear"
-                | "sort"
-                | "join"
-                | "retab"
-                | "delmarks"
-                | "ls"
-                | "buffers"
-                | "files"
-                | "bnext"
-                | "bNext"
-                | "bprevious"
-                | "bfirst"
-                | "brewind"
-                | "blast"
-                | "bmodified"
-                | "bdelete"
-                | "xit"
-                | "exit"
-                | "update"
-                | "qall"
-                | "quitall"
-                | "close"
-                | "only"
-                | "new"
-                | "vnew"
-                | "tabclose"
-                | "tabonly"
-                | "cc"
-                | "cnext"
-                | "cNext"
-                | "cprevious"
-                | "cfirst"
-                | "crewind"
-                | "clast"
-                | "cnfile"
-                | "cNfile"
-                | "cpfile"
-                | "Cfilter"
-                | "clist"
-                | "cfile"
-                | "cgetfile"
-                | "cbuffer"
-                | "cgetbuffer"
-                | "make"
-                | "grep"
-                | "grepadd"
-                | "vimgrep"
-                | "vimgrepadd"
-                | "lspquickfix"
-                | "lspquickfixadd"
-                | "lspdefinition"
-                | "lspreferences"
-        )
-    }
-    fn uses_line_addresses(&self) -> bool {
-        self.is_print()
-            || matches!(
-                self.name,
-                "write"
-                    | "wq"
-                    | "read"
-                    | "delete"
-                    | "move"
-                    | "copy"
-                    | "t"
-                    | "yank"
-                    | "put"
-                    | "iput"
-                    | "substitute"
-                    | "&"
-                    | "~"
-                    | "global"
-                    | "vglobal"
-                    | "normal"
-                    | "!"
-                    | "sort"
-                    | "join"
-                    | ">"
-                    | "<"
-                    | "left"
-                    | "center"
-                    | "right"
-                    | "retab"
-                    | "lspformat"
-                    | "lspformatcheck"
-                    | "mark"
-                    | "k"
-            )
-    }
-    fn accepts_range(&self) -> bool {
-        self.is_print()
-            || self.is_vimgrep()
-            || self.is_batch()
-            || (self.is_buffer_navigation()
-                && !matches!(self.name, "sbfirst" | "sbrewind" | "sblast"))
-            || matches!(
-                self.name,
-                "write"
-                    | "quit"
-                    | "wq"
-                    | "read"
-                    | "delete"
-                    | "move"
-                    | "copy"
-                    | "t"
-                    | "yank"
-                    | "put"
-                    | "iput"
-                    | "substitute"
-                    | "&"
-                    | "~"
-                    | "global"
-                    | "vglobal"
-                    | "normal"
-                    | "undo"
-                    | "buffer"
-                    | "sbuffer"
-                    | "sargument"
-                    | "snext"
-                    | "sprevious"
-                    | "sNext"
-                    | "argument"
-                    | "next"
-                    | "previous"
-                    | "Next"
-                    | "argedit"
-                    | "argadd"
-                    | "argdelete"
-                    | "split"
-                    | "vsplit"
-                    | "tabnew"
-                    | "tabclose"
-                    | "tabonly"
-                    | "tabmove"
-                    | "tabnext"
-                    | "wincmd"
-                    | "!"
-                    | "sort"
-                    | "join"
-                    | ">"
-                    | "<"
-                    | "left"
-                    | "center"
-                    | "right"
-                    | "retab"
-                    | "lspformat"
-                    | "lspformatcheck"
-                    | "mark"
-                    | "k"
-                    | "bdelete"
-                    | "new"
-                    | "vnew"
-                    | "colder"
-                    | "cnewer"
-                    | "chistory"
-                    | "cc"
-                    | "cabove"
-                    | "cbelow"
-                    | "cbefore"
-                    | "cafter"
-                    | "cnext"
-                    | "cNext"
-                    | "cprevious"
-                    | "cfirst"
-                    | "crewind"
-                    | "clast"
-                    | "cnfile"
-                    | "cNfile"
-                    | "cpfile"
-                    | "cbuffer"
-                    | "caddbuffer"
-                    | "cgetbuffer"
-                    | "copen"
-                    | "cwindow"
-            )
     }
 
     /// `:map`, `:nnoremap`, `:unmap`, `:mapclear` and the other mapping commands.
@@ -317,225 +171,228 @@ impl CommandDef {
     }
 }
 
+/// `command!(name, minimum, BarPolicy[, literal][; FLAG | FLAG ...])`.
+/// `literal` means a `"` does not start a trailing comment.
 macro_rules! command {
-    ($name:literal, $minimum:literal, $policy:ident) => {
+    ($name:literal, $minimum:literal, $policy:ident $(; $($flag:ident)|+)?) => {
         CommandDef {
             name: $name,
             minimum: $minimum,
             bar_policy: BarPolicy::$policy,
             trailing_comment: true,
+            flags: CommandFlags::NONE$($(.union(CommandFlags::$flag))+)?,
         }
     };
-    ($name:literal, $minimum:literal, $policy:ident, literal) => {
+    ($name:literal, $minimum:literal, $policy:ident, literal $(; $($flag:ident)|+)?) => {
         CommandDef {
             trailing_comment: false,
-            ..command!($name, $minimum, $policy)
+            ..command!($name, $minimum, $policy $(; $($flag)|+)?)
         }
     };
 }
 
 pub const COMMANDS: &[CommandDef] = &[
-    command!("write", "w", Split),
-    command!("wall", "wa", Split),
-    command!("quit", "q", Split),
-    command!("wq", "wq", Split),
-    command!("wqall", "wqa", Split),
-    command!("edit", "e", Split),
-    command!("enew", "ene", Split),
-    command!("read", "r", Split),
-    command!("delete", "d", Split),
-    command!("move", "m", Split),
-    command!("copy", "co", Split),
-    command!("t", "t", Split),
-    command!("yank", "y", Split),
-    command!("put", "pu", Split),
-    command!("iput", "ip", Split),
-    command!("substitute", "s", Substitute),
-    command!("&", "&", Split),
-    command!("~", "~", Split),
-    command!("global", "g", Keep, literal),
-    command!("vglobal", "v", Keep, literal),
-    command!("normal", "norm", Keep, literal),
-    command!("set", "se", Split),
-    command!("setlocal", "setl", Split),
-    command!("setglobal", "setg", Split),
-    command!("earlier", "ea", Split),
-    command!("later", "lat", Split),
-    command!("undolist", "undol", Split),
-    command!("undo", "u", Split),
-    command!("buffer", "b", Split),
-    command!("bufdo", "bufdo", Keep, literal),
-    command!("sbuffer", "sb", Split),
-    command!("sargument", "sa", Split),
-    command!("snext", "sn", Split),
-    command!("sprevious", "spr", Split),
-    command!("sNext", "sN", Split),
-    command!("sfirst", "sfir", Split),
-    command!("srewind", "sre", Split),
-    command!("slast", "sla", Split),
-    command!("sbnext", "sbn", Split),
-    command!("sbprevious", "sbp", Split),
-    command!("sbNext", "sbN", Split),
-    command!("sbfirst", "sbf", Split),
-    command!("sbrewind", "sbr", Split),
-    command!("sblast", "sbl", Split),
-    command!("sbmodified", "sbm", Split),
-    command!("args", "ar", Split),
-    command!("argument", "argu", Split),
-    command!("argedit", "arge", Split),
-    command!("argadd", "arga", Split),
-    command!("argdedupe", "argded", Split),
-    command!("argdelete", "argd", Split),
-    command!("argdo", "argdo", Keep, literal),
-    command!("next", "n", Split),
-    command!("previous", "prev", Split),
-    command!("Next", "N", Split),
-    command!("first", "fir", Split),
-    command!("rewind", "rew", Split),
-    command!("last", "la", Split),
-    command!("badd", "bad", Split),
-    command!("balt", "balt", Split),
-    command!("split", "sp", Split),
-    command!("vsplit", "vs", Split),
-    command!("windo", "wind", Keep, literal),
-    command!("tabdo", "tabd", Keep, literal),
-    command!("wincmd", "winc", Split),
-    command!("tabnew", "tabnew", Split),
-    command!("tabnext", "tabn", Split),
-    command!("tabmove", "tabm", Split),
-    command!("tabs", "tabs", Split),
-    command!("tabfirst", "tabfir", Split),
-    command!("tabrewind", "tabr", Split),
-    command!("tablast", "tabl", Split),
-    command!("tabprevious", "tabp", Split),
-    command!("tabNext", "tabN", Split),
-    command!("clearjumps", "cle", Split),
-    command!("jumps", "ju", Split),
-    command!("recover", "rec", Split),
-    command!("redraw", "redr", Split),
+    command!("write", "w", Split; BANG | RANGE | LINES | ARGOPT | FILES | XFILE | SILENT | RAW),
+    command!("wall", "wa", Split; BANG | SILENT | RAW),
+    command!("quit", "q", Split; BANG | RANGE | FILES | SILENT | RAW),
+    command!("wq", "wq", Split; BANG | RANGE | LINES | ARGOPT | FILES | XFILE | SILENT | RAW),
+    command!("wqall", "wqa", Split; BANG | ARGOPT | XFILE | SILENT | RAW),
+    command!("edit", "e", Split; BANG | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("enew", "ene", Split; BANG | SILENT),
+    command!("read", "r", Split; BANG | RANGE | LINES | ARGOPT | FILES | XFILE | SILENT | RAW),
+    command!("delete", "d", Split; RANGE | LINES | SILENT),
+    command!("move", "m", Split; RANGE | LINES | SILENT | RAW),
+    command!("copy", "co", Split; RANGE | LINES | SILENT | RAW),
+    command!("t", "t", Split; RANGE | LINES | SILENT | RAW),
+    command!("yank", "y", Split; RANGE | LINES | SILENT),
+    command!("put", "pu", Split; BANG | RANGE | LINES | SILENT | RAW),
+    command!("iput", "ip", Split; BANG | RANGE | LINES | SILENT | RAW),
+    command!("substitute", "s", Substitute; RANGE | LINES | NEWLINE | SILENT | RAW),
+    command!("&", "&", Split; RANGE | LINES | NEWLINE | SILENT | RAW),
+    command!("~", "~", Split; RANGE | LINES | NEWLINE | SILENT | RAW),
+    command!("global", "g", Keep, literal; BANG | RANGE | LINES | SILENT | RAW),
+    command!("vglobal", "v", Keep, literal; RANGE | LINES | SILENT | RAW),
+    command!("normal", "norm", Keep, literal; BANG | RANGE | LINES | SILENT | RAW),
+    command!("set", "se", Split; BANG | NEWLINE | SILENT | RAW),
+    command!("setlocal", "setl", Split; BANG | NEWLINE | SILENT | RAW),
+    command!("setglobal", "setg", Split; BANG | NEWLINE | SILENT | RAW),
+    command!("earlier", "ea", Split; SILENT),
+    command!("later", "lat", Split; SILENT),
+    command!("undolist", "undol", Split; SILENT),
+    command!("undo", "u", Split; RANGE | SILENT | RAW),
+    command!("buffer", "b", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("bufdo", "bufdo", Keep, literal; BANG | RANGE | SILENT | RAW),
+    command!("sbuffer", "sb", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("sargument", "sa", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("snext", "sn", Split; BANG | RANGE | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("sprevious", "spr", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("sNext", "sN", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("sfirst", "sfir", Split; BANG | CMDARG | FILES | SILENT | RAW),
+    command!("srewind", "sre", Split; BANG | CMDARG | FILES | SILENT | RAW),
+    command!("slast", "sla", Split; BANG | CMDARG | FILES | SILENT | RAW),
+    command!("sbnext", "sbn", Split; RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("sbprevious", "sbp", Split; RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("sbNext", "sbN", Split; RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("sbfirst", "sbf", Split; CMDARG | FILES | SILENT | RAW),
+    command!("sbrewind", "sbr", Split; CMDARG | FILES | SILENT | RAW),
+    command!("sblast", "sbl", Split; CMDARG | FILES | SILENT | RAW),
+    command!("sbmodified", "sbm", Split; RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("args", "ar", Split; BANG | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("argument", "argu", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("argedit", "arge", Split; BANG | RANGE | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("argadd", "arga", Split; RANGE | FILES | XFILE | SILENT | RAW),
+    command!("argdedupe", "argded", Split; SILENT),
+    command!("argdelete", "argd", Split; RANGE | FILES | SILENT | RAW),
+    command!("argdo", "argdo", Keep, literal; BANG | RANGE | SILENT | RAW),
+    command!("next", "n", Split; BANG | RANGE | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("previous", "prev", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("Next", "N", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("first", "fir", Split; BANG | CMDARG | FILES | SILENT | RAW),
+    command!("rewind", "rew", Split; BANG | CMDARG | FILES | SILENT | RAW),
+    command!("last", "la", Split; BANG | CMDARG | FILES | SILENT | RAW),
+    command!("badd", "bad", Split; CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("balt", "balt", Split; CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("split", "sp", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("vsplit", "vs", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("windo", "wind", Keep, literal; RANGE | SILENT | RAW),
+    command!("tabdo", "tabd", Keep, literal; RANGE | SILENT | RAW),
+    command!("wincmd", "winc", Split; RANGE | SILENT | RAW),
+    command!("tabnew", "tabnew", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("tabnext", "tabn", Split; RANGE | SILENT),
+    command!("tabmove", "tabm", Split; RANGE | SILENT),
+    command!("tabs", "tabs", Split; SILENT),
+    command!("tabfirst", "tabfir", Split; SILENT),
+    command!("tabrewind", "tabr", Split; SILENT),
+    command!("tablast", "tabl", Split; SILENT),
+    command!("tabprevious", "tabp", Split; SILENT),
+    command!("tabNext", "tabN", Split; SILENT),
+    command!("clearjumps", "cle", Split; SILENT),
+    command!("jumps", "ju", Split; SILENT),
+    command!("recover", "rec", Split; BANG),
+    command!("redraw", "redr", Split; BANG | SILENT | RAW),
     command!("lsphover", "lsphover", Keep),
-    command!("lspdefinition", "lspdefinition", Keep),
-    command!("lspformat", "lspf", Keep),
-    command!("lspformatcheck", "lspformatc", Keep),
-    command!("lspreferences", "lspref", Keep),
+    command!("lspdefinition", "lspdefinition", Keep; BANG),
+    command!("lspformat", "lspf", Keep; RANGE | LINES),
+    command!("lspformatcheck", "lspformatc", Keep; RANGE | LINES),
+    command!("lspreferences", "lspref", Keep; BANG),
     command!("lspsymbols", "lspsy", Keep),
     command!("lspworkspace", "lspw", Keep),
     command!("lspdiagnostics", "lspdiagnostics", Keep),
     command!("lspdiagnext", "lspdiagnext", Keep),
     command!("lspdiagprev", "lspdiagprev", Keep),
-    command!("lspquickfix", "lspq", Split),
-    command!("lspquickfixadd", "lspquickfixa", Split),
-    command!("print", "p", Split),
-    command!("list", "l", Split),
-    command!("number", "nu", Split),
-    command!("#", "#", Split),
-    command!("!", "!", Keep, literal),
-    command!("map", "map", Split, literal),
-    command!("noremap", "no", Split, literal),
-    command!("unmap", "unm", Split, literal),
-    command!("mapclear", "mapc", Split),
-    command!("nmap", "nm", Split, literal),
-    command!("nnoremap", "nn", Split, literal),
-    command!("nunmap", "nun", Split, literal),
-    command!("nmapclear", "nmapc", Split),
-    command!("vmap", "vm", Split, literal),
-    command!("vnoremap", "vn", Split, literal),
-    command!("vunmap", "vu", Split, literal),
-    command!("vmapclear", "vmapc", Split),
-    command!("smap", "smap", Split, literal),
-    command!("snoremap", "snor", Split, literal),
-    command!("sunmap", "sunm", Split, literal),
-    command!("smapclear", "smapc", Split),
-    command!("xmap", "xm", Split, literal),
-    command!("xnoremap", "xn", Split, literal),
-    command!("xunmap", "xu", Split, literal),
-    command!("xmapclear", "xmapc", Split),
-    command!("omap", "om", Split, literal),
-    command!("onoremap", "ono", Split, literal),
-    command!("ounmap", "ou", Split, literal),
-    command!("omapclear", "omapc", Split),
-    command!("imap", "im", Split, literal),
-    command!("inoremap", "ino", Split, literal),
-    command!("iunmap", "iu", Split, literal),
-    command!("imapclear", "imapc", Split),
-    command!("cmap", "cm", Split, literal),
-    command!("cnoremap", "cno", Split, literal),
-    command!("cunmap", "cu", Split, literal),
-    command!("cmapclear", "cmapc", Split),
-    command!("sort", "sor", Split, literal),
-    command!("join", "j", Split),
-    command!(">", ">", Split),
-    command!("<", "<", Split),
-    command!("left", "le", Split),
-    command!("center", "ce", Split),
-    command!("right", "ri", Split),
-    command!("retab", "ret", Split),
-    command!("nohlsearch", "noh", Split),
-    command!("registers", "reg", Split, literal),
-    command!("display", "di", Split, literal),
-    command!("marks", "marks", Split, literal),
-    command!("mark", "ma", Split),
-    command!("k", "k", Split),
-    command!("delmarks", "delm", Split, literal),
-    command!("ls", "ls", Split),
-    command!("buffers", "buffers", Split),
-    command!("files", "files", Split),
-    command!("bnext", "bn", Split),
-    command!("bNext", "bN", Split),
-    command!("bprevious", "bp", Split),
-    command!("bfirst", "bf", Split),
-    command!("brewind", "br", Split),
-    command!("blast", "bl", Split),
-    command!("bmodified", "bm", Split),
-    command!("bdelete", "bd", Split),
-    command!("xit", "x", Split),
-    command!("xall", "xa", Split),
-    command!("exit", "exi", Split),
-    command!("update", "up", Split),
-    command!("qall", "qa", Split),
-    command!("quitall", "quita", Split),
-    command!("close", "clo", Split),
-    command!("only", "on", Split),
-    command!("new", "new", Split),
-    command!("vnew", "vne", Split),
-    command!("tabclose", "tabc", Split),
-    command!("tabonly", "tabo", Split),
-    command!("cdo", "cdo", Keep, literal),
-    command!("cfdo", "cfd", Keep, literal),
-    command!("cc", "cc", Split),
-    command!("cabove", "cabo", Split),
-    command!("cbelow", "cbel", Split),
-    command!("cbefore", "cbe", Split),
-    command!("cafter", "caf", Split),
-    command!("cnext", "cn", Split),
-    command!("cNext", "cN", Split),
-    command!("cprevious", "cp", Split),
-    command!("cfile", "cf", Split),
-    command!("cfirst", "cfir", Split),
-    command!("crewind", "cr", Split),
-    command!("clast", "cla", Split),
-    command!("cnfile", "cnf", Split),
-    command!("cNfile", "cNf", Split),
-    command!("cpfile", "cpf", Split),
-    command!("Cfilter", "C", Keep, literal),
-    command!("clist", "cl", Split),
-    command!("caddfile", "caddf", Split),
-    command!("caddbuffer", "cad", Split),
-    command!("cgetfile", "cg", Split),
-    command!("cbuffer", "cb", Split),
-    command!("cgetbuffer", "cgetb", Split),
-    command!("colder", "col", Split),
-    command!("cnewer", "cnew", Split),
-    command!("chistory", "chi", Split),
-    command!("cbottom", "cbo", Split),
-    command!("copen", "cope", Split),
-    command!("cclose", "ccl", Split),
-    command!("cwindow", "cw", Split),
-    command!("make", "mak", Split, literal),
-    command!("grepadd", "grepa", Split, literal),
-    command!("grep", "gr", Split, literal),
-    command!("vimgrep", "vim", Split, literal),
-    command!("vimgrepadd", "vimgrepa", Split, literal),
+    command!("lspquickfix", "lspq", Split; BANG | SILENT),
+    command!("lspquickfixadd", "lspquickfixa", Split; BANG | SILENT),
+    command!("print", "p", Split; RANGE | LINES | NEWLINE | SILENT | RAW),
+    command!("list", "l", Split; RANGE | LINES | NEWLINE | SILENT | RAW),
+    command!("number", "nu", Split; RANGE | LINES | NEWLINE | SILENT | RAW),
+    command!("#", "#", Split; RANGE | LINES | NEWLINE | SILENT | RAW),
+    command!("!", "!", Keep, literal; BANG | RANGE | LINES | XFILE | SILENT | RAW),
+    command!("map", "map", Split, literal; BANG | SILENT | RAW),
+    command!("noremap", "no", Split, literal; BANG | SILENT | RAW),
+    command!("unmap", "unm", Split, literal; BANG | SILENT | RAW),
+    command!("mapclear", "mapc", Split; BANG | SILENT | RAW),
+    command!("nmap", "nm", Split, literal; SILENT | RAW),
+    command!("nnoremap", "nn", Split, literal; SILENT | RAW),
+    command!("nunmap", "nun", Split, literal; SILENT | RAW),
+    command!("nmapclear", "nmapc", Split; SILENT | RAW),
+    command!("vmap", "vm", Split, literal; SILENT | RAW),
+    command!("vnoremap", "vn", Split, literal; SILENT | RAW),
+    command!("vunmap", "vu", Split, literal; SILENT | RAW),
+    command!("vmapclear", "vmapc", Split; SILENT | RAW),
+    command!("smap", "smap", Split, literal; SILENT | RAW),
+    command!("snoremap", "snor", Split, literal; SILENT | RAW),
+    command!("sunmap", "sunm", Split, literal; SILENT | RAW),
+    command!("smapclear", "smapc", Split; SILENT | RAW),
+    command!("xmap", "xm", Split, literal; SILENT | RAW),
+    command!("xnoremap", "xn", Split, literal; SILENT | RAW),
+    command!("xunmap", "xu", Split, literal; SILENT | RAW),
+    command!("xmapclear", "xmapc", Split; SILENT | RAW),
+    command!("omap", "om", Split, literal; SILENT | RAW),
+    command!("onoremap", "ono", Split, literal; SILENT | RAW),
+    command!("ounmap", "ou", Split, literal; SILENT | RAW),
+    command!("omapclear", "omapc", Split; SILENT | RAW),
+    command!("imap", "im", Split, literal; SILENT | RAW),
+    command!("inoremap", "ino", Split, literal; SILENT | RAW),
+    command!("iunmap", "iu", Split, literal; SILENT | RAW),
+    command!("imapclear", "imapc", Split; SILENT | RAW),
+    command!("cmap", "cm", Split, literal; SILENT | RAW),
+    command!("cnoremap", "cno", Split, literal; SILENT | RAW),
+    command!("cunmap", "cu", Split, literal; SILENT | RAW),
+    command!("cmapclear", "cmapc", Split; SILENT | RAW),
+    command!("sort", "sor", Split, literal; BANG | RANGE | LINES | SILENT),
+    command!("join", "j", Split; BANG | RANGE | LINES | SILENT),
+    command!(">", ">", Split; RANGE | LINES | SILENT),
+    command!("<", "<", Split; RANGE | LINES | SILENT),
+    command!("left", "le", Split; RANGE | LINES | SILENT),
+    command!("center", "ce", Split; RANGE | LINES | SILENT),
+    command!("right", "ri", Split; RANGE | LINES | SILENT),
+    command!("retab", "ret", Split; BANG | RANGE | LINES | SILENT),
+    command!("nohlsearch", "noh", Split; SILENT),
+    command!("registers", "reg", Split, literal; SILENT),
+    command!("display", "di", Split, literal; SILENT),
+    command!("marks", "marks", Split, literal; SILENT),
+    command!("mark", "ma", Split; RANGE | LINES | SILENT),
+    command!("k", "k", Split; RANGE | LINES | SILENT),
+    command!("delmarks", "delm", Split, literal; BANG | SILENT),
+    command!("ls", "ls", Split; BANG | NEWLINE | SILENT | RAW),
+    command!("buffers", "buffers", Split; BANG | NEWLINE | SILENT | RAW),
+    command!("files", "files", Split; BANG | NEWLINE | SILENT | RAW),
+    command!("bnext", "bn", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("bNext", "bN", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("bprevious", "bp", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("bfirst", "bf", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("brewind", "br", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("blast", "bl", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("bmodified", "bm", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
+    command!("bdelete", "bd", Split; BANG | RANGE | SILENT),
+    command!("xit", "x", Split; BANG | ARGOPT | FILES | XFILE | SILENT),
+    command!("xall", "xa", Split; BANG | SILENT | RAW),
+    command!("exit", "exi", Split; BANG | ARGOPT | FILES | XFILE | SILENT),
+    command!("update", "up", Split; BANG | ARGOPT | FILES | XFILE | SILENT),
+    command!("qall", "qa", Split; BANG | SILENT),
+    command!("quitall", "quita", Split; BANG | SILENT),
+    command!("close", "clo", Split; BANG | SILENT),
+    command!("only", "on", Split; BANG | SILENT),
+    command!("new", "new", Split; BANG | RANGE | ARGOPT | FILES | XFILE | SILENT),
+    command!("vnew", "vne", Split; BANG | RANGE | ARGOPT | FILES | XFILE | SILENT),
+    command!("tabclose", "tabc", Split; BANG | RANGE | SILENT),
+    command!("tabonly", "tabo", Split; BANG | RANGE | SILENT),
+    command!("cdo", "cdo", Keep, literal; BANG | RANGE | SILENT | RAW),
+    command!("cfdo", "cfd", Keep, literal; BANG | RANGE | SILENT | RAW),
+    command!("cc", "cc", Split; BANG | RANGE | SILENT),
+    command!("cabove", "cabo", Split; RANGE | SILENT),
+    command!("cbelow", "cbel", Split; RANGE | SILENT),
+    command!("cbefore", "cbe", Split; RANGE | SILENT),
+    command!("cafter", "caf", Split; RANGE | SILENT),
+    command!("cnext", "cn", Split; BANG | RANGE | SILENT),
+    command!("cNext", "cN", Split; BANG | RANGE | SILENT),
+    command!("cprevious", "cp", Split; BANG | RANGE | SILENT),
+    command!("cfile", "cf", Split; BANG | SILENT),
+    command!("cfirst", "cfir", Split; BANG | RANGE | SILENT),
+    command!("crewind", "cr", Split; BANG | RANGE | SILENT),
+    command!("clast", "cla", Split; BANG | RANGE | SILENT),
+    command!("cnfile", "cnf", Split; BANG | RANGE | SILENT),
+    command!("cNfile", "cNf", Split; BANG | RANGE | SILENT),
+    command!("cpfile", "cpf", Split; BANG | RANGE | SILENT),
+    command!("Cfilter", "C", Keep, literal; BANG | SILENT),
+    command!("clist", "cl", Split; BANG | SILENT),
+    command!("caddfile", "caddf", Split; SILENT),
+    command!("caddbuffer", "cad", Split; RANGE | SILENT),
+    command!("cgetfile", "cg", Split; BANG | SILENT),
+    command!("cbuffer", "cb", Split; BANG | RANGE | SILENT),
+    command!("cgetbuffer", "cgetb", Split; BANG | RANGE | SILENT),
+    command!("colder", "col", Split; RANGE | SILENT),
+    command!("cnewer", "cnew", Split; RANGE | SILENT),
+    command!("chistory", "chi", Split; RANGE | SILENT),
+    command!("cbottom", "cbo", Split; SILENT),
+    command!("copen", "cope", Split; RANGE | SILENT),
+    command!("cclose", "ccl", Split; SILENT),
+    command!("cwindow", "cw", Split; RANGE | SILENT),
+    command!("make", "mak", Split, literal; BANG | SILENT),
+    command!("grepadd", "grepa", Split, literal; BANG | SILENT),
+    command!("grep", "gr", Split, literal; BANG | SILENT),
+    command!("vimgrep", "vim", Split, literal; BANG | RANGE | SILENT | RAW),
+    command!("vimgrepadd", "vimgrepa", Split, literal; BANG | RANGE | SILENT | RAW),
 ];
 
 const LSP_DIAGNOSTIC_SEVERITIES: [rv_engine::DiagnosticSeverity; 4] = [
@@ -930,22 +787,7 @@ fn argument_end(
     if matches!(definition.name, "put" | "iput") && text.starts_with('"') {
         start = 1;
     }
-    let has_filename = matches!(
-        definition.name,
-        "write"
-            | "wq"
-            | "read"
-            | "edit"
-            | "split"
-            | "vsplit"
-            | "tabnew"
-            | "xit"
-            | "exit"
-            | "update"
-            | "new"
-            | "vnew"
-    );
-    if has_filename || definition.name == "wqall" {
+    if definition.has(CommandFlags::ARGOPT) {
         // Native consumes ++opt before looking for shell, bar or comment syntax.
         while text[start..].starts_with("++") {
             start += if text[start..].starts_with("++edit") {
@@ -961,27 +803,11 @@ fn argument_end(
             return shell_argument_end(text);
         }
     }
-    let buffer_navigation = definition.is_buffer_navigation();
-    if (matches!(
-        definition.name,
-        "edit" | "args" | "argedit" | "split" | "vsplit" | "tabnew" | "buffer" | "sbuffer"
-    ) || buffer_navigation
-        || definition.is_argument_navigation()
-        || definition.is_buffer_add())
-        && text[start..].starts_with('+')
-    {
+    if definition.has(CommandFlags::CMDARG) && text[start..].starts_with('+') {
         let arguments = &text[start..];
         start = text.len() - plus_command_tail(arguments, plus_command_word_end(arguments)).len();
     }
-    if has_filename
-        || buffer_navigation
-        || definition.is_argument_navigation()
-        || definition.is_buffer_add()
-        || matches!(
-            definition.name,
-            "quit" | "buffer" | "sbuffer" | "args" | "argadd" | "argedit" | "argdelete"
-        )
-    {
+    if definition.has(CommandFlags::FILES) {
         return file_argument_separator(&text[start..]).map_or((text.len(), None), |(at, c)| {
             (start + at, (c != '"').then_some(start + at + 1))
         });
@@ -1009,10 +835,7 @@ fn argument_end(
         start = end;
     }
     let set = matches!(definition.name, "set" | "setlocal" | "setglobal");
-    let newline_separator = set
-        || definition.is_print()
-        || definition.is_buffer_listing()
-        || matches!(definition.name, "substitute" | "&" | "~");
+    let newline_separator = definition.has(CommandFlags::NEWLINE);
     let mut chars = text[start..].char_indices();
     while let Some((at, c)) = chars.next() {
         if c == '\u{16}' || (c == '\\' && !set) {
@@ -1348,4 +1171,38 @@ pub fn parse_line(input: &str) -> Result<Vec<ParsedCommand<'_>>, ParseError> {
         remaining = tail;
     }
     Ok(commands)
+}
+
+#[cfg(test)]
+mod command_table_tests {
+    use super::{COMMANDS, CommandFlags, resolve_command};
+
+    #[test]
+    fn every_command_resolves_from_its_minimum_abbreviation() {
+        for command in COMMANDS {
+            assert!(
+                command.name.starts_with(command.minimum),
+                "{}",
+                command.name
+            );
+            assert_eq!(
+                resolve_command(command.minimum).map(|found| found.name),
+                Some(command.name)
+            );
+        }
+    }
+
+    #[test]
+    fn attribute_flags_imply_the_attributes_they_refine() {
+        for command in COMMANDS {
+            // Buffer-line addresses are checked only when a range is accepted.
+            if command.has(CommandFlags::LINES) {
+                assert!(command.has(CommandFlags::RANGE), "{}", command.name);
+            }
+            // `+cmd` is skipped only before arguments that end like filenames.
+            if command.has(CommandFlags::CMDARG) {
+                assert!(command.has(CommandFlags::FILES), "{}", command.name);
+            }
+        }
+    }
 }
