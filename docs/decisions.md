@@ -2570,3 +2570,13 @@ The screen drew only part of Vim's default highlighting, so several states could
 - **Wide-character wrap marker.** The `>` standing for a double-width character moved to the next row uses the NonText color, like the `~` filler, so it is not read as text.
 
 The PTY comparisons that need pinned Vim 8.2.3995 were not run in the environment where this was done; `scripts/pty-everyday.py` and the PTY scripts that do not need it were.
+
+## 2026-12-05 Ex command attributes live in the command table
+
+Every recent Ex feature (`:cdo`, `:windo`, `:vimgrep`, the LSP quickfix and symbol commands) edited the same handful of name lists in `rv-ex`: which commands take `!`, a range, line addresses, `++opt` or `+cmd`, which end their arguments like filenames, which complete filenames, and which support `:silent` and non-UTF-8 arguments. The lists had drifted: four LSP commands never completed, and nine filename commands parsed their arguments as filenames but did not complete them.
+
+- **One row per command.** `CommandDef` carries `CommandFlags`, named after Vim's `EX_*` flags where the meaning matches, so a row reads like Vim's `ex_cmds.h` entry. Consumers ask the definition (`has(CommandFlags::XFILE)`) instead of matching names. Families that choose behavior (`is_print`, `is_buffer_navigation`, `is_batch`) stay predicates: they decide which handler runs, not how the line is parsed.
+- **Implementation limits are flags too.** `SILENT` and `RAW` describe what rust-vim has implemented, not Vim syntax. They sit in the row because they were derived from the same kind of name lists and change when a handler gains support.
+- **Equivalence before removal.** The flags were generated from the old predicates, and a temporary test compared all ten attributes for all 201 commands before the lists were deleted, so the refactoring commit changes no behavior. The two fixes that follow are separate commits with their own tests and observations.
+- **Editor-only commands in completion.** Command-name completion still lists Vim's names from the recorded `commands.txt` in Vim's order. Commands Vim lacks come from the table and are offered only for a prefix no Vim command starts with, so completion for any prefix Vim knows stays exactly as the reference shows it.
+- **Reference Vim without GitHub.** Where GitHub archives are not reachable, Ubuntu jammy's source package `vim 2:8.2.3995-1ubuntu2` (fetched with `apt-get source`) contains the same upstream release; built with the Dockerfile's configure flags, it passed `scripts/check-vim-reference.py` (version, patches 1-3995 and the four saved-byte controls). Its tarball is a repack, so its SHA-256 differs from the one the Dockerfile checks.
