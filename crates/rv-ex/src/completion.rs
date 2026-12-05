@@ -94,23 +94,28 @@ fn commands(
     smartcase: bool,
 ) -> CommandLineCompletion {
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
-    let lsp_commands = [
-        "lspdefinition",
-        "lspformat",
-        "lspformatcheck",
-        "lspquickfix",
-        "lspquickfixadd",
-        "lspreferences",
-        "lspsymbols",
-        "lspworkspace",
-    ]
-    .into_iter()
-    .filter(|_| starts_with(prefix, "lsp", ignorecase));
+    let vim_commands = include_str!("completion/commands.txt").lines();
+    // Commands Vim lacks come from the command table. They are offered only
+    // for a prefix that no Vim command starts with, so the list for every
+    // other prefix stays the one the reference Vim shows.
+    let editor_commands = vim_commands
+        .clone()
+        .all(|name| !starts_with(name, prefix, ignorecase))
+        .then(|| {
+            let mut names: Vec<_> = crate::COMMANDS
+                .iter()
+                .map(|command| command.name)
+                .filter(|name| !vim_commands.clone().any(|vim| vim == *name))
+                .collect();
+            names.sort_unstable();
+            names
+        })
+        .into_iter()
+        .flatten();
     CommandLineCompletion::Matches {
         start,
-        matches: include_str!("completion/commands.txt")
-            .lines()
-            .chain(lsp_commands)
+        matches: vim_commands
+            .chain(editor_commands)
             .filter(|name| starts_with(name, prefix, ignorecase))
             .map(Into::into)
             .collect(),

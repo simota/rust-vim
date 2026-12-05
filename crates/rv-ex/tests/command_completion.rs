@@ -560,3 +560,43 @@ fn a_configured_completion_character_is_literal_in_mapping_rhs() {
         );
     }
 }
+
+/// The command names offered for `:{prefix}`.
+fn command_matches(prefix: &str) -> Vec<String> {
+    use rv_engine::{CommandLineCompletion, ExHandler};
+    match rv_ex::Executor.complete_command_line(&editor(), prefix) {
+        CommandLineCompletion::Matches { matches, .. } => {
+            matches.iter().map(|m| m.as_str().to_owned()).collect()
+        }
+        other => panic!("{prefix}: {other:?}"),
+    }
+}
+
+#[test]
+fn every_command_in_the_table_completes_from_its_full_name() {
+    for command in rv_ex::COMMANDS {
+        if !command.name.chars().all(|c| c.is_ascii_alphanumeric()) {
+            continue;
+        }
+        assert!(
+            command_matches(command.name)
+                .iter()
+                .any(|m| m == command.name),
+            "{}",
+            command.name
+        );
+    }
+}
+
+#[test]
+fn editor_commands_complete_without_changing_vims_command_list() {
+    assert_eq!(
+        command_matches("lspdiag"),
+        ["lspdiagnext", "lspdiagnostics", "lspdiagprev"]
+    );
+    assert_eq!(command_matches("lsph"), ["lsphover"]);
+    // Vim has no command starting with "lsp"; shorter prefixes list only
+    // Vim's commands, as the reference does.
+    assert!(command_matches("l").iter().all(|m| !m.starts_with("lsp")));
+    assert_eq!(command_matches("ls"), ["ls"]);
+}
