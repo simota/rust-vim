@@ -71,6 +71,34 @@ impl Editor {
     }
 }
 
+impl Editor {
+    /// Ruler columns for a non-current window: its Normal-mode cursor, measured
+    /// with that window's options and `columns` wide, as Vim draws in the
+    /// window's status line. `drawn_column` is the 0-based virtual column the
+    /// view painted the cursor at, when known.
+    pub fn window_ruler_columns(
+        &self,
+        window: crate::WindowId,
+        drawn_column: Option<usize>,
+        columns: u16,
+    ) -> Option<(usize, usize)> {
+        let state = self.windows.get(window)?;
+        let buffer = self.buffers.get(state.buffer)?;
+        let pos = state.cursor;
+        let text = buffer.line_content(pos.line)?;
+        let column = if text.len_bytes() == 0 {
+            0
+        } else {
+            buffer.native_byte_column(pos) + 1
+        };
+        let display = match drawn_column {
+            Some(drawn) => drawn,
+            None => cursor_column(text, pos.byte, self.window_text_metrics(window, columns)?.0),
+        };
+        Some((column, display + 1))
+    }
+}
+
 /// 希望桁は上下移動で初めて必要になる。水平移動では行の先頭から走査しない。
 pub(super) fn destination(
     buffer: &Buffer,

@@ -98,6 +98,7 @@ impl Editor {
         self.inserted_space = false;
         self.insert_register_pending = false;
         self.insert_completion = None;
+        self.insert_completion_missed = false;
         self.clear_lsp_completion();
         self.replace_stack = (entry == 'R').then(Vec::new);
         let pos = self.windows[self.active_window].cursor;
@@ -396,6 +397,7 @@ impl Editor {
     }
 
     fn insert_resolved_key(&mut self, key: Key, quoted: bool, literal_prefix: Option<&ByteText>) {
+        self.insert_completion_missed = false;
         if !quoted && self.completion_key(key) {
             return;
         }

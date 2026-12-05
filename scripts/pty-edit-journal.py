@@ -6,6 +6,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import re
 import select
 import signal
 import struct
@@ -39,6 +40,11 @@ def read_frames(path):
         frames.append(payload)
         offset += length
     return frames
+
+
+def without_attributes(output):
+    """Screen bytes without SGR attribute codes; prompts and messages are colored."""
+    return re.sub(rb'\x1b\[[0-9;:]*m', b'', bytes(output))
 
 
 @contextmanager
@@ -108,11 +114,11 @@ def open_editor(root, config='NONE'):
 
     try:
         def initial_file_drawn():
-            plain = bytes(output).replace(b'\x1b[0m', b'')
+            plain = without_attributes(output)
             first = b'alpha' if config == 'NONE' else b'injected'
             return first in plain and b'beta' in plain
         if config != 'NONE':
-            until(lambda: b'Press ENTER' in bytes(output).replace(b'\x1b[0m', b''))
+            until(lambda: b'Press ENTER' in without_attributes(output))
             send(b'\r')
         until(initial_file_drawn)
         yield child, source, send, until, files, records, quit_cleanly, output
@@ -167,7 +173,7 @@ def check_restart_offers_recovery():
             assert source.read_bytes() == SOURCE
 
         with open_editor(root) as (child, source, send, until, files, _records, _quit, output):
-            until(lambda: '未保存の編集記録があります'.encode() in bytes(output).replace(b'\x1b[0m', b''))
+            until(lambda: '未保存の編集記録があります'.encode() in without_attributes(output))
             send(b':q\r')
             assert child.wait(timeout=10) == 0
             assert files() == [original]
@@ -175,7 +181,7 @@ def check_restart_offers_recovery():
 
         with open_editor(root) as (child, source, send, until, files, _records, _quit, output):
             def visible(text):
-                return text.encode() in bytes(output).replace(b'\x1b[0m', b'')
+                return text.encode() in without_attributes(output)
             until(lambda: visible('未保存の編集記録があります'))
             assert source.read_bytes() == SOURCE
             send(b':recover\r')
@@ -210,7 +216,7 @@ def check_startup_read_and_interactive_edit_survive_restart():
                 child, _, send, until, files, _, _, output
             ):
                 def visible(text):
-                    return text.encode() in bytes(output).replace(b'\x1b[0m', b'')
+                    return text.encode() in without_attributes(output)
                 until(lambda: visible('未保存の編集記録があります'))
                 send(b':recover\r')
                 until(lambda: visible('を復元しました'))

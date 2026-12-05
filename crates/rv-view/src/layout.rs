@@ -97,7 +97,7 @@ impl Painter<'_> {
         if width > self.columns() - self.col
             && width <= self.metrics.columns_on_row(self.row - self.line_start + 1)
         {
-            self.put(self.col, ">", 1, None);
+            self.put_wrap_marker(self.col);
             self.wrap();
         }
     }
@@ -173,6 +173,17 @@ impl Painter<'_> {
             }
         }
     }
+    /// The `>` that stands for a wide character moved to the next row, in
+    /// Vim's NonText color (the same as the `~` filler) so it is not mistaken
+    /// for text. A line highlight such as 'cursorline' keeps running through it.
+    fn put_wrap_marker(&mut self, col: u16) {
+        let style = self.style;
+        if style == Style::Normal {
+            self.style = Style::EndOfBuffer;
+        }
+        self.put(col, ">", 1, None);
+        self.style = style;
+    }
     fn cursor(&mut self, col: u16, row: usize, line_row: usize, base_style: Style) {
         self.logical_cursor = Some((col, row));
         // The previous line can occupy more painted rows than native cursor rows.
@@ -191,7 +202,7 @@ impl Painter<'_> {
             return;
         }
         if width > self.columns() {
-            self.put(self.col, ">", 1, None);
+            self.put_wrap_marker(self.col);
             self.col += 1;
         } else {
             // A measuring painter keeps no cells; skip building them.
@@ -251,11 +262,21 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
                 }
             }
             if area.col + area.cols < columns {
-                frame.set_cell(area.col + area.cols, area.row + row, Cell::new("|", 1));
+                frame.set_cell(area.col + area.cols, area.row + row, separator_cell());
             }
         }
         if let Some(row) = area.status_row {
             render_pane_status(editor, frame, area, row);
+            if editor.ruler_enabled() {
+                render_pane_ruler(
+                    editor,
+                    frame,
+                    area,
+                    row,
+                    pane.ruler_viewport.clone(),
+                    pane.ruler_virtual_column,
+                );
+            }
         }
         if area.window == editor.active_window_id() {
             frame.set_cursor(
@@ -296,23 +317,45 @@ fn render_tab_line(editor: &Editor, frame: &mut Frame) {
         label.push_str(formatted.display());
         label.push(' ');
         let style = if index == editor.active_tab_index() {
-            Style::StatusLine
+            Style::TabLineSel
         } else {
-            Style::Normal
+            Style::TabLine
         };
-        for glyph in label.graphemes(true) {
+        // The window count stands out like Vim's Title within the label.
+        let count_end = if windows > 1 {
+            1 + windows.to_string().len()
+        } else {
+            0
+        };
+        for (byte, glyph) in label.grapheme_indices(true) {
             let width = editor.ambiwidth().width(glyph) as u16;
             if width == 0 || column.saturating_add(width) > limit {
                 break;
             }
             let mut cell = Cell::new(glyph, width);
-            cell.style = style;
+            cell.style = if (1..count_end).contains(&byte) {
+                Style::Title
+            } else {
+                style
+            };
             frame.set_cell(column, 0, cell);
             column += width;
         }
     }
+    for fill in column..columns {
+        frame.set_cell(
+            fill,
+            0,
+            Cell {
+                style: Style::TabLineFill,
+                ..Cell::default()
+            },
+        );
+    }
     if multiple {
-        frame.set_cell(limit, 0, Cell::new("X", 1));
+        let mut close = Cell::new("X", 1);
+        close.style = Style::TabLine;
+        frame.set_cell(limit, 0, close);
     }
 }
 
@@ -331,14 +374,35 @@ fn render_pane_status(editor: &Editor, frame: &mut Frame, area: rv_engine::Windo
     let style = if area.window == editor.active_window_id() {
         Style::StatusLine
     } else {
-        Style::Normal
+        Style::StatusLineNC
     };
     let mut column = area.col;
     let right = area.col + area.cols;
+    // With 'ruler' the name stops before the ruler; Vim truncates it on the
+    // left with '<' so that the end of the path stays readable.
+    let name_end = if editor.ruler_enabled() {
+        area.col + pane_ruler_column(area.cols).saturating_sub(1)
+    } else {
+        right
+    };
     let message = rv_engine::format_native_message(&bytes, false);
-    for glyph in message.display().graphemes(true) {
-        let width = editor.ambiwidth().width(glyph) as u16;
-        if width == 0 || column.saturating_add(width) > right {
+    let ambiwidth = editor.ambiwidth();
+    let mut text = message.display();
+    if ambiwidth.width(text) > usize::from(name_end - area.col) && name_end > area.col {
+        let mut cell = Cell::new("<", 1);
+        cell.style = style;
+        frame.set_cell(column, row, cell);
+        column += 1;
+        while ambiwidth.width(text) > usize::from(name_end - column) {
+            let Some(glyph) = text.graphemes(true).next() else {
+                break;
+            };
+            text = &text[glyph.len()..];
+        }
+    }
+    for glyph in text.graphemes(true) {
+        let width = ambiwidth.width(glyph) as u16;
+        if width == 0 || column.saturating_add(width) > name_end {
             break;
         }
         let mut cell = Cell::new(glyph, width);
@@ -363,9 +427,77 @@ fn render_pane_status(editor: &Editor, frame: &mut Frame, area: rv_engine::Windo
                 ..Cell::default()
             }
         } else {
-            Cell::new("|", 1)
+            separator_cell()
         };
         frame.set_cell(right, row, cell);
+    }
+}
+
+fn separator_cell() -> Cell {
+    let mut cell = Cell::new("|", 1);
+    cell.style = Style::VertSplit;
+    cell
+}
+
+/// Column of the ruler inside a window's status line, as Vim computes
+/// `this_ru_col`: 18 columns from the right edge, but never left of the middle.
+fn pane_ruler_column(width: u16) -> u16 {
+    width.saturating_sub(18).max(width.div_ceil(2))
+}
+
+fn render_pane_ruler(
+    editor: &Editor,
+    frame: &mut Frame,
+    area: rv_engine::WindowArea,
+    row: u16,
+    viewport: Option<std::ops::Range<usize>>,
+    drawn_column: Option<usize>,
+) {
+    let Some(viewport) = viewport else {
+        return;
+    };
+    let Some(window) = editor.window(area.window) else {
+        return;
+    };
+    let active = area.window == editor.active_window_id();
+    // The virtual column as painted in this pane, which counts the padding
+    // before a wide character wrapped at the pane's own edge.
+    let columns = if active {
+        let drawn = drawn_column.filter(|_| editor.command_line().is_none());
+        editor.ruler_cursor_columns(drawn, mode_tab_end(editor))
+    } else {
+        editor.window_ruler_columns(area.window, drawn_column, area.cols)
+    };
+    let Some((column, display)) = columns else {
+        return;
+    };
+    let buffer = if active {
+        editor.presentation_buffer()
+    } else {
+        let Some(buffer) = editor.buffer_by_id(window.buffer_id()) else {
+            return;
+        };
+        buffer
+    };
+    let line = if buffer.is_empty_buffer() {
+        0
+    } else if active {
+        editor.presentation_cursor().0 + 1
+    } else {
+        window.cursor().line + 1
+    };
+    let start = pane_ruler_column(area.cols);
+    let width = usize::from(area.cols - start);
+    let text = ruler::ruler_text(line, column, display, viewport, buffer.line_count(), width);
+    let style = if active {
+        Style::StatusLine
+    } else {
+        Style::StatusLineNC
+    };
+    for (offset, ch) in text.chars().take(width).enumerate() {
+        let mut cell = Cell::new(ch.to_string(), 1);
+        cell.style = style;
+        frame.set_cell(area.col + start + offset as u16, row, cell);
     }
 }
 pub(super) fn render_startup_body(editor: &Editor, frame: &mut Frame, wraps: &mut [bool]) {
@@ -508,7 +640,14 @@ fn render_buffer_at(
         editor.window(window_id).expect("layout window").buffer_id(),
         buffer,
     );
-    let has_ruler = active && editor.ruler_enabled();
+    // Every window with a status line shows its own ruler, as in Vim.
+    // The selected entry of the quickfix window stands out like Vim's QuickFixLine.
+    let quickfix_line = editor
+        .is_quickfix_buffer(editor.window(window_id).expect("layout window").buffer_id())
+        .then(|| editor.quickfix_index().checked_sub(1))
+        .flatten();
+    let has_ruler =
+        editor.ruler_enabled() && (active || pane.is_some_and(|area| area.status_row.is_some()));
     if left >= cols {
         render_number_label(
             frame,
@@ -631,7 +770,9 @@ fn render_buffer_at(
             });
         let native_origin = painter.native_row;
         painter.syntax_line = None;
-        let base_style = if cursorline && cursor.0 == line {
+        let base_style = if quickfix_line == Some(line) {
+            Style::QuickFixLine
+        } else if cursorline && cursor.0 == line {
             Style::CursorLine
         } else {
             Style::Normal
@@ -1033,8 +1174,11 @@ fn draw_line_from(
         painter.prepare(1);
         painter.paint(" ", 1);
     }
-    if highlights.is_some_and(|paint| paint.base_style == Style::CursorLine) {
-        painter.style = Style::CursorLine;
+    if let Some(style) = highlights
+        .map(|paint| paint.base_style)
+        .filter(|style| matches!(style, Style::CursorLine | Style::QuickFixLine))
+    {
+        painter.style = style;
         for column in painter.col..painter.columns() {
             painter.put(column, " ", 1, None);
         }

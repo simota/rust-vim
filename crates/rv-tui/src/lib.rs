@@ -602,6 +602,29 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
             attrs.bold = true;
             attrs.reversed = true;
         }
+        // Vim's default StatusLineNC, VertSplit and TabLineFill.
+        Style::StatusLineNC | Style::VertSplit | Style::TabLineFill => attrs.reversed = true,
+        Style::TabLineSel => attrs.bold = true,
+        // Vim's default TabLine: underlined black on light grey.
+        Style::TabLine => {
+            attrs.underlined = true;
+            if !matches!(color_count, Some(..=7)) {
+                attrs.foreground = Some(Color::Black);
+                attrs.background = Some(Color::Grey);
+            }
+        }
+        // Vim's default Title (term=bold ctermfg=DarkMagenta).
+        Style::Title if matches!(color_count, Some(..=1)) => attrs.bold = true,
+        Style::Title => attrs.foreground = Some(Color::DarkMagenta),
+        // Vim's default ErrorMsg (term=standout ctermbg=DarkRed ctermfg=White).
+        Style::ErrorMessage if matches!(color_count, Some(..=1)) => attrs.reversed = true,
+        Style::ErrorMessage => {
+            attrs.foreground = Some(Color::White);
+            attrs.background = Some(Color::DarkRed);
+        }
+        // Vim's default WarningMsg (term=standout ctermfg=DarkRed).
+        Style::WarningMessage if matches!(color_count, Some(..=1)) => attrs.reversed = true,
+        Style::WarningMessage => attrs.foreground = Some(Color::DarkRed),
         // Vim's default Pmenu and PmenuSel colors.
         Style::PopupMenu => match color_count {
             Some(..=7) => attrs.reversed = true,
@@ -626,7 +649,8 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
             }
             _ => attrs.foreground = Some(Color::Blue),
         },
-        Style::Search => match color_count {
+        // Vim links QuickFixLine to Search.
+        Style::Search | Style::QuickFixLine => match color_count {
             Some(..=1) => attrs.reversed = true,
             Some(2..=7) => {
                 attrs.foreground = Some(Color::Black);
@@ -1859,7 +1883,10 @@ pub fn has_status_above_blank_footer(frame: &Frame) -> bool {
     let (cols, rows) = frame.dimensions();
     let blank = Cell::default();
     rows >= 2
-        && frame.display_style(0, rows - 2) == Some(Style::StatusLine)
+        && matches!(
+            frame.display_style(0, rows - 2),
+            Some(Style::StatusLine | Style::StatusLineNC)
+        )
         && (0..cols).all(|col| frame.cell(col, rows - 1) == Some(&blank))
 }
 

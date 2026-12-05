@@ -25,7 +25,26 @@ pub enum Style {
     Search,
     IncSearch,
     WildMenu,
+    /// Status line of the current window (Vim's StatusLine).
     StatusLine,
+    /// Status line of a non-current window (Vim's StatusLineNC).
+    StatusLineNC,
+    /// Column separating vertically split windows (Vim's VertSplit).
+    VertSplit,
+    /// Labels of non-current tab pages (Vim's TabLine).
+    TabLine,
+    /// Label of the current tab page (Vim's TabLineSel).
+    TabLineSel,
+    /// Unused part of the tab pages line (Vim's TabLineFill).
+    TabLineFill,
+    /// Window count in a tab label (Vim's Title).
+    Title,
+    /// Error messages (Vim's ErrorMsg).
+    ErrorMessage,
+    /// Warning messages (Vim's WarningMsg).
+    WarningMessage,
+    /// Current entry of the quickfix window (Vim's QuickFixLine).
+    QuickFixLine,
     MessageTitle,
     MessagePrompt,
     ModeMessage,
@@ -885,12 +904,51 @@ fn render_highlighted_history_line(
     }
 }
 
+/// The highlight Vim gives a whole message line, judged from its text.
+///
+/// Vim colors a message by the call that produced it: `emsg()` uses ErrorMsg,
+/// warnings WarningMsg, and the hit-enter and more prompts MoreMsg/Question.
+/// rust-vim's messages keep Vim's numbered texts, so the number identifies the
+/// kind: `E123:` (optionally after a quoted file name, as in
+/// `"name" E212: ...`) is an error and `W10:` a warning.
+pub fn message_line_style(line: &str) -> Style {
+    fn numbered(text: &str, letter: char) -> bool {
+        let Some(rest) = text.strip_prefix(letter) else {
+            return false;
+        };
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        digits > 0 && rest[digits..].starts_with(':')
+    }
+    let unquoted = line
+        .strip_prefix('"')
+        .and_then(|rest| rest.find("\" ").map(|end| &rest[end + 2..]))
+        .unwrap_or(line);
+    if numbered(line, 'E') || numbered(unquoted, 'E') || line == "Interrupted" {
+        Style::ErrorMessage
+    } else if numbered(line, 'W')
+        || numbered(unquoted, 'W')
+        || line.starts_with("search hit BOTTOM, continuing at TOP")
+        || line.starts_with("search hit TOP, continuing at BOTTOM")
+    {
+        Style::WarningMessage
+    } else if line.starts_with("Press ENTER or type command to continue")
+        || line.starts_with("Interrupt: Press ENTER or type command to continue")
+        || line.starts_with("-- More --")
+        || (line.starts_with("replace with ") && line.ends_with(" (y/n/a/q/l/^E/^Y)?"))
+    {
+        Style::MessagePrompt
+    } else {
+        Style::Normal
+    }
+}
+
 pub fn history_line_cells<'a>(
     line: &'a str,
     cols: u16,
     ambiwidth: rv_engine::Ambiwidth,
     highlights: &'a [rv_engine::MessageHighlight],
 ) -> impl Iterator<Item = Cell> + 'a {
+    let line_style = message_line_style(line);
     let mut col = 0;
     line.grapheme_indices(true).map_while(move |(byte, glyph)| {
         let width = ambiwidth.width(glyph) as u16;
@@ -898,7 +956,7 @@ pub fn history_line_cells<'a>(
             return None;
         }
         col += width;
-        Some(history_cell(glyph, width, byte, highlights))
+        Some(history_cell(glyph, width, byte, highlights, line_style))
     })
 }
 
@@ -907,8 +965,10 @@ fn history_cell(
     width: u16,
     byte: usize,
     highlights: &[rv_engine::MessageHighlight],
+    line_style: Style,
 ) -> Cell {
     let mut cell = Cell::new(glyph, width);
+    cell.style = line_style;
     if let Some(highlight) = highlights
         .iter()
         .find(|highlight| highlight.display.contains(&byte))
@@ -1074,8 +1134,46 @@ fn insert_mode_label(editor: &Editor) -> &'static str {
 
 /// Text of the mode announcement, including macro recording if active.
 pub fn mode_message(editor: &Editor) -> Option<std::borrow::Cow<'static, str>> {
+    mode_message_spans(editor).map(|spans| match spans.as_slice() {
+        [(text, _)] => text.clone(),
+        spans => spans
+            .iter()
+            .map(|(text, _)| text.as_ref())
+            .collect::<String>()
+            .into(),
+    })
+}
+
+/// The mode announcement split into its highlighted parts: the mode itself in
+/// ModeMsg, Insert completion progress in Vim's colors, and macro recording.
+pub fn mode_message_spans(editor: &Editor) -> Option<Vec<(std::borrow::Cow<'static, str>, Style)>> {
     if !editor.show_mode() {
         return None;
+    }
+    if !editor.insert_escape_preview()
+        && let Some((title, state)) = editor.insert_completion_status()
+    {
+        use rv_engine::InsertCompletionState;
+        let (extra, style) = match state {
+            InsertCompletionState::Match(index, count) => (
+                format!("match {index} of {count}").into(),
+                Style::MessagePrompt,
+            ),
+            InsertCompletionState::OnlyMatch => ("The only match".into(), Style::Normal),
+            InsertCompletionState::BackAtOriginal => {
+                ("Back at original".into(), Style::WarningMessage)
+            }
+            InsertCompletionState::NotFound => ("Pattern not found".into(), Style::ErrorMessage),
+        };
+        let mut spans = vec![
+            (title.into(), Style::ModeMessage),
+            (" ".into(), Style::Normal),
+            (extra, style),
+        ];
+        if let Some(recording) = editor.recording_message() {
+            spans.push((recording.to_owned().into(), Style::ModeMessage));
+        }
+        return Some(spans);
     }
     let (label, separator) = match editor.mode() {
         rv_engine::Mode::Insert if !editor.insert_escape_preview() => {
@@ -1092,8 +1190,11 @@ pub fn mode_message(editor: &Editor) -> Option<std::borrow::Cow<'static, str>> {
         _ => return None,
     };
     Some(match editor.recording_message() {
-        Some(recording) => format!("{label}{separator}{recording}").into(),
-        None => label.into(),
+        Some(recording) => vec![(
+            format!("{label}{separator}{recording}").into(),
+            Style::ModeMessage,
+        )],
+        None => vec![(label.into(), Style::ModeMessage)],
     })
 }
 
@@ -1143,7 +1244,21 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         return;
     }
     if let Some(echo) = editor.substitution_prompt_echo() {
-        render_command_line_echo(echo, frame, echo.rows(cols), 0);
+        let prompt_rows = echo.rows(cols);
+        render_command_line_echo(echo, frame, prompt_rows, 0);
+        // Vim asks "replace with ...?" in its Question highlight.
+        for row in rows.saturating_sub(prompt_rows as u16)..rows {
+            for col in 0..cols {
+                if let Some(cell) = frame.cell(col, row)
+                    && cell.style == Style::Normal
+                    && !(cell.width == 1 && cell.text == " ")
+                {
+                    let mut cell = cell.clone();
+                    cell.style = Style::MessagePrompt;
+                    frame.set_cell(col, row, cell);
+                }
+            }
+        }
         return;
     }
     if let Some(echo) = editor.file_message_echo() {
@@ -1179,6 +1294,7 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         }
         text
     });
+    let mode_spans = mode_message_spans(editor);
     let mode = mode_message(editor);
     let recording = if mode.is_none() {
         editor.recording_message()
@@ -1195,6 +1311,36 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
         })
         .or_else(|| mode.as_deref().map(|text| ("", text, false)))
         .or_else(|| recording.as_deref().map(|text| ("", text, false)));
+    // Highlighted byte ranges of the shown text: Vim's ModeMsg (bold) for the
+    // mode and recording indicators, and the severity of a message (ErrorMsg,
+    // WarningMsg, prompts) for the message itself.
+    let spans: Vec<(std::ops::Range<usize>, Style)> = if editor.command_line().is_some() {
+        Vec::new()
+    } else if let Some(text) = status.as_deref() {
+        let label = if prefix_insert_warning {
+            insert_label.len()
+        } else {
+            0
+        };
+        let message = text.len().min(label + usize::from(label > 0));
+        vec![
+            (0..label, Style::ModeMessage),
+            (message..text.len(), message_line_style(&text[message..])),
+        ]
+    } else if let Some(spans) = &mode_spans {
+        let mut start = 0;
+        spans
+            .iter()
+            .map(|(text, style)| {
+                start += text.len();
+                (start - text.len()..start, *style)
+            })
+            .collect()
+    } else if let Some(text) = recording.as_deref() {
+        vec![(0..text.len(), Style::ModeMessage)]
+    } else {
+        Vec::new()
+    };
     if let Some((prompt, command, cursor_at_status)) = content.filter(|_| cols > 0 && rows > 0) {
         let row = rows - 1;
         let mut col = 0;
@@ -1202,14 +1348,22 @@ fn render_status(editor: &Editor, frame: &mut Frame) {
             frame.set_cell(0, row, Cell::new(prompt, 1));
             col = 1;
         }
-        for grapheme in command.graphemes(true) {
+        for (byte, grapheme) in command.grapheme_indices(true) {
             let width = editor.ambiwidth().width(grapheme) as u16;
             if width == 0 || col + width > cols {
                 break;
             }
-            frame.set_cell(col, row, Cell::new(grapheme, width));
+            let style = spans
+                .iter()
+                .find(|(range, _)| range.contains(&byte))
+                .map_or(Style::Normal, |&(_, style)| style);
+            let mut cell = Cell::new(grapheme, width);
+            cell.style = style;
+            frame.set_cell(col, row, cell);
             for offset in 1..width {
-                frame.set_cell(col + offset, row, Cell::new("", 0));
+                let mut continuation = Cell::new("", 0);
+                continuation.style = style;
+                frame.set_cell(col + offset, row, continuation);
             }
             col += width;
         }

@@ -17,6 +17,19 @@ pub(crate) struct InsertCompletion {
     recorded: usize,
 }
 
+/// How the mode line describes Insert completion, after its title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum InsertCompletionState {
+    /// `match N of M`, 1-based.
+    Match(usize, usize),
+    /// The only candidate is shown.
+    OnlyMatch,
+    /// The selection wrapped back to the typed text.
+    BackAtOriginal,
+    /// Nothing matched the typed text.
+    NotFound,
+}
+
 /// What the view needs to draw the completion menu.
 pub struct InsertCompletionMenu<'a> {
     pub items: &'a [String],
@@ -73,6 +86,32 @@ fn line_words<'a>(
 }
 
 impl Editor {
+    /// The submode title and state Vim shows with 'showmode' while completing,
+    /// such as `-- Keyword completion (^N^P)` and `match 2 of 5`.
+    pub fn insert_completion_status(&self) -> Option<(&'static str, InsertCompletionState)> {
+        if self.mode != crate::Mode::Insert {
+            return None;
+        }
+        if let Some(menu) = self.lsp_completion_menu() {
+            let state = match menu.selected {
+                Some(index) => InsertCompletionState::Match(index + 1, menu.items.len()),
+                None => InsertCompletionState::BackAtOriginal,
+            };
+            return Some(("-- Omni completion (^O^N^P)", state));
+        }
+        const TITLE: &str = "-- Keyword completion (^N^P)";
+        if self.insert_completion_missed {
+            return Some((TITLE, InsertCompletionState::NotFound));
+        }
+        let completion = self.insert_completion.as_ref()?;
+        let state = match (completion.selected, completion.matches.len()) {
+            (None, _) => InsertCompletionState::BackAtOriginal,
+            (Some(_), 1) => InsertCompletionState::OnlyMatch,
+            (Some(index), count) => InsertCompletionState::Match(index + 1, count),
+        };
+        Some((TITLE, state))
+    }
+
     pub fn insert_completion_menu(&self) -> Option<InsertCompletionMenu<'_>> {
         if let Some(menu) = self.lsp_completion_menu() {
             return Some(menu);
@@ -179,7 +218,13 @@ impl Editor {
                 matches.reverse();
             }
             if matches.is_empty() {
-                self.report_text_cursor_message("E486: Pattern not found".into());
+                if self.show_mode() {
+                    // Vim reports the miss next to the completion mode, which stays visible.
+                    self.insert_completion_missed = true;
+                    self.message = None;
+                } else {
+                    self.report_text_cursor_message("E486: Pattern not found".into());
+                }
                 self.flush_generated_input();
                 return;
             }
