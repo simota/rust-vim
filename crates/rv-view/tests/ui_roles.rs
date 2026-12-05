@@ -91,3 +91,25 @@ fn inactive_windows_show_their_own_ruler_and_boundaries() {
     assert_eq!(frame.cell(25, 0).unwrap().text, "|");
     assert_eq!(frame.cell(25, 0).unwrap().style, Style::VertSplit);
 }
+
+#[test]
+fn split_rulers_count_the_padding_of_a_wide_character_wrapped_at_the_pane_edge() {
+    let mut editor = Editor::with_text(format!("{}界\n", "a".repeat(24)));
+    editor.handle(Event::Resize { cols: 50, rows: 6 });
+    editor.set_option("ruler", OptionValue::Bool(true)).unwrap();
+    editor
+        .execute_file_command(FileCommand::Split {
+            direction: SplitDirection::Vertical,
+            size: None,
+            path: None,
+        })
+        .unwrap();
+    editor.handle(Event::Key(Key::Char('$')));
+    let mut frame = Frame::new(0, 0);
+    rv_view::render(&editor, &mut frame);
+    let status = row_text(&frame, 4);
+    // In the 25-column window the wide character moves to the next row after a
+    // one-column pad, so its screen column is 26; the current window's ruler
+    // says so, as Vim's does.
+    assert!(status[..25].contains("1,25-26"), "{status:?}");
+}

@@ -175,9 +175,12 @@ impl Painter<'_> {
     }
     /// The `>` that stands for a wide character moved to the next row, in
     /// Vim's NonText color (the same as the `~` filler) so it is not mistaken
-    /// for text.
+    /// for text. A line highlight such as 'cursorline' keeps running through it.
     fn put_wrap_marker(&mut self, col: u16) {
-        let style = std::mem::replace(&mut self.style, Style::EndOfBuffer);
+        let style = self.style;
+        if style == Style::Normal {
+            self.style = Style::EndOfBuffer;
+        }
         self.put(col, ">", 1, None);
         self.style = style;
     }
@@ -265,7 +268,14 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
         if let Some(row) = area.status_row {
             render_pane_status(editor, frame, area, row);
             if editor.ruler_enabled() {
-                render_pane_ruler(editor, frame, area, row, pane.ruler_viewport.clone());
+                render_pane_ruler(
+                    editor,
+                    frame,
+                    area,
+                    row,
+                    pane.ruler_viewport.clone(),
+                    pane.ruler_virtual_column,
+                );
             }
         }
         if area.window == editor.active_window_id() {
@@ -441,6 +451,7 @@ fn render_pane_ruler(
     area: rv_engine::WindowArea,
     row: u16,
     viewport: Option<std::ops::Range<usize>>,
+    drawn_column: Option<usize>,
 ) {
     let Some(viewport) = viewport else {
         return;
@@ -449,10 +460,13 @@ fn render_pane_ruler(
         return;
     };
     let active = area.window == editor.active_window_id();
+    // The virtual column as painted in this pane, which counts the padding
+    // before a wide character wrapped at the pane's own edge.
     let columns = if active {
-        editor.ruler_cursor_columns(None, mode_tab_end(editor))
+        let drawn = drawn_column.filter(|_| editor.command_line().is_none());
+        editor.ruler_cursor_columns(drawn, mode_tab_end(editor))
     } else {
-        editor.window_ruler_columns(area.window)
+        editor.window_ruler_columns(area.window, drawn_column, area.cols)
     };
     let Some((column, display)) = columns else {
         return;
