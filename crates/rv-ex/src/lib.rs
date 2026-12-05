@@ -75,7 +75,8 @@ impl CommandFlags {
     /// A newline ends the arguments as `|` does.
     pub const NEWLINE: Self = Self(1 << 6);
     /// Command-line completion completes the arguments as filenames (Vim's
-    /// `EX_XFILE`). Not every [`Self::FILES`] command completes filenames yet.
+    /// `EX_XFILE`). `:quit`, `:argdelete` and the buffer and argument
+    /// commands end their arguments like filenames but complete otherwise.
     pub const XFILE: Self = Self(1 << 7);
     /// The `:silent` modifier is implemented for this command; otherwise
     /// the executor rejects it.
@@ -152,7 +153,7 @@ impl CommandDef {
         )
     }
 
-    fn is_buffer_add(&self) -> bool {
+    pub(crate) fn is_buffer_add(&self) -> bool {
         matches!(self.name, "badd" | "balt")
     }
 
@@ -195,7 +196,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("wall", "wa", Split; BANG | SILENT | RAW),
     command!("quit", "q", Split; BANG | RANGE | FILES | SILENT | RAW),
     command!("wq", "wq", Split; BANG | RANGE | LINES | ARGOPT | FILES | XFILE | SILENT | RAW),
-    command!("wqall", "wqa", Split; BANG | ARGOPT | SILENT | RAW),
+    command!("wqall", "wqa", Split; BANG | ARGOPT | XFILE | SILENT | RAW),
     command!("edit", "e", Split; BANG | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
     command!("enew", "ene", Split; BANG | SILENT),
     command!("read", "r", Split; BANG | RANGE | LINES | ARGOPT | FILES | XFILE | SILENT | RAW),
@@ -251,12 +252,12 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("last", "la", Split; BANG | CMDARG | FILES | SILENT | RAW),
     command!("badd", "bad", Split; CMDARG | FILES | XFILE | SILENT | RAW),
     command!("balt", "balt", Split; CMDARG | FILES | XFILE | SILENT | RAW),
-    command!("split", "sp", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | SILENT | RAW),
-    command!("vsplit", "vs", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | SILENT | RAW),
+    command!("split", "sp", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
+    command!("vsplit", "vs", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
     command!("windo", "wind", Keep, literal; RANGE | SILENT | RAW),
     command!("tabdo", "tabd", Keep, literal; RANGE | SILENT | RAW),
     command!("wincmd", "winc", Split; RANGE | SILENT | RAW),
-    command!("tabnew", "tabnew", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | SILENT | RAW),
+    command!("tabnew", "tabnew", Split; BANG | RANGE | ARGOPT | CMDARG | FILES | XFILE | SILENT | RAW),
     command!("tabnext", "tabn", Split; RANGE | SILENT),
     command!("tabmove", "tabm", Split; RANGE | SILENT),
     command!("tabs", "tabs", Split; SILENT),
@@ -344,16 +345,16 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("blast", "bl", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
     command!("bmodified", "bm", Split; BANG | RANGE | CMDARG | FILES | SILENT | RAW),
     command!("bdelete", "bd", Split; BANG | RANGE | SILENT),
-    command!("xit", "x", Split; BANG | ARGOPT | FILES | SILENT),
+    command!("xit", "x", Split; BANG | ARGOPT | FILES | XFILE | SILENT),
     command!("xall", "xa", Split; BANG | SILENT | RAW),
-    command!("exit", "exi", Split; BANG | ARGOPT | FILES | SILENT),
-    command!("update", "up", Split; BANG | ARGOPT | FILES | SILENT),
+    command!("exit", "exi", Split; BANG | ARGOPT | FILES | XFILE | SILENT),
+    command!("update", "up", Split; BANG | ARGOPT | FILES | XFILE | SILENT),
     command!("qall", "qa", Split; BANG | SILENT),
     command!("quitall", "quita", Split; BANG | SILENT),
     command!("close", "clo", Split; BANG | SILENT),
     command!("only", "on", Split; BANG | SILENT),
-    command!("new", "new", Split; BANG | RANGE | ARGOPT | FILES | SILENT),
-    command!("vnew", "vne", Split; BANG | RANGE | ARGOPT | FILES | SILENT),
+    command!("new", "new", Split; BANG | RANGE | ARGOPT | FILES | XFILE | SILENT),
+    command!("vnew", "vne", Split; BANG | RANGE | ARGOPT | FILES | XFILE | SILENT),
     command!("tabclose", "tabc", Split; BANG | RANGE | SILENT),
     command!("tabonly", "tabo", Split; BANG | RANGE | SILENT),
     command!("cdo", "cdo", Keep, literal; BANG | RANGE | SILENT | RAW),

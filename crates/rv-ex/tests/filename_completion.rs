@@ -127,3 +127,52 @@ fn byte_completion_preserves_raw_filename_patterns_and_literal_utf8_separately()
         assert_eq!(text.slice(start..text.len()).to_bytes(), pattern);
     }
 }
+
+/// Every command that takes a filename completes it as Vim's `EX_XFILE`
+/// commands do, after `++opt` (`EX_ARGOPT`) and `+cmd` (`EX_CMDARG`) where the
+/// command accepts them. Observed in Vim 9.1 (`vim -u NONE -N`), where these
+/// commands carry the same flags as in pinned 8.2.3995.
+#[test]
+fn window_and_exit_commands_complete_filenames_like_edit() {
+    let editor = Editor::with_text("original\n".into());
+    for (command, pattern) in [
+        ("split d/al", "d/al"),
+        ("vsplit d/al", "d/al"),
+        ("tabnew d/al", "d/al"),
+        ("new d/al", "d/al"),
+        ("vnew d/al", "d/al"),
+        ("xit d/al", "d/al"),
+        ("xit! d/al", "d/al"),
+        ("exit d/al", "d/al"),
+        ("update d/al", "d/al"),
+        ("wqall ++ff=unix d/al", "d/al"),
+        ("update ++ff=unix d/al", "d/al"),
+        ("split ++ff=unix d/al", "d/al"),
+        ("split +10 d/al", "d/al"),
+        ("new +10 d/al", "d/al"),
+        ("tabnew ++ff=unix +10 d/al", "d/al"),
+    ] {
+        assert_eq!(
+            rv_ex::Executor.complete_command_line(&editor, command),
+            CommandLineCompletion::Files {
+                start: command.len() - pattern.len(),
+                pattern: pattern.into(),
+            },
+            "{command:?}"
+        );
+    }
+    // `+cmd` itself completes a command name, as after `:edit +`.
+    for command in ["edit +se", "split +se", "tabnew +se"] {
+        let CommandLineCompletion::Matches { start, matches } =
+            rv_ex::Executor.complete_command_line(&editor, command)
+        else {
+            panic!("missing command context: {command:?}")
+        };
+        assert_eq!(start, command.len() - 2, "{command:?}");
+        assert_eq!(
+            matches.first().map(|m| m.as_str()),
+            Some("set"),
+            "{command:?}"
+        );
+    }
+}

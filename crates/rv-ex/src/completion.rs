@@ -458,8 +458,8 @@ fn complete_impl(
                 .has(CommandFlags::XFILE)
                 .then(|| parsed.arguments.as_ptr() as usize - text.as_ptr() as usize)
         };
-        let plus_command = file_arguments
-            .is_some_and(|at| files::has_plus_command(parsed.command.name, &text[at..]));
+        let plus_command =
+            file_arguments.is_some_and(|at| files::has_plus_command(parsed.command, &text[at..]));
         let shell_context = file_arguments.is_some_and(|at| {
             files::is_shell_context(parsed.command.name, parsed.force, &text[at..])
         });
@@ -539,13 +539,7 @@ fn complete_impl(
             return CommandLineCompletion::BufferNames { start, matches };
         }
         if let Some(at) = file_arguments {
-            match files::complete(
-                editor,
-                parsed.command.name,
-                parsed.force,
-                original,
-                offset + at,
-            ) {
+            match files::complete(editor, parsed.command, parsed.force, original, offset + at) {
                 files::Context::Completion(value) => return value,
                 files::Context::Command(start) => {
                     debug_assert!(start > offset);

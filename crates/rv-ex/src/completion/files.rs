@@ -1,3 +1,4 @@
+use crate::{CommandDef, CommandFlags};
 use rv_engine::{
     ByteText, CommandLineCompletion, Editor, FilenameCharacters, IdentifierCharacters, OptionValue,
 };
@@ -6,9 +7,13 @@ pub(super) enum Context {
     Completion(CommandLineCompletion),
     Command(usize),
 }
-pub(super) fn has_plus_command(command: &str, text: &str) -> bool {
-    matches!(command, "edit" | "argedit" | "args" | "next" | "snext")
-        && skip_initial_option(text).starts_with('+')
+/// `+cmd` before the filenames (Vim's `EX_CMDARG`). `:badd` and `:balt` take
+/// `+lnum` instead, handled in [`complete`].
+fn takes_plus_command(command: &CommandDef) -> bool {
+    command.has(CommandFlags::CMDARG) && !command.is_buffer_add()
+}
+pub(super) fn has_plus_command(command: &CommandDef, text: &str) -> bool {
+    takes_plus_command(command) && skip_initial_option(text).starts_with('+')
 }
 pub(super) fn is_shell_context(command: &str, force: bool, text: &str) -> bool {
     command == "!"
@@ -28,16 +33,17 @@ fn skip_initial_option(text: &str) -> &str {
 
 pub(super) fn complete(
     editor: &Editor,
-    command: &str,
+    definition: &CommandDef,
     force: bool,
     original: &ByteText,
     mut start: usize,
 ) -> Context {
+    let command = definition.name;
     let arguments = &original.as_str()[start..];
     let shell = is_shell_context(command, force, arguments);
     if command == "!" {
         start += arguments.len() - arguments.trim_start_matches([' ', '\t']).len();
-    } else if matches!(command, "edit" | "read" | "write" | "wq") {
+    } else if definition.has(CommandFlags::ARGOPT) {
         start += arguments.len() - skip_initial_option(arguments).len();
     }
     let mut text = original.slice(start..original.len());
@@ -61,8 +67,7 @@ pub(super) fn complete(
         };
         skip_prefix(&mut text, &mut start, end);
     }
-    let plus_command = matches!(command, "edit" | "argedit" | "args" | "next" | "snext")
-        && text.as_str().starts_with('+');
+    let plus_command = takes_plus_command(definition) && text.as_str().starts_with('+');
     if plus_command {
         let end = crate::plus_command_word_end(text.as_str());
         if end == text.len() {
