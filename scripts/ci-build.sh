@@ -2,6 +2,7 @@
 set -eu
 unset DISPLAY SESSION_MANAGER
 python3 scripts/check-project-invariants.py
+python3 scripts/test-check-project-invariants.py
 python3 scripts/test-ci-tests.py
 python3 scripts/test-ci-shards.py
 python3 scripts/test-ci-artifacts.py

@@ -265,5 +265,11 @@
       "sha": "55a60e7953e92cf542fff8016c24607d3da4fdf9cbf68712348cc430b2bc0f3f",
       "mode": 33188
     }
+  },
+  "optional_files": {
+    "AGENTS.md": {
+      "local_sha256": "27d1d2e1285ddb19e45ceff4689eef81e48be460374b972364526c695940c29e",
+      "note": "upstream agent guide, locally trimmed; may be absent"
+    }
   }
 }

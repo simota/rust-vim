@@ -1,0 +1,173 @@
+{
+ "_comment": "Every scripts/*.py outside scripts/ci-tests.json and how it runs, checked by scripts/check-project-invariants.py. gate/helper/generator/rust-test entries name a runner file that must reference the script; hand-run/unscheduled entries need a reason.",
+ "scripts": {
+  "scripts/bulk-ops.py": {
+   "role": "hand-run",
+   "reason": "performance diagnostic for bulk operations; not a pass/fail check"
+  },
+  "scripts/check-project-invariants.py": {
+   "role": "gate",
+   "runner": ".github/workflows/ci.yml"
+  },
+  "scripts/check-vim-reference.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  },
+  "scripts/ci-artifacts.py": {
+   "role": "helper",
+   "runner": "scripts/test-ci-artifacts.py"
+  },
+  "scripts/ci-tests.py": {
+   "role": "gate",
+   "runner": "scripts/ci.sh"
+  },
+  "scripts/codec_alias_cases.py": {
+   "role": "helper",
+   "runner": "scripts/differential-codec-alias-read.py"
+  },
+  "scripts/collect-native-patterns.py": {
+   "role": "helper",
+   "runner": "scripts/differential-native-patterns.py"
+  },
+  "scripts/differential-errorformat.py": {
+   "role": "hand-run",
+   "reason": "cited by the quickfix feature record; not in the reviewed manifest"
+  },
+  "scripts/differential-everyday-ex.py": {
+   "role": "hand-run",
+   "reason": "everyday vocabulary comparison against Vim 9.1 behaviour; not in the reviewed manifest"
+  },
+  "scripts/differential-everyday.py": {
+   "role": "hand-run",
+   "reason": "everyday vocabulary comparison; not in the reviewed manifest"
+  },
+  "scripts/differential-fuzz.py": {
+   "role": "hand-run",
+   "reason": "differential bug hunt; findings are pinned in crates/rv-engine/tests/fuzz_regressions.rs"
+  },
+  "scripts/differential-received-characters.py": {
+   "role": "hand-run",
+   "reason": "differential bug hunt"
+  },
+  "scripts/fuzz.py": {
+   "role": "gate",
+   "runner": ".github/workflows/fuzz.yml"
+  },
+  "scripts/generate-ambiguous-width.py": {
+   "role": "generator",
+   "runner": "crates/rv-engine/src/cells/ambiguous.rs"
+  },
+  "scripts/generate-casefold.py": {
+   "role": "generator",
+   "runner": "crates/rv-regex/src/casefold_data.rs"
+  },
+  "scripts/generate-posix-classes.py": {
+   "role": "generator",
+   "runner": "crates/rv-regex/src/posix.rs"
+  },
+  "scripts/generate-substitute-case.py": {
+   "role": "generator",
+   "runner": "crates/rv-engine/src/substitute/case_data.rs"
+  },
+  "scripts/mapping_reference.py": {
+   "role": "helper",
+   "runner": "scripts/differential-ambiwidth.py"
+  },
+  "scripts/minimize-differential.py": {
+   "role": "helper",
+   "runner": "scripts/differential-generated-m2.py"
+  },
+  "scripts/native_observation.py": {
+   "role": "helper",
+   "runner": "scripts/test-native-observation.py"
+  },
+  "scripts/performance.py": {
+   "role": "gate",
+   "runner": "scripts/bench.sh"
+  },
+  "scripts/probe-regex-nonlinear.py": {
+   "role": "hand-run",
+   "reason": "exploratory probe; prints observations, no verdict"
+  },
+  "scripts/probe-substitute-bytes.py": {
+   "role": "hand-run",
+   "reason": "exploratory probe; prints observations, no verdict"
+  },
+  "scripts/pty-everyday.py": {
+   "role": "hand-run",
+   "reason": "everyday vocabulary terminal session; not in the reviewed manifest"
+  },
+  "scripts/pty-filter-footer.py": {
+   "role": "unscheduled",
+   "reason": "never added to the manifest; adding it needs a run against pinned Vim first"
+  },
+  "scripts/pty-lsp-rust-analyzer.py": {
+   "role": "hand-run",
+   "reason": "needs an installed rust-analyzer"
+  },
+  "scripts/pty-quickfix-session.py": {
+   "role": "hand-run",
+   "reason": "cited by the quickfix feature record"
+  },
+  "scripts/pty-quickfix.py": {
+   "role": "hand-run",
+   "reason": "cited by the quickfix feature record"
+  },
+  "scripts/pty-read-file-report.py": {
+   "role": "unscheduled",
+   "reason": "never added to the manifest; adding it needs a run against pinned Vim first"
+  },
+  "scripts/pty-recover.py": {
+   "role": "rust-test",
+   "runner": "crates/rust-vim/tests/recovery.rs"
+  },
+  "scripts/pty_golden.py": {
+   "role": "helper",
+   "runner": "scripts/pty-mode-pager.py"
+  },
+  "scripts/pty_screen.py": {
+   "role": "helper",
+   "runner": "scripts/pty-undo.py"
+  },
+  "scripts/pty_wait.py": {
+   "role": "helper",
+   "runner": "scripts/pty-full-redraw.py"
+  },
+  "scripts/readonly_reference.py": {
+   "role": "helper",
+   "runner": "scripts/differential-filter-marks.py"
+  },
+  "scripts/sync-build-artifacts.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  },
+  "scripts/test-check-project-invariants.py": {
+   "role": "gate",
+   "runner": ".github/workflows/ci.yml"
+  },
+  "scripts/test-ci-artifacts.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  },
+  "scripts/test-ci-shards.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  },
+  "scripts/test-ci-tests.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  },
+  "scripts/test-differential-sharding.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  },
+  "scripts/test-pty-ex-sharding.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  },
+  "scripts/test-sync-build-artifacts.py": {
+   "role": "gate",
+   "runner": "scripts/ci-build.sh"
+  }
+ }
+}

@@ -31,5 +31,15 @@ jobs:
           restore-keys: cargo-build-${{ runner.os }}-
       - name: Check project invariants
         run: python3 scripts/check-project-invariants.py
+      - name: Test the invariant and CI tooling checks
+        run: |
+          python3 scripts/test-check-project-invariants.py
+          python3 scripts/test-ci-tests.py
+          python3 scripts/test-ci-shards.py
+          python3 scripts/test-ci-artifacts.py
+          python3 scripts/test-pty-ex-sharding.py
+          python3 scripts/test-differential-sharding.py
+      - name: Check formatting
+        run: rustup component add rustfmt && cargo fmt --all --check
       - name: Build
         run: cargo build --workspace --all-features --locked
