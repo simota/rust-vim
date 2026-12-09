@@ -46,6 +46,10 @@ SCENARIOS = {
     'ex-address-middle': ('50%', ':/ABC/\r'),
     'normal-append': ('', ':%norm Ax\r'),
     'join-all': ('', ':%j\r'),
+    'uppercase-undo': ('gUG', 'u'),
+    'global-delete-undo': (':g/ABC/d\r', 'u'),
+    'join-undo': (':%j\r', 'u'),
+    'normal-append-undo': (':%norm Ax\r', 'u'),
 }
 
 
@@ -77,19 +81,29 @@ def peak_rss_kib(pid):
     return None
 
 
+def cpu_seconds(pid):
+    """User plus system CPU time of all the editor's threads so far."""
+    fields = Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()
+    return (int(fields[11]) + int(fields[12])) / os.sysconf('SC_CLK_TCK')
+
+
 def sample(binary, home, fixture, prep, final, quiet):
     with P.Session(binary, home, fixture) as session:
         session.loaded()
         drain(session, 0.3)
         if prep:
             settle(session, prep, quiet)
+        cpu_before = cpu_seconds(session.process.pid)
         elapsed = settle(session, final, quiet)
+        # Background work (journal, syntax) that the final keys started is
+        # counted as long as it finishes within the quiet period.
+        cpu = cpu_seconds(session.process.pid) - cpu_before
         screen = P.ANSI.sub(b'', bytes(session.pending))[-80:]
         rss = peak_rss_kib(session.process.pid)
         # Leave any pending prompt or Visual state before :q!.
         os.write(session.master, b'\x1b\x1b')
         drain(session, 0.3)
-    return elapsed, rss, screen
+    return elapsed, rss, screen, cpu
 
 
 def summary(values):
@@ -115,7 +129,8 @@ def main():
     args = parser.parse_args()
     binaries = [binary.resolve(strict=True) for binary in args.binaries]
     names = args.scenario or list(SCENARIOS)
-    results = {name: {str(binary): {'ms': [], 'rss_kib': []} for binary in binaries}
+    results = {name: {str(binary): {'ms': [], 'rss_kib': [], 'cpu_s': []}
+                      for binary in binaries}
                for name in names}
     with tempfile.TemporaryDirectory(prefix='rv-bulk-ops-') as directory:
         root = Path(directory)
@@ -127,20 +142,22 @@ def main():
             for round_index in range(args.rounds):
                 order = binaries if round_index % 2 == 0 else binaries[::-1]
                 for binary in order:
-                    elapsed, rss, screen = sample(binary, root / 'home', fixture,
-                                                  prep, final, args.quiet)
+                    elapsed, rss, screen, cpu = sample(binary, root / 'home', fixture,
+                                                       prep, final, args.quiet)
                     if elapsed is None:
                         raise SystemExit(f'{name}: no frame from {binary}')
                     entry = results[name][str(binary)]
                     entry['ms'].append(elapsed / 1e6)
                     entry['rss_kib'].append(rss)
+                    entry['cpu_s'].append(cpu)
                     entry['screen'] = screen.decode('utf-8', 'replace')
             cells = []
             for binary in binaries:
                 stats = summary(results[name][str(binary)]['ms'])
                 cells.append(f"{stats['mean']:9.1f} ±{stats['stdev']:7.1f} "
                              f"[{stats['min']:.1f}-{stats['max']:.1f}] "
-                             f"rss {max(results[name][str(binary)]['rss_kib']) / 1024:.0f}M")
+                             f"rss {max(results[name][str(binary)]['rss_kib']) / 1024:.0f}M "
+                             f"cpu {statistics.fmean(results[name][str(binary)]['cpu_s']):.2f}s")
             print(f'{name:22s} ' + ' | '.join(cells), flush=True)
     if args.json:
         args.json.parent.mkdir(parents=True, exist_ok=True)
