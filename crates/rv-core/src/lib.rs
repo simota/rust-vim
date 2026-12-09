@@ -1,6 +1,6 @@
 //! テキストの所有と変更通知。ropeyの型はこのcrateの外に公開しない。
 mod apply;
-pub use apply::{LineReplacement, LineTextRow, Unrecorded};
+pub use apply::{LineDeletion, LineReplacement, LineTextRow, Unrecorded};
 mod character;
 mod composing;
 pub use character::word_class;
@@ -22,6 +22,7 @@ mod global_lines;
 mod highlights;
 pub use highlights::{HighlightKind, HighlightSpan, Highlights};
 mod line;
+mod line_deletions;
 mod line_edits;
 mod line_reader;
 pub use line_edits::JournalNotices;

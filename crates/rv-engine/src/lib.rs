@@ -1,5 +1,6 @@
 //! I/Oを行わない同期編集エンジン。
 mod file_io_options;
+mod global_delete;
 mod range_confirmation;
 pub use file_io_options::{
     BadCharBehavior, Encoding, EncodingPrefix, FileFormat, FileFormats, FileIoOptions,
@@ -621,6 +622,8 @@ pub struct Editor {
     journal_in_event: bool,
     /// `:global` may substitute its lines in one pass (see substitute/global_batch.rs).
     global_substitute_batching: bool,
+    global_delete_batching: bool,
+    address_search_bounded: bool,
     journal_resets: Vec<BufferId>,
     journal_proposals: std::collections::HashMap<BufferId, journal::Proposal>,
     startup_journal_baseline: Option<(BufferId, rv_core::Snapshot)>,
@@ -854,6 +857,8 @@ impl Default for Editor {
             journal_enabled: false,
             journal_in_event: false,
             global_substitute_batching: true,
+            global_delete_batching: true,
+            address_search_bounded: true,
             journal_resets: Vec::new(),
             journal_proposals: std::collections::HashMap::new(),
             startup_journal_baseline: None,
@@ -1213,6 +1218,20 @@ impl Editor {
     #[doc(hidden)]
     pub fn set_global_substitute_batching(&mut self, enabled: bool) {
         self.global_substitute_batching = enabled;
+    }
+
+    /// Run each `:g/pat/d` step on its own instead of in one pass, as the
+    /// reference that tests compare the one-pass path against.
+    #[doc(hidden)]
+    pub fn set_global_delete_batching(&mut self, enabled: bool) {
+        self.global_delete_batching = enabled;
+    }
+
+    /// Scan every match for a `:/pat/` address instead of only those that
+    /// can rank first, as the reference that tests compare against.
+    #[doc(hidden)]
+    pub fn set_address_search_bounded(&mut self, enabled: bool) {
+        self.address_search_bounded = enabled;
     }
 
     pub fn handle(&mut self, event: Event) -> Vec<Effect> {

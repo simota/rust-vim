@@ -1,4 +1,6 @@
-use crate::line_edits::{CursorLog, LineEdits, LineRow};
+use crate::apply::{is_unset_last_position, survives_line_deletion};
+use crate::line_deletions::{Deferred, DeletedRow, DeletionKind, LineDeletions};
+use crate::line_edits::{BatchNotice, CursorLog, LineEdits, LineRow};
 use crate::{
     Buffer, ByteText, Edit, JournalNotices, LineChanges, MarkPolicy, NativePos, Pos, Transaction,
     UndoSave, undo,
@@ -20,6 +22,15 @@ pub struct LineReplacement {
 pub struct LineTextRow {
     pub line: usize,
     pub end: usize,
+    pub cursor_before: Pos,
+    pub cursor_after: Pos,
+}
+
+/// One deletion for [`Buffer::delete_lines`]: line `line` of the text the
+/// earlier deletions left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineDeletion {
+    pub line: usize,
     pub cursor_before: Pos,
     pub cursor_after: Pos,
 }
@@ -255,10 +266,346 @@ impl Buffer {
             Arc::new(recorded),
             cursors.finish(),
         );
+        let edits = Deferred::Lines(edits);
         self.undo.defer(edits.clone());
         if let Some(journal) = &mut self.journal_notices {
             journal.push_lines(baseline, first_version, edits);
         }
+    }
+}
+
+impl Buffer {
+    /// Delete one line per row, each as its own transaction in the given
+    /// order with `MarkPolicy::Linewise { at: line, deleted: 1, inserted: 0 }`,
+    /// its own cursors and `undo_save`: the line and its line break, or for
+    /// the last line the line break before it, or the only line's text.
+    ///
+    /// Text, marks, tracked positions, undo history, journal notices,
+    /// versions and change records are the same as applying those
+    /// transactions one by one with [`Buffer::apply`]. When each row's line
+    /// is at or after the previous row's and the buffer has no raw bytes, C1
+    /// controls or :global marks, the deletions share one rope update.
+    pub fn delete_lines(&mut self, rows: Vec<LineDeletion>, undo_save: UndoSave) {
+        let mut count = self.line_count();
+        let mut previous = 0;
+        let batched = matches!(undo_save, UndoSave::Save | UndoSave::Continue)
+            && self.raw.is_empty()
+            && self.c1_controls.is_empty()
+            && self.global_lines.is_empty()
+            && rows.iter().all(|row| {
+                let valid = row.line >= previous && row.line < count;
+                previous = row.line;
+                count = count.saturating_sub(1).max(1);
+                valid
+            });
+        if !batched {
+            for row in rows {
+                let tx = self.line_deletion(row, undo_save);
+                self.apply(tx);
+            }
+            return;
+        }
+        let Some(last_index) = rows.len().checked_sub(1) else {
+            return;
+        };
+        let opening_marks = self.marks.clone();
+        let baseline = self
+            .journal_notices
+            .as_ref()
+            .is_some_and(JournalNotices::is_empty)
+            .then(|| self.snapshot());
+        let before = self.rope.clone();
+        let first_version = self.version;
+        let line_count = self.line_count();
+        let kinds: Vec<_> = rows
+            .iter()
+            .enumerate()
+            .map(|(index, row)| DeletionKind::of(row.line, line_count - index))
+            .collect();
+        // Marks and positions follow each row in turn; a row only moves
+        // what is at or after its line, and rows never go back.
+        let mut marks = std::mem::take(&mut self.marks);
+        marks.retain(|name, pos| {
+            for row in &rows {
+                // A `"` mark moved to the start is unset for later rows.
+                if is_unset_last_position(*name, *pos) || pos.line < row.line {
+                    break;
+                }
+                if pos.line > row.line {
+                    pos.line -= 1;
+                } else if !survives_line_deletion(*name) {
+                    return false;
+                }
+            }
+            true
+        });
+        self.marks = marks;
+        // A deletion that leaves the only line keeps the line count, and
+        // `adjust_tracked_lines` passes over it.
+        let moving = &rows[..rows.len() - usize::from(kinds[last_index] == DeletionKind::Only)];
+        for position in &mut self.jump_positions {
+            for row in moving {
+                if position.line > row.line {
+                    position.line -= 1;
+                } else if position.line == row.line {
+                    position.line = row.line;
+                } else {
+                    break;
+                }
+            }
+        }
+        for view in &mut self.view_positions {
+            for row in moving {
+                let previous = row.line.saturating_sub(1);
+                if view.cursor.line > row.line {
+                    view.cursor.line -= 1;
+                } else if view.cursor.line == row.line {
+                    view.cursor = NativePos {
+                        line: previous,
+                        column: 0,
+                    };
+                }
+                if view.topline > row.line {
+                    view.topline -= 1;
+                } else if view.topline == row.line {
+                    view.topline = previous;
+                    view.topline_removed = true;
+                }
+            }
+        }
+        // Every row but the last streams into a new rope when the rows are a
+        // large share of the lines; the last stays an in-place edit so that
+        // `last_change` records the text just before it.
+        if last_index >= 64 && last_index * REBUILD_SHARE >= line_count {
+            let mut stream = LineStream::new(&before);
+            let mut builder = TextBuilder::default();
+            for (index, row) in rows[..last_index].iter().enumerate() {
+                stream.copy_to_line(row.line + index, &mut builder);
+                stream.skip_line();
+                stream.skip_line_break();
+            }
+            stream.copy_rest(&mut builder);
+            self.rope = builder.finish();
+        } else {
+            for row in &rows[..last_index] {
+                let range = self.deleted_range(row.line);
+                self.rope
+                    .remove(self.rope.byte_to_char(range.start)..self.rope.byte_to_char(range.end));
+            }
+        }
+        let mut deleted = Vec::with_capacity(rows.len());
+        let mut opening_marks = Some(opening_marks);
+        for (index, row) in rows.iter().enumerate() {
+            let kind = kinds[index];
+            if index == last_index {
+                let range = self.deleted_range(row.line);
+                let from = self.byte_to_pos(range.start).map(|mut from| {
+                    from.byte = self
+                        .line_content(from.line)
+                        .expect("changed line")
+                        .previous_boundary(from.byte)
+                        .unwrap_or(0);
+                    from
+                });
+                self.last_change = from.map(|from| (self.snapshot(), from));
+                self.rope
+                    .remove(self.rope.byte_to_char(range.start)..self.rope.byte_to_char(range.end));
+            }
+            let version_before = self.version;
+            self.version = version_before
+                .checked_add(1)
+                .expect("buffer version overflow");
+            let change = kind.linewise_change(row.line);
+            let later = LineChanges {
+                first: change.at,
+                end: change.at + change.after,
+                line_delta: change.after as isize - change.before as isize,
+            };
+            LineChanges::merge_into(&mut self.line_changes, later);
+            self.anchor.record(later);
+            if later.line_delta != 0
+                && let Some(ordered) = &mut self.structural_changes
+            {
+                ordered.push(later);
+            }
+            let before_empty = self.empty;
+            self.empty = kind == DeletionKind::Only;
+            self.undo.record_with(
+                undo::Record {
+                    version_before,
+                    version_after: self.version,
+                    cursor_before: row.cursor_before,
+                    cursor_after: row.cursor_after,
+                },
+                None,
+                // Only the call that opens an undo entry reads the marks.
+                opening_marks.take().unwrap_or_default(),
+                [change],
+                (
+                    before_empty,
+                    self.empty,
+                    NativePos {
+                        line: row.cursor_before.line,
+                        column: row.cursor_before.byte,
+                    },
+                ),
+                self.visual_linewise,
+                undo_save,
+            );
+            if index == 0 {
+                self.undo.reserve(last_index);
+            }
+            deleted.push(DeletedRow {
+                line: row.line,
+                cursor_before: row.cursor_before,
+                cursor_after: row.cursor_after,
+            });
+        }
+        self.line_views.take();
+        let edits = Deferred::Deletions(LineDeletions::new(
+            before,
+            self.rope.clone(),
+            Arc::new(deleted),
+        ));
+        self.undo.defer(edits.clone());
+        if let Some(journal) = &mut self.journal_notices {
+            journal.push_lines(baseline, first_version, edits);
+        }
+    }
+
+    /// The byte range [`Buffer::delete_lines`] removes for a row on `line`.
+    fn deleted_range(&self, line: usize) -> std::ops::Range<usize> {
+        let start = self.rope.line_to_byte(line);
+        match DeletionKind::of(line, self.line_count()) {
+            DeletionKind::Inner => start..self.rope.line_to_byte(line + 1),
+            DeletionKind::Tail => start - 1..self.rope.len_bytes(),
+            DeletionKind::Only => 0..self.rope.len_bytes(),
+        }
+    }
+
+    /// The transaction of one [`Buffer::delete_lines`] row.
+    fn line_deletion(&self, row: LineDeletion, undo_save: UndoSave) -> Transaction {
+        Transaction {
+            edits: vec![Edit {
+                range: self.deleted_range(row.line),
+                text: ByteText::default(),
+            }],
+            mark_policy: MarkPolicy::Linewise {
+                at: row.line,
+                deleted: 1,
+                inserted: 0,
+            },
+            undo_save,
+            cursor_before: row.cursor_before,
+            cursor_after: row.cursor_after,
+        }
+    }
+
+    /// Replay a line batch's undo entry without recording it: what
+    /// [`Buffer::apply`] does for an unrecorded transaction of the batch's
+    /// edits (backwards: their inverses in reverse order), except that marks,
+    /// jumps and views are left to the caller, as history replay sets them.
+    /// The text is the batch's `after` (backwards: `before`) and has no raw
+    /// bytes or C1 controls; `empty` is what the caller sets afterwards and
+    /// the journal records.
+    pub(crate) fn replay_line_batch(
+        &mut self,
+        edits: Deferred,
+        backwards: bool,
+        cursor_before: Pos,
+        cursor_after: Pos,
+        empty: bool,
+    ) -> BatchNotice {
+        debug_assert!(self.raw.is_empty() && self.c1_controls.is_empty());
+        let baseline = self
+            .journal_notices
+            .as_ref()
+            .is_some_and(JournalNotices::is_empty)
+            .then(|| self.snapshot());
+        let version_after = self
+            .version
+            .checked_add(1)
+            .expect("buffer version overflow");
+        let first_start = match &edits {
+            // Every row starts its line, so the earliest edit starts the
+            // first row's line, whose start no other row moves.
+            Deferred::Lines(lines) => self.rope.line_to_byte(lines.rows()[0].line),
+            Deferred::Deletions(deletions) => deletions.first_start(),
+        };
+        let from = self.byte_to_pos(first_start).map(|mut from| {
+            from.byte = self
+                .line_content(from.line)
+                .expect("changed line")
+                .previous_boundary(from.byte)
+                .unwrap_or(0);
+            from
+        });
+        self.last_change = from.map(|from| (self.snapshot(), from));
+        let mut record = |change: undo::LineChange| {
+            let later = LineChanges {
+                first: change.at,
+                end: change.at + change.after,
+                line_delta: change.after as isize - change.before as isize,
+            };
+            LineChanges::merge_into(&mut self.line_changes, later);
+            self.anchor.record(later);
+            if later.line_delta != 0
+                && let Some(ordered) = &mut self.structural_changes
+            {
+                ordered.push(later);
+            }
+        };
+        match &edits {
+            Deferred::Lines(lines) => {
+                let change = |row: &LineRow| undo::LineChange {
+                    at: row.line,
+                    before: 1,
+                    after: 1,
+                };
+                if backwards {
+                    lines.rows().iter().rev().map(change).for_each(&mut record);
+                } else {
+                    lines.rows().iter().map(change).for_each(&mut record);
+                }
+            }
+            Deferred::Deletions(deletions) => {
+                let change = |index| {
+                    deletions
+                        .kind(index)
+                        .text_change(deletions.rows()[index].line, !backwards)
+                };
+                if backwards {
+                    (0..deletions.rows().len())
+                        .rev()
+                        .map(change)
+                        .for_each(&mut record);
+                } else {
+                    (0..deletions.rows().len())
+                        .map(change)
+                        .for_each(&mut record);
+                }
+            }
+        }
+        let notice = BatchNotice {
+            version_before: self.version,
+            version_after,
+            cursor_before,
+            cursor_after,
+            backwards,
+            edits,
+        };
+        self.rope = if backwards {
+            notice.edits.before().clone()
+        } else {
+            notice.edits.after().clone()
+        };
+        self.empty = false;
+        self.line_views.take();
+        self.version = version_after;
+        if let Some(journal) = &mut self.journal_notices {
+            journal.push_batch(baseline, notice.clone(), empty);
+        }
+        notice
     }
 }
 
@@ -378,6 +725,17 @@ impl<'a> LineStream<'a> {
         }
     }
 
+    /// Skip the line break at the read position.
+    fn skip_line_break(&mut self) {
+        if self.at == self.chunk.len() && !self.next_chunk() {
+            return;
+        }
+        debug_assert_eq!(self.chunk.as_bytes()[self.at], b'\n');
+        self.at += 1;
+        self.byte += 1;
+        self.line += 1;
+    }
+
     fn copy_rest(mut self, builder: &mut TextBuilder) {
         loop {
             let rest = &self.chunk[self.at..];
@@ -436,14 +794,17 @@ mod tests {
             .as_ref()
             .map(|(snapshot, from)| (snapshot.version(), snapshot.text(), *from));
         let line_changes = buffer.take_line_changes();
-        buffer.undo.materialize_all();
+        // Compare built edits on a copy: the buffer keeps a batch's edits
+        // deferred, so that its later undo and redo replay the batch.
+        let mut undo = buffer.undo.clone();
+        undo.materialize_all();
         format!(
             "{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
             buffer.snapshot().text(),
             buffer.version,
             buffer.marks,
             buffer.empty,
-            buffer.undo,
+            undo,
             journal,
             line_changes,
             (anchor.from, anchor.to, anchor.lines, anchor.reset),
@@ -631,13 +992,13 @@ mod tests {
                 }
                 2 => {
                     let undone = (
-                        expected.undo().map(|c| format!("{:?}", c.notice)),
-                        actual.undo().map(|c| format!("{:?}", c.notice)),
+                        expected.undo().map(|c| format!("{:?}", c.notice())),
+                        actual.undo().map(|c| format!("{:?}", c.notice())),
                     );
                     assert_eq!(undone.0, undone.1, "case {case} early undo");
                     let redone = (
-                        expected.redo().map(|c| format!("{:?}", c.notice)),
-                        actual.redo().map(|c| format!("{:?}", c.notice)),
+                        expected.redo().map(|c| format!("{:?}", c.notice())),
+                        actual.redo().map(|c| format!("{:?}", c.notice())),
                     );
                     assert_eq!(redone.0, redone.1, "case {case} early redo");
                 }
@@ -647,17 +1008,208 @@ mod tests {
             assert_eq!(expected_state, actual_state, "case {case}: {text:?}");
             // Undo and redo the same history entry.
             let undone = (
-                expected.undo().map(|c| format!("{:?}", c.notice)),
-                actual.undo().map(|c| format!("{:?}", c.notice)),
+                expected.undo().map(|c| format!("{:?}", c.notice())),
+                actual.undo().map(|c| format!("{:?}", c.notice())),
             );
             assert_eq!(undone.0, undone.1, "case {case}");
             assert_eq!(state(&mut expected), state(&mut actual), "case {case} undo");
             let redone = (
-                expected.redo().map(|c| format!("{:?}", c.notice)),
-                actual.redo().map(|c| format!("{:?}", c.notice)),
+                expected.redo().map(|c| format!("{:?}", c.notice())),
+                actual.redo().map(|c| format!("{:?}", c.notice())),
             );
             assert_eq!(redone.0, redone.1, "case {case}");
             assert_eq!(state(&mut expected), state(&mut actual), "case {case} redo");
+        }
+    }
+
+    #[test]
+    fn batched_deletions_match_one_transaction_per_line() {
+        use super::LineDeletion;
+        use crate::{NativePos, ViewPosition};
+        let pieces = ["", "a", "abc", "\u{3042}x", "e\u{301}", "\t ", "  zz"];
+        let mut random = Random(0x0dd5_eed5_1234_9876);
+        for case in 0..1500 {
+            let count = if case % 3 == 0 {
+                70 + random.below(600)
+            } else {
+                1 + random.below(8)
+            };
+            let mut text = String::new();
+            for line in 0..count {
+                if line > 0 {
+                    text.push('\n');
+                }
+                text.push_str(pieces[random.below(pieces.len())]);
+            }
+            if random.below(6) == 0 {
+                // A final line break leaves an empty last line.
+                text.push('\n');
+            }
+            let lines = text.split('\n').count();
+            // Rows at or after the previous row's line, in the text the
+            // earlier rows leave; sometimes every line, down to the only one.
+            let mut rows = Vec::new();
+            let mut remaining = lines;
+            let mut at = 0;
+            let all = random.below(4) == 0;
+            while remaining > 0 && at < remaining {
+                if all || random.below(3) == 0 {
+                    let before = Pos {
+                        line: at,
+                        byte: random.below(3),
+                    };
+                    let after = Pos {
+                        line: random.below(remaining),
+                        byte: random.below(2),
+                    };
+                    rows.push(LineDeletion {
+                        line: at,
+                        cursor_before: before,
+                        cursor_after: after,
+                    });
+                    if remaining == 1 {
+                        break;
+                    }
+                    remaining -= 1;
+                } else {
+                    at += 1;
+                }
+            }
+            let journal = random.below(2) == 0;
+            let mark_names = ['a', 'b', '<', '>', 'A', '"', '1', '['];
+            let marks: Vec<_> = (0..random.below(6))
+                .map(|_| {
+                    (
+                        mark_names[random.below(mark_names.len())],
+                        Pos {
+                            line: random.below(lines),
+                            byte: 0,
+                        },
+                    )
+                })
+                .collect();
+            let jumps: Vec<_> = (0..random.below(4))
+                .map(|_| NativePos {
+                    line: random.below(lines),
+                    column: random.below(3),
+                })
+                .collect();
+            let views: Vec<_> = (0..random.below(3))
+                .map(|_| ViewPosition {
+                    cursor: NativePos {
+                        line: random.below(lines),
+                        column: random.below(3),
+                    },
+                    topline: random.below(lines),
+                    topline_removed: false,
+                })
+                .collect();
+            let save = [UndoSave::Save, UndoSave::Continue][random.below(2)];
+            let prior = random.below(3);
+            let prepare = |buffer: &mut Buffer| {
+                if prior > 0 {
+                    buffer.apply(Transaction {
+                        edits: vec![Edit {
+                            range: 0..0,
+                            text: "p".into(),
+                        }],
+                        mark_policy: MarkPolicy::Text,
+                        undo_save: UndoSave::Save,
+                        cursor_before: Pos::default(),
+                        cursor_after: Pos::default(),
+                    });
+                }
+                if prior == 2 {
+                    buffer.close_undo_group();
+                }
+            };
+            let run = |buffer: &mut Buffer, batch: bool| {
+                let (mut jumps, mut views) = (jumps.clone(), views.clone());
+                buffer.with_tracked_positions(&mut jumps, &mut views, |buffer| {
+                    let ((), changes) = buffer.with_structural_changes(|buffer| {
+                        if batch {
+                            buffer.delete_lines(rows.clone(), save);
+                        } else {
+                            for row in rows.clone() {
+                                let tx = buffer.line_deletion(row, save);
+                                buffer.apply(tx);
+                            }
+                        }
+                    });
+                    format!("{changes:?}")
+                }) + &format!("\n{jumps:?}\n{views:?}")
+            };
+            let mut expected = buffer(text.as_bytes(), journal, &marks);
+            prepare(&mut expected);
+            let mut actual = buffer(text.as_bytes(), journal, &marks);
+            prepare(&mut actual);
+            assert_eq!(
+                run(&mut expected, false),
+                run(&mut actual, true),
+                "case {case}"
+            );
+            // Read the history while the batch's edits may still be deferred.
+            match random.below(3) {
+                1 => {
+                    for buffer in [&mut expected, &mut actual] {
+                        buffer.apply(Transaction {
+                            edits: vec![Edit {
+                                range: 0..0,
+                                text: "f".into(),
+                            }],
+                            mark_policy: MarkPolicy::Text,
+                            undo_save: UndoSave::Continue,
+                            cursor_before: Pos::default(),
+                            cursor_after: Pos::default(),
+                        });
+                    }
+                }
+                2 => {
+                    let undone = (
+                        expected.undo().map(|c| format!("{:?}", c.notice())),
+                        actual.undo().map(|c| format!("{:?}", c.notice())),
+                    );
+                    assert_eq!(undone.0, undone.1, "case {case} early undo");
+                    assert_eq!(
+                        state(&mut expected),
+                        state(&mut actual),
+                        "case {case} early undo"
+                    );
+                    let redone = (
+                        expected.redo().map(|c| format!("{:?}", c.notice())),
+                        actual.redo().map(|c| format!("{:?}", c.notice())),
+                    );
+                    assert_eq!(redone.0, redone.1, "case {case} early redo");
+                }
+                _ => {}
+            }
+            assert_eq!(
+                state(&mut expected),
+                state(&mut actual),
+                "case {case}: {text:?}"
+            );
+            for step in 0..2 {
+                let undone = (
+                    expected.undo().map(|c| format!("{:?}", c.notice())),
+                    actual.undo().map(|c| format!("{:?}", c.notice())),
+                );
+                assert_eq!(undone.0, undone.1, "case {case} undo {step}");
+                assert_eq!(
+                    state(&mut expected),
+                    state(&mut actual),
+                    "case {case} undo {step}"
+                );
+                let redone = (
+                    expected.redo().map(|c| format!("{:?}", c.notice())),
+                    actual.redo().map(|c| format!("{:?}", c.notice())),
+                );
+                assert_eq!(redone.0, redone.1, "case {case} redo {step}");
+                assert_eq!(
+                    state(&mut expected),
+                    state(&mut actual),
+                    "case {case} redo {step}"
+                );
+            }
         }
     }
 }

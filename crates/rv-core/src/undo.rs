@@ -1,4 +1,5 @@
-use crate::line_edits::LineEdits;
+use crate::line_deletions::Deferred;
+use crate::line_edits::BatchNotice;
 use crate::{Buffer, ChangeNotice, Edit, JournalNotices, MarkPolicy, Pos, Transaction};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -16,13 +17,31 @@ fn history_distance(value: isize, target: isize) -> isize {
 
 #[derive(Clone, Debug)]
 pub struct HistoryChange {
-    pub notice: ChangeNotice,
+    notice: HistoryNotice,
     pub backwards: bool,
     pub saved_cursor: Pos,
     pub cursor_before_start: bool,
     pub cursor_line: usize,
     pub lines_before: usize,
     pub lines_after: usize,
+}
+
+/// The change a history step made: built, or a line batch's undo entry
+/// whose edits are built only when read.
+#[derive(Clone, Debug)]
+enum HistoryNotice {
+    Built(ChangeNotice),
+    Batch(BatchNotice),
+}
+
+impl HistoryChange {
+    /// The edits and versions of the step, as one [`Buffer::apply`] notice.
+    pub fn notice(&self) -> ChangeNotice {
+        match &self.notice {
+            HistoryNotice::Built(notice) => notice.clone(),
+            HistoryNotice::Batch(notice) => notice.build(),
+        }
+    }
 }
 
 /// 適用位置に隣接する実headerの中立な識別情報。
@@ -55,7 +74,7 @@ pub(super) struct LineChange {
     pub after: usize,
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 struct Node {
     parent: usize,
     selected: Option<usize>,
@@ -64,7 +83,7 @@ struct Node {
     inverse: VecDeque<Edit>,
     /// Edits after `forward`, whose inverses come before `inverse`, still to
     /// be built. Recording into the node or replaying it builds them first.
-    deferred: Option<LineEdits>,
+    deferred: Option<Deferred>,
     lines: Vec<LineChange>,
     saved_marks: BTreeMap<char, Pos>,
     saved_visual_linewise: Option<bool>,
@@ -91,7 +110,7 @@ pub(super) struct Record {
     pub cursor_after: Pos,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct UndoTree {
     nodes: Vec<Node>,
     current: usize,
@@ -205,7 +224,7 @@ impl UndoTree {
 
     /// Defer the edits of the rows just recorded without them into the open
     /// node.
-    pub(super) fn defer(&mut self, edits: LineEdits) {
+    pub(super) fn defer(&mut self, edits: Deferred) {
         assert!(self.open, "deferred edits without an open undo entry");
         let node = &mut self.nodes[self.current];
         assert!(node.deferred.is_none(), "undo entry already defers edits");
@@ -879,7 +898,23 @@ impl Buffer {
         }
     }
     fn replay_undo_node(&mut self, index: usize, backwards: bool) -> HistoryChange {
-        self.undo.materialize(index);
+        // An entry holding nothing but one line batch is replayed as that
+        // batch: the text becomes the batch's other rope instead of taking
+        // one edit per line.
+        let batch = {
+            let node = &self.undo.nodes[index];
+            (node.forward.is_empty()
+                && node.inverse.is_empty()
+                && self.raw.is_empty()
+                && self.c1_controls.is_empty())
+            .then(|| node.deferred.clone())
+            .flatten()
+            // Deleted lines would move :global's marks.
+            .filter(|edits| matches!(edits, Deferred::Lines(_)) || self.global_lines.is_empty())
+        };
+        if batch.is_none() {
+            self.undo.materialize(index);
+        }
         let node = &self.undo.nodes[index];
         let mut marks = self.marks.clone();
         let mut original_marks = marks.clone();
@@ -968,7 +1003,12 @@ impl Buffer {
                 true
             });
         }
-        let tx = Transaction {
+        let (cursor_before, cursor_after) = if backwards {
+            (node.cursor_after, node.cursor_before)
+        } else {
+            (node.cursor_before, node.cursor_after)
+        };
+        let tx = batch.is_none().then(|| Transaction {
             undo_save: crate::UndoSave::Save,
             edits: if backwards {
                 node.inverse.iter().cloned().collect()
@@ -976,21 +1016,27 @@ impl Buffer {
                 node.forward.clone()
             },
             mark_policy: MarkPolicy::Text,
-            cursor_before: if backwards {
-                node.cursor_after
-            } else {
-                node.cursor_before
-            },
-            cursor_after: if backwards {
-                node.cursor_before
-            } else {
-                node.cursor_after
-            },
-        };
+            cursor_before,
+            cursor_after,
+        });
         self.adjust_tracked_lines(&lines);
         let jumps = std::mem::take(&mut self.jump_positions);
         let views = std::mem::take(&mut self.view_positions);
-        let notice = self.apply(crate::apply::unrecorded(tx));
+        let notice = match (tx, batch) {
+            (Some(tx), _) => HistoryNotice::Built(self.apply(crate::apply::unrecorded(tx))),
+            (None, Some(edits)) => HistoryNotice::Batch(self.replay_line_batch(
+                edits,
+                backwards,
+                cursor_before,
+                cursor_after,
+                empty,
+            )),
+            (None, None) => unreachable!("history replay without edits"),
+        };
+        let version_after = match &notice {
+            HistoryNotice::Built(notice) => notice.version_after,
+            HistoryNotice::Batch(notice) => notice.version_after,
+        };
         self.view_positions = views;
         self.jump_positions = jumps;
         let saved_cursor = self.native_mark_position(native_cursor_before);
@@ -1027,7 +1073,7 @@ impl Buffer {
             .journal_notices
             .as_mut()
             .and_then(JournalNotices::last_notice_mut)
-            && entry.notice.version_after == notice.version_after
+            && entry.notice.version_after == version_after
         {
             entry.empty = empty;
         }

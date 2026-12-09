@@ -5,6 +5,7 @@
 //! per line for each copy; a batch instead keeps the two ropes (shared with
 //! the buffer) and a row per line, and builds an edit only when one is read.
 
+use crate::line_deletions::Deferred;
 use crate::{ByteText, ChangeNotice, Edit, JournalNotice, LineReader, Pos, Snapshot};
 use ropey::Rope;
 use std::sync::Arc;
@@ -138,6 +139,16 @@ impl LineEdits {
         &self.rows
     }
 
+    /// The text before the rows.
+    pub fn before(&self) -> &Rope {
+        &self.before
+    }
+
+    /// The text after the rows.
+    pub fn after(&self) -> &Rope {
+        &self.after
+    }
+
     /// Each row's edit and inverse as [`crate::Buffer::apply`] reports
     /// them, in row order: the rows before a row are already replaced and
     /// the rest are not, so the text before its line is that of `after`.
@@ -168,6 +179,42 @@ impl LineEdits {
                     cursor_after,
                 }
             })
+    }
+}
+
+/// One notice whose edits are all the rows of a [`Deferred`] batch, as history
+/// replay reports a batch's undo entry: forwards the rows' edits in order,
+/// backwards their inverses in reverse order.
+#[derive(Clone, Debug)]
+pub(crate) struct BatchNotice {
+    pub version_before: u64,
+    pub version_after: u64,
+    pub cursor_before: Pos,
+    pub cursor_after: Pos,
+    pub edits: Deferred,
+    pub backwards: bool,
+}
+
+impl BatchNotice {
+    pub fn build(&self) -> ChangeNotice {
+        let (mut forward, mut inverse): (Vec<_>, Vec<_>) = self.edits.edits().unzip();
+        inverse.reverse();
+        if self.backwards {
+            std::mem::swap(&mut forward, &mut inverse);
+        }
+        ChangeNotice {
+            version_before: self.version_before,
+            version_after: self.version_after,
+            edits: forward,
+            inverse,
+            cursor_before: self.cursor_before,
+            cursor_after: self.cursor_after,
+        }
+    }
+
+    /// The bytes the notice's edits insert.
+    fn inserted_len(&self) -> usize {
+        self.edits.inserted_len(self.backwards)
     }
 }
 
@@ -211,7 +258,13 @@ enum JournalEntry {
         /// The baseline of the first row's notice.
         baseline: Option<Snapshot>,
         version_before: u64,
-        edits: LineEdits,
+        edits: Deferred,
+    },
+    /// One notice built when it is read.
+    Batch {
+        baseline: Option<Snapshot>,
+        notice: BatchNotice,
+        empty: bool,
     },
 }
 
@@ -231,7 +284,7 @@ impl JournalNotices {
         &mut self,
         baseline: Option<Snapshot>,
         version_before: u64,
-        edits: LineEdits,
+        edits: Deferred,
     ) {
         if edits.len() > 0 {
             self.entries.push(JournalEntry::Lines {
@@ -240,6 +293,19 @@ impl JournalNotices {
                 edits,
             });
         }
+    }
+
+    pub(crate) fn push_batch(
+        &mut self,
+        baseline: Option<Snapshot>,
+        notice: BatchNotice,
+        empty: bool,
+    ) {
+        self.entries.push(JournalEntry::Batch {
+            baseline,
+            notice,
+            empty,
+        });
     }
 
     pub fn is_empty(&self) -> bool {
@@ -251,7 +317,7 @@ impl JournalNotices {
         self.entries
             .iter()
             .map(|entry| match entry {
-                JournalEntry::Notice(_) => 1,
+                JournalEntry::Notice(_) | JournalEntry::Batch { .. } => 1,
                 JournalEntry::Lines { edits, .. } => edits.len(),
             })
             .sum()
@@ -268,9 +334,8 @@ impl JournalNotices {
                     .iter()
                     .map(|edit| edit.text.len())
                     .sum::<usize>(),
-                JournalEntry::Lines { edits, .. } => {
-                    edits.rows().iter().map(|row| row.new_len).sum()
-                }
+                JournalEntry::Lines { edits, .. } => edits.inserted_len(false),
+                JournalEntry::Batch { notice, .. } => notice.inserted_len(),
             })
             .sum()
     }
@@ -279,7 +344,7 @@ impl JournalNotices {
     pub fn first_baseline_mut(&mut self) -> Option<&mut Option<Snapshot>> {
         self.entries.first_mut().map(|entry| match entry {
             JournalEntry::Notice(notice) => &mut notice.baseline,
-            JournalEntry::Lines { baseline, .. } => baseline,
+            JournalEntry::Lines { baseline, .. } | JournalEntry::Batch { baseline, .. } => baseline,
         })
     }
 
@@ -287,7 +352,7 @@ impl JournalNotices {
     pub(crate) fn last_notice_mut(&mut self) -> Option<&mut JournalNotice> {
         match self.entries.last_mut()? {
             JournalEntry::Notice(notice) => Some(notice),
-            JournalEntry::Lines { .. } => None,
+            JournalEntry::Lines { .. } | JournalEntry::Batch { .. } => None,
         }
     }
 
@@ -300,6 +365,18 @@ impl JournalNotices {
         self.entries.iter().flat_map(|entry| {
             let (single, lines) = match entry {
                 JournalEntry::Notice(notice) => (Some(notice.clone()), None),
+                JournalEntry::Batch {
+                    baseline,
+                    notice,
+                    empty,
+                } => (
+                    Some(JournalNotice {
+                        baseline: baseline.clone(),
+                        notice: notice.build(),
+                        empty: *empty,
+                    }),
+                    None,
+                ),
                 JournalEntry::Lines {
                     baseline,
                     version_before,
@@ -311,10 +388,10 @@ impl JournalNotices {
                     let mut baseline = baseline.clone();
                     edits
                         .notices(version_before)
-                        .map(move |notice| JournalNotice {
+                        .map(move |(notice, empty)| JournalNotice {
                             baseline: baseline.take(),
                             notice,
-                            empty: false,
+                            empty,
                         })
                 },
             ))

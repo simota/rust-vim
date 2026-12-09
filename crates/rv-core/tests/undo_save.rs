@@ -20,7 +20,7 @@ fn continued_input_extends_one_saved_region_without_merging_edits() {
     insert(&mut b, 0, "A", UndoSave::Save);
     insert(&mut b, 1, "\n", UndoSave::Continue);
     insert(&mut b, 2, "B", UndoSave::Continue);
-    let notice = b.undo().unwrap().notice;
+    let notice = b.undo().unwrap().notice();
     assert_eq!(notice.edits.len(), 3);
     assert_eq!(b.text(), "abc\nnext");
     assert_eq!(b.mark('['), Some(Pos::default()));
