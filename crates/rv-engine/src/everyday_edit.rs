@@ -179,13 +179,14 @@ impl Editor {
             replacements.push(rv_core::LineReplacement {
                 line,
                 text: replaced,
+                cursor_before: cursor,
                 cursor_after: cursor,
             });
         }
         // Each row's new indent depends only on that row, so the rows apply as
         // one batch equal to set_line_indent() on each.
         self.with_context_marks(|buffer| {
-            buffer.apply_line_replacements(replacements, rv_core::UndoSave::Continue, cursor)
+            buffer.apply_line_replacements(replacements, rv_core::UndoSave::Continue)
         });
         let id = self.windows[self.active_window].buffer;
         // b_op_end.col is STRLEN() - 1: the last byte of the line, which is

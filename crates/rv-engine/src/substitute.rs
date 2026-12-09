@@ -2,7 +2,19 @@ use crate::{Editor, OptionValue};
 use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 mod case;
 pub(super) mod confirm;
+mod global_batch;
 mod multiline;
+
+/// Lines a substitution changes, with the counts it reports.
+#[derive(Default)]
+struct SubstitutePlan {
+    planned: Vec<(usize, ByteText)>,
+    matches: usize,
+    lines: usize,
+    last_line: Option<usize>,
+    /// The line being matched when the plan stopped, or the last one.
+    visited: Option<usize>,
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubstituteOptions {
@@ -883,6 +895,21 @@ impl Editor {
         replacement: Option<&ByteText>,
         options: SubstituteOptions,
     ) -> Result<(), String> {
+        self.substitute_command_bytes(lines, pattern, replacement, options, None)
+    }
+
+    /// [`Editor::substitute_bytes`] for an Ex command. `global_step` is the
+    /// command's source when its range is the cursor line by default and it
+    /// has no count, so that a `:global` running exactly this command may
+    /// substitute its remaining lines in one pass.
+    pub fn substitute_command_bytes(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: Option<&ByteText>,
+        replacement: Option<&ByteText>,
+        options: SubstituteOptions,
+        global_step: Option<&ByteText>,
+    ) -> Result<(), String> {
         if lines.start > lines.end
             || (lines.is_empty() && !options.suppress_error)
             || lines.end > self.buffer().line_count()
@@ -896,17 +923,70 @@ impl Editor {
         if regex.may_match_newline() {
             return self.substitute_multiline(lines, &regex, &replacement, &options);
         }
+        if let Some(step) = global_step
+            && self.global_substitute_batch_allowed(step, &lines, &regex, &replacement, &options)
+        {
+            return self.substitute_global_batch(lines.start, &regex, &replacement, &options);
+        }
+        let plan = self
+            .plan_substitute(lines.clone(), &regex, &replacement, &options)
+            .map_err(|(_, message)| message)?;
+        if plan.matches == 0 {
+            return if options.suppress_error || self.global.is_some() {
+                Ok(())
+            } else {
+                Err(self.substitute_not_found_message())
+            };
+        }
+        self.set_pcmark();
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(
+            Pos {
+                line: lines.start,
+                byte: 0,
+            },
+            Pos {
+                line: lines.end - 1,
+                byte: 0,
+            },
+        );
+        if options.count_only {
+            self.finish_substitute_count(plan.matches, plan.lines, &options);
+            self.check_pcmark();
+            return Ok(());
+        }
+        if self.defer_startup_substitute(
+            lines.clone(),
+            &plan.planned,
+            plan.matches,
+            options.clone(),
+        ) {
+            return Ok(());
+        }
+        self.apply_substitute_plan(lines, plan.planned, plan.matches, &options);
+        Ok(())
+    }
+
+    /// Match `regex` in each of `lines` (ascending) as a `:s` on that line
+    /// alone would, against the current text. On an error, the plan holds the
+    /// lines before the failing one.
+    fn plan_substitute(
+        &self,
+        lines: impl IntoIterator<Item = usize>,
+        regex: &rv_regex::Regex,
+        replacement: &Replacement,
+        options: &SubstituteOptions,
+    ) -> Result<SubstitutePlan, (SubstitutePlan, String)> {
         let snapshot = self.buffer().snapshot();
         let visual = self.search_visual_range();
-        let mut planned = Vec::new();
-        let mut matches = 0;
-        let mut matched_lines = 0;
-        let mut pending = None;
+        let mut plan = SubstitutePlan::default();
+        let mut pending: Option<rv_regex::Match> = None;
         let mut exhausted = false;
-        for line in lines.clone() {
+        for line in lines {
             if exhausted {
                 break;
             }
+            plan.visited = Some(line);
             let start = self
                 .buffer()
                 .pos_to_byte(Pos { line, byte: 0 })
@@ -917,6 +997,14 @@ impl Editor {
                     .line_content(line)
                     .expect("substitute line")
                     .len_bytes();
+            // A match found from an earlier line may lie in a line that is
+            // not substituted; this line searches again from its start.
+            if pending
+                .as_ref()
+                .is_some_and(|found| found.consumed.start < start)
+            {
+                pending = None;
+            }
             let original = (!options.count_only).then(|| self.buffer().byte_text(start..end));
             let bytes = original.as_ref().map_or_else(Vec::new, ByteText::to_bytes);
             let mut output = Vec::new();
@@ -927,9 +1015,10 @@ impl Editor {
             loop {
                 let next = match pending.take() {
                     Some(found) => Some(found),
-                    None => regex
-                        .find(&snapshot, at, visual.clone())
-                        .map_err(|e| e.to_string())?,
+                    None => match regex.find(&snapshot, at, visual.clone()) {
+                        Ok(found) => found,
+                        Err(error) => return Err((plan, error.to_string())),
+                    },
                 };
                 let Some(found) = next else {
                     exhausted = true;
@@ -954,11 +1043,14 @@ impl Editor {
                     let begin = native_offset(original, found.range.start - start);
                     let finish = native_offset(original, found.range.end - start);
                     output.extend_from_slice(&bytes[copied..begin]);
-                    output.extend_from_slice(&replacement.render(&found, &snapshot)?.to_bytes());
+                    match replacement.render(&found, &snapshot) {
+                        Ok(text) => output.extend_from_slice(&text.to_bytes()),
+                        Err(message) => return Err((plan, message)),
+                    }
                     copied = finish;
                 }
                 matched = true;
-                matches += 1;
+                plan.matches += 1;
                 previous_end = Some(found.range.end);
                 if !options.global || found.range.end >= end {
                     break;
@@ -966,42 +1058,15 @@ impl Editor {
                 at = found.next_start(&snapshot).unwrap_or(end);
             }
             if matched {
-                matched_lines += 1;
+                plan.lines += 1;
+                plan.last_line = Some(line);
                 if !options.count_only {
                     output.extend_from_slice(&bytes[copied..]);
-                    planned.push((line, ByteText::from_bytes(&output)));
+                    plan.planned.push((line, ByteText::from_bytes(&output)));
                 }
             }
         }
-        if matches == 0 {
-            return if options.suppress_error || self.global.is_some() {
-                Ok(())
-            } else {
-                Err(self.substitute_not_found_message())
-            };
-        }
-        self.set_pcmark();
-        let id = self.windows[self.active_window].buffer;
-        self.buffers[id].set_operation_marks(
-            Pos {
-                line: lines.start,
-                byte: 0,
-            },
-            Pos {
-                line: lines.end - 1,
-                byte: 0,
-            },
-        );
-        if options.count_only {
-            self.finish_substitute_count(matches, matched_lines, &options);
-            self.check_pcmark();
-            return Ok(());
-        }
-        if self.defer_startup_substitute(lines.clone(), &planned, matches, options.clone()) {
-            return Ok(());
-        }
-        self.apply_substitute_plan(lines, planned, matches, &options);
-        Ok(())
+        Ok(plan)
     }
 
     pub(super) fn apply_substitute_plan(
@@ -1030,11 +1095,12 @@ impl Editor {
                 .map(|(line, text)| rv_core::LineReplacement {
                     line,
                     text,
+                    cursor_before: before,
                     cursor_after: Pos { line, byte: 0 },
                 })
                 .collect();
             self.with_context_marks(|buffer| {
-                buffer.apply_line_replacements(replacements, UndoSave::Save, before)
+                buffer.apply_line_replacements(replacements, UndoSave::Save)
             });
             planned = Vec::new();
         }

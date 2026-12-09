@@ -20,6 +20,7 @@ pub(super) fn execute(
     command: &crate::ParsedCommand<'_>,
     source: &rv_engine::ByteText,
     silence: ExSilence,
+    whole: bool,
 ) -> Result<(), Failure> {
     let range = crate::address::resolve(editor, &command.range, source).map_err(|message| {
         if message == crate::LINE_OUT_OF_RANGE {
@@ -67,6 +68,8 @@ pub(super) fn execute(
             .substitute_join_with_silence(range.first.max(1) - 1..range.last.max(1), rest, silence)
             .map_err(Failure::Execution);
     }
+    // `&` reads the flags that each :global step stores for the next one.
+    let keeps_flags = rest.starts_with('&');
     let mut options = if let Some(flags) = rest.strip_prefix('&') {
         rest = flags;
         editor.previous_substitute_options()
@@ -143,9 +146,18 @@ pub(super) fn execute(
         editor.report_text_cursor_message_lines(vec![line]);
         return Err(message.into());
     }
+    // A cursor-line :s that is a whole command may be a :global step.
+    let global_step = (whole
+        && !keeps_flags
+        && command.range == crate::RangeSpec::Default
+        && count_len == 0
+        && command.terminator.is_none()
+        && !command.keep_marks
+        && command.command.name == "substitute")
+        .then_some(source);
     match lines {
         Some(lines) => editor
-            .substitute_bytes(lines, pattern.as_ref(), None, options)
+            .substitute_command_bytes(lines, pattern.as_ref(), None, options, global_step)
             .inspect_err(|message| {
                 crate::address::report_error(editor, message);
             }),

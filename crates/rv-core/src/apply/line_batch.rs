@@ -8,6 +8,7 @@ use crate::{
 pub struct LineReplacement {
     pub line: usize,
     pub text: ByteText,
+    pub cursor_before: Pos,
     pub cursor_after: Pos,
 }
 
@@ -16,7 +17,7 @@ const REBUILD_SHARE: usize = 8;
 
 impl Buffer {
     /// Replace whole lines, each as its own `MarkPolicy::Substitute`
-    /// transaction in the given order, with `cursor_before` and `undo_save`.
+    /// transaction in the given order, with its own cursors and `undo_save`.
     ///
     /// Text, marks, undo history, journal notices, versions and change
     /// records are the same as applying those transactions one by one with
@@ -27,7 +28,6 @@ impl Buffer {
         &mut self,
         replacements: Vec<LineReplacement>,
         undo_save: UndoSave,
-        cursor_before: Pos,
     ) {
         let batched = matches!(undo_save, UndoSave::Save | UndoSave::Continue)
             && self.raw.is_empty()
@@ -63,7 +63,7 @@ impl Buffer {
                     }],
                     mark_policy: MarkPolicy::Substitute,
                     undo_save,
-                    cursor_before,
+                    cursor_before: replacement.cursor_before,
                     cursor_after: replacement.cursor_after,
                 });
             }
@@ -74,10 +74,6 @@ impl Buffer {
         };
         // Without raw bytes, native mark columns equal byte columns, and a
         // line-preserving Substitute edit moves no mark, jump or view line.
-        let cursor_native = NativePos {
-            line: cursor_before.line,
-            column: self.native_byte_column(cursor_before),
-        };
         let mut opening_marks = Some(self.marks.clone());
         let mut baseline = self
             .journal_notices
@@ -98,6 +94,11 @@ impl Buffer {
         for (index, replacement) in replacements.into_iter().enumerate() {
             let line = replacement.line;
             let inserted = replacement.text.len();
+            let cursor_before = replacement.cursor_before;
+            let cursor_native = NativePos {
+                line: cursor_before.line,
+                column: self.native_byte_column(cursor_before),
+            };
             let (start, end, old) = match (&source, &mut builder) {
                 (Some(source), Some(builder)) if index < last_index => {
                     let start = source.line_to_byte(line);
@@ -334,6 +335,7 @@ mod tests {
                 .map(|&line| LineReplacement {
                     line,
                     text: ByteText::from_bytes(replacements[random.below(replacement_choices)]),
+                    cursor_before: [cursor, Pos { line, byte: 0 }][random.below(2)],
                     cursor_after: Pos {
                         line: random.below(count),
                         byte: 0,
@@ -375,7 +377,7 @@ mod tests {
                     }],
                     mark_policy: MarkPolicy::Substitute,
                     undo_save: save,
-                    cursor_before: cursor,
+                    cursor_before: replacement.cursor_before,
                     cursor_after: replacement.cursor_after,
                 });
             }
@@ -386,7 +388,7 @@ mod tests {
             }
             let mut actual = buffer(&text, journal, &marks);
             prepare(&mut actual);
-            actual.apply_line_replacements(batch, save, cursor);
+            actual.apply_line_replacements(batch, save);
             let (expected_state, actual_state) = (state(&mut expected), state(&mut actual));
             assert_eq!(expected_state, actual_state, "case {case}: {text:?}");
             // Undo and redo the same history entry.

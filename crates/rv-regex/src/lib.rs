@@ -811,6 +811,11 @@ impl Regex {
     pub fn may_match_newline(&self) -> bool {
         self.multiline
     }
+    /// Whether the pattern has a `\%V` atom, whose result depends on the
+    /// Visual area given to the search.
+    pub fn uses_visual_area(&self) -> bool {
+        self.visuals > 0
+    }
     /// バッファ末尾の仮想改行も検索する（置換用）。
     pub fn find_in_buffer(
         &self,

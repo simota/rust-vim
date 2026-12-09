@@ -45,6 +45,11 @@ pub(super) struct GlobalFrame {
     history_tail: GlobalHistoryTail,
     paging_started: bool,
 }
+impl GlobalFrame {
+    pub(super) fn command(&self) -> &rv_core::ByteText {
+        &self.command
+    }
+}
 impl Editor {
     /// 未読込globalの情報報告は後続の起動file報告に上書きされる。
     pub fn startup_global_report_visible(&self) -> bool {
