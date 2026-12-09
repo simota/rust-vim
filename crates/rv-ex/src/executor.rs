@@ -1289,7 +1289,11 @@ impl Executor {
             }
             if matches!(name, "substitute" | "&" | "~") {
                 editor.take_substitute_reports();
-                if let Err(failure) = crate::substitute::execute(editor, &command, source, silence)
+                // Only a :s that is the line's whole command can be a :global step.
+                let whole =
+                    std::ptr::eq(input.as_ptr(), source.as_str().as_ptr()) && remaining.is_empty();
+                if let Err(failure) =
+                    crate::substitute::execute(editor, &command, source, silence, whole)
                 {
                     use crate::substitute::Failure;
                     let (error, executed) = match failure {

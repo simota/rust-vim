@@ -42,7 +42,7 @@ impl Editor {
             .buffers
             .iter_mut()
             .filter_map(|(buffer, state)| {
-                let notices = state.take_journal_notices();
+                let notices = state.take_journal_batch();
                 (!notices.is_empty()).then_some((buffer, notices))
             })
             .collect();

@@ -106,6 +106,7 @@ impl Editor {
                 replacements.push(rv_core::LineReplacement {
                     line: row,
                     text,
+                    cursor_before: cursor,
                     cursor_after: cursor,
                 });
             }
@@ -113,7 +114,7 @@ impl Editor {
         // Rows are converted independently, so they apply as one batch.
         let changed = !replacements.is_empty();
         self.with_context_marks(|buffer| {
-            buffer.apply_line_replacements(replacements, UndoSave::Continue, cursor)
+            buffer.apply_line_replacements(replacements, UndoSave::Continue)
         });
         let native_first = self.buffer().native_byte_column(first);
         let id = self.windows[self.active_window].buffer;

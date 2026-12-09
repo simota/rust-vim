@@ -857,7 +857,7 @@ impl Editor {
     ) -> bool {
         if self.defer_startup_substitute(
             task.first..task.first + 1,
-            &[(task.first, text)],
+            || vec![(task.first, text)],
             task.changes,
             task.options.clone(),
         ) {

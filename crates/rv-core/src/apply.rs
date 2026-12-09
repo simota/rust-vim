@@ -1,6 +1,6 @@
 use super::*;
 mod line_batch;
-pub use line_batch::LineReplacement;
+pub use line_batch::{LineReplacement, LineTextRow};
 
 /// Core内部の履歴再生・準備済み行操作にだけ使う履歴指定。
 /// 公開APIからは生成できず、通常のTransactionでは既存のUndoSaveを使う。
@@ -116,8 +116,12 @@ impl Buffer {
             );
         }
         let record_journal = !matches!(tx.mark_policy, MarkPolicy::Reload { .. });
-        let baseline = (record_journal && self.journal_notices.as_ref().is_some_and(Vec::is_empty))
-            .then(|| self.snapshot());
+        let baseline = (record_journal
+            && self
+                .journal_notices
+                .as_ref()
+                .is_some_and(JournalNotices::is_empty))
+        .then(|| self.snapshot());
         let mut lines = Vec::new();
         let version_after = self
             .version

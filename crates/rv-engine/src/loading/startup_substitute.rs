@@ -20,7 +20,7 @@ impl Editor {
     pub(crate) fn defer_startup_substitute(
         &mut self,
         lines: Range<usize>,
-        planned: &[(usize, ByteText)],
+        planned: impl FnOnce() -> Vec<(usize, ByteText)>,
         matches: usize,
         options: SubstituteOptions,
     ) -> bool {
@@ -33,6 +33,7 @@ impl Editor {
         {
             return false;
         }
+        let planned = planned();
         let split = planned[0]
             .1
             .as_str()
@@ -50,7 +51,7 @@ impl Editor {
             confirmation: None,
             saved,
             lines,
-            planned: planned.to_vec(),
+            planned,
             matches,
             options,
         });

@@ -217,16 +217,16 @@ impl Buffer {
         working.undo.nodes[saved.header].empty_before = restored_empty;
         if let Some(entries) = working.journal_notices.as_mut() {
             if disk_empty.is_none() {
-                let mut previous = self.take_journal_notices();
+                let mut previous = self.take_journal_batch();
                 if !previous.is_empty() {
-                    if let Some(first) = entries.first_mut() {
-                        first.baseline = None;
+                    if let Some(first) = entries.first_baseline_mut() {
+                        *first = None;
                     }
                     previous.append(entries);
                     *entries = previous;
                 }
-            } else if let Some(first) = entries.first_mut() {
-                first.baseline = disk_baseline.clone();
+            } else if let Some(first) = entries.first_baseline_mut() {
+                *first = disk_baseline.clone();
             }
         }
         *self = working;

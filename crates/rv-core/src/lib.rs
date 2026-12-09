@@ -1,6 +1,6 @@
 //! テキストの所有と変更通知。ropeyの型はこのcrateの外に公開しない。
 mod apply;
-pub use apply::{LineReplacement, Unrecorded};
+pub use apply::{LineReplacement, LineTextRow, Unrecorded};
 mod character;
 mod composing;
 pub use character::word_class;
@@ -22,6 +22,10 @@ mod global_lines;
 mod highlights;
 pub use highlights::{HighlightKind, HighlightSpan, Highlights};
 mod line;
+mod line_edits;
+mod line_reader;
+pub use line_edits::JournalNotices;
+pub use line_reader::LineReader;
 mod native_codepoint;
 mod native_edit;
 pub use native_codepoint::NativeCodepoint;
@@ -354,7 +358,7 @@ pub struct Buffer {
     marks: BTreeMap<char, Pos>,
     jump_positions: Vec<NativePos>,
     view_positions: Vec<ViewPosition>,
-    journal_notices: Option<Vec<JournalNotice>>,
+    journal_notices: Option<JournalNotices>,
     rope: Rope,
     version: u64,
 }
@@ -481,7 +485,8 @@ impl Buffer {
     /// Enable capture of editing transactions for a document journal.
     pub fn set_journal_recording(&mut self, enabled: bool) {
         if enabled {
-            self.journal_notices.get_or_insert_with(Vec::new);
+            self.journal_notices
+                .get_or_insert_with(JournalNotices::default);
         } else {
             self.journal_notices = None;
         }
@@ -489,9 +494,16 @@ impl Buffer {
 
     /// Drain edits in application order without disabling subsequent capture.
     pub fn take_journal_notices(&mut self) -> Vec<JournalNotice> {
+        self.take_journal_batch().to_vec()
+    }
+
+    /// [`Buffer::take_journal_notices`], with a line batch's notices still
+    /// to be built.
+    pub fn take_journal_batch(&mut self) -> JournalNotices {
         self.journal_notices
             .as_mut()
-            .map_or_else(Vec::new, std::mem::take)
+            .map(std::mem::take)
+            .unwrap_or_default()
     }
 
     /// Window所有の前位置も、名前付きマークと同じ編集規則で追従させる。

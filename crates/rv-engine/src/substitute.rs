@@ -2,7 +2,61 @@ use crate::{Editor, OptionValue};
 use rv_core::{ByteText, Edit, MarkPolicy, Pos, Transaction, UndoSave};
 mod case;
 pub(super) mod confirm;
+mod global_batch;
 mod multiline;
+
+/// Lines a substitution changes, with the counts it reports.
+#[derive(Default)]
+struct SubstitutePlan {
+    /// The new lines' bytes one after another, and each line with the end
+    /// of its bytes.
+    text: Vec<u8>,
+    rows: Vec<(usize, usize)>,
+    matches: usize,
+    lines: usize,
+    last_line: Option<usize>,
+    /// The line being matched when the plan stopped, or the last one.
+    visited: Option<usize>,
+}
+
+impl SubstitutePlan {
+    fn planned(&self) -> Vec<(usize, ByteText)> {
+        let mut start = 0;
+        self.rows
+            .iter()
+            .map(|&(line, end)| {
+                let text = ByteText::from_bytes(&self.text[start..end]);
+                start = end;
+                (line, text)
+            })
+            .collect()
+    }
+
+    /// The new lines when their bytes are UTF-8 split between characters,
+    /// each read as `ByteText::from_bytes` would, with the given cursors.
+    fn line_texts(
+        &self,
+        cursor_before: Option<Pos>,
+    ) -> Option<(
+        &str,
+        impl ExactSizeIterator<Item = rv_core::LineTextRow> + Clone + '_,
+    )> {
+        let text = std::str::from_utf8(&self.text).ok()?;
+        if !self.rows.iter().all(|&(_, end)| text.is_char_boundary(end)) {
+            return None;
+        }
+        let rows = self
+            .rows
+            .iter()
+            .map(move |&(line, end)| rv_core::LineTextRow {
+                line,
+                end,
+                cursor_before: cursor_before.unwrap_or(Pos { line, byte: 0 }),
+                cursor_after: Pos { line, byte: 0 },
+            });
+        Some((text, rows))
+    }
+}
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubstituteOptions {
@@ -283,21 +337,100 @@ impl Replacement {
         found: &rv_regex::Match,
         snapshot: &rv_core::Snapshot,
     ) -> Result<ByteText, String> {
-        if let Some(Some(group)) = found.groups.first()
+        self.check_whole_match(found, snapshot)?;
+        Ok(self.render_capture(found, snapshot, false))
+    }
+    /// `render`, appended to `output` as bytes.
+    fn render_into(
+        &self,
+        found: &rv_regex::Match,
+        snapshot: &rv_core::Snapshot,
+        output: &mut Vec<u8>,
+    ) -> Result<(), String> {
+        self.check_whole_match(found, snapshot)?;
+        if !self.render_plain_into(found, snapshot, false, output) {
+            let text = self.render_quoting(found, snapshot, false);
+            if text.has_raw_bytes() {
+                output.extend_from_slice(&text.to_bytes());
+            } else {
+                output.extend_from_slice(text.as_str().as_bytes());
+            }
+        }
+        Ok(())
+    }
+    fn check_whole_match(
+        &self,
+        found: &rv_regex::Match,
+        snapshot: &rv_core::Snapshot,
+    ) -> Result<(), String> {
+        if self
+            .parts
+            .iter()
+            .any(|part| matches!(part, ReplacementPart::Capture(0)))
+            && let Some(Some(group)) = found.groups.first()
             && (group.end < found.range.end
                 || snapshot
                     .chunk_at_byte(group.end)
                     .is_some_and(|(chunk, offset)| !chunk.is_char_boundary(group.end - offset)))
-            && self
-                .parts
-                .iter()
-                .any(|part| matches!(part, ReplacementPart::Capture(0)))
         {
             return Err("E43: Damaged match string".into());
         }
-        Ok(self.render_capture(found, snapshot, false))
+        Ok(())
     }
     fn render_capture(
+        &self,
+        found: &rv_regex::Match,
+        snapshot: &rv_core::Snapshot,
+        final_newline: bool,
+    ) -> ByteText {
+        let mut output = Vec::new();
+        if self.render_plain_into(found, snapshot, final_newline, &mut output) {
+            return String::from_utf8(output)
+                .expect("plain replacement text")
+                .into();
+        }
+        self.render_quoting(found, snapshot, final_newline)
+    }
+    /// Literal and capture parts without raw bytes, with no case control,
+    /// key code or quoted part among them, come out of the quoting in
+    /// `render_quoting` and `case::finish` exactly as they went in. Appends
+    /// them to `output` and returns true, or leaves `output` as it was.
+    fn render_plain_into(
+        &self,
+        found: &rv_regex::Match,
+        snapshot: &rv_core::Snapshot,
+        final_newline: bool,
+        output: &mut Vec<u8>,
+    ) -> bool {
+        let length = output.len();
+        for part in &self.parts {
+            match part {
+                ReplacementPart::Literal(text) if !text.has_raw_bytes() => {
+                    output.extend_from_slice(text.as_str().as_bytes());
+                }
+                ReplacementPart::Capture(group) => {
+                    let text = if final_newline {
+                        found.capture_in_buffer(snapshot, *group)
+                    } else {
+                        found.capture(snapshot, *group)
+                    };
+                    if let Some(text) = text {
+                        if text.has_raw_bytes() {
+                            output.truncate(length);
+                            return false;
+                        }
+                        output.extend_from_slice(text.as_str().as_bytes());
+                    }
+                }
+                _ => {
+                    output.truncate(length);
+                    return false;
+                }
+            }
+        }
+        true
+    }
+    fn render_quoting(
         &self,
         found: &rv_regex::Match,
         snapshot: &rv_core::Snapshot,
@@ -883,6 +1016,21 @@ impl Editor {
         replacement: Option<&ByteText>,
         options: SubstituteOptions,
     ) -> Result<(), String> {
+        self.substitute_command_bytes(lines, pattern, replacement, options, None)
+    }
+
+    /// [`Editor::substitute_bytes`] for an Ex command. `global_step` is the
+    /// command's source when its range is the cursor line by default and it
+    /// has no count, so that a `:global` running exactly this command may
+    /// substitute its remaining lines in one pass.
+    pub fn substitute_command_bytes(
+        &mut self,
+        lines: std::ops::Range<usize>,
+        pattern: Option<&ByteText>,
+        replacement: Option<&ByteText>,
+        options: SubstituteOptions,
+        global_step: Option<&ByteText>,
+    ) -> Result<(), String> {
         if lines.start > lines.end
             || (lines.is_empty() && !options.suppress_error)
             || lines.end > self.buffer().line_count()
@@ -896,30 +1044,113 @@ impl Editor {
         if regex.may_match_newline() {
             return self.substitute_multiline(lines, &regex, &replacement, &options);
         }
+        if let Some(step) = global_step
+            && self.global_substitute_batch_allowed(step, &lines, &regex, &replacement, &options)
+        {
+            return self.substitute_global_batch(lines.start, &regex, &replacement, &options);
+        }
+        let plan = self
+            .plan_substitute(lines.clone(), &regex, &replacement, &options)
+            .map_err(|(_, message)| message)?;
+        if plan.matches == 0 {
+            return if options.suppress_error || self.global.is_some() {
+                Ok(())
+            } else {
+                Err(self.substitute_not_found_message())
+            };
+        }
+        self.set_pcmark();
+        let id = self.windows[self.active_window].buffer;
+        self.buffers[id].set_operation_marks(
+            Pos {
+                line: lines.start,
+                byte: 0,
+            },
+            Pos {
+                line: lines.end - 1,
+                byte: 0,
+            },
+        );
+        if options.count_only {
+            self.finish_substitute_count(plan.matches, plan.lines, &options);
+            self.check_pcmark();
+            return Ok(());
+        }
+        if self.defer_startup_substitute(
+            lines.clone(),
+            || plan.planned(),
+            plan.matches,
+            options.clone(),
+        ) {
+            return Ok(());
+        }
+        self.apply_substitute_plan(lines, plan, &options);
+        Ok(())
+    }
+
+    /// Match `regex` in each of `lines` (ascending) as a `:s` on that line
+    /// alone would, against the current text. On an error, the plan holds the
+    /// lines before the failing one.
+    fn plan_substitute(
+        &self,
+        lines: impl IntoIterator<Item = usize>,
+        regex: &rv_regex::Regex,
+        replacement: &Replacement,
+        options: &SubstituteOptions,
+    ) -> Result<SubstitutePlan, (SubstitutePlan, String)> {
         let snapshot = self.buffer().snapshot();
         let visual = self.search_visual_range();
-        let mut planned = Vec::new();
-        let mut matches = 0;
-        let mut matched_lines = 0;
-        let mut pending = None;
+        // Without raw bytes, a line's native offsets are its byte offsets and
+        // its text can be read in place.
+        let mut reader = (!snapshot.has_raw_bytes()).then(|| snapshot.line_reader());
+        let mut plan = SubstitutePlan::default();
+        let mut pending: Option<rv_regex::Match> = None;
         let mut exhausted = false;
-        for line in lines.clone() {
+        for line in lines {
             if exhausted {
                 break;
             }
-            let start = self
-                .buffer()
-                .pos_to_byte(Pos { line, byte: 0 })
-                .expect("substitute line");
-            let end = start
-                + self
-                    .buffer()
-                    .line_content(line)
-                    .expect("substitute line")
-                    .len_bytes();
-            let original = (!options.count_only).then(|| self.buffer().byte_text(start..end));
-            let bytes = original.as_ref().map_or_else(Vec::new, ByteText::to_bytes);
-            let mut output = Vec::new();
+            plan.visited = Some(line);
+            let (start, text, original) = match reader.as_mut() {
+                Some(reader) => {
+                    let (start, text) = reader.line(line).expect("substitute line");
+                    (start, Some(text), None)
+                }
+                None => {
+                    let start = self
+                        .buffer()
+                        .pos_to_byte(Pos { line, byte: 0 })
+                        .expect("substitute line");
+                    let end = start
+                        + self
+                            .buffer()
+                            .line_content(line)
+                            .expect("substitute line")
+                            .len_bytes();
+                    (start, None, Some(self.buffer().byte_text(start..end)))
+                }
+            };
+            let raw_bytes = original.as_ref().map(ByteText::to_bytes);
+            let bytes = match (text, &raw_bytes) {
+                (Some(text), _) => text.strip_suffix('\n').unwrap_or(text).as_bytes(),
+                (None, Some(bytes)) => &bytes[..],
+                (None, None) => unreachable!("line text"),
+            };
+            let end = start + original.as_ref().map_or(bytes.len(), ByteText::len);
+            let native = |at: usize| match &original {
+                Some(original) => native_offset(original, at),
+                None => at.min(bytes.len()),
+            };
+            // A match found from an earlier line may lie in a line that is
+            // not substituted; this line searches again from its start.
+            if pending
+                .as_ref()
+                .is_some_and(|found| found.consumed.start < start)
+            {
+                pending = None;
+            }
+            // This line's new bytes follow the earlier lines' in `plan.text`.
+            let row_start = plan.text.len();
             let mut copied = 0;
             let mut at = start;
             let mut previous_end = None;
@@ -927,9 +1158,25 @@ impl Editor {
             loop {
                 let next = match pending.take() {
                     Some(found) => Some(found),
-                    None => regex
-                        .find(&snapshot, at, visual.clone())
-                        .map_err(|e| e.to_string())?,
+                    None => {
+                        let local = match text.filter(|_| visual.is_none()) {
+                            Some(text) => regex.find_in_line(&snapshot, start, text, at - start),
+                            None => rv_regex::LineFind::Unknown,
+                        };
+                        match local {
+                            rv_regex::LineFind::Found(found) => Some(found),
+                            rv_regex::LineFind::NotInLine => break,
+                            rv_regex::LineFind::Unknown => {
+                                match regex.find(&snapshot, at, visual.clone()) {
+                                    Ok(found) => found,
+                                    Err(error) => {
+                                        plan.text.truncate(row_start);
+                                        return Err((plan, error.to_string()));
+                                    }
+                                }
+                            }
+                        }
+                    }
                 };
                 let Some(found) = next else {
                     exhausted = true;
@@ -950,15 +1197,19 @@ impl Editor {
                     }
                     continue;
                 }
-                if let Some(original) = &original {
-                    let begin = native_offset(original, found.range.start - start);
-                    let finish = native_offset(original, found.range.end - start);
-                    output.extend_from_slice(&bytes[copied..begin]);
-                    output.extend_from_slice(&replacement.render(&found, &snapshot)?.to_bytes());
+                if !options.count_only {
+                    let begin = native(found.range.start - start);
+                    let finish = native(found.range.end - start);
+                    plan.text.extend_from_slice(&bytes[copied..begin]);
+                    if let Err(message) = replacement.render_into(&found, &snapshot, &mut plan.text)
+                    {
+                        plan.text.truncate(row_start);
+                        return Err((plan, message));
+                    }
                     copied = finish;
                 }
                 matched = true;
-                matches += 1;
+                plan.matches += 1;
                 previous_end = Some(found.range.end);
                 if !options.global || found.range.end >= end {
                     break;
@@ -966,78 +1217,58 @@ impl Editor {
                 at = found.next_start(&snapshot).unwrap_or(end);
             }
             if matched {
-                matched_lines += 1;
+                plan.lines += 1;
+                plan.last_line = Some(line);
                 if !options.count_only {
-                    output.extend_from_slice(&bytes[copied..]);
-                    planned.push((line, ByteText::from_bytes(&output)));
+                    plan.text.extend_from_slice(&bytes[copied..]);
+                    plan.rows.push((line, plan.text.len()));
                 }
             }
         }
-        if matches == 0 {
-            return if options.suppress_error || self.global.is_some() {
-                Ok(())
-            } else {
-                Err(self.substitute_not_found_message())
-            };
-        }
-        self.set_pcmark();
-        let id = self.windows[self.active_window].buffer;
-        self.buffers[id].set_operation_marks(
-            Pos {
-                line: lines.start,
-                byte: 0,
-            },
-            Pos {
-                line: lines.end - 1,
-                byte: 0,
-            },
-        );
-        if options.count_only {
-            self.finish_substitute_count(matches, matched_lines, &options);
-            self.check_pcmark();
-            return Ok(());
-        }
-        if self.defer_startup_substitute(lines.clone(), &planned, matches, options.clone()) {
-            return Ok(());
-        }
-        self.apply_substitute_plan(lines, planned, matches, &options);
-        Ok(())
+        Ok(plan)
     }
 
-    pub(super) fn apply_substitute_plan(
+    fn apply_substitute_plan(
         &mut self,
         lines: std::ops::Range<usize>,
-        mut planned: Vec<(usize, ByteText)>,
-        matches: usize,
+        plan: SubstitutePlan,
         options: &SubstituteOptions,
     ) {
+        let matches = plan.matches;
         let before = Pos {
-            line: planned[0].0,
+            line: plan.rows[0].0,
             byte: 0,
         };
-        let substituted_lines = planned.len();
+        let substituted_lines = plan.rows.len();
         let mut added = 0;
         let mut last = lines.start;
-        if planned
-            .iter()
-            .all(|(_, text)| !text.as_str().contains('\n'))
-        {
+        let planned = if plan.text.contains(&b'\n') {
+            plan.planned()
+        } else {
             // Without inserted lines, each row keeps its number, and the rows
             // become one batch equal to a transaction per row.
-            last = planned.last().expect("substituted line").0;
-            let replacements = planned
-                .into_iter()
-                .map(|(line, text)| rv_core::LineReplacement {
-                    line,
-                    text,
-                    cursor_after: Pos { line, byte: 0 },
-                })
-                .collect();
-            self.with_context_marks(|buffer| {
-                buffer.apply_line_replacements(replacements, UndoSave::Save, before)
-            });
-            planned = Vec::new();
-        }
+            last = plan.rows.last().expect("substituted line").0;
+            if let Some((text, rows)) = plan.line_texts(Some(before)) {
+                self.with_context_marks(|buffer| {
+                    buffer.apply_line_texts(text, rows, UndoSave::Save)
+                });
+            } else {
+                let replacements = plan
+                    .planned()
+                    .into_iter()
+                    .map(|(line, text)| rv_core::LineReplacement {
+                        line,
+                        text,
+                        cursor_before: before,
+                        cursor_after: Pos { line, byte: 0 },
+                    })
+                    .collect();
+                self.with_context_marks(|buffer| {
+                    buffer.apply_line_replacements(replacements, UndoSave::Save)
+                });
+            }
+            Vec::new()
+        };
         for (line, text) in planned {
             let line = line + added;
             let start = self
@@ -1209,4 +1440,114 @@ fn convert_case_text(text: &ByteText, convert: impl Fn(char) -> char, sharp_s: b
         at += composing_width(&bytes, at);
     }
     ByteText::from_bytes(&bytes)
+}
+
+#[cfg(test)]
+mod render_tests {
+    use super::Replacement;
+    use rv_core::ByteText;
+
+    struct Random(u64);
+    impl Random {
+        fn below(&mut self, limit: usize) -> usize {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            (self.0 % limit as u64) as usize
+        }
+    }
+
+    #[test]
+    fn plain_rendering_matches_quoting_rendering() {
+        let sources: [&[u8]; 22] = [
+            b"a",
+            b"&",
+            b"\\0",
+            b"\\1",
+            b"\\2",
+            b"\\\\",
+            b"\\r",
+            b"\\n",
+            b"\\t",
+            b"\r",
+            b"\\&",
+            b"\\u",
+            b"\\U",
+            b"\\E",
+            b"\\=",
+            b"\xc3\xa9",
+            b"e\xcc\x81",
+            b"\xff",
+            b"\\",
+            b"~",
+            b"\x00",
+            b"\\\xcc\x81",
+        ];
+        let texts: [&[u8]; 12] = [
+            b"a",
+            b"\\",
+            b"\r",
+            b"\n",
+            b"\x00",
+            b"\xc3\xa9",
+            b"\xcc\x81",
+            b"\xff",
+            b"Z",
+            b"\t",
+            b"\xc2\x85",
+            b"&",
+        ];
+        let patterns = [
+            r"\(.\)\(.*\)",
+            r".*",
+            r"\(\_.\)\(\_.\)",
+            r"\_.\{3}",
+            r"\(.\)\zs.",
+        ];
+        let mut random = Random(0x9e37_79b9_7f4a_7c15);
+        let mut plain = 0;
+        for _ in 0..4000 {
+            let mut source = Vec::new();
+            for _ in 0..random.below(5) {
+                source.extend_from_slice(sources[random.below(sources.len())]);
+            }
+            let Ok(replacement) =
+                Replacement::compile(&ByteText::from_bytes(&source), None, random.below(2) == 0)
+            else {
+                continue;
+            };
+            let mut text = Vec::new();
+            for _ in 0..random.below(8) {
+                text.extend_from_slice(texts[random.below(texts.len())]);
+            }
+            let snapshot =
+                rv_core::Buffer::with_empty_buffer(ByteText::from_bytes(&text), false).snapshot();
+            let pattern = patterns[random.below(patterns.len())];
+            let regex = rv_regex::Regex::compile(pattern, Default::default()).unwrap();
+            let mut at = 0;
+            while let Ok(Some(found)) = regex.find(&snapshot, at, None) {
+                for final_newline in [false, true] {
+                    let mut output = b"head".to_vec();
+                    if replacement.render_plain_into(&found, &snapshot, final_newline, &mut output)
+                    {
+                        plain += 1;
+                        assert_eq!(
+                            output[4..],
+                            replacement
+                                .render_quoting(&found, &snapshot, final_newline)
+                                .to_bytes(),
+                            "{source:?} {text:?} {pattern}"
+                        );
+                    } else {
+                        assert_eq!(output, b"head");
+                    }
+                }
+                at = found.range.end.max(at + 1);
+                if at > snapshot.len_bytes() {
+                    break;
+                }
+            }
+        }
+        assert!(plain > 2000, "{plain}");
+    }
 }

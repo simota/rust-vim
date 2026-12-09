@@ -50,14 +50,14 @@ fn editing_emits_ordered_effects_with_the_original_replay_baseline() {
     };
     assert_eq!(path, Path::new("/workspace/one"));
     assert_eq!(*buffer, editor.ex_filename_buffer('%').unwrap());
-    assert_eq!(notices[0].baseline.as_ref().unwrap().text(), "abc");
-    assert_eq!(notices[0].notice.edits[0].text.as_str(), "Z");
+    assert_eq!(notices.to_vec()[0].baseline.as_ref().unwrap().text(), "abc");
+    assert_eq!(notices.to_vec()[0].notice.edits[0].text.as_str(), "Z");
     type_key(&mut editor, Key::Escape);
     let effect = type_key(&mut editor, Key::Char('u'));
     let [Effect::AppendJournal { notices, .. }] = effect.as_slice() else {
         panic!("{effect:?}")
     };
-    assert_eq!(notices[0].notice.edits[0].range, 0..1);
+    assert_eq!(notices.to_vec()[0].notice.edits[0].range, 0..1);
 }
 
 #[test]
@@ -96,5 +96,8 @@ fn an_acknowledged_full_save_resets_the_journal_before_post_save_edits() {
     let [Effect::AppendJournal { notices, .. }] = effect.as_slice() else {
         panic!("{effect:?}")
     };
-    assert_eq!(notices[0].baseline.as_ref().unwrap().text(), "Xabc");
+    assert_eq!(
+        notices.to_vec()[0].baseline.as_ref().unwrap().text(),
+        "Xabc"
+    );
 }
