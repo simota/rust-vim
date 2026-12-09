@@ -1,4 +1,4 @@
-use crate::line_edits::{CursorLog, LineEdits, LineRow};
+use crate::line_edits::{BatchNotice, CursorLog, LineEdits, LineRow};
 use crate::{
     Buffer, ByteText, Edit, JournalNotices, LineChanges, MarkPolicy, NativePos, Pos, Transaction,
     UndoSave, undo,
@@ -262,6 +262,82 @@ impl Buffer {
     }
 }
 
+impl Buffer {
+    /// Replay a line batch's undo entry without recording it: what
+    /// [`Buffer::apply`] does for an unrecorded transaction of the batch's
+    /// edits (backwards: their inverses in reverse order), except that marks,
+    /// jumps and views are left to the caller, as history replay sets them.
+    /// The text is the batch's `after` (backwards: `before`) and has no raw
+    /// bytes or C1 controls; `empty` is what the caller sets afterwards and
+    /// the journal records.
+    pub(crate) fn replay_line_batch(
+        &mut self,
+        edits: LineEdits,
+        backwards: bool,
+        cursor_before: Pos,
+        cursor_after: Pos,
+        empty: bool,
+    ) -> BatchNotice {
+        debug_assert!(self.raw.is_empty() && self.c1_controls.is_empty());
+        let rows = edits.rows();
+        let first = rows.first().expect("line batch row").line;
+        let baseline = self
+            .journal_notices
+            .as_ref()
+            .is_some_and(JournalNotices::is_empty)
+            .then(|| self.snapshot());
+        let version_after = self
+            .version
+            .checked_add(1)
+            .expect("buffer version overflow");
+        // Every row starts its line, so the earliest edit starts the first
+        // row's line, whose start no other row moves.
+        let from = Pos {
+            line: first,
+            byte: self
+                .line_content(first)
+                .expect("changed line")
+                .previous_boundary(0)
+                .unwrap_or(0),
+        };
+        self.last_change = Some((self.snapshot(), from));
+        let mut record = |row: &LineRow| {
+            let later = LineChanges {
+                first: row.line,
+                end: row.line + 1,
+                line_delta: 0,
+            };
+            LineChanges::merge_into(&mut self.line_changes, later);
+            self.anchor.record(later);
+        };
+        if backwards {
+            rows.iter().rev().for_each(&mut record);
+        } else {
+            rows.iter().for_each(&mut record);
+        }
+        let notice = BatchNotice {
+            version_before: self.version,
+            version_after,
+            cursor_before,
+            cursor_after,
+            backwards,
+            edits,
+        };
+        self.rope = if backwards {
+            notice.edits.before().clone()
+        } else {
+            notice.edits.after().clone()
+        };
+        self.empty = false;
+        self.line_views.take();
+        self.version = version_after;
+        if let Some(journal) = &mut self.journal_notices {
+            journal.push_batch(baseline, notice.clone(), empty);
+        }
+        notice
+    }
+}
+
 /// A rope builder fed in pieces of about `PIECE` bytes, as its appends cost
 /// much more per call than per byte.
 #[derive(Default)]
@@ -436,14 +512,17 @@ mod tests {
             .as_ref()
             .map(|(snapshot, from)| (snapshot.version(), snapshot.text(), *from));
         let line_changes = buffer.take_line_changes();
-        buffer.undo.materialize_all();
+        // Compare built edits on a copy: the buffer keeps a batch's edits
+        // deferred, so that its later undo and redo replay the batch.
+        let mut undo = buffer.undo.clone();
+        undo.materialize_all();
         format!(
             "{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
             buffer.snapshot().text(),
             buffer.version,
             buffer.marks,
             buffer.empty,
-            buffer.undo,
+            undo,
             journal,
             line_changes,
             (anchor.from, anchor.to, anchor.lines, anchor.reset),
@@ -631,13 +710,13 @@ mod tests {
                 }
                 2 => {
                     let undone = (
-                        expected.undo().map(|c| format!("{:?}", c.notice)),
-                        actual.undo().map(|c| format!("{:?}", c.notice)),
+                        expected.undo().map(|c| format!("{:?}", c.notice())),
+                        actual.undo().map(|c| format!("{:?}", c.notice())),
                     );
                     assert_eq!(undone.0, undone.1, "case {case} early undo");
                     let redone = (
-                        expected.redo().map(|c| format!("{:?}", c.notice)),
-                        actual.redo().map(|c| format!("{:?}", c.notice)),
+                        expected.redo().map(|c| format!("{:?}", c.notice())),
+                        actual.redo().map(|c| format!("{:?}", c.notice())),
                     );
                     assert_eq!(redone.0, redone.1, "case {case} early redo");
                 }
@@ -647,14 +726,14 @@ mod tests {
             assert_eq!(expected_state, actual_state, "case {case}: {text:?}");
             // Undo and redo the same history entry.
             let undone = (
-                expected.undo().map(|c| format!("{:?}", c.notice)),
-                actual.undo().map(|c| format!("{:?}", c.notice)),
+                expected.undo().map(|c| format!("{:?}", c.notice())),
+                actual.undo().map(|c| format!("{:?}", c.notice())),
             );
             assert_eq!(undone.0, undone.1, "case {case}");
             assert_eq!(state(&mut expected), state(&mut actual), "case {case} undo");
             let redone = (
-                expected.redo().map(|c| format!("{:?}", c.notice)),
-                actual.redo().map(|c| format!("{:?}", c.notice)),
+                expected.redo().map(|c| format!("{:?}", c.notice())),
+                actual.redo().map(|c| format!("{:?}", c.notice())),
             );
             assert_eq!(redone.0, redone.1, "case {case}");
             assert_eq!(state(&mut expected), state(&mut actual), "case {case} redo");
