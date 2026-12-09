@@ -1,4 +1,4 @@
-use rv_engine::{Editor, FileCommand, OptionValue};
+use rv_engine::{Editor, Event, FileCommand, Key, OptionValue};
 use rv_view::{Frame, Renderer};
 
 fn line(frame: &Frame, row: u16) -> String {
@@ -59,5 +59,37 @@ fn showtabline_controls_the_row_reserved_for_the_tab_bar() {
             assert!(line(&frame, 0).starts_with(" [No Name] "));
             assert!(line(&frame, 0).ends_with(' '));
         }
+    }
+}
+
+#[test]
+fn a_jump_past_the_window_under_a_tab_bar_scrolls_the_cursor_to_the_bottom() {
+    let numbers = (1..=121)
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (text, event) in [
+        (numbers.as_str(), Event::Key(Key::Char('G'))),
+        ("", Event::Paste(numbers.as_str().into())),
+    ] {
+        let mut editor = Editor::with_text(text.into());
+        editor
+            .set_option("showtabline", OptionValue::Int(2))
+            .unwrap();
+        let mut frame = Frame::new(80, 24);
+        let mut renderer = Renderer::default();
+        renderer.prepare_interactive(&mut editor);
+        renderer.render(&editor, &mut frame);
+        editor.handle(event);
+        renderer.prepare_interactive(&mut editor);
+        renderer.render(&editor, &mut frame);
+
+        assert_eq!(frame.cursor().map(|(_, row)| row), Some(22));
+        assert!(line(&frame, 1).starts_with("100 "), "{:?}", line(&frame, 1));
+        assert!(
+            line(&frame, 22).starts_with("121 "),
+            "{:?}",
+            line(&frame, 22)
+        );
     }
 }

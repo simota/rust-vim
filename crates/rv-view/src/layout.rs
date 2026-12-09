@@ -1304,6 +1304,10 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
         ensure_with(editor, false, false, measure_editor_line);
         return;
     }
+    ensure_pane_cursor_visible(editor, false);
+}
+
+fn ensure_pane_cursor_visible(editor: &mut Editor, screen_valid: bool) {
     let active = editor.active_window_id();
     let area = editor
         .window_areas()
@@ -1314,23 +1318,32 @@ pub fn ensure_cursor_visible(editor: &mut Editor) {
         .window_text_metrics(active, area.cols)
         .expect("active pane metrics");
     let buffer = editor.presentation_buffer();
-    let (top, skip) = ensure_geometry(
-        (area.cols, area.rows + 1),
-        editor.presentation_cursor(),
-        editor.presentation_viewport(),
-        false,
-        |line, cursor| {
-            measure(
-                buffer
-                    .line_content(line)
-                    .or_else(|| editor.buffer().line_content(line))
-                    .expect("active pane line"),
-                metrics,
-                cursor,
-                tab_end(editor),
-            )
-        },
-    );
+    let dimensions = (area.cols, area.rows + 1);
+    let cursor = editor.presentation_cursor();
+    let measure_line = |line, cursor| {
+        measure(
+            buffer
+                .line_content(line)
+                .or_else(|| editor.buffer().line_content(line))
+                .expect("active pane line"),
+            metrics,
+            cursor,
+            tab_end(editor),
+        )
+    };
+    let viewport = if screen_valid {
+        interactive_viewport(
+            dimensions,
+            cursor,
+            editor.presentation_viewport(),
+            buffer.line_count() - 1,
+            false,
+            measure_line,
+        )
+    } else {
+        editor.presentation_viewport()
+    };
+    let (top, skip) = ensure_geometry(dimensions, cursor, viewport, false, measure_line);
     editor.set_viewport(top, skip);
 }
 
@@ -1341,7 +1354,7 @@ pub fn update_topline(editor: &mut Editor) {
     if uses_classic_layout(editor) {
         ensure_with_report(editor, true, false, false, measure_editor_line);
     } else {
-        ensure_cursor_visible(editor);
+        ensure_pane_cursor_visible(editor, true);
     }
 }
 
@@ -1861,7 +1874,7 @@ impl Renderer {
     }
     fn prepare_for_screen(&mut self, editor: &mut Editor, screen_valid: bool) {
         if !uses_classic_layout(editor) {
-            ensure_cursor_visible(editor);
+            ensure_pane_cursor_visible(editor, screen_valid);
             self.prepared_dimensions = None;
             self.resized_viewport = None;
             self.command_echo_viewport = None;
