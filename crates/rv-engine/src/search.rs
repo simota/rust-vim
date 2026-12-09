@@ -174,70 +174,98 @@ impl Editor {
         let origin = (current.saturating_sub(1).max(0) as usize).min(total - 1);
         let wrap = enabled("wrapscan");
         let visual = self.search_visual_range();
-        let mut start = 0;
+        let line_start = |line| {
+            self.buffer()
+                .pos_to_byte(Pos { line, byte: 0 })
+                .expect("line start")
+        };
+        // A forward search from a line ranks matches by how far after the
+        // origin they start, so the scan begins at the origin and ends at the
+        // first match there or after; only if none counts does it wrap to the
+        // top, up to the origin. Matches found from a line's start are those
+        // the whole scan finds there, because the scan restarts at each line.
+        let bounded = self.address_search_bounded;
+        let from_origin = bounded && forward && current > 0;
+        let mut wrapped_pass = false;
+        let mut start = if from_origin { line_start(origin) } else { 0 };
         let mut best = None;
-        while let Some(found) = regex
-            .find(&snapshot, start, visual.clone())
-            .map_err(|error| error.to_string())?
-        {
-            let consumed = self
-                .buffer()
-                .byte_to_pos(found.consumed.start)
-                .expect("match start")
-                .line;
-            let reported = self
-                .buffer()
-                .byte_to_pos(found.range.start)
-                .expect("reported start")
-                .line;
-            let candidate = if forward && current <= 0 {
-                (current == 0 || wrap).then_some((consumed, current < 0))
-            } else if forward {
-                if consumed == origin && reported > origin {
-                    Some((0, false))
-                } else if consumed > origin {
-                    Some((consumed - origin, false))
-                } else if wrap {
-                    Some((total - origin + consumed, true))
+        loop {
+            while let Some(found) = regex
+                .find(&snapshot, start, visual.clone())
+                .map_err(|error| error.to_string())?
+            {
+                let consumed = self
+                    .buffer()
+                    .byte_to_pos(found.consumed.start)
+                    .expect("match start")
+                    .line;
+                let reported = self
+                    .buffer()
+                    .byte_to_pos(found.range.start)
+                    .expect("reported start")
+                    .line;
+                let candidate = if forward && current <= 0 {
+                    (current == 0 || wrap).then_some((consumed, current < 0))
+                } else if forward {
+                    if consumed == origin && reported > origin {
+                        Some((0, false))
+                    } else if consumed > origin {
+                        Some((consumed - origin, false))
+                    } else if wrap {
+                        Some((total - origin + consumed, true))
+                    } else {
+                        None
+                    }
+                } else if consumed <= origin && reported < origin {
+                    Some((origin - consumed, false))
+                } else if wrap && consumed >= origin {
+                    Some((origin + total - consumed, true))
                 } else {
                     None
+                };
+                if wrapped_pass && consumed >= origin {
+                    break;
                 }
-            } else if consumed <= origin && reported < origin {
-                Some((origin - consumed, false))
-            } else if wrap && consumed >= origin {
-                Some((origin + total - consumed, true))
-            } else {
-                None
-            };
-            if let Some((rank, wrapped)) = candidate
-                && best.is_none_or(|(previous, _, _)| {
-                    rank < previous || (!forward && rank == previous)
-                })
-            {
-                best = Some((rank, reported + 1, wrapped));
-            }
-            // 後方検索は同じ行の最後の一致を使う。前方の初行では、
-            // 通常の一致を飛ばした後に別の一致が\zsで次行へ届く場合がある。
-            let continue_line = reported == consumed && (!forward || consumed == origin);
-            if continue_line {
-                if let Some((chunk, offset)) = snapshot.chunk_at_byte(found.range.start)
-                    && let Some(c) = chunk[found.range.start - offset..].chars().next()
+                if let Some((rank, wrapped)) = candidate
+                    && best.is_none_or(|(previous, _, _)| {
+                        rank < previous || (!forward && rank == previous)
+                    })
                 {
-                    start = found.range.start + c.len_utf8();
-                    continue;
+                    best = Some((rank, reported + 1, wrapped));
                 }
+                // Later matches start further on and rank lower.
+                if bounded && forward && (current <= 0 || wrapped_pass) && best.is_some()
+                    || from_origin && best.is_some_and(|(_, _, wrapped)| !wrapped)
+                {
+                    break;
+                }
+                // 後方検索は同じ行の最後の一致を使う。前方の初行では、
+                // 通常の一致を飛ばした後に別の一致が\zsで次行へ届く場合がある。
+                let continue_line = reported == consumed && (!forward || consumed == origin);
+                if continue_line {
+                    if let Some((chunk, offset)) = snapshot.chunk_at_byte(found.range.start)
+                        && let Some(c) = chunk[found.range.start - offset..].chars().next()
+                    {
+                        start = found.range.start + c.len_utf8();
+                        continue;
+                    }
+                    break;
+                }
+                if consumed + 1 >= total {
+                    break;
+                }
+                start = line_start(consumed + 1);
+            }
+            if !from_origin
+                || wrapped_pass
+                || origin == 0
+                || !wrap
+                || best.is_some_and(|(_, _, wrapped)| !wrapped)
+            {
                 break;
             }
-            if consumed + 1 >= total {
-                break;
-            }
-            start = self
-                .buffer()
-                .pos_to_byte(Pos {
-                    line: consumed + 1,
-                    byte: 0,
-                })
-                .expect("next line");
+            wrapped_pass = true;
+            start = 0;
         }
         let (_, line, wrapped) = best.ok_or_else(|| "検索パターンが見つかりません".to_owned())?;
         if messages && wrapped {
