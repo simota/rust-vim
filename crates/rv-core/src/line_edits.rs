@@ -5,6 +5,7 @@
 //! per line for each copy; a batch instead keeps the two ropes (shared with
 //! the buffer) and a row per line, and builds an edit only when one is read.
 
+use crate::line_deletions::Deferred;
 use crate::{ByteText, ChangeNotice, Edit, JournalNotice, LineReader, Pos, Snapshot};
 use ropey::Rope;
 use std::sync::Arc;
@@ -181,7 +182,7 @@ impl LineEdits {
     }
 }
 
-/// One notice whose edits are all the rows of a [`LineEdits`], as history
+/// One notice whose edits are all the rows of a [`Deferred`] batch, as history
 /// replay reports a batch's undo entry: forwards the rows' edits in order,
 /// backwards their inverses in reverse order.
 #[derive(Clone, Debug)]
@@ -190,7 +191,7 @@ pub(crate) struct BatchNotice {
     pub version_after: u64,
     pub cursor_before: Pos,
     pub cursor_after: Pos,
-    pub edits: LineEdits,
+    pub edits: Deferred,
     pub backwards: bool,
 }
 
@@ -213,17 +214,7 @@ impl BatchNotice {
 
     /// The bytes the notice's edits insert.
     fn inserted_len(&self) -> usize {
-        self.edits
-            .rows()
-            .iter()
-            .map(|row| {
-                if self.backwards {
-                    row.old_len
-                } else {
-                    row.new_len
-                }
-            })
-            .sum()
+        self.edits.inserted_len(self.backwards)
     }
 }
 
@@ -267,7 +258,7 @@ enum JournalEntry {
         /// The baseline of the first row's notice.
         baseline: Option<Snapshot>,
         version_before: u64,
-        edits: LineEdits,
+        edits: Deferred,
     },
     /// One notice built when it is read.
     Batch {
@@ -293,7 +284,7 @@ impl JournalNotices {
         &mut self,
         baseline: Option<Snapshot>,
         version_before: u64,
-        edits: LineEdits,
+        edits: Deferred,
     ) {
         if edits.len() > 0 {
             self.entries.push(JournalEntry::Lines {
@@ -343,9 +334,7 @@ impl JournalNotices {
                     .iter()
                     .map(|edit| edit.text.len())
                     .sum::<usize>(),
-                JournalEntry::Lines { edits, .. } => {
-                    edits.rows().iter().map(|row| row.new_len).sum()
-                }
+                JournalEntry::Lines { edits, .. } => edits.inserted_len(false),
                 JournalEntry::Batch { notice, .. } => notice.inserted_len(),
             })
             .sum()
@@ -399,10 +388,10 @@ impl JournalNotices {
                     let mut baseline = baseline.clone();
                     edits
                         .notices(version_before)
-                        .map(move |notice| JournalNotice {
+                        .map(move |(notice, empty)| JournalNotice {
                             baseline: baseline.take(),
                             notice,
-                            empty: false,
+                            empty,
                         })
                 },
             ))

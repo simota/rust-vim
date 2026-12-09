@@ -53,6 +53,10 @@ impl Editor {
         if register.is_some_and(|name| ".:/%".contains(name.as_char())) {
             return Err("このレジスタには書き込めません".into());
         }
+        if op == Operator::Delete && self.global_delete_batch_allowed(&lines, register) {
+            self.delete_global_batch(lines.start, silence);
+            return Ok(());
+        }
         let empty = self.buffer().is_empty_buffer();
         let has_following_line = lines.end < self.buffer().line_count();
         if op == Operator::Delete {

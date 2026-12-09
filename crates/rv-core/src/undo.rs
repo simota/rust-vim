@@ -1,4 +1,5 @@
-use crate::line_edits::{BatchNotice, LineEdits};
+use crate::line_deletions::Deferred;
+use crate::line_edits::BatchNotice;
 use crate::{Buffer, ChangeNotice, Edit, JournalNotices, MarkPolicy, Pos, Transaction};
 use std::collections::{BTreeMap, VecDeque};
 
@@ -82,7 +83,7 @@ struct Node {
     inverse: VecDeque<Edit>,
     /// Edits after `forward`, whose inverses come before `inverse`, still to
     /// be built. Recording into the node or replaying it builds them first.
-    deferred: Option<LineEdits>,
+    deferred: Option<Deferred>,
     lines: Vec<LineChange>,
     saved_marks: BTreeMap<char, Pos>,
     saved_visual_linewise: Option<bool>,
@@ -223,7 +224,7 @@ impl UndoTree {
 
     /// Defer the edits of the rows just recorded without them into the open
     /// node.
-    pub(super) fn defer(&mut self, edits: LineEdits) {
+    pub(super) fn defer(&mut self, edits: Deferred) {
         assert!(self.open, "deferred edits without an open undo entry");
         let node = &mut self.nodes[self.current];
         assert!(node.deferred.is_none(), "undo entry already defers edits");
@@ -908,6 +909,8 @@ impl Buffer {
                 && self.c1_controls.is_empty())
             .then(|| node.deferred.clone())
             .flatten()
+            // Deleted lines would move :global's marks.
+            .filter(|edits| matches!(edits, Deferred::Lines(_)) || self.global_lines.is_empty())
         };
         if batch.is_none() {
             self.undo.materialize(index);

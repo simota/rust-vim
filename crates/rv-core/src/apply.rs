@@ -1,6 +1,6 @@
 use super::*;
 mod line_batch;
-pub use line_batch::{LineReplacement, LineTextRow};
+pub use line_batch::{LineDeletion, LineReplacement, LineTextRow};
 
 /// Core内部の履歴再生・準備済み行操作にだけ使う履歴指定。
 /// 公開APIからは生成できず、通常のTransactionでは既存のUndoSaveを使う。
