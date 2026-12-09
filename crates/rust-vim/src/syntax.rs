@@ -1,6 +1,6 @@
 //! One worker owns the trees for the currently drawn buffers in a known language.
 
-use rv_core::{Edit, JournalNotice, Snapshot};
+use rv_core::{Edit, JournalNotices, Snapshot};
 use rv_engine::{BufferId, Editor, Effect, Event, SyntaxRequest};
 use rv_syntax::{Language, SyntaxParser};
 use std::{
@@ -170,7 +170,13 @@ impl Drop for SyntaxService {
     }
 }
 
-fn change_batch(notices: &[JournalNotice]) -> Option<ChangeBatch> {
+fn change_batch(notices: &JournalNotices) -> Option<ChangeBatch> {
+    // Past the limit the loop below gives up; a large line batch is not
+    // built to find that out.
+    if notices.inserted_len() > MAX_BATCH_BYTES {
+        return None;
+    }
+    let notices = &notices.to_vec();
     let before = notices.first()?.baseline.as_ref()?;
     let mut version = before.version();
     let mut bytes = 0usize;

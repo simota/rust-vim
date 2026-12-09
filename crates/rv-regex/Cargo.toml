@@ -8,3 +8,7 @@ rv-core = { path = "../rv-core" }
 
 regex-cursor = { version = "=0.1.5", default-features = false, features = ["perf-inline"] }
 fancy-regex = "=0.20.0"
+memchr = "=2.8.3"
+
+[dev-dependencies]
+proptest = "1"

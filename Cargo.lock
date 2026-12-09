@@ -891,6 +891,7 @@ dependencies = [
 name = "rv-core"
 version = "0.1.0"
 dependencies = [
+ "memchr",
  "proptest",
  "ropey",
  "unicode-segmentation",
@@ -932,6 +933,8 @@ name = "rv-regex"
 version = "0.1.0"
 dependencies = [
  "fancy-regex",
+ "memchr",
+ "proptest",
  "regex-cursor",
  "rv-core",
 ]

@@ -60,9 +60,7 @@ impl Editor {
     ) -> Result<(), String> {
         let id = self.windows[self.active_window].buffer;
         let mut rows = vec![first];
-        while let Some(line) = self.buffers[id].take_global_line() {
-            rows.push(line);
-        }
+        rows.extend(self.buffers[id].take_global_lines());
         let last_selected = *rows.last().expect("cursor line");
         let (plan, error) = match self.plan_substitute(rows, regex, replacement, options) {
             Ok(plan) => (plan, None),
@@ -71,19 +69,25 @@ impl Editor {
         // A failing step stops :global on its line, after the earlier ones.
         let failed = error.as_ref().map(|_| plan.visited.unwrap_or(first));
         if let Some(last) = plan.last_line {
-            let replacements = plan
-                .planned
-                .into_iter()
-                .map(|(line, text)| rv_core::LineReplacement {
-                    line,
-                    text,
-                    cursor_before: Pos { line, byte: 0 },
-                    cursor_after: Pos { line, byte: 0 },
-                })
-                .collect();
-            self.with_context_marks(|buffer| {
-                buffer.apply_line_replacements(replacements, UndoSave::Save)
-            });
+            if let Some((text, rows)) = plan.line_texts(None) {
+                self.with_context_marks(|buffer| {
+                    buffer.apply_line_texts(text, rows, UndoSave::Save)
+                });
+            } else {
+                let replacements = plan
+                    .planned()
+                    .into_iter()
+                    .map(|(line, text)| rv_core::LineReplacement {
+                        line,
+                        text,
+                        cursor_before: Pos { line, byte: 0 },
+                        cursor_after: Pos { line, byte: 0 },
+                    })
+                    .collect();
+                self.with_context_marks(|buffer| {
+                    buffer.apply_line_replacements(replacements, UndoSave::Save)
+                });
+            }
             let at = Pos {
                 line: last,
                 byte: 0,

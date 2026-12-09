@@ -3,6 +3,8 @@ use rv_core::Snapshot;
 
 pub(super) struct LiteralSearch {
     characters: Vec<char>,
+    /// Finds `characters` as one UTF-8 string.
+    pub finder: memchr::memmem::Finder<'static>,
     pub ignore_case: bool,
 }
 
@@ -25,7 +27,9 @@ impl LiteralSearch {
         }
         let mut characters = Vec::new();
         append(expr, &mut characters)?;
-        (!characters.is_empty()).then_some(Self {
+        (!characters.is_empty()).then(|| Self {
+            finder: memchr::memmem::Finder::new(&characters.iter().collect::<String>())
+                .into_owned(),
             characters,
             ignore_case,
         })

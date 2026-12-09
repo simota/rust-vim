@@ -449,7 +449,7 @@ pub enum Effect {
     AppendJournal {
         buffer: BufferId,
         path: Option<std::path::PathBuf>,
-        notices: Vec<rv_core::JournalNotice>,
+        notices: rv_core::JournalNotices,
     },
     AcceptEditJournal {
         buffer: BufferId,

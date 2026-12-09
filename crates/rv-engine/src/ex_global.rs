@@ -220,13 +220,28 @@ impl Editor {
                 && self.buffer().is_empty_buffer()
         });
         let end = if unread { lines.start } else { lines.end };
+        let mut reader = snapshot.line_reader();
         for line in lines.start..end {
             // findは後続行まで探すため、不一致の各行で残り全文を再走査しない。
-            if !searched || next_match.is_some_and(|row| row < line) {
-                next_match = match_row(line)?;
-                searched = true;
-            }
-            if (next_match == Some(line)) != options.invert {
+            let matched = if searched && next_match.is_none_or(|row| row >= line) {
+                next_match == Some(line)
+            } else {
+                // Most lines are decided from their own text, without a
+                // search from the line's position in the whole buffer.
+                let decided = match (&visual, reader.line(line)) {
+                    (None, Some((_, text))) => regex.matches_in_line(&snapshot, text, 0),
+                    _ => None,
+                };
+                match decided {
+                    Some(matched) => matched,
+                    None => {
+                        next_match = match_row(line)?;
+                        searched = true;
+                        next_match == Some(line)
+                    }
+                }
+            };
+            if matched != options.invert {
                 selected.push(line);
             }
         }

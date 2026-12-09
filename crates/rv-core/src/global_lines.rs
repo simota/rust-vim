@@ -106,12 +106,20 @@ impl Buffer {
     /// :globalの一時行印。名前付きマークやundoの保存対象には含めない。
     pub fn mark_global_lines(&mut self, lines: impl IntoIterator<Item = usize>) {
         self.global_lines.clear();
-        for line in lines {
-            self.global_lines.insert(line);
-        }
+        // Collecting builds the set in bulk from sorted lines.
+        self.global_lines.stored = lines.into_iter().map(|line| line as isize).collect();
     }
     pub fn take_global_line(&mut self) -> Option<usize> {
         self.global_lines.pop_first()
+    }
+    /// Every line `take_global_line` would return, in its order.
+    pub fn take_global_lines(&mut self) -> Vec<usize> {
+        let lines = std::mem::take(&mut self.global_lines);
+        lines
+            .stored
+            .into_iter()
+            .map(|stored| (stored + lines.offset) as usize)
+            .collect()
     }
     pub fn clear_global_lines(&mut self) {
         self.global_lines.clear();

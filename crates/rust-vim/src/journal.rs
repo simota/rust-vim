@@ -1,4 +1,4 @@
-use rv_core::{JournalNotice, Snapshot};
+use rv_core::{JournalNotice, JournalNotices, Snapshot};
 use rv_engine::{BufferId, EditJournalTarget, Effect, Event};
 use std::{
     cell::RefCell,
@@ -134,10 +134,12 @@ impl Journals {
         &mut self,
         id: BufferId,
         source: Option<&Path>,
-        notices: Vec<JournalNotice>,
+        notices: JournalNotices,
     ) -> io::Result<()> {
         use std::collections::hash_map::Entry as Slot;
-        let Some(first) = notices.first() else {
+        // A line batch's notices are built one at a time as they are written.
+        let mut notices = notices.iter().peekable();
+        let Some(first) = notices.peek() else {
             return Ok(());
         };
         let entry = match self.entries.entry(id) {
@@ -179,7 +181,6 @@ impl Journals {
         // to that version have been written.
         let mut pending = Vec::new();
         let mut version = entry.version;
-        let mut notices = notices.into_iter().peekable();
         let flush = |entry: &mut Entry, pending: &mut Vec<u8>, version| {
             if let Err(error) = entry.file.write_all(pending) {
                 entry.write_failed = true;
@@ -231,7 +232,7 @@ impl Journals {
 enum Job {
     Find(EditJournalTarget),
     Accept(BufferId, u64),
-    Append(BufferId, Option<PathBuf>, Vec<JournalNotice>),
+    Append(BufferId, Option<PathBuf>, JournalNotices),
     Reset(BufferId),
     Finish,
 }
@@ -405,7 +406,7 @@ mod tests {
                 cursor_before: Pos::default(),
             });
             writer
-                .append(editor, Some(&source), buffer.take_journal_notices())
+                .append(editor, Some(&source), buffer.take_journal_batch())
                 .unwrap();
         };
         append(&mut writer, &mut buffer, "X".into());
@@ -452,7 +453,7 @@ mod tests {
             cursor_after: Pos::default(),
         });
         writer
-            .append(id, Some(&source), buffer.take_journal_notices())
+            .append(id, Some(&source), buffer.take_journal_batch())
             .unwrap();
         let path = writer.entries[&id].path.clone();
         assert!(

@@ -87,6 +87,22 @@ pub enum EngineKind {
     Linear,
     Backtracking,
 }
+enum Located {
+    Found(
+        Range<usize>,
+        Option<regex_cursor::regex_automata::util::captures::Captures>,
+    ),
+    NotInLine,
+    Unknown,
+}
+
+/// What [`Regex::find_in_line`] learned from one line.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LineFind {
+    Found(Match),
+    NotInLine,
+    Unknown,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Match {
     /// Nativeの報告byte範囲（`\zs`/`\ze`適用後）。literal高速経路では終端が
@@ -876,6 +892,105 @@ impl Regex {
         Ok(self
             .find_with_final_newline(snapshot, start, visual, false, Some(limit))?
             .filter(|found| found.consumed.start <= limit))
+    }
+    /// The first match starting in one line, decided from that line's text
+    /// when possible.
+    ///
+    /// `line` is the text of the line that starts at byte `line_start` of
+    /// `snapshot`, with its LF, and `at` is an offset in it. `Found` and
+    /// `NotInLine` are what [`Regex::find`] from `line_start + at` (without a
+    /// Visual area) reports about a match that starts by the line's LF.
+    /// `Unknown` means the line alone does not decide it.
+    pub fn find_in_line(
+        &self,
+        snapshot: &Snapshot,
+        line_start: usize,
+        line: &str,
+        at: usize,
+    ) -> LineFind {
+        let (range, captures) = match self.locate_in_line(snapshot, line, at) {
+            Located::Found(range, captures) => (range, captures),
+            Located::NotInLine => return LineFind::NotInLine,
+            Located::Unknown => return LineFind::Unknown,
+        };
+        let shift = |span: Range<usize>| line_start + span.start..line_start + span.end;
+        LineFind::Found(self.result(shift(range), |name| {
+            captures
+                .as_ref()
+                .and_then(|captures| captures.get_group_by_name(name))
+                .map(|span| shift(span.range()))
+        }))
+    }
+    /// Whether a match starts in `line` at or after `at`, as `find_in_line`
+    /// decides it, without building the match.
+    pub fn matches_in_line(&self, snapshot: &Snapshot, line: &str, at: usize) -> Option<bool> {
+        match self.locate_in_line(snapshot, line, at) {
+            Located::Found(..) => Some(true),
+            Located::NotInLine => Some(false),
+            Located::Unknown => None,
+        }
+    }
+    fn locate_in_line(&self, snapshot: &Snapshot, line: &str, at: usize) -> Located {
+        let Engine::Linear {
+            prefilter: Some(prefilter),
+            ascii_fast: true,
+            ..
+        } = &self.engine
+        else {
+            return Located::Unknown;
+        };
+        // A match without a line break lies in its line, and the LF that ends
+        // the line gives the same context as the text after it.
+        if self.multiline
+            || self.string_mode
+            || snapshot.has_raw_bytes()
+            || self
+                .literal_search
+                .as_ref()
+                .is_some_and(|literal| literal.ignore_case)
+            || !line.ends_with('\n')
+            || at >= line.len()
+            || !line.is_char_boundary(at)
+        {
+            return Located::Unknown;
+        }
+        let input = regex_cursor::Input::new(line).range(at..line.len());
+        let (range, captures) = if let Some(literal) = &self.literal_search {
+            // A case-sensitive literal first matches where its text first
+            // occurs.
+            match literal.finder.find(&line.as_bytes()[at..]) {
+                Some(offset) => (
+                    at + offset..at + offset + literal.finder.needle().len(),
+                    None,
+                ),
+                None => return Located::NotInLine,
+            }
+        } else if self.starts == 0 && self.ends == 0 && self.groups == 0 {
+            match prefilter.search(input) {
+                Some(found) => (found.range(), None),
+                None => return Located::NotInLine,
+            }
+        } else {
+            let mut captures = prefilter.create_captures();
+            prefilter.captures(input, &mut captures);
+            match captures.get_match() {
+                Some(found) => (found.range(), Some(captures)),
+                None => return Located::NotInLine,
+            }
+        };
+        // Past the LF, a match starts in a later line.
+        if range.start >= line.len() {
+            return Located::NotInLine;
+        }
+        if !line.as_bytes()[range.clone()].is_ascii()
+            || line[range.end..]
+                .chars()
+                .next()
+                .is_some_and(rv_core::is_composing)
+        {
+            return Located::Unknown;
+        }
+        Located::Found(range, captures)
     }
     fn find_with_final_newline(
         &self,

@@ -80,6 +80,13 @@ impl ByteText {
         }
         value
     }
+    /// [`ByteText::from_bytes`], reusing the buffer when it is UTF-8.
+    pub fn from_byte_vec(bytes: Vec<u8>) -> Self {
+        match String::from_utf8(bytes) {
+            Ok(utf8) => utf8.into(),
+            Err(error) => Self::from_bytes(error.as_bytes()),
+        }
+    }
     /// Construct internal UTF-8 text with explicitly marked raw bytes.
     pub fn from_marked_utf8(utf8: String, offsets: Vec<usize>) -> Option<Self> {
         let mut raw = BTreeSet::new();

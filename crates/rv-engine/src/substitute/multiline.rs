@@ -151,7 +151,7 @@ impl Editor {
             let text = ByteText::from_bytes(&output);
             if self.defer_startup_substitute(
                 row..end_row + 1,
-                &[(row, text.clone())],
+                || vec![(row, text.clone())],
                 matches,
                 options.clone(),
             ) {

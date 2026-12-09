@@ -1,4 +1,5 @@
-use crate::{Buffer, ChangeNotice, Edit, MarkPolicy, Pos, Transaction};
+use crate::line_edits::LineEdits;
+use crate::{Buffer, ChangeNotice, Edit, JournalNotices, MarkPolicy, Pos, Transaction};
 use std::collections::{BTreeMap, VecDeque};
 
 mod prepared_lines;
@@ -61,6 +62,9 @@ struct Node {
     children: Vec<usize>,
     forward: Vec<Edit>,
     inverse: VecDeque<Edit>,
+    /// Edits after `forward`, whose inverses come before `inverse`, still to
+    /// be built. Recording into the node or replaying it builds them first.
+    deferred: Option<LineEdits>,
     lines: Vec<LineChange>,
     saved_marks: BTreeMap<char, Pos>,
     saved_visual_linewise: Option<bool>,
@@ -76,6 +80,15 @@ struct Node {
     timestamp: isize,
     empty_before: bool,
     empty_after: bool,
+}
+
+/// What `UndoTree::record` reads from a notice besides its edits.
+#[derive(Clone, Copy)]
+pub(super) struct Record {
+    pub version_before: u64,
+    pub version_after: u64,
+    pub cursor_before: Pos,
+    pub cursor_after: Pos,
 }
 
 #[derive(Debug)]
@@ -161,11 +174,78 @@ impl UndoTree {
         order
     }
 
+    /// Room in the open entry for `additional` more one-line records.
+    pub(super) fn reserve(&mut self, additional: usize) {
+        if self.open {
+            let node = &mut self.nodes[self.current];
+            node.lines.reserve(additional);
+        }
+    }
+
+    /// Build node `index`'s deferred edits.
+    pub(super) fn materialize(&mut self, index: usize) {
+        let node = &mut self.nodes[index];
+        let Some(edits) = node.deferred.take() else {
+            return;
+        };
+        node.forward.reserve(edits.len());
+        node.inverse.reserve(edits.len());
+        for (forward, inverse) in edits.edits() {
+            node.forward.push(forward);
+            node.inverse.push_front(inverse);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn materialize_all(&mut self) {
+        for index in 0..self.nodes.len() {
+            self.materialize(index);
+        }
+    }
+
+    /// Defer the edits of the rows just recorded without them into the open
+    /// node.
+    pub(super) fn defer(&mut self, edits: LineEdits) {
+        assert!(self.open, "deferred edits without an open undo entry");
+        let node = &mut self.nodes[self.current];
+        assert!(node.deferred.is_none(), "undo entry already defers edits");
+        node.deferred = Some(edits);
+    }
+
     pub(super) fn record(
         &mut self,
         notice: &ChangeNotice,
         marks: BTreeMap<char, Pos>,
         lines: Vec<LineChange>,
+        empty: (bool, bool, crate::NativePos),
+        visual_linewise: bool,
+        save: crate::UndoSave,
+    ) {
+        self.record_with(
+            Record {
+                version_before: notice.version_before,
+                version_after: notice.version_after,
+                cursor_before: notice.cursor_before,
+                cursor_after: notice.cursor_after,
+            },
+            Some((&notice.edits, &notice.inverse)),
+            marks,
+            lines,
+            empty,
+            visual_linewise,
+            save,
+        );
+    }
+
+    /// `record` for a notice whose edits are left out, to be deferred with
+    /// [`UndoTree::defer`].
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn record_with(
+        &mut self,
+        notice: Record,
+        edits: Option<(&[Edit], &[Edit])>,
+        marks: BTreeMap<char, Pos>,
+        lines: impl IntoIterator<Item = LineChange>,
         empty: (bool, bool, crate::NativePos),
         visual_linewise: bool,
         save: crate::UndoSave,
@@ -216,10 +296,13 @@ impl UndoTree {
             self.time_current = self.clock.wrapping_add(1);
             self.open = true;
         }
+        self.materialize(self.current);
         let node = &mut self.nodes[self.current];
-        node.forward.extend_from_slice(&notice.edits);
-        for edit in notice.inverse.iter().rev() {
-            node.inverse.push_front(edit.clone());
+        if let Some((forward, inverse)) = edits {
+            node.forward.extend_from_slice(forward);
+            for edit in inverse.iter().rev() {
+                node.inverse.push_front(edit.clone());
+            }
         }
         for change in lines {
             let reuse = (save == crate::UndoSave::Save && change.before == 1)
@@ -796,6 +879,7 @@ impl Buffer {
         }
     }
     fn replay_undo_node(&mut self, index: usize, backwards: bool) -> HistoryChange {
+        self.undo.materialize(index);
         let node = &self.undo.nodes[index];
         let mut marks = self.marks.clone();
         let mut original_marks = marks.clone();
@@ -942,7 +1026,7 @@ impl Buffer {
         if let Some(entry) = self
             .journal_notices
             .as_mut()
-            .and_then(|entries| entries.last_mut())
+            .and_then(JournalNotices::last_notice_mut)
             && entry.notice.version_after == notice.version_after
         {
             entry.empty = empty;
