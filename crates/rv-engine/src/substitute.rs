@@ -1349,30 +1349,51 @@ impl Editor {
 }
 
 pub(super) fn lowercase_text(text: &ByteText) -> ByteText {
-    convert_case_text(text, |c| case::Case::Lower.convert(c), false)
+    convert_case_text(
+        text,
+        |c| case::Case::Lower.convert(c),
+        |byte| byte.to_ascii_lowercase(),
+        false,
+    )
+}
+/// The ASCII part of [`operator_case`], which the case tables agree with.
+fn operator_ascii_case(byte: u8, op: crate::Operator) -> u8 {
+    match op {
+        crate::Operator::Uppercase => byte.to_ascii_uppercase(),
+        crate::Operator::Lowercase => byte.to_ascii_lowercase(),
+        _ if byte.is_ascii_alphabetic() => byte ^ 0x20,
+        _ => byte,
+    }
+}
+fn operator_case(c: char, op: crate::Operator) -> char {
+    let upper = case::Case::Upper.convert(c);
+    let lower = case::Case::Lower.convert(c);
+    if upper != c || c == '\u{df}' {
+        if op == crate::Operator::Lowercase {
+            c
+        } else {
+            upper
+        }
+    } else if lower != c && op != crate::Operator::Uppercase {
+        lower
+    } else {
+        c
+    }
 }
 pub(super) fn operator_case_text(text: &ByteText, op: crate::Operator) -> ByteText {
     convert_case_text(
         text,
-        |c| {
-            let upper = case::Case::Upper.convert(c);
-            let lower = case::Case::Lower.convert(c);
-            if upper != c || c == '\u{df}' {
-                if op == crate::Operator::Lowercase {
-                    c
-                } else {
-                    upper
-                }
-            } else if lower != c && op != crate::Operator::Uppercase {
-                lower
-            } else {
-                c
-            }
-        },
+        |c| operator_case(c, op),
+        |byte| operator_ascii_case(byte, op),
         op == crate::Operator::Uppercase,
     )
 }
-fn convert_case_text(text: &ByteText, convert: impl Fn(char) -> char, sharp_s: bool) -> ByteText {
+fn convert_case_text(
+    text: &ByteText,
+    convert: impl Fn(char) -> char,
+    ascii: impl Fn(u8) -> u8,
+    sharp_s: bool,
+) -> ByteText {
     fn scalar(bytes: &[u8], at: usize) -> (u32, usize) {
         let first = bytes[at];
         let width = match first {
@@ -1414,6 +1435,14 @@ fn convert_case_text(text: &ByteText, convert: impl Fn(char) -> char, sharp_s: b
     let mut at = 0;
     let mut remaining = bytes.len();
     while remaining > 0 && at < bytes.len() {
+        // An ASCII byte followed by ASCII or the end is a character by
+        // itself, which `ascii` converts as `convert` would.
+        if bytes[at].is_ascii() && bytes.get(at + 1).is_none_or(u8::is_ascii) {
+            bytes[at] = ascii(bytes[at]);
+            remaining -= 1;
+            at += 1;
+            continue;
+        }
         remaining = remaining.saturating_sub(composing_width(&bytes, at));
         let (before, width) = scalar(&bytes, at);
         if sharp_s && before == 0xdf {
@@ -1440,6 +1469,28 @@ fn convert_case_text(text: &ByteText, convert: impl Fn(char) -> char, sharp_s: b
         at += composing_width(&bytes, at);
     }
     ByteText::from_bytes(&bytes)
+}
+
+#[cfg(test)]
+mod case_tests {
+    #[test]
+    fn ascii_conversion_matches_the_case_tables() {
+        use crate::Operator;
+        for byte in 0..0x80_u8 {
+            let c = char::from(byte);
+            for op in [Operator::Uppercase, Operator::Lowercase, Operator::SwapCase] {
+                assert_eq!(
+                    char::from(super::operator_ascii_case(byte, op)),
+                    super::operator_case(c, op),
+                    "{op:?} {byte:#x}"
+                );
+            }
+            assert_eq!(
+                char::from(byte.to_ascii_lowercase()),
+                super::case::Case::Lower.convert(c)
+            );
+        }
+    }
 }
 
 #[cfg(test)]
