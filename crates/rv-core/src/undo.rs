@@ -196,6 +196,33 @@ impl UndoTree {
         }
     }
 
+    /// The edits that replay node `index` forward or backwards. Deferred
+    /// edits are built for the replay only and stay deferred in the node, so
+    /// an undo of a large batch holds one copy of its edits, not two.
+    fn replay_edits(&self, index: usize, backwards: bool) -> Vec<Edit> {
+        let node = &self.nodes[index];
+        let Some(deferred) = &node.deferred else {
+            return if backwards {
+                node.inverse.iter().cloned().collect()
+            } else {
+                node.forward.clone()
+            };
+        };
+        // The same order `materialize` gives: deferred edits follow the
+        // node's own forward edits, and their inverses come first, last row
+        // first.
+        let mut edits = Vec::with_capacity(node.forward.len() + deferred.len());
+        if backwards {
+            edits.extend(deferred.edits().map(|(_, inverse)| inverse));
+            edits.reverse();
+            edits.extend(node.inverse.iter().cloned());
+        } else {
+            edits.extend(node.forward.iter().cloned());
+            edits.extend(deferred.edits().map(|(forward, _)| forward));
+        }
+        edits
+    }
+
     #[cfg(test)]
     pub(super) fn materialize_all(&mut self) {
         for index in 0..self.nodes.len() {
@@ -879,7 +906,7 @@ impl Buffer {
         }
     }
     fn replay_undo_node(&mut self, index: usize, backwards: bool) -> HistoryChange {
-        self.undo.materialize(index);
+        let edits = self.undo.replay_edits(index, backwards);
         let node = &self.undo.nodes[index];
         let mut marks = self.marks.clone();
         let mut original_marks = marks.clone();
@@ -970,11 +997,7 @@ impl Buffer {
         }
         let tx = Transaction {
             undo_save: crate::UndoSave::Save,
-            edits: if backwards {
-                node.inverse.iter().cloned().collect()
-            } else {
-                node.forward.clone()
-            },
+            edits,
             mark_policy: MarkPolicy::Text,
             cursor_before: if backwards {
                 node.cursor_after

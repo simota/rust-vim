@@ -69,6 +69,10 @@
    "role": "generator",
    "runner": "crates/rv-engine/src/substitute/case_data.rs"
   },
+  "scripts/global-substitute-equivalence.py": {
+   "role": "hand-run",
+   "reason": "compares the file :g/ABC/s/a/b/ writes, undoes and redoes in several binaries against a model; needs a base binary"
+  },
   "scripts/mapping_reference.py": {
    "role": "helper",
    "runner": "scripts/differential-ambiwidth.py"
