@@ -146,6 +146,28 @@ fn meta_b_acts_as_shift_left() {
     );
 }
 
+#[test]
+fn meta_right_acts_as_shift_right() {
+    check(
+        "日本 語テ ab",
+        "i",
+        Key::from_terminal_code(*b"kr", 8),
+        &[s_right()],
+        "日本 X語テ ab",
+    );
+}
+
+#[test]
+fn meta_left_acts_as_shift_left() {
+    check(
+        "日本 語テ ab",
+        "A",
+        Key::from_terminal_code(*b"kl", 8),
+        &[s_left()],
+        "日本 語テ Xab",
+    );
+}
+
 fn kill_line(text: &str, entry: &str) -> String {
     let mut e = editor(text);
     e.execute_ex("set emacskeys");

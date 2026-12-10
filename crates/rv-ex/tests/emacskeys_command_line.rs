@@ -56,6 +56,8 @@ fn emacs_keys_edit_every_prompt() {
         (vec![ctrl('\x0b')], "ab cdX"),
         (vec![home(), Key::Alt('f')], "abX cd"),
         (vec![Key::Alt('b')], "ab Xcd"),
+        (vec![home(), Key::from_terminal_code(*b"kr", 8)], "abX cd"),
+        (vec![Key::from_terminal_code(*b"kl", 8)], "ab Xcd"),
     ];
     for prompt in [":", "/", "?"] {
         for (edit, want) in &cases {

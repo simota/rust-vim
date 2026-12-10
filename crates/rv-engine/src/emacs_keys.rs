@@ -25,6 +25,8 @@ impl EmacsKey {
                 character: 'b',
                 modifiers: 8,
             } => return Some(Self::WordBackward),
+            _ if key == Key::from_terminal_code(*b"kr", 8) => return Some(Self::WordForward),
+            _ if key == Key::from_terminal_code(*b"kl", 8) => return Some(Self::WordBackward),
             _ => {}
         }
         match key.merge_character_modifier().unwrap_or(key) {
@@ -122,6 +124,21 @@ mod tests {
     }
 
     #[test]
+    fn meta_arrows_map_to_word_motions() {
+        for (name, xterm_name, want) in [
+            (*b"kr", [253, 68], EmacsKey::WordForward),
+            (*b"kl", [253, 67], EmacsKey::WordBackward),
+        ] {
+            for key in [
+                Key::from_terminal_code(name, 8),
+                Key::from_terminal_code(xterm_name, 8),
+            ] {
+                assert_eq!(EmacsKey::from_key(key), Some(want), "{key:?}");
+            }
+        }
+    }
+
+    #[test]
     fn other_keys_are_not_emacs_keys() {
         for key in [
             Key::Char('æ'),
@@ -140,6 +157,10 @@ mod tests {
             Key::Char('a'),
             Key::Char('\x0e'),
             Key::Left,
+            Key::Right,
+            Key::from_terminal_code(*b"kr", 2),
+            Key::from_terminal_code(*b"kl", 4),
+            Key::from_terminal_code(*b"kr", 12),
         ] {
             assert_eq!(EmacsKey::from_key(key), None, "{key:?}");
         }
