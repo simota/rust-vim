@@ -66,13 +66,18 @@ nnoremap <C-j> <C-w>j
 nnoremap <C-k> <C-w>k
 nnoremap <C-l> <C-w>l
 
-" Emacs-style keys: readline keys in Insert mode and on the command line,
-" plus line start/end and paging in Normal mode
+" Emacs-style keys: readline keys and Alt-Left/Alt-Right word motion in Insert
+" mode and on the command line, plus line start/end, paging and word motion in
+" Normal mode
 set emacskeys
 nnoremap <C-a> 0
 nnoremap <C-e> $
 nnoremap <C-f> <C-d><C-d>
 nnoremap <C-b> <C-u><C-u>
+nnoremap <C-n> <C-f>
+nnoremap <C-p> <C-b>
+nnoremap <M-Right> w
+nnoremap <M-Left> b
 
 " Everyday Ex commands: clear search highlighting, walk and list buffers
 nnoremap <Space>h :nohlsearch<CR>
