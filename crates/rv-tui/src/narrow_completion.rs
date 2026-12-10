@@ -173,7 +173,8 @@ impl MenuRedraw<'_> {
         output: TerminalOutput<'_>,
     ) -> io::Result<Option<(u16, u16)>> {
         let cols = self.frame.dimensions().0;
-        let unselected_attrs = cell_attributes(Style::WildMenu, output.color_count);
+        let unselected_attrs =
+            cell_attributes(Style::WildMenu, output.color_count, output.syntax_colors);
         let changed = |col| {
             let cell = self.frame.cell(col, self.row).unwrap();
             match self.previous {
@@ -182,7 +183,8 @@ impl MenuRedraw<'_> {
                     old.text != cell.text
                         || old.width != cell.width
                         || old.native_codepoint != cell.native_codepoint
-                        || cell_attributes(old.style, output.color_count) != unselected_attrs
+                        || cell_attributes(old.style, output.color_count, output.syntax_colors)
+                            != unselected_attrs
                 }
                 Some((old, row)) => old.cell(col, row) != Some(cell),
                 None => cell.style == Style::Search,
@@ -218,7 +220,7 @@ fn write_menu_cells(
     unselected: bool,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
-    let mut active = cell_attributes(Style::Normal, output.color_count);
+    let mut active = cell_attributes(Style::Normal, output.color_count, output.syntax_colors);
     for col in columns {
         let cell = frame.cell(col, row).unwrap();
         if cell.width == 0 {
@@ -229,7 +231,7 @@ fn write_menu_cells(
         } else {
             cell.style
         };
-        let next = cell_attributes(style, output.color_count);
+        let next = cell_attributes(style, output.color_count, output.syntax_colors);
         if next != active {
             finish_style(out, &active, output.reset_attributes)?;
             write_cell_attributes(out, &next, output)?;

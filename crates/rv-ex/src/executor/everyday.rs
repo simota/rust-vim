@@ -19,6 +19,7 @@ pub(super) fn handles(name: &str) -> bool {
             | "right"
             | "retab"
             | "nohlsearch"
+            | "highlight"
             | "registers"
             | "display"
             | "marks"
@@ -522,6 +523,17 @@ pub(super) fn execute(
             }
             context.editor.suppress_search_highlights();
             Outcome::Continue
+        }
+        "highlight" => {
+            let show = silence == ExSilence::Inherit;
+            match context
+                .editor
+                .highlight(command.arguments, force, show, context.messages)
+            {
+                Ok(true) if show => context.show_listing(),
+                Ok(_) => Outcome::Continue,
+                Err(error) => context.fail(error),
+            }
         }
         "registers" | "display" => {
             if silence != ExSilence::Inherit {

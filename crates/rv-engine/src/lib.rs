@@ -103,7 +103,9 @@ mod script_hook;
 mod search;
 mod search_highlights;
 pub use script_hook::{ScriptContext, ScriptEdit, ScriptEvent, ScriptHook};
+mod highlight_groups;
 mod syntax_highlights;
+pub use highlight_groups::{Attributes, SyntaxColors, SyntaxStyle};
 pub use search_highlights::{
     IncSearchRequest, SearchHighlightRequest, SearchHighlightResult, SearchPreviewMatch,
 };
@@ -703,6 +705,8 @@ pub struct Editor {
     lsp: lsp::LspState,
     quickfix: quickfix::QuickfixState,
     syntax_requests: std::collections::HashMap<BufferId, SyntaxRequest>,
+    highlight_groups: highlight_groups::HighlightGroups,
+    syntax_colors: SyntaxColors,
     syntax_highlights:
         std::collections::HashMap<BufferId, (rv_core::Snapshot, rv_core::Highlights)>,
     saved_file_options: std::collections::HashMap<BufferId, loading::SavedFileOptions>,
@@ -940,6 +944,8 @@ impl Default for Editor {
             lsp: Default::default(),
             quickfix: Default::default(),
             syntax_requests: std::collections::HashMap::new(),
+            highlight_groups: Default::default(),
+            syntax_colors: Default::default(),
             syntax_highlights: std::collections::HashMap::new(),
             saved_file_options: [(
                 buffer,

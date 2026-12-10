@@ -4,10 +4,69 @@ use std::ops::Range;
 pub enum HighlightKind {
     Comment,
     String,
+    Number,
+    Boolean,
     Constant,
     Keyword,
+    Label,
+    Operator,
     Type,
     Function,
+    Identifier,
+    Property,
+    Delimiter,
+    Special,
+    PreProc,
+    Tag,
+    Title,
+    Underlined,
+}
+
+impl HighlightKind {
+    pub const ALL: [Self; 18] = [
+        Self::Comment,
+        Self::String,
+        Self::Number,
+        Self::Boolean,
+        Self::Constant,
+        Self::Keyword,
+        Self::Label,
+        Self::Operator,
+        Self::Type,
+        Self::Function,
+        Self::Identifier,
+        Self::Property,
+        Self::Delimiter,
+        Self::Special,
+        Self::PreProc,
+        Self::Tag,
+        Self::Title,
+        Self::Underlined,
+    ];
+
+    /// The highlight group name `:highlight` uses for this kind.
+    pub fn group(self) -> &'static str {
+        match self {
+            Self::Comment => "Comment",
+            Self::String => "String",
+            Self::Number => "Number",
+            Self::Boolean => "Boolean",
+            Self::Constant => "Constant",
+            Self::Keyword => "Keyword",
+            Self::Label => "Label",
+            Self::Operator => "Operator",
+            Self::Type => "Type",
+            Self::Function => "Function",
+            Self::Identifier => "Identifier",
+            Self::Property => "Property",
+            Self::Delimiter => "Delimiter",
+            Self::Special => "Special",
+            Self::PreProc => "PreProc",
+            Self::Tag => "Tag",
+            Self::Title => "Title",
+            Self::Underlined => "Underlined",
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -283,7 +283,7 @@ fn draw_body<'a>(
             }
             drawing.reach(cursor, col, row, cols, blank)?;
             if style_changed {
-                let attrs = cell_attributes(next_style, colors);
+                let attrs = cell_attributes(next_style, colors, question.output.syntax_colors);
                 if attrs.bold {
                     drawing.style(bold);
                 }

@@ -328,6 +328,7 @@ pub const COMMANDS: &[CommandDef] = &[
     command!("right", "ri", Split; RANGE | LINES | SILENT),
     command!("retab", "ret", Split; BANG | RANGE | LINES | SILENT),
     command!("nohlsearch", "noh", Split; SILENT),
+    command!("highlight", "hi", Split; BANG | SILENT),
     command!("registers", "reg", Split, literal; SILENT),
     command!("display", "di", Split, literal; SILENT),
     command!("marks", "marks", Split, literal; SILENT),

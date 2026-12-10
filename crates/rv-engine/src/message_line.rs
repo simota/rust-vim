@@ -2,6 +2,7 @@
 pub enum MessageStyle {
     Title,
     SpecialKey,
+    Syntax(rv_core::HighlightKind),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

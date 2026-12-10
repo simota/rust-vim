@@ -523,6 +523,7 @@ pub struct TerminalOutput<'a> {
     pub bold_attributes: Option<&'a [u8]>,
     pub reverse_attributes: Option<&'a [u8]>,
     pub color_count: Option<i64>,
+    pub syntax_colors: Option<&'a rv_view::SyntaxColors>,
     pub foreground_color: Option<&'a [u8]>,
     pub background_color: Option<&'a [u8]>,
     pub opening_file_report_name: Option<&'a [Cell]>,
@@ -534,11 +535,18 @@ struct CellAttributes {
     foreground: Option<Color>,
     background: Option<Color>,
     bold: bool,
+    italic: bool,
     reversed: bool,
     underlined: bool,
 }
 
-fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
+fn cell_attributes(
+    style: Style,
+    color_count: Option<i64>,
+    syntax_colors: Option<&rv_view::SyntaxColors>,
+) -> CellAttributes {
+    static DEFAULT_SYNTAX_COLORS: std::sync::LazyLock<rv_view::SyntaxColors> =
+        std::sync::LazyLock::new(Default::default);
     let mut attrs = CellAttributes::default();
     match style {
         Style::Normal => {}
@@ -573,17 +581,18 @@ fn cell_attributes(style: Style, color_count: Option<i64>) -> CellAttributes {
                 });
             }
         }
-        Style::Syntax(_) if matches!(color_count, Some(..=1)) => {}
         Style::Syntax(kind) => {
-            use rv_view::HighlightKind;
-            attrs.foreground = Some(match kind {
-                HighlightKind::Comment => Color::DarkGrey,
-                HighlightKind::String => Color::DarkGreen,
-                HighlightKind::Constant => Color::DarkMagenta,
-                HighlightKind::Keyword => Color::DarkYellow,
-                HighlightKind::Type => Color::DarkCyan,
-                HighlightKind::Function => Color::Cyan,
-            });
+            let style = syntax_colors.unwrap_or(&DEFAULT_SYNTAX_COLORS).style(kind);
+            let monochrome = matches!(color_count, Some(..=1));
+            let set = if monochrome { style.term } else { style.cterm };
+            attrs.bold = set.bold();
+            attrs.italic = set.italic();
+            attrs.underlined = set.underline();
+            attrs.reversed = set.reverse();
+            if !monochrome {
+                attrs.foreground = style.foreground.map(Color::AnsiValue);
+                attrs.background = style.background.map(Color::AnsiValue);
+            }
         }
         // Like Vim's SpellBad family: underlined everywhere, colored when the
         // terminal reports colors.
@@ -693,6 +702,9 @@ fn finish_style(
             queue!(out, SetAttribute(Attribute::NormalIntensity))?;
         }
         queue!(out, SetAttribute(Attribute::NoReverse))?;
+        if active.italic {
+            queue!(out, SetAttribute(Attribute::NoItalic))?;
+        }
         if active.underlined {
             queue!(out, SetAttribute(Attribute::NoUnderline))?;
         }
@@ -721,6 +733,9 @@ fn write_cell_attributes(
             queue!(out, SetAttribute(Attribute::Bold))?;
         }
     }
+    if attrs.italic {
+        queue!(out, SetAttribute(Attribute::Italic))?;
+    }
     if attrs.underlined {
         queue!(out, SetAttribute(Attribute::Underlined))?;
     }
@@ -739,7 +754,7 @@ pub fn write_special_key(
     text: &str,
     output: TerminalOutput<'_>,
 ) -> io::Result<()> {
-    let attrs = cell_attributes(Style::SpecialKey, output.color_count);
+    let attrs = cell_attributes(Style::SpecialKey, output.color_count, output.syntax_colors);
     write_cell_attributes(out, &attrs, output)?;
     out.write_all(text.as_bytes())?;
     finish_style(out, &attrs, output.reset_attributes)
@@ -1243,7 +1258,7 @@ fn write_message_cells(
 ) -> io::Result<()> {
     let mut active = CellAttributes::default();
     for cell in cells {
-        let attrs = cell_attributes(cell.style, output.color_count);
+        let attrs = cell_attributes(cell.style, output.color_count, output.syntax_colors);
         if attrs != active {
             finish_style(out, &active, output.reset_attributes)?;
             write_cell_attributes(out, &attrs, output)?;
@@ -1752,13 +1767,16 @@ fn paint_terminal_output(
             {
                 continue;
             }
-            let attrs = cell_attributes(style, color_count);
+            let attrs = cell_attributes(style, color_count, output.syntax_colors);
             if reset_attributes.is_none() {
                 if active.bold && !attrs.bold {
                     queue!(out, SetAttribute(Attribute::NormalIntensity))?;
                 }
                 if active.reversed && !attrs.reversed {
                     queue!(out, SetAttribute(Attribute::NoReverse))?;
+                }
+                if active.italic && !attrs.italic {
+                    queue!(out, SetAttribute(Attribute::NoItalic))?;
                 }
             }
             if output_cursor != Some((col, row)) {

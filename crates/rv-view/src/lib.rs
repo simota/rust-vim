@@ -8,6 +8,7 @@ pub use layout::{
 };
 
 pub use rv_core::{DiagnosticSeverity, HighlightKind};
+pub use rv_engine::{Attributes, SyntaxColors, SyntaxStyle};
 use rv_engine::{CommandLineEcho, Editor};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -976,6 +977,7 @@ fn history_cell(
         cell.style = match highlight.style {
             rv_engine::MessageStyle::Title => Style::MessageTitle,
             rv_engine::MessageStyle::SpecialKey => Style::SpecialKey,
+            rv_engine::MessageStyle::Syntax(kind) => Style::Syntax(kind),
         };
     }
     cell

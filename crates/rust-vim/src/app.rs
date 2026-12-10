@@ -1654,6 +1654,7 @@ pub(crate) fn terminal_output(editor: &Editor) -> rv_tui::TerminalOutput<'_> {
         bold_attributes: editor.output_terminal_override(*b"md"),
         reverse_attributes: editor.output_terminal_override(*b"mr"),
         color_count: editor.configured_color_count(),
+        syntax_colors: Some(editor.syntax_colors()),
         foreground_color: color_capability(editor, *b"AF", *b"Sf"),
         background_color: color_capability(editor, *b"AB", *b"Sb"),
         opening_file_report_name: None,
