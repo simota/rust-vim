@@ -148,6 +148,15 @@ pub static OPTION_DEFS: LazyLock<Vec<OptionDef>> = LazyLock::new(|| {
             default: OptionValue::Str("unix".into()),
         },
         OptionDef {
+            name: "filetype",
+            short: Some("ft"),
+            scope: OptionScope::Buffer,
+            expands_environment: false,
+            minimum: None,
+            below_minimum: BelowMinimum::Clamp,
+            default: OptionValue::Str("".into()),
+        },
+        OptionDef {
             name: "showtabline",
             short: Some("stal"),
             scope: OptionScope::Global,
@@ -1485,6 +1494,19 @@ impl super::Editor {
             };
             if !matches!(name.as_bytes(), b"" | b"unix" | b"dos" | b"mac") {
                 return Err("fileformatの値が無効です".into());
+            }
+        }
+        if def.name == "filetype" {
+            use std::os::unix::ffi::OsStrExt;
+            let OptionValue::Str(name) = &value else {
+                unreachable!("filetype type")
+            };
+            if !name
+                .as_bytes()
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+            {
+                return Err("E474: Invalid argument".into());
             }
         }
         if def.name == "backspace" {

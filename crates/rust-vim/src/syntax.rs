@@ -47,6 +47,7 @@ struct Mailbox {
 }
 
 pub(crate) struct SyntaxService {
+    events: mpsc::Sender<io::Result<Event>>,
     history: RefCell<HashMap<BufferId, VecDeque<Arc<ChangeBatch>>>>,
     mailbox: Arc<Mailbox>,
     thread: Option<thread::JoinHandle<()>>,
@@ -56,8 +57,10 @@ impl SyntaxService {
     pub(crate) fn new(events: mpsc::Sender<io::Result<Event>>) -> Self {
         let mailbox = Arc::new(Mailbox::default());
         let worker = mailbox.clone();
-        let thread = thread::spawn(move || run(&worker, &events));
+        let sender = events.clone();
+        let thread = thread::spawn(move || run(&worker, &sender));
         Self {
+            events,
             history: RefCell::default(),
             mailbox,
             thread: Some(thread),
@@ -92,16 +95,12 @@ impl SyntaxService {
     }
 
     pub(crate) fn refresh(&self, editor: &mut Editor, frame: &rv_view::Frame) {
-        let mut viewports = Vec::<(BufferId, Language, Vec<_>)>::new();
+        let mut viewports = Vec::<(BufferId, Option<Language>, Vec<_>)>::new();
         for (buffer, bytes) in frame.syntax_viewports() {
-            let Some(language) = editor
-                .syntax_path(*buffer)
-                .and_then(std::path::Path::extension)
-                .and_then(std::ffi::OsStr::to_str)
-                .and_then(Language::from_extension)
-            else {
+            let language = grammar(editor, *buffer);
+            if language.is_none() && !editor.shows_syntax_highlights(*buffer) {
                 continue;
-            };
+            }
             if let Some((_, _, ranges)) = viewports.iter_mut().find(|(id, _, _)| id == buffer) {
                 ranges.push(bytes.clone());
             } else {
@@ -132,8 +131,22 @@ impl SyntaxService {
             state.prune = true;
         }
         for (buffer, language, ranges) in viewports {
+            let Some(language) = language else {
+                if let Some(Effect::ParseSyntax(request)) =
+                    editor.request_syntax(buffer, "", ranges)
+                {
+                    let _ = self.events.send(Ok(Event::SyntaxReady {
+                        request: request.id,
+                        buffer,
+                        highlights: rv_core::Highlights::default(),
+                    }));
+                }
+                continue;
+            };
             let history = history.entry(buffer).or_default();
-            let Some(Effect::ParseSyntax(request)) = editor.request_syntax(buffer, ranges) else {
+            let Some(Effect::ParseSyntax(request)) =
+                editor.request_syntax(buffer, language.name(), ranges)
+            else {
                 continue;
             };
             let cancelled = Arc::new(AtomicBool::new(false));
@@ -168,6 +181,16 @@ impl Drop for SyntaxService {
             let _ = thread.join();
         }
     }
+}
+
+/// The buffer's 'filetype' decides when set; otherwise its file name and
+/// first line do.
+fn grammar(editor: &Editor, buffer: BufferId) -> Option<Language> {
+    if let Some(filetype) = editor.syntax_filetype(buffer) {
+        return filetype.split('.').next().and_then(Language::from_name);
+    }
+    let path = editor.syntax_path(buffer)?;
+    Language::detect(path, || editor.syntax_first_line(buffer))
 }
 
 fn change_batch(notices: &JournalNotices) -> Option<ChangeBatch> {

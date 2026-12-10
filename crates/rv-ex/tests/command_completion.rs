@@ -391,6 +391,7 @@ fn every_declared_typed_option_completes_its_default_value() {
         ("fileencodings", "utf-8,cp932,euc-jp,latin1"),
         ("fileformat", "unix"),
         ("fileformats", "unix,dos"),
+        ("filetype", ""),
         ("grepformat", r#"%f:%l:%m,%f:%l%m,%f\ \ %l%m"#),
         ("grepprg", r#"grep\ -n\ $*\ /dev/null"#),
         ("history", "50"),

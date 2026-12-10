@@ -92,6 +92,10 @@ impl Highlights {
         Some(Self(spans))
     }
 
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     pub fn intersecting(&self, range: Range<usize>) -> Option<HighlightKind> {
         if range.is_empty() {
             return None;

@@ -6,6 +6,8 @@ use std::{ops::Range, path::Path};
 pub struct SyntaxRequest {
     pub id: RequestId,
     pub buffer: BufferId,
+    /// Names the grammar the caller parses with; a new one re-requests.
+    pub grammar: &'static str,
     pub snapshot: Snapshot,
     pub viewports: Vec<Range<usize>>,
 }
@@ -19,14 +21,48 @@ impl Editor {
             .map(|path| path.as_path())
     }
 
+    /// The buffer's 'filetype', when set.
+    pub fn syntax_filetype(&self, buffer: BufferId) -> Option<&str> {
+        match self.buffer_options.get(&buffer)?.get("filetype")? {
+            crate::OptionValue::Str(name) if !name.is_empty() => name.to_str(),
+            _ => None,
+        }
+    }
+
+    /// The start of the buffer's first line, enough for a `#!` line.
+    pub fn syntax_first_line(&self, buffer: BufferId) -> Vec<u8> {
+        const LIMIT: usize = 256;
+        let mut line = Vec::new();
+        let Some(text) = self.buffers.get(buffer) else {
+            return line;
+        };
+        let snapshot = text.snapshot();
+        while let Some((chunk, start)) = snapshot.chunk_at_byte(line.len()) {
+            let bytes = &chunk.as_bytes()[line.len() - start..];
+            let end = bytes
+                .iter()
+                .position(|&byte| byte == b'\n')
+                .unwrap_or(bytes.len())
+                .min(LIMIT - line.len());
+            line.extend_from_slice(&bytes[..end]);
+            if bytes.is_empty() || end < bytes.len() || line.len() == LIMIT {
+                break;
+            }
+        }
+        line
+    }
+
     pub fn request_syntax(
         &mut self,
         buffer: BufferId,
+        grammar: &'static str,
         viewports: Vec<Range<usize>>,
     ) -> Option<Effect> {
         let text = self.buffers.get(buffer)?;
         if self.syntax_requests.get(&buffer).is_some_and(|previous| {
-            previous.viewports == viewports && is_current(&previous.snapshot, text)
+            previous.grammar == grammar
+                && previous.viewports == viewports
+                && is_current(&previous.snapshot, text)
         }) {
             return None;
         }
@@ -37,6 +73,7 @@ impl Editor {
         let request = SyntaxRequest {
             id: RequestId(self.next_request),
             buffer,
+            grammar,
             snapshot: text.snapshot(),
             viewports,
         };
@@ -80,6 +117,14 @@ impl Editor {
             self.syntax_highlights
                 .insert(id, (snapshot.clone(), highlights));
         }
+    }
+
+    /// Whether the buffer's current text has highlights to draw.
+    pub fn shows_syntax_highlights(&self, id: BufferId) -> bool {
+        self.buffers
+            .get(id)
+            .and_then(|buffer| self.syntax_highlights(id, buffer))
+            .is_some_and(|highlights| !highlights.is_empty())
     }
 
     pub fn syntax_highlights(&self, id: BufferId, buffer: &Buffer) -> Option<&Highlights> {
