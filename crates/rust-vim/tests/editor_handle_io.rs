@@ -83,6 +83,8 @@ fn child(case: &str, guarded: bool) -> Output {
         .env(CHILD, case)
         .env("RV_HANDLE_IO_TEST_GUARDED", if guarded { "1" } else { "0" })
         .env("RV_HANDLE_IO_TEST_PATH", control.path())
+        // glibc can read /proc/sys/vm/overcommit_memory when trimming a heap.
+        .env("MALLOC_TRIM_THRESHOLD_", "-1")
         .output()
         .unwrap()
 }
