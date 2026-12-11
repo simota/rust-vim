@@ -16,30 +16,22 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-      - name: Install the pinned Rust toolchain
-        run: rustup toolchain install 1.92.0 --profile minimal && rustup default 1.92.0
-      - uses: actions/cache@v4
         with:
+          persist-credentials: false
+      - name: Build the reference environment
+        run: docker build --target ci-environment -t rust-vim-ci-environment .
+      - name: Run workspace and Vim compatibility checks
+        run: >-
+          docker run --rm
+          --mount "type=bind,source=$PWD,target=/workspace"
+          rust-vim-ci-environment sh scripts/ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-results
           path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: cargo-build-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: cargo-build-${{ runner.os }}-
-      - name: Check project invariants
-        run: python3 scripts/check-project-invariants.py
-      - name: Test the invariant and CI tooling checks
-        run: |
-          python3 scripts/test-check-project-invariants.py
-          python3 scripts/test-ci-tests.py
-          python3 scripts/test-ci-shards.py
-          python3 scripts/test-ci-artifacts.py
-          python3 scripts/test-pty-ex-sharding.py
-          python3 scripts/test-differential-sharding.py
-      - name: Check formatting
-        run: rustup component add rustfmt && cargo fmt --all --check
-      - name: Build
-        run: cargo build --workspace --all-features --locked
+            target/vim-reference.json
+            target/ci-results/
