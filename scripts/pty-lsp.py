@@ -52,12 +52,14 @@ while True:
         name, value = line.decode('ascii').split(':', 1)
         headers[name.lower()] = value.strip()
     message = json.loads(sys.stdin.buffer.read(int(headers["content-length"])))
-    method = message['method']
+    method = message.get('method')
     event(message)
     if method == 'initialize':
         caps = dict(hoverProvider=True, completionProvider={},
                     referencesProvider=True, definitionProvider=True,
-                    documentSymbolProvider=True, workspaceSymbolProvider=True,
+                    documentSymbolProvider=True, workspaceSymbolProvider=dict(resolveProvider=True),
+                    renameProvider=True, codeActionProvider=dict(resolveProvider=True),
+                    executeCommandProvider=dict(commands=['applyFix']),
                     documentFormattingProvider=True, documentRangeFormattingProvider=True,
                     textDocumentSync=dict(openClose=True, change=1 if formatting else 2))
         if encoding == 'utf-8':
@@ -116,10 +118,56 @@ while True:
                         location=dict(uri=path.as_uri(),
                                       range=dict(start=dict(line=0, character=start),
                                                  end=dict(line=0, character=start + 6))))
+        target = symbol('WorkspaceTarget', log.parent / 'other file.rs',
+                        3 if encoding == 'utf-8' else 1)
+        target['data'] = target['location'].pop('range')
         response(message, [
             symbol('OtherTarget', log.parent / 'sample name.rs', 4 if encoding == 'utf-8' else 2),
-            symbol('WorkspaceTarget', log.parent / 'other file.rs', 3 if encoding == 'utf-8' else 1),
+            target,
         ])
+    elif method == 'workspaceSymbol/resolve':
+        target = message['params']
+        target['location']['range'] = target['data']
+        response(message, target)
+    elif method == 'textDocument/rename':
+        params = message['params']
+        def edit(start, text):
+            return dict(range=dict(start=dict(line=0, character=start),
+                                   end=dict(line=0, character=start + 6)), newText=text)
+        assert params['position'] == dict(line=0, character=4 if encoding == 'utf-8' else 2)
+        response(message, dict(changes={
+            params['textDocument']['uri']: [edit(params['position']['character'], params['newName'])],
+            (log.parent / 'other file.rs').as_uri(): [edit(2 if encoding == 'utf-8' else 1, params['newName'])],
+        }))
+    elif method == 'textDocument/codeAction':
+        params = message['params']
+        assert params['range']['start'] == dict(line=0, character=0)
+        assert params['context']['triggerKind'] == 1
+        uri = params['textDocument']['uri']
+        response(message, [dict(title='Correct the spelling', kind='quickfix',
+                                isPreferred=True, data=dict(uri=uri),
+                                command=dict(title='Apply fix', command='applyFix', arguments=[uri])),
+                           dict(title='Unavailable repair', kind='quickfix',
+                                disabled=dict(reason='Needs another tool'))])
+    elif method == 'codeAction/resolve':
+        action = message['params']
+        assert action['title'] == 'Correct the spelling'
+        start = 4 if encoding == 'utf-8' else 2
+        edit = dict(range=dict(start=dict(line=0, character=start),
+                               end=dict(line=0, character=start + 7)), newText='checked')
+        action['edit'] = dict(changes={action['data']['uri']: [edit]})
+        response(message, action)
+    elif method == 'workspace/executeCommand':
+        assert message['params']['command'] == 'applyFix'
+        action_command = message
+        start = 4 if encoding == 'utf-8' else 2
+        replacement = dict(range=dict(start=dict(line=0, character=start),
+                                      end=dict(line=0, character=start + 7)), newText='fixed')
+        send(dict(id='apply-text', method='workspace/applyEdit', params=dict(
+            edit=dict(changes={message['params']['arguments'][0]: [replacement]}))))
+    elif method is None and message['id'] == 'apply-text':
+        assert message['result'] == dict(applied=True)
+        response(action_command, None)
     elif method in ('textDocument/references', 'textDocument/definition'):
         uri = message['params']['textDocument']['uri']
         def location(target, column):
@@ -170,15 +218,18 @@ def check(encoding, scenario='editing'):
     locations = scenario == 'locations'
     formatting = scenario == 'formatting'
     symbols = scenario == 'symbols'
+    refactor = scenario == 'refactor'
     final_eol = '\r\n' if encoding == 'utf-8' else ''
     with tempfile.TemporaryDirectory(prefix='rv-lsp-') as directory:
         root = Path(directory)
         source = root / 'sample name.rs'
-        source.write_bytes(('😀broken\n' if quickfix or locations or symbols else '😀name\n').encode())
+        source.write_bytes(('😀broken\n' if quickfix or locations or symbols or refactor else '😀name\n').encode())
         if formatting:
             source.write_bytes(('😀  one\r\n猫  two\r\nkeep  two' + final_eol).encode())
-        second = root / ('other file.rs' if locations or symbols else 'second.rs')
-        if quickfix or locations or symbols:
+        second = root / ('other file.rs' if locations or symbols or refactor else 'second.rs')
+        if refactor:
+            second.write_bytes(b'\xe9broken\rkeep\r')
+        elif quickfix or locations or symbols:
             second.write_bytes('猫broken\n'.encode())
         server = root / 'server'
         server.write_text(f'#!{sys.executable}\n' + SERVER)
@@ -208,7 +259,10 @@ def check(encoding, scenario='editing'):
             ] if log.exists() else []
 
         def count(method):
-            return sum(message['method'] == method for message in messages())
+            return sum(message.get('method') == method for message in messages())
+
+        def compact_output():
+            return ANSI.sub(b'', output).replace(b' ', b'')
 
         def until(predicate):
             deadline = time.monotonic() + 10
@@ -227,9 +281,42 @@ def check(encoding, scenario='editing'):
                 os.write(master, b'j\r:lspworkspace test query\r')
                 until(lambda: b'| [function] module / WorkspaceTarget' in ANSI.sub(b'', output))
                 assert count('textDocument/didOpen') == 1
+                assert count('workspaceSymbol/resolve') == 1
                 os.write(master, b':Cfilter /WorkspaceTarget/\r\rx:update\r')
                 until(lambda: second.read_bytes() == '猫roken\n'.encode())
                 assert source.read_bytes() == '😀broken\n'.encode()
+                os.write(master, b':qa\r')
+                assert wait_for_exit(child, master, output, timeout=10) == 0
+                assert termios.tcgetattr(slave) == before
+                return
+            if refactor:
+                os.write(master, b':set fileencodings=utf-8,latin1 fileformats=mac\rl:lsprename renamed\r')
+                until(lambda: '2 件のバッファを変更しました'.encode() in ANSI.sub(b'', output))
+                assert source.read_bytes() == '😀broken\n'.encode()
+                assert second.read_bytes() == b'\xe9broken\rkeep\r'
+                os.write(master, b':wall\r')
+                until(lambda: source.read_bytes() == '😀renamed\n'.encode()
+                      and second.read_bytes() == b'\xe9renamed\rkeep\r')
+                os.write(master, b':lspactions\r')
+                until(lambda: b'Correctthespelling' in compact_output()
+                      and b'Needsanothertool' in compact_output())
+                os.write(master, b'\r:lspaction 2\r')
+                until(lambda: b'LSP:Needsanother' in compact_output())
+                assert count('codeAction/resolve') == 0
+                os.write(master, b':lspaction 1\r')
+                until(lambda: 'コードアクションを実行しました'.encode() in ANSI.sub(b'', output))
+                assert count('codeAction/resolve') == 1
+                assert count('workspace/executeCommand') == 1
+                seen = messages()
+                change = next(index for index, message in enumerate(seen)
+                              if message.get('method') == 'textDocument/didChange'
+                              and message['params']['contentChanges'][0]['text'] == '😀checked')
+                command = next(index for index, message in enumerate(seen)
+                               if message.get('method') == 'workspace/executeCommand')
+                assert change < command
+                os.write(master, b':update\r')
+                until(lambda: source.read_bytes() == '😀fixed\n'.encode())
+                assert second.read_bytes() == b'\xe9renamed\rkeep\r'
                 os.write(master, b':qa\r')
                 assert wait_for_exit(child, master, output, timeout=10) == 0
                 assert termios.tcgetattr(slave) == before
@@ -346,3 +433,5 @@ for kind in ('utf-8', 'utf-16'):
     print(f'{kind}: checked, formatted a Visual range and the whole file, and saved CRLF through undo and redo')
     check(kind, 'symbols')
     print(f'{kind}: browsed nested file symbols, filtered project symbols, and saved at the selected location')
+    check(kind, 'refactor')
+    print(f'{kind}: renamed across files and saved the selected code action')

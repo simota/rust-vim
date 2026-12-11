@@ -831,6 +831,7 @@ impl Executor {
                         | "undo"
                         | "lspformat"
                         | "lspformatcheck"
+                        | "lspactions"
                 )
                 && !create_window
                 && !buffer_switch
@@ -855,8 +856,20 @@ impl Executor {
                 resolved.clear();
                 continue;
             }
-            if matches!(name, "lspsymbols" | "lspworkspace") {
+            if matches!(
+                name,
+                "lspsymbols" | "lspworkspace" | "lsprename" | "lspaction"
+            ) {
                 let result = match name {
+                    "lsprename" => editor.request_lsp_rename(command.arguments, silence),
+                    "lspaction" => command
+                        .arguments
+                        .trim()
+                        .parse::<usize>()
+                        .ok()
+                        .and_then(|number| number.checked_sub(1))
+                        .ok_or_else(|| "E474: Invalid argument".into())
+                        .and_then(|index| editor.select_lsp_code_action(index, silence)),
                     "lspworkspace" => editor.request_lsp_symbols(Some(command.arguments), silence),
                     _ if command.arguments.is_empty() => editor.request_lsp_symbols(None, silence),
                     _ => Err("E488: Trailing characters".into()),
@@ -867,7 +880,7 @@ impl Executor {
                     result => result,
                 };
             }
-            if matches!(name, "lspformat" | "lspformatcheck") {
+            if matches!(name, "lspformat" | "lspformatcheck" | "lspactions") {
                 let result = (|| {
                     if !command.arguments.is_empty() {
                         return Err("E488: Trailing characters".into());
@@ -879,7 +892,11 @@ impl Executor {
                         let first = range.first.checked_sub(1).ok_or("E16: Invalid range")?;
                         Some(first..range.last)
                     };
-                    editor.request_lsp_format(lines, name == "lspformatcheck", silence)
+                    if name == "lspactions" {
+                        editor.request_lsp_code_actions(lines, silence)
+                    } else {
+                        editor.request_lsp_format(lines, name == "lspformatcheck", silence)
+                    }
                 })();
                 return match result {
                     Err(_) if silence == ExSilence::MessagesAndErrors => Ok(Vec::new()),

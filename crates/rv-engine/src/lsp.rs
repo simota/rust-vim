@@ -11,6 +11,7 @@ use std::ops::Range;
 mod completion;
 mod formatting;
 mod symbols;
+pub(super) mod workspace;
 
 /// Line edits kept per buffer so late diagnostics can be carried forward.
 const ANCHOR_LOG: usize = 64;
@@ -25,6 +26,8 @@ pub(super) struct LspState {
     locations: Option<PendingLocations>,
     formatting: Option<formatting::Pending>,
     symbols: Option<symbols::Pending>,
+    workspace: Option<workspace::Pending>,
+    code_actions: Option<workspace::Menu>,
     completion: Option<completion::State>,
     diagnostics: HashMap<BufferId, BufferDiagnostics>,
     anchors: HashMap<BufferId, AnchorLog>,
@@ -533,10 +536,17 @@ impl Editor {
         });
     }
 
-    pub(super) fn cancel_lsp_commands(&mut self) {
+    pub(super) fn cancel_lsp_commands(&mut self) -> Vec<Effect> {
         self.lsp.locations = None;
         self.lsp.formatting = None;
-        self.lsp.symbols = None;
+        self.lsp.code_actions = None;
+        let mut effects = self.cancel_workspace_edit();
+        if let Some(query) = self.lsp.symbols.take() {
+            effects.push(Effect::Lsp(LspRequest::CancelSymbols {
+                request: query.request,
+            }));
+        }
+        effects
     }
 
     fn lsp_position_request(&mut self) -> Result<(Vec<Effect>, LspDocument, u64, Pos), String> {
@@ -627,6 +637,19 @@ impl Editor {
             }
             LspMessage::Symbols { request, result } => {
                 return self.receive_lsp_symbols(request, result);
+            }
+            LspMessage::WorkspaceEdit {
+                request,
+                result,
+                followup,
+            } => {
+                return self.receive_workspace_edit(request, result, followup);
+            }
+            LspMessage::CodeActions { request, result } => {
+                self.receive_code_actions(request, result);
+            }
+            LspMessage::CodeActionFinished { request, error } => {
+                return self.finish_code_action(request, error);
             }
             LspMessage::Completion {
                 request,

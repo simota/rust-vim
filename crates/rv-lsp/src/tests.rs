@@ -290,10 +290,10 @@ fn the_document_outline_uses_nested_selection_ranges_and_ignores_foreign_flat_en
         ),
         (1, 3, true)
     );
-    let flat = crate::symbols::decode(&json!({"result":[
+    let flat = crate::symbols::document(&json!({"result":[
         {"name":"global","kind":14,"location":{"uri":uri,"range":range(1,2,4)}},
         {"name":"wrong file","kind":12,"location":{"uri":"file:///work/elsewhere.rs","range":range(0,0,1)}}
-    ]}), Some(uri), PositionEncoding::Utf8).unwrap();
+    ]}), uri, PositionEncoding::Utf8).unwrap();
     assert_eq!(flat.len(), 1);
     assert_eq!(flat[0].name, "global");
     assert!(!flat[0].location.utf16);
@@ -305,10 +305,9 @@ fn workspace_symbol_queries_cancel_older_requests_and_accept_only_located_result
     use serde_json::json;
     let mut client = Client::default();
     let init = client.start(None).unwrap();
-    assert!(
-        init["params"]["capabilities"]["workspace"]["symbol"]
-            .get("resolveSupport")
-            .is_none()
+    assert_eq!(
+        init["params"]["capabilities"]["workspace"]["symbol"]["resolveSupport"]["properties"],
+        json!(["location.range"])
     );
     client.receive(json!({"id":init["id"],"result":{"capabilities":{
         "workspaceSymbolProvider":{},"positionEncoding":"utf-8"
@@ -359,6 +358,302 @@ fn workspace_symbol_queries_cancel_older_requests_and_accept_only_located_result
         ("new", "struct", 2)
     );
     assert!(!symbols[0].location.utf16);
+}
+
+#[test]
+fn workspace_resolve_preserves_server_order_and_keeps_other_matches_on_error() {
+    use rv_core::{LspMessage, LspRequest, LspSymbolQuery};
+    use serde_json::json;
+    let mut client = Client::default();
+    let init = client.start(None).unwrap();
+    client.receive(json!({"id":init["id"],"result":{"capabilities":{
+        "workspaceSymbolProvider":{"resolveProvider":true}
+    }}}));
+    let actions = client.request(LspRequest::Symbols {
+        request: 44,
+        query: LspSymbolQuery::Workspace("target".into()),
+    });
+    let [Action::Send(search)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    let uri = "file:///work/symbols.rs";
+    let range = json!({"start":{"line":3,"character":9},"end":{"line":3,"character":15}});
+    let missing = json!({"name":"missing","kind":12,"location":{"uri":uri},"data":{"key":7}});
+    let first = json!({"name":"first","kind":12,"location":{"uri":uri},"data":{"key":8}});
+    let second = json!({"name":"second","kind":12,"location":{"uri":uri,"range":range}});
+    let actions = client.receive(json!({"id":search["id"],"result":[missing,first,second]}));
+    let [Action::Send(resolve_missing), Action::Send(resolve_first)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(resolve_missing["params"], missing);
+    assert_eq!(resolve_first["method"], "workspaceSymbol/resolve");
+    assert_eq!(resolve_first["params"], first);
+    let mut resolved = first;
+    resolved["location"]["range"] = range;
+    assert!(
+        client
+            .receive(json!({"id":resolve_first["id"],"result":resolved}))
+            .is_empty()
+    );
+    let actions = client.receive(json!({
+        "id":resolve_missing["id"],"error":{"code":-32603,"message":"cannot locate"}
+    }));
+    let [
+        Action::Event(LspMessage::Symbols {
+            request: 44,
+            result: Ok(symbols),
+        }),
+    ] = actions.as_slice()
+    else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(
+        symbols
+            .iter()
+            .map(|hit| hit.name.as_str())
+            .collect::<Vec<_>>(),
+        ["first", "second"]
+    );
+    assert_eq!(symbols[0].location.character, 9);
+    assert!(symbols[0].location.utf16);
+}
+
+#[test]
+fn cancelling_workspace_resolve_stops_sending_queued_requests_and_drops_late_replies() {
+    use rv_core::{LspRequest, LspSymbolQuery};
+    use serde_json::json;
+    let mut client = Client::default();
+    let init = client.start(None).unwrap();
+    client.receive(json!({"id":init["id"],"result":{"capabilities":{
+        "workspaceSymbolProvider":{"resolveProvider":true}
+    }}}));
+    let actions = client.request(LspRequest::Symbols {
+        request: 45,
+        query: LspSymbolQuery::Workspace("target".into()),
+    });
+    let [Action::Send(search)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    let candidates = (0..17)
+        .map(|key| {
+            json!({
+                "name":format!("symbol{key}"), "kind":12, "data":key,
+                "location":{"uri":"file:///work/matches.rs"}
+            })
+        })
+        .collect::<Vec<_>>();
+    let actions = client.receive(json!({"id":search["id"],"result":candidates}));
+    assert_eq!(actions.len(), 16);
+    let cancelled = client.request(LspRequest::CancelSymbols { request: 45 });
+    assert_eq!(cancelled.len(), actions.len());
+    for (sent, cancelled) in actions.iter().zip(cancelled) {
+        let (Action::Send(resolve), Action::Send(cancel)) = (sent, cancelled) else {
+            panic!("expected requests");
+        };
+        assert_eq!(cancel["method"], "$/cancelRequest");
+        assert_eq!(cancel["params"]["id"], resolve["id"]);
+        assert!(
+            client
+                .receive(json!({"id":resolve["id"],"result":null}))
+                .is_empty()
+        );
+    }
+}
+
+#[test]
+fn rename_transmits_utf16_and_preserves_versions_for_every_target() {
+    use rv_core::{LspDocument, LspMessage, LspRequest};
+    use serde_json::json;
+    let mut client = Client::default();
+    let init = client.start(None).unwrap();
+    client.receive(json!({"id":init["id"],"result":{"capabilities":{"renameProvider":true}}}));
+    let current = "file:///work/current.rs";
+    let other = "file:///work/other.rs";
+    let actions = client.request(LspRequest::Rename {
+        document: LspDocument {
+            uri: current.into(),
+            language: "rust".into(),
+            snapshot: Buffer::new("😀old".into()).snapshot(),
+        },
+        request: 64,
+        position: Pos { line: 0, byte: 4 },
+        new_name: "updated".into(),
+    });
+    let [Action::Send(rename)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(rename["method"], "textDocument/rename");
+    assert_eq!(
+        rename["params"],
+        json!({
+            "textDocument":{"uri":current}, "position":{"line":0,"character":2}, "newName":"updated"
+        })
+    );
+    let range = json!({"start":{"line":0,"character":2},"end":{"line":0,"character":5}});
+    let actions = client.receive(json!({"id":rename["id"],"result":{"documentChanges":[
+        {"textDocument":{"uri":current,"version":4},"edits":[{"range":range,"newText":"updated"}]},
+        {"textDocument":{"uri":other,"version":null},"edits":[{"range":range,"newText":"updated"}]}
+    ]}}));
+    let [
+        Action::Event(LspMessage::WorkspaceEdit {
+            request: 64,
+            result: Ok(edit),
+            ..
+        }),
+    ] = actions.as_slice()
+    else {
+        panic!("{actions:?}");
+    };
+    assert!(edit.utf16);
+    assert_eq!(edit.documents[0].version, Some(4));
+    assert_eq!(edit.documents[0].edits[0].range.start.character, 2);
+    assert_eq!(edit.documents[1].uri, other);
+    assert_eq!(edit.documents[1].version, None);
+}
+
+#[test]
+fn only_an_explicit_code_action_can_run_a_registered_command_and_request_an_edit() {
+    use rv_core::{LspDocument, LspEditFollowup, LspMessage, LspRequest};
+    use serde_json::json;
+    let mut client = Client::default();
+    let init = client.start(None).unwrap();
+    client.receive(json!({"id":init["id"],"result":{"capabilities":{
+        "codeActionProvider":{"resolveProvider":true}, "executeCommandProvider":{"commands":["fix"]}
+    }}}));
+    let push = json!({"id":"edit","method":"workspace/applyEdit","params":{"edit":{}}});
+    let actions = client.receive(push.clone());
+    let [Action::Send(rejected)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(rejected["result"]["applied"], false);
+    let actions = client.request(LspRequest::CodeActions {
+        document: LspDocument {
+            uri: "file:///work/file.rs".into(),
+            language: "rust".into(),
+            snapshot: Buffer::new("old".into()).snapshot(),
+        },
+        request: 70,
+        range: Pos::default()..Pos { line: 0, byte: 3 },
+    });
+    let [Action::Send(query)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    let action = json!({"title":"Repair","kind":"quickfix","data":{"key":1}});
+    let actions = client.receive(json!({"id":query["id"],"result":[action]}));
+    assert!(matches!(actions.as_slice(),
+        [Action::Event(LspMessage::CodeActions { request: 70, result: Ok(choices) })]
+        if choices.len() == 1 && choices[0].title == "Repair"
+    ));
+    let actions = client.request(LspRequest::SelectCodeAction {
+        request: 71,
+        list: 70,
+        index: 0,
+    });
+    let [Action::Send(resolve)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(resolve["method"], "codeAction/resolve");
+    assert_eq!(resolve["params"], action);
+    let mut resolved = action;
+    resolved["command"] = json!({"title":"Repair","command":"fix","arguments":[3]});
+    let actions = client.receive(json!({"id":resolve["id"],"result":resolved}));
+    assert!(matches!(
+        actions.as_slice(),
+        [Action::Event(LspMessage::WorkspaceEdit {
+            request: 71,
+            result: Ok(_),
+            followup: LspEditFollowup::ExecuteCodeAction
+        })]
+    ));
+    let actions = client.request(LspRequest::ExecuteCodeAction { request: 71 });
+    let [Action::Send(command)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(command["method"], "workspace/executeCommand");
+    assert_eq!(command["params"]["arguments"], json!([3]));
+    let actions = client.receive(push);
+    let [
+        Action::Event(LspMessage::WorkspaceEdit {
+            request: 71,
+            result: Ok(_),
+            followup: LspEditFollowup::Answer { ticket },
+        }),
+    ] = actions.as_slice()
+    else {
+        panic!("{actions:?}");
+    };
+    let actions = client.request(LspRequest::AnswerWorkspaceEdit {
+        ticket: *ticket,
+        error: None,
+    });
+    let [Action::Send(reply)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(reply["id"], "edit");
+    assert_eq!(reply["result"]["applied"], true);
+    let actions = client.receive(json!({"id":command["id"],"result":null}));
+    assert!(matches!(
+        actions.as_slice(),
+        [Action::Event(LspMessage::CodeActionFinished {
+            request: 71,
+            error: None
+        })]
+    ));
+}
+
+#[test]
+fn code_actions_resolve_a_deferred_edit_before_running_the_supplied_command() {
+    use rv_core::{LspDocument, LspEditFollowup, LspMessage, LspRequest};
+    use serde_json::json;
+
+    let mut client = Client::default();
+    let boot = client.start(None).unwrap();
+    client.receive(json!({"id":boot["id"],"result":{"capabilities":{
+        "codeActionProvider":{"resolveProvider":true}, "executeCommandProvider":{"commands":["check"]}
+    }}}));
+    let uri = "file:///work/file.rs";
+    let actions = client.request(LspRequest::CodeActions {
+        document: LspDocument {
+            uri: uri.into(),
+            language: "rust".into(),
+            snapshot: Buffer::new("old".into()).snapshot(),
+        },
+        request: 70,
+        range: Pos::default()..Pos { line: 0, byte: 3 },
+    });
+    let [Action::Send(query)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    let mut action = json!({
+        "title":"Repair and check", "data":{"key":1},
+        "command":{"title":"Check", "command":"check"}
+    });
+    client.receive(json!({"id":query["id"],"result":[action]}));
+    let actions = client.request(LspRequest::SelectCodeAction {
+        request: 71,
+        list: 70,
+        index: 0,
+    });
+    let [Action::Send(resolve)] = actions.as_slice() else {
+        panic!("{actions:?}");
+    };
+    assert_eq!(resolve["method"], "codeAction/resolve");
+    assert_eq!(resolve["params"], action);
+    assert_eq!(query["params"]["context"]["triggerKind"], 1);
+    action["edit"] = json!({"changes":{(uri):[{
+        "range":{"start":{"line":0,"character":0},"end":{"line":0,"character":3}},
+        "newText":"fixed"
+    }]}});
+    let reply = client.receive(json!({"id":resolve["id"],"result":action}));
+    assert!(
+        matches!(reply.as_slice(), [Action::Event(LspMessage::WorkspaceEdit {
+        request: 71, result: Ok(edit), followup: LspEditFollowup::ExecuteCodeAction,
+    })] if edit.documents[0].edits[0].text == "fixed")
+    );
+    let actions = client.request(LspRequest::ExecuteCodeAction { request: 71 });
+    assert!(matches!(actions.as_slice(), [Action::Send(command)]
+        if command["method"] == "workspace/executeCommand"
+            && command["params"]["command"] == "check"));
 }
 
 #[test]

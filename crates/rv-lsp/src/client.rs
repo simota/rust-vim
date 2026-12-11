@@ -1,4 +1,4 @@
-use crate::{PositionEncoding, completion, symbols};
+use crate::{PositionEncoding, completion, symbols, workspace};
 use lsp_types::{
     ClientCapabilities, CompletionContext, CompletionParams, CompletionTriggerKind,
     DidChangeTextDocumentParams, DidCloseTextDocumentParams, DidOpenTextDocumentParams,
@@ -6,19 +6,22 @@ use lsp_types::{
     DocumentSymbolParams, FormattingOptions, GeneralClientCapabilities, GotoCapability,
     GotoDefinitionParams, GotoDefinitionResponse, Hover, HoverContents, HoverParams,
     InitializeParams, InitializeResult, MarkedString, OneOf, PublishDiagnosticsClientCapabilities,
-    PublishDiagnosticsParams, ReferenceContext, ReferenceParams, TextDocumentClientCapabilities,
-    TextDocumentContentChangeEvent, TextDocumentIdentifier, TextDocumentItem,
-    TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
-    VersionedTextDocumentIdentifier, WorkspaceClientCapabilities, WorkspaceFolder,
-    WorkspaceSymbolClientCapabilities, WorkspaceSymbolParams,
+    PublishDiagnosticsParams, ReferenceContext, ReferenceParams, RenameParams,
+    TextDocumentClientCapabilities, TextDocumentContentChangeEvent, TextDocumentIdentifier,
+    TextDocumentItem, TextDocumentPositionParams, TextDocumentSyncCapability, TextDocumentSyncKind,
+    VersionedTextDocumentIdentifier, WorkspaceClientCapabilities, WorkspaceFolder, WorkspaceSymbol,
+    WorkspaceSymbolClientCapabilities, WorkspaceSymbolOptions, WorkspaceSymbolParams,
+    WorkspaceSymbolResolveSupportCapability,
 };
 use rv_core::{
-    DiagnosticSeverity, LspDiagnostic, LspDocument, LspLocation, LspMessage, LspRequest,
+    DiagnosticSeverity, LspDiagnostic, LspDocument, LspLocation, LspMessage, LspRequest, LspSymbol,
     LspSymbolQuery, Pos, Snapshot,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
+
+mod code_actions;
 
 #[derive(Debug)]
 pub enum Action {
@@ -40,6 +43,8 @@ struct Ready {
     range_formatting: bool,
     document_symbols: bool,
     workspace_symbols: bool,
+    workspace_symbol_resolve: bool,
+    rename: bool,
 }
 
 #[derive(Default)]
@@ -74,6 +79,21 @@ struct PendingSymbols {
     uri: Option<String>,
 }
 
+struct PendingRename {
+    id: u64,
+    request: u64,
+    uri: String,
+}
+
+struct ResolvingSymbols {
+    request: u64,
+    pending: BTreeMap<u64, usize>,
+    queued: VecDeque<(usize, WorkspaceSymbol)>,
+    matches: Vec<Option<LspSymbol>>,
+}
+
+const SYMBOL_RESOLVE_CONCURRENCY: usize = 16;
+
 /// Number of earlier document versions kept to position late diagnostics.
 const RETAINED_VERSIONS: usize = 32;
 
@@ -94,6 +114,9 @@ pub struct Client {
     on_disk: HashMap<String, Snapshot>,
     pending: HashMap<u64, PendingRequest>,
     symbols: Option<PendingSymbols>,
+    resolving_symbols: Option<ResolvingSymbols>,
+    rename: Option<PendingRename>,
+    code_actions: code_actions::State,
     waiting: VecDeque<LspRequest>,
 }
 
@@ -122,6 +145,8 @@ impl Client {
                     references: Some(Default::default()),
                     formatting: Some(Default::default()),
                     range_formatting: Some(Default::default()),
+                    rename: Some(Default::default()),
+                    code_action: Some(code_actions::capabilities()),
                     document_symbol: Some(DocumentSymbolClientCapabilities {
                         hierarchical_document_symbol_support: Some(true),
                         symbol_kind: Some(symbols::kinds()),
@@ -131,8 +156,17 @@ impl Client {
                     ..Default::default()
                 }),
                 workspace: Some(WorkspaceClientCapabilities {
+                    apply_edit: Some(true),
+                    workspace_edit: Some(lsp_types::WorkspaceEditClientCapabilities {
+                        document_changes: Some(true),
+                        failure_handling: Some(lsp_types::FailureHandlingKind::Transactional),
+                        ..Default::default()
+                    }),
                     symbol: Some(WorkspaceSymbolClientCapabilities {
                         symbol_kind: Some(symbols::kinds()),
+                        resolve_support: Some(WorkspaceSymbolResolveSupportCapability {
+                            properties: vec!["location.range".into()],
+                        }),
                         ..Default::default()
                     }),
                     ..Default::default()
@@ -158,6 +192,64 @@ impl Client {
             LspRequest::Track(document) => self.track(document),
             LspRequest::Close { uri } => self.close_document(&uri).into_iter().collect(),
             LspRequest::Saved { uri, written } => self.saved(&uri, written).into_iter().collect(),
+            LspRequest::CodeActions {
+                document,
+                request,
+                range,
+            } => match self.phase {
+                Phase::Ready(ready) => self.request_code_actions(ready, document, request, range),
+                Phase::Starting(_) => {
+                    self.waiting
+                        .retain(|waiting| !matches!(waiting, LspRequest::CodeActions { .. }));
+                    self.waiting.push_back(LspRequest::CodeActions {
+                        document,
+                        request,
+                        range,
+                    });
+                    Vec::new()
+                }
+                _ => error("LSP is not initialized"),
+            },
+            LspRequest::SelectCodeAction {
+                request,
+                list,
+                index,
+            } => self.select_code_action(request, list, index),
+            LspRequest::ExecuteCodeAction { request } => self.execute_code_action(request),
+            LspRequest::AnswerWorkspaceEdit { ticket, error } => {
+                self.answer_workspace_edit(ticket, error)
+            }
+            LspRequest::CancelWorkspaceEdit { request } => {
+                if let Some(rename) = self.rename.take_if(|rename| rename.request == request) {
+                    return vec![cancel_request(rename.id)];
+                }
+                self.waiting.retain(|pending| {
+                    !matches!(pending, LspRequest::Rename { request: id, .. } if *id == request)
+                });
+                self.cancel_code_action(request)
+            }
+            LspRequest::Rename {
+                document,
+                request,
+                position,
+                new_name,
+            } => match self.phase {
+                Phase::Ready(ready) => {
+                    self.request_rename(ready, document, request, position, new_name)
+                }
+                Phase::Starting(_) => {
+                    self.waiting
+                        .retain(|waiting| !matches!(waiting, LspRequest::Rename { .. }));
+                    self.waiting.push_back(LspRequest::Rename {
+                        document,
+                        request,
+                        position,
+                        new_name,
+                    });
+                    Vec::new()
+                }
+                _ => error("LSP is not initialized"),
+            },
             LspRequest::Symbols { request, query } => match self.phase {
                 Phase::Ready(ready) => self.request_symbols(ready, request, query),
                 Phase::Starting(_) => {
@@ -169,6 +261,12 @@ impl Client {
                 }
                 _ => error("LSP is not initialized"),
             },
+            LspRequest::CancelSymbols { request } => {
+                self.waiting.retain(|pending| {
+                    !matches!(pending, LspRequest::Symbols { request: id, .. } if *id == request)
+                });
+                self.cancel_symbols(Some(request))
+            }
             LspRequest::Format {
                 document,
                 request: ticket,
@@ -250,6 +348,9 @@ impl Client {
             if message.get("id").is_none() {
                 return self.notification(&message);
             }
+            if message["method"] == "workspace/applyEdit" {
+                return self.request_workspace_apply(&message);
+            }
             return handle_server_request(&message).into_iter().collect();
         }
         let Some(id) = message.get("id").and_then(Value::as_u64) else {
@@ -268,11 +369,34 @@ impl Client {
         let Phase::Ready(ready) = self.phase else {
             return Vec::new();
         };
-        if let Some(symbols) = self.symbols.take_if(|pending| pending.id == id) {
-            return vec![Action::Event(LspMessage::Symbols {
-                request: symbols.request,
-                result: symbols::decode(&message, symbols.uri.as_deref(), ready.encoding),
+        if let Some(pending) = self.rename.take_if(|pending| pending.id == id) {
+            return vec![Action::Event(LspMessage::WorkspaceEdit {
+                request: pending.request,
+                result: workspace::rename_reply(&message, ready.encoding),
+                followup: Default::default(),
             })];
+        }
+        if let Some(actions) = self.receive_code_actions(ready, id, &message) {
+            return actions;
+        }
+        if let Some(symbols) = self.symbols.take_if(|pending| pending.id == id) {
+            return match symbols.uri {
+                Some(uri) => vec![symbol_result(
+                    symbols.request,
+                    symbols::document(&message, &uri, ready.encoding),
+                )],
+                None => self.receive_workspace_symbols(ready, symbols.request, &message),
+            };
+        }
+        if let Some(batch) = &mut self.resolving_symbols
+            && let Some(index) = batch.pending.remove(&id)
+        {
+            batch.matches[index] = symbols::resolved(&message, ready.encoding);
+            let batch = self
+                .resolving_symbols
+                .take()
+                .expect("active symbol resolution");
+            return self.advance_symbol_resolution(batch);
         }
         let Some(pending) = self.pending.remove(&id) else {
             return Vec::new();
@@ -391,6 +515,7 @@ impl Client {
         let ready = initialized.ok().and_then(|result| {
             let capabilities = result.capabilities;
             let encoding = PositionEncoding::from_server(capabilities.position_encoding.as_ref())?;
+            self.code_actions.configure(&capabilities);
             let (open_close, changes, (save, save_text)) = match capabilities.text_document_sync {
                 Some(TextDocumentSyncCapability::Kind(kind)) => (true, kind, (false, false)),
                 Some(TextDocumentSyncCapability::Options(options)) => (
@@ -433,6 +558,17 @@ impl Client {
                 ),
                 workspace_symbols: matches!(
                     capabilities.workspace_symbol_provider,
+                    Some(OneOf::Left(true) | OneOf::Right(_))
+                ),
+                workspace_symbol_resolve: matches!(
+                    capabilities.workspace_symbol_provider,
+                    Some(OneOf::Right(WorkspaceSymbolOptions {
+                        resolve_provider: Some(true),
+                        ..
+                    }))
+                ),
+                rename: matches!(
+                    capabilities.rename_provider,
                     Some(OneOf::Left(true) | OneOf::Right(_))
                 ),
             })
@@ -504,6 +640,9 @@ impl Client {
             (&self.phase, self.untracked.remove(&document.uri))
         {
             let version = document.snapshot.version();
+            self.code_actions
+                .diagnostics
+                .insert(document.uri.clone(), (version, raw.clone()));
             self.seen.insert(
                 document.uri.clone(),
                 raw.iter().map(|known| (known.clone(), version)).collect(),
@@ -564,6 +703,14 @@ impl Client {
             None => sent.back().expect("tracked document was sent"),
         };
         let version = snapshot.version();
+        if sent
+            .back()
+            .is_some_and(|current| current.version() == version)
+        {
+            self.code_actions
+                .diagnostics
+                .insert(uri.clone(), (version, params.diagnostics.clone()));
+        }
         let seen = self.seen.entry(uri.clone()).or_default();
         seen.retain(|(_, first)| sent.iter().any(|snapshot| snapshot.version() == *first));
         let mut diagnostics: Vec<_> = params
@@ -641,8 +788,10 @@ impl Client {
         self.seen.remove(uri);
         self.on_disk.remove(uri);
         self.pending.retain(|_, request| request.uri != uri);
+        self.code_actions.diagnostics.remove(uri);
         self.symbols
             .take_if(|request| request.uri.as_deref() == Some(uri));
+        self.rename.take_if(|request| request.uri == uri);
         self.waiting.retain(|request| {
             !matches!(
                 request,
@@ -651,6 +800,7 @@ impl Client {
                     | LspRequest::References { document, .. }
                     | LspRequest::Format { document, .. }
                     | LspRequest::Completion { document, .. }
+                    | LspRequest::Rename { document, .. }
                     | LspRequest::Symbols { query: LspSymbolQuery::Document(document), .. }
                     if document.uri == uri
             )
@@ -676,10 +826,7 @@ impl Client {
                 .then_some(id)
         })?;
         self.pending.remove(&id);
-        Some(Action::Send(notification(
-            "$/cancelRequest",
-            json!({ "id": id }),
-        )))
+        Some(cancel_request(id))
     }
 
     fn position_request(
@@ -788,25 +935,73 @@ impl Client {
         actions
     }
 
+    fn request_rename(
+        &mut self,
+        ready: Ready,
+        document: LspDocument,
+        request: u64,
+        position: Pos,
+        new_name: String,
+    ) -> Vec<Action> {
+        let mut actions = Vec::new();
+        if let Some(previous) = self.rename.take() {
+            actions.push(cancel_request(previous.id));
+        }
+        let failure = |error: &str| {
+            Action::Event(LspMessage::WorkspaceEdit {
+                request,
+                result: Err(error.into()),
+                followup: Default::default(),
+            })
+        };
+        if !ready.rename {
+            actions.push(failure("server does not support rename"));
+            return actions;
+        }
+        let (Ok(uri), Some(position)) = (
+            document.uri.parse(),
+            ready.encoding.encode(&document.snapshot, position),
+        ) else {
+            actions.push(failure("invalid rename position"));
+            return actions;
+        };
+        actions.extend(self.track(document.clone()));
+        if self.documents.get(&document.uri).is_none_or(|current| {
+            current.snapshot.version() != document.snapshot.version()
+                || !current.snapshot.shares_text(&document.snapshot)
+        }) {
+            actions.push(failure("rename document changed"));
+            return actions;
+        }
+        let id = self.next_id();
+        self.rename = Some(PendingRename {
+            id,
+            request,
+            uri: document.uri,
+        });
+        actions.push(Action::Send(rpc_request(
+            id,
+            "textDocument/rename",
+            RenameParams {
+                text_document_position: TextDocumentPositionParams {
+                    text_document: TextDocumentIdentifier { uri },
+                    position,
+                },
+                new_name,
+                work_done_progress_params: Default::default(),
+            },
+        )));
+        actions
+    }
+
     fn request_symbols(
         &mut self,
         ready: Ready,
         request: u64,
         query: LspSymbolQuery,
     ) -> Vec<Action> {
-        let mut actions = Vec::new();
-        if let Some(previous) = self.symbols.take() {
-            actions.push(Action::Send(notification(
-                "$/cancelRequest",
-                json!({ "id": previous.id }),
-            )));
-        }
-        let failure = |message: &str| {
-            Action::Event(LspMessage::Symbols {
-                request,
-                result: Err(message.into()),
-            })
-        };
+        let mut actions = self.cancel_symbols(None);
+        let failure = |message: &str| symbol_result(request, Err(message.into()));
         let id = self.next_id();
         let (uri, message) = match query {
             LspSymbolQuery::Document(document) => {
@@ -855,6 +1050,80 @@ impl Client {
         };
         self.symbols = Some(PendingSymbols { id, request, uri });
         actions.push(Action::Send(message));
+        actions
+    }
+
+    fn receive_workspace_symbols(
+        &mut self,
+        ready: Ready,
+        request: u64,
+        message: &Value,
+    ) -> Vec<Action> {
+        let candidates = match symbols::workspace(message, ready.encoding) {
+            Ok(candidates) => candidates,
+            Err(error) => return vec![symbol_result(request, Err(error))],
+        };
+        let mut batch = ResolvingSymbols {
+            request,
+            pending: BTreeMap::new(),
+            queued: VecDeque::new(),
+            matches: Vec::with_capacity(candidates.len()),
+        };
+        for candidate in candidates {
+            match candidate {
+                symbols::Candidate::Located(symbol) => batch.matches.push(Some(symbol)),
+                symbols::Candidate::NeedsRange(symbol) if ready.workspace_symbol_resolve => {
+                    batch.queued.push_back((batch.matches.len(), symbol));
+                    batch.matches.push(None);
+                }
+                symbols::Candidate::NeedsRange(_) => {}
+            }
+        }
+        self.advance_symbol_resolution(batch)
+    }
+
+    fn cancel_symbols(&mut self, request: Option<u64>) -> Vec<Action> {
+        let mut actions = Vec::new();
+        if let Some(query) = self
+            .symbols
+            .take_if(|query| request.is_none_or(|id| query.request == id))
+        {
+            actions.push(cancel_request(query.id));
+        }
+        if let Some(batch) = self
+            .resolving_symbols
+            .take_if(|batch| request.is_none_or(|id| batch.request == id))
+        {
+            actions.extend(batch.pending.into_keys().map(cancel_request));
+        }
+        actions
+    }
+
+    fn advance_symbol_resolution(&mut self, mut batch: ResolvingSymbols) -> Vec<Action> {
+        let mut actions = Vec::new();
+        while batch.pending.len() < SYMBOL_RESOLVE_CONCURRENCY
+            && let Some((index, symbol)) = batch.queued.pop_front()
+        {
+            let id = self.next_id();
+            batch.pending.insert(id, index);
+            actions.push(Action::Send(rpc_request(
+                id,
+                "workspaceSymbol/resolve",
+                symbol,
+            )));
+        }
+        if batch.pending.is_empty() {
+            let had_candidates = !batch.matches.is_empty();
+            let matches: Vec<_> = batch.matches.into_iter().flatten().collect();
+            let result = if had_candidates && matches.is_empty() {
+                Err("could not resolve workspace symbol locations".into())
+            } else {
+                Ok(matches)
+            };
+            actions.push(symbol_result(batch.request, result));
+        } else {
+            self.resolving_symbols = Some(batch);
+        }
         actions
     }
 
@@ -966,6 +1235,14 @@ fn rpc_request(id: u64, method: &str, params: impl Serialize) -> Value {
 
 fn notification(method: &str, params: impl Serialize) -> Value {
     json!({"jsonrpc": "2.0", "method": method, "params": params})
+}
+
+fn cancel_request(id: u64) -> Action {
+    Action::Send(notification("$/cancelRequest", json!({ "id": id })))
+}
+
+fn symbol_result(request: u64, result: Result<Vec<LspSymbol>, String>) -> Action {
+    Action::Event(LspMessage::Symbols { request, result })
 }
 
 fn error(message: &str) -> Vec<Action> {

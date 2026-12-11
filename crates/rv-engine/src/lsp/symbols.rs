@@ -2,7 +2,7 @@ use crate::{BufferId, Editor, Effect, ExSilence, Mode, WindowId};
 use rv_core::{LspRequest, LspSymbol, LspSymbolQuery, Snapshot};
 
 pub(super) struct Pending {
-    request: u64,
+    pub(super) request: u64,
     window: WindowId,
     buffer: BufferId,
     snapshot: Snapshot,

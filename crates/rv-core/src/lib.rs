@@ -13,9 +13,10 @@ mod lsp;
 pub use byte_text::ByteText;
 pub use edit_coordinates::EditCoordinates;
 pub use lsp::{
-    DiagnosticSeverity, LspCompletionItem, LspDiagnostic, LspDocument, LspLocation, LspMessage,
-    LspRequest, LspSymbol, LspSymbolQuery, LspTextEdit, decode_lsp_column, file_path_from_uri,
-    file_uri,
+    DiagnosticSeverity, LspCodeAction, LspCompletionItem, LspDiagnostic, LspDocument,
+    LspDocumentEdits, LspEditFollowup, LspEncodedEdit, LspLocation, LspMessage, LspPoint,
+    LspRequest, LspSymbol, LspSymbolQuery, LspTextEdit, LspWorkspaceEdit, decode_lsp_column,
+    file_path_from_uri, file_uri,
 };
 mod file;
 mod global_lines;

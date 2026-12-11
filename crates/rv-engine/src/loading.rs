@@ -856,6 +856,10 @@ impl Editor {
             });
         self.configure_file_encodings(&mut options, encoding_buffer);
         self.configure_file_formats(&mut options, encoding_buffer);
+        let global_binary = matches!(
+            self.global_option("binary"),
+            Some(crate::OptionValue::Bool(true))
+        );
         let default_binary = self
             .pending_load
             .as_ref()
@@ -869,13 +873,10 @@ impl Editor {
                 {
                     self.binary_for(target)
                 } else {
-                    matches!(
-                        self.global_option("binary"),
-                        Some(crate::OptionValue::Bool(true))
-                    )
+                    global_binary
                 }
             })
-            .unwrap_or(false);
+            .unwrap_or(global_binary);
         if options.encoding.is_none() {
             use std::os::unix::ffi::OsStrExt;
             if let Some(crate::OptionValue::Str(name)) = self.global_option("fileencoding") {
@@ -903,6 +904,20 @@ impl Editor {
         }
         options
     }
+
+    pub(super) fn file_read_effect(&mut self, request: RequestId, path: PathBuf) -> Effect {
+        let options = self.configure_file_read(request, crate::FileIoOptions::default());
+        if options == crate::FileIoOptions::default() {
+            Effect::LoadFile { request, path }
+        } else {
+            Effect::LoadFileConfigured {
+                request,
+                path,
+                options,
+            }
+        }
+    }
+
     pub(super) fn initialize_file_read(&mut self, request: RequestId, format: rv_core::FileFormat) {
         if let Some((buffer, read_edit, binary)) = self
             .pending_load
@@ -2072,16 +2087,7 @@ impl Editor {
             startup_read_done: None,
         });
         self.message = Some("読み込み中".into());
-        let options = self.configure_file_read(request, crate::FileIoOptions::default());
-        if options == crate::FileIoOptions::default() {
-            vec![Effect::LoadFile { request, path }]
-        } else {
-            vec![Effect::LoadFileConfigured {
-                request,
-                path,
-                options,
-            }]
-        }
+        vec![self.file_read_effect(request, path)]
     }
     pub(super) fn finish_startup_read_skipped(
         &mut self,
@@ -2109,6 +2115,9 @@ impl Editor {
         diagnostic: Option<String>,
         read_report: bool,
     ) -> Vec<Effect> {
+        if self.is_lsp_workspace_load(request) {
+            return self.finish_lsp_workspace_load(request, result, diagnostic);
+        }
         if !self.is_pending_load(request) {
             return Vec::new();
         }

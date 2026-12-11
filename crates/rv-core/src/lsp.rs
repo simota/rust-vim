@@ -42,6 +42,35 @@ pub enum LspRequest {
         request: u64,
         query: LspSymbolQuery,
     },
+    CancelSymbols {
+        request: u64,
+    },
+    Rename {
+        document: LspDocument,
+        request: u64,
+        position: Pos,
+        new_name: String,
+    },
+    CodeActions {
+        document: LspDocument,
+        request: u64,
+        range: Range<Pos>,
+    },
+    SelectCodeAction {
+        request: u64,
+        list: u64,
+        index: usize,
+    },
+    ExecuteCodeAction {
+        request: u64,
+    },
+    AnswerWorkspaceEdit {
+        ticket: u64,
+        error: Option<String>,
+    },
+    CancelWorkspaceEdit {
+        request: u64,
+    },
     Completion {
         document: LspDocument,
         request: u64,
@@ -121,6 +150,49 @@ pub struct LspTextEdit {
     pub text: String,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LspPoint {
+    pub line: u32,
+    pub character: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspEncodedEdit {
+    pub range: Range<LspPoint>,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspDocumentEdits {
+    pub uri: String,
+    pub version: Option<u64>,
+    pub edits: Vec<LspEncodedEdit>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspWorkspaceEdit {
+    pub documents: Vec<LspDocumentEdits>,
+    pub utf16: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LspCodeAction {
+    pub title: String,
+    pub kind: Option<String>,
+    pub preferred: bool,
+    pub disabled: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LspEditFollowup {
+    #[default]
+    None,
+    ExecuteCodeAction,
+    Answer {
+        ticket: u64,
+    },
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LspCompletionItem {
     pub label: String,
@@ -167,6 +239,19 @@ pub enum LspMessage {
     Symbols {
         request: u64,
         result: Result<Vec<LspSymbol>, String>,
+    },
+    WorkspaceEdit {
+        request: u64,
+        result: Result<LspWorkspaceEdit, String>,
+        followup: LspEditFollowup,
+    },
+    CodeActions {
+        request: u64,
+        result: Result<Vec<LspCodeAction>, String>,
+    },
+    CodeActionFinished {
+        request: u64,
+        error: Option<String>,
     },
     Completion {
         request: u64,

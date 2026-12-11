@@ -224,6 +224,180 @@ fn formatting_requests_leave_text_unchanged_until_the_reply() {
     assert_eq!(editor.buffer().text(), "fn main() {}");
 }
 
+fn rename_request(editor: &mut Editor) -> u64 {
+    editor
+        .execute_ex("lsprename updated")
+        .into_iter()
+        .find_map(|effect| match effect {
+            Effect::Lsp(LspRequest::Rename {
+                request, new_name, ..
+            }) => {
+                assert_eq!(new_name, "updated");
+                Some(request)
+            }
+            _ => None,
+        })
+        .expect("rename request")
+}
+
+fn rename_target(uri: &str, start: u32, end: u32) -> rv_core::LspDocumentEdits {
+    let point = |character| rv_core::LspPoint { line: 0, character };
+    rv_core::LspDocumentEdits {
+        uri: uri.into(),
+        version: None,
+        edits: vec![rv_core::LspEncodedEdit {
+            range: point(start)..point(end),
+            text: "updated".into(),
+        }],
+    }
+}
+
+fn reply_to_rename(
+    editor: &mut Editor,
+    request: u64,
+    documents: Vec<rv_core::LspDocumentEdits>,
+) -> Vec<Effect> {
+    editor.handle(Event::Lsp(LspMessage::WorkspaceEdit {
+        request,
+        result: Ok(rv_core::LspWorkspaceEdit {
+            documents,
+            utf16: true,
+        }),
+        followup: rv_core::LspEditFollowup::None,
+    }))
+}
+
+fn read_rename_target(editor: &mut Editor, request: rv_engine::RequestId) {
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(rv_core::Loaded {
+            text: "😀old".into(),
+            options: Default::default(),
+            readonly: false,
+            meta: Some(rv_core::FileMeta {
+                len: 8,
+                modified: None,
+            }),
+            recovery: None,
+            roundtrip_warning: false,
+        }),
+    });
+}
+
+#[test]
+fn rename_keeps_an_unopened_file_in_a_modified_buffer_and_allows_undo() {
+    let mut editor = loaded_editor("/work/main.rs", "old");
+    let request = rename_request(&mut editor);
+    let effects = reply_to_rename(
+        &mut editor,
+        request,
+        vec![
+            rename_target("file:///work/main.rs", 0, 3),
+            rename_target("file:///work/space%20here.rs", 2, 5),
+        ],
+    );
+    let [Effect::LoadFile { request, path }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    assert_eq!(path, Path::new("/work/space here.rs"));
+    assert_eq!(editor.buffer().text(), "old");
+    read_rename_target(&mut editor, *request);
+    assert_eq!(editor.buffer().text(), "updated");
+    editor.execute_ex("set hidden");
+    assert!(editor.execute_ex("bnext").is_empty());
+    assert_eq!(editor.buffer().text(), "😀updated");
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "😀old");
+    editor.execute_ex("bprevious");
+    keys(&mut editor, "u");
+    assert_eq!(editor.buffer().text(), "old");
+}
+
+#[test]
+fn rename_with_an_invalid_utf16_position_leaves_every_buffer_intact() {
+    let mut editor = loaded_editor("/work/main.rs", "old");
+    let request = rename_request(&mut editor);
+    let effects = reply_to_rename(
+        &mut editor,
+        request,
+        vec![
+            rename_target("file:///work/main.rs", 0, 3),
+            rename_target("file:///work/other.rs", 1, 5),
+        ],
+    );
+    let [Effect::LoadFile { request, .. }] = effects.as_slice() else {
+        panic!("{effects:?}");
+    };
+    read_rename_target(&mut editor, *request);
+    assert_eq!(editor.buffer().text(), "old");
+    assert!(editor.message().unwrap().contains("編集範囲が無効"));
+}
+
+#[test]
+fn ranged_code_actions_show_disabled_entries_and_apply_only_a_selected_current_action() {
+    let mut editor = loaded_editor("/work/file.rs", "old\nsecond\nthird");
+    let effects = editor.execute_ex("1,2lspactions");
+    let (request, range) = effects
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Lsp(LspRequest::CodeActions { request, range, .. }) => Some((*request, range)),
+            _ => None,
+        })
+        .expect("code action request");
+    assert_eq!(range.start, Pos { line: 0, byte: 0 });
+    assert_eq!(range.end, Pos { line: 1, byte: 6 });
+    editor.handle(Event::Lsp(LspMessage::CodeActions {
+        request,
+        result: Ok(vec![
+            rv_core::LspCodeAction {
+                title: "Preferred repair".into(),
+                kind: Some("quickfix".into()),
+                preferred: true,
+                disabled: None,
+            },
+            rv_core::LspCodeAction {
+                title: "Another repair".into(),
+                kind: None,
+                preferred: false,
+                disabled: Some("Dependency required".into()),
+            },
+        ]),
+    }));
+    let output = editor
+        .history_output()
+        .expect("code action list")
+        .raw_lines();
+    assert!(
+        output
+            .iter()
+            .any(|line| line.contains("* [quickfix] Preferred repair"))
+    );
+    assert!(
+        output
+            .iter()
+            .any(|line| line.contains("Dependency required"))
+    );
+    keys(&mut editor, "\r");
+    assert!(editor.execute_ex("lspaction 2").is_empty());
+    assert!(editor.message().unwrap().contains("Dependency required"));
+    let effects = editor.execute_ex("lspaction 1");
+    let [
+        Effect::Lsp(LspRequest::SelectCodeAction {
+            request, index: 0, ..
+        }),
+    ] = effects.as_slice()
+    else {
+        panic!("{effects:?}");
+    };
+    keys(&mut editor, "x");
+    reply_to_rename(
+        &mut editor,
+        *request,
+        vec![rename_target("file:///work/file.rs", 0, 3)],
+    );
+    assert_eq!(editor.buffer().text(), "ld\nsecond\nthird");
+}
+
 fn formatting_request(
     effects: &[Effect],
     scope: Option<std::ops::Range<Pos>>,
