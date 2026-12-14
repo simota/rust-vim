@@ -44,6 +44,42 @@ press Enter to search, then `n` for the next match. Run `:w` to save
 (use `:w filename` for an unnamed buffer) and `:q` to quit. In narrow
 windows `[+]` means unsaved changes and `[RO]` means read-only.
 
+## File tree
+
+Press **F3** in Normal mode, run `:Explorer` or search for `tree` in the
+command palette. Start with the tree open using `rust-vim --explorer`.
+The left pane lists the working directory, with directories first. It
+hides Git metadata and does not follow directory symlinks.
+
+Press `?` in the tree for shortcuts. Closing and reopening it restores
+the expanded folders, selection and width for this session.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k` or ↓ / ↑ | Move to the next or previous entry |
+| `h` / `l` or ← / → | Collapse or move to the parent, expand or enter |
+| `g` / `G` | Jump to the first or last entry |
+| Ctrl-U / Ctrl-D, PageUp / PageDown | Move half a page or a full page |
+| `Enter` | Toggle a folder or open the file in the active editor window |
+| `s` / `v` / `t` | Open a file in a horizontal split, vertical split or new tab |
+| `/` | Filter the visible paths, ignoring case |
+| `f` | Expand the path to the current file and select it |
+| `.` / `C` | Toggle dotfiles or collapse all folders |
+| `+` / `-` | Widen or narrow the pane |
+| `r` | Refresh files and Git status |
+| `Tab`, `Esc` or Ctrl-W l | Return to editing with the tree visible |
+| Ctrl-W h | Focus the tree from the leftmost editor window |
+| `q` | Close the focused tree |
+
+While filtering, use ↑ / ↓ or Ctrl-P / Ctrl-N to choose a match. Enter
+opens a file or selects a folder in the tree. Esc restores your previous
+position. The path below the list distinguishes files with the same name.
+
+A dot marks the current file and changes to `+` for unsaved edits. Git
+markers on the right include `M` for modified, `A` for added and `?` for
+untracked. The tree hides below 40 columns or five rows. To use Ctrl-B for
+the tree, add `nnoremap <C-B> :Explorer<CR>` to your configuration.
+
 ## Command-line completion
 
 Press Tab after `:` to complete command names, options, file paths or
@@ -167,13 +203,14 @@ If `~/.cargo/bin` is on your `PATH`, run `rust-vim <file>`. To change the instal
 ## Usage
 
 ```sh
-rust-vim [--theme <name>] [--guide] [-u <config>] [-i <viminfo>] [--] [file ...]
+rust-vim [--theme <name>] [--guide] [--explorer] [-u <config>] [-i <viminfo>] [--] [file ...]
 rust-vim --git-diff [--theme <name>] [--] [path ...]
 rust-vim --list-themes
 ```
 
 | Option | Meaning |
 | --- | --- |
+| `--explorer` | Open the file tree on the left |
 | `--theme <name>` | Choose the initial color scheme before reading configuration |
 | `--list-themes` | Print the built-in scheme names and exit |
 | `-u <config>` | Read `<config>` instead of the default configuration file. `-u NONE` skips configuration |

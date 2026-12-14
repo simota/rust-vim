@@ -1,5 +1,6 @@
 use std::{io, sync::mpsc, thread};
 
+mod file_tree;
 mod git_diff;
 mod mode_message;
 
@@ -47,6 +48,18 @@ fn submit(
     prepared: &crate::shell::PreparedFilters,
 ) -> bool {
     match effect {
+        Effect::ReadFileTree {
+            request,
+            root,
+            expanded,
+        } => {
+            spawn_worker(sender, move || {
+                Ok(Event::FileTreeReady {
+                    request,
+                    result: file_tree::read(&root, expanded).map_err(|e| e.to_string()),
+                })
+            });
+        }
         Effect::StatFile { request, path } => {
             spawn_worker(sender, move || {
                 Ok(Event::FileStat {
@@ -690,6 +703,7 @@ pub fn run(
     editor.set_home_directory(home.clone());
     let StartupPaths {
         clean,
+        explorer,
         guide,
         git_diff,
         theme,
@@ -1170,6 +1184,11 @@ pub fn run(
         }
     };
     editor.set_buffer_clock_seconds(buffer_clock_seconds());
+    if explorer && editor.file_tree().is_none() {
+        for effect in editor.toggle_file_tree() {
+            submit(effect, &mut editor, false);
+        }
+    }
     for effect in startup_effects {
         if submit(effect, &mut editor, false) {
             return finish(Some(terminal));
@@ -2328,6 +2347,7 @@ fn next_event(
 }
 
 struct StartupPaths {
+    explorer: bool,
     clean: bool,
     guide: bool,
     git_diff: bool,
@@ -2346,6 +2366,7 @@ fn startup_paths(
     let mut config = home
         .as_ref()
         .map(|home| home.join(".config/rust-vim/init.vim"));
+    let mut explorer = false;
     let mut guide = false;
     let mut git_diff = false;
     let mut theme = None;
@@ -2371,6 +2392,8 @@ fn startup_paths(
             list_themes = true;
         } else if arg == "--git-diff" {
             git_diff = true;
+        } else if arg == "--explorer" {
+            explorer = true;
         } else if arg == "--guide" {
             guide = true;
         } else if arg == "-u" || arg == "-i" {
@@ -2397,6 +2420,7 @@ fn startup_paths(
     let theme = theme.unwrap_or_else(|| if clean { "classic" } else { "default" }.into());
     Ok(StartupPaths {
         clean,
+        explorer,
         guide,
         git_diff,
         theme,

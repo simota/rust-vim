@@ -1,4 +1,5 @@
 mod acknowledgement;
+mod file_tree;
 mod guide;
 mod index;
 mod intro;
@@ -233,7 +234,9 @@ fn mode_tab_end(editor: &Editor) -> bool {
 }
 
 fn uses_classic_layout(editor: &Editor) -> bool {
-    editor.tab_line_rows() == 0 && matches!(editor.layout(), rv_engine::Layout::Leaf(_))
+    editor.file_tree_width() == 0
+        && editor.tab_line_rows() == 0
+        && matches!(editor.layout(), rv_engine::Layout::Leaf(_))
 }
 
 pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
@@ -289,6 +292,7 @@ pub(super) fn render_buffer(editor: &Editor, frame: &mut Frame) {
             frame.ruler_virtual_column = pane.ruler_virtual_column;
         }
     }
+    file_tree::paint(editor, frame);
     if editor.tab_line_rows() != 0 {
         render_tab_line(editor, frame);
     }

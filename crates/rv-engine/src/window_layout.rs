@@ -606,10 +606,11 @@ impl Layout {
 impl Editor {
     fn layout_region(&self) -> Region {
         let tab_line = self.tab_line_rows();
+        let sidebar = self.file_tree_width();
         Region {
-            col: 0,
+            col: sidebar,
             row: tab_line,
-            cols: self.cols,
+            cols: self.cols - sidebar,
             rows: self.rows.saturating_sub(1 + tab_line),
         }
     }
@@ -647,6 +648,13 @@ impl Editor {
             .iter()
             .position(|area| area.window == self.active_window)
             .expect("active window in layout");
+        if focus == WindowFocus::Left
+            && areas[current].col == self.file_tree_width()
+            && self.file_tree_width() > 0
+        {
+            self.focus_tree(true);
+            return true;
+        }
         let target = match focus {
             WindowFocus::Next | WindowFocus::Reverse => {
                 if areas.len() == 1 && count != Some(1) {

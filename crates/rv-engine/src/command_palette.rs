@@ -11,6 +11,7 @@ impl PaletteEntry {
     fn new(name: &str) -> Self {
         let (label, run) = match name {
             "write" => ("Save file", true),
+            "Explorer" => ("Toggle file tree", true),
             "edit" => ("Open file", false),
             "enew" => ("New buffer", true),
             "quit" => ("Close window", true),

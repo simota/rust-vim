@@ -649,6 +649,7 @@ impl Editor {
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
         self.command_palette = None;
+        self.focus_tree(false);
         self.retained_file_report_output = None;
         self.pending_range_confirmation = None;
         if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
@@ -772,6 +773,17 @@ impl Editor {
             }
             _ => key,
         };
+        if self.tree_focused() {
+            if (key == Key::Char(':') && self.file_tree().unwrap().query().is_none())
+                || key == Key::from_terminal_code(*b"k2", 0)
+            {
+                self.focus_tree(false);
+            } else if key == Key::from_terminal_code(*b"k3", 0) {
+                return self.toggle_file_tree();
+            } else {
+                return self.file_tree_key(key);
+            }
+        }
         if self.command_palette.is_some() {
             return self.palette_key(key);
         }
@@ -1464,6 +1476,12 @@ impl Editor {
                 && self.ex_handler.is_some()
             {
                 return self.execute_ex("palette");
+            }
+            if self.mode == Mode::Normal
+                && self.parser.is_idle()
+                && key == Key::from_terminal_code(*b"k3", 0)
+            {
+                return self.toggle_file_tree();
             }
             let normal_ex_redraw = key == Key::Char('Q')
                 && self.mode == Mode::Normal

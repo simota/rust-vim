@@ -564,6 +564,14 @@ fn cell_attributes(
         use rv_view::DiagnosticSeverity;
         return match style {
             Style::Normal => pair(p.text, p.background, false),
+            Style::TreeBody => pair(p.text, p.panel, false),
+            Style::TreeMuted => pair(p.muted, p.panel, false),
+            Style::TreeFolder => pair(p.function, p.panel, true),
+            Style::TreeSelected => pair(p.background, p.accent, true),
+            Style::TreeCurrent => pair(p.accent, p.panel, true),
+            Style::TreeAdded => pair(p.string, p.panel, true),
+            Style::TreeChanged => pair(p.constant, p.panel, true),
+            Style::TreeRemoved => pair(p.warning, p.panel, true),
             Style::DiffFile | Style::TabLineSel | Style::StatusLine => {
                 pair(p.background, p.accent, true)
             }
@@ -616,7 +624,25 @@ fn cell_attributes(
     }
     let mut attrs = CellAttributes::default();
     match style {
-        Style::Normal => {}
+        Style::Normal | Style::TreeBody => {}
+        Style::TreeSelected => attrs.reversed = true,
+        Style::TreeMuted => {}
+        Style::TreeFolder
+        | Style::TreeCurrent
+        | Style::TreeAdded
+        | Style::TreeChanged
+        | Style::TreeRemoved => {
+            attrs.bold = true;
+            if !matches!(color_count, Some(..=7)) {
+                attrs.foreground = Some(match style {
+                    Style::TreeFolder => Color::Blue,
+                    Style::TreeCurrent => Color::Cyan,
+                    Style::TreeAdded => Color::Green,
+                    Style::TreeChanged => Color::Yellow,
+                    _ => Color::Red,
+                });
+            }
+        }
         Style::DiffFile => return pair(231, 24, true),
         Style::DiffHunk => return pair(117, 236, false),
         Style::DiffGutter => return pair(250, 235, false),

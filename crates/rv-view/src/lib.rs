@@ -19,6 +19,14 @@ use unicode_segmentation::UnicodeSegmentation;
 pub enum Style {
     #[default]
     Normal,
+    TreeBody,
+    TreeMuted,
+    TreeFolder,
+    TreeSelected,
+    TreeCurrent,
+    TreeAdded,
+    TreeChanged,
+    TreeRemoved,
     DiffFile,
     DiffHunk,
     DiffGutter,

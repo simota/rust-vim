@@ -13,7 +13,9 @@ pub use history_output::{
 };
 mod command_history;
 mod command_palette;
+mod file_tree;
 pub use command_palette::{CommandPalette, PaletteEntry};
+pub use file_tree::{FileTree, TreeEntry};
 mod command_line_completion;
 mod command_line_echo;
 pub use command_line_completion::{
@@ -280,6 +282,10 @@ pub enum Event {
         highlights: rv_core::Highlights,
     },
     FocusGained,
+    FileTreeReady {
+        request: RequestId,
+        result: Result<Vec<TreeEntry>, String>,
+    },
     FileStat {
         request: RequestId,
         result: Result<Option<rv_core::FileMeta>, rv_core::IoError>,
@@ -447,6 +453,11 @@ pub enum Event {
 pub enum Effect {
     Lsp(rv_core::LspRequest),
     ParseSyntax(SyntaxRequest),
+    ReadFileTree {
+        request: RequestId,
+        root: std::path::PathBuf,
+        expanded: Vec<std::path::PathBuf>,
+    },
     StatFile {
         request: RequestId,
         path: std::path::PathBuf,
@@ -697,6 +708,7 @@ pub struct Editor {
     argument_list: Vec<std::path::PathBuf>,
     guide: bool,
     command_palette: Option<CommandPalette>,
+    file_tree: Option<FileTree>,
     intro: Option<(BufferId, u64)>,
     oldfiles: Vec<std::path::PathBuf>,
     startup_load_effects: Vec<Effect>,
@@ -938,6 +950,7 @@ impl Default for Editor {
             argument_list: Vec::new(),
             guide: false,
             command_palette: None,
+            file_tree: None,
             intro: None,
             oldfiles: Vec::new(),
             startup_load_effects: Vec::new(),
@@ -1315,6 +1328,10 @@ impl Editor {
                 Vec::new()
             }
             Event::FocusGained => self.request_file_stats(),
+            Event::FileTreeReady { request, result } => {
+                self.finish_file_tree(request, result);
+                Vec::new()
+            }
             Event::FileStat { request, result } => {
                 self.finish_file_stat(request, result);
                 Vec::new()
@@ -1325,6 +1342,10 @@ impl Editor {
                 .next()
                 .and_then(|character| self.answer_file_change(Key::Char(character)))
                 .unwrap_or_default(),
+            Event::Paste(text) if self.tree_focused() => {
+                self.tree_paste(text.as_str());
+                Vec::new()
+            }
             Event::Paste(text) if self.command_palette.is_some() => {
                 self.command_palette.as_mut().unwrap().append(text.as_str());
                 Vec::new()
@@ -1552,6 +1573,9 @@ impl Editor {
                 let height_changed = self.rows != rows;
                 self.cols = cols;
                 self.rows = rows;
+                if self.file_tree_width() == 0 {
+                    self.focus_tree(false);
+                }
                 if height_changed {
                     self.reset_scroll_for_height();
                 }

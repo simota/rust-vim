@@ -19,6 +19,7 @@ pub(super) fn handles(name: &str) -> bool {
             | "right"
             | "retab"
             | "nohlsearch"
+            | "Explorer"
             | "palette"
             | "colorscheme"
             | "highlight"
@@ -525,6 +526,13 @@ pub(super) fn execute(
             }
             context.editor.suppress_search_highlights();
             Outcome::Continue
+        }
+        "Explorer" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            let effects = context.editor.toggle_file_tree();
+            context.effects(Ok(effects))
         }
         "palette" => {
             if let Some(outcome) = context.no_arguments() {
