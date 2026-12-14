@@ -44,6 +44,15 @@ press Enter to search, then `n` for the next match. Run `:w` to save
 (use `:w filename` for an unnamed buffer) and `:q` to quit. In narrow
 windows `[+]` means unsaved changes and `[RO]` means read-only.
 
+## Command-line completion
+
+Press Tab after `:` to complete command names, options, file paths or
+theme names. For example, try `:pa` then Tab for `:palette`, or
+`:colo sol` then Tab to choose a Solarized theme. When several matches
+exist, Tab cycles forward and Shift-Tab cycles backward. Enter runs the
+command. Use `:set nowildmenu` to hide the candidate row. A clean start
+with `-u NONE` keeps Vim's original completion defaults.
+
 ## Command palette
 
 Press **F2** in Normal mode or run `:palette`. Type a command, an action

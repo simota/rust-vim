@@ -601,3 +601,25 @@ fn editor_commands_complete_without_changing_vims_command_list() {
     assert!(command_matches("l").iter().all(|m| !m.starts_with("lsp")));
     assert_eq!(command_matches("ls"), ["ls"]);
 }
+
+#[test]
+fn wildmenu_completes_palette_and_cycles_theme_names_in_both_directions() {
+    let mut e = editor();
+    input(&mut e, ":set wildmenu\r:pa\t");
+    assert_eq!(e.command_line(), Some("palette"));
+    input(&mut e, "\x1b:colo sol\t");
+    assert_eq!(e.command_line(), Some("colo solarized-dark"));
+    let menu = e.command_completion_menu().unwrap();
+    assert_eq!(menu.matches.len(), 2);
+    assert_eq!(menu.selected, Some(0));
+    input(&mut e, "\t");
+    assert_eq!(e.command_line(), Some("colo solarized-light"));
+    e.handle(Event::Key(Key::from_terminal_code(*b"kB", 0)));
+    assert_eq!(e.command_line(), Some("colo solarized-dark"));
+    input(&mut e, "\r");
+    assert_eq!(e.syntax_colors().scheme(), "solarized-dark");
+    assert!(e.command_completion_menu().is_none());
+    input(&mut e, ":set nowildmenu\r:pa\t");
+    assert_eq!(e.command_line(), Some("packadd"));
+    assert!(e.command_completion_menu().is_none());
+}

@@ -689,6 +689,7 @@ pub fn run(
     );
     editor.set_home_directory(home.clone());
     let StartupPaths {
+        clean,
         guide,
         git_diff,
         theme,
@@ -710,6 +711,11 @@ pub fn run(
         .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
     if git_diff {
         return git_diff::run(&arguments, &mut editor);
+    }
+    if !clean {
+        editor
+            .set_option_default("wildmenu", rv_engine::OptionValue::Bool(true))
+            .expect("wildmenu option");
     }
     if guide {
         editor.enable_guide();
@@ -2322,6 +2328,7 @@ fn next_event(
 }
 
 struct StartupPaths {
+    clean: bool,
     guide: bool,
     git_diff: bool,
     theme: String,
@@ -2389,6 +2396,7 @@ fn startup_paths(
     }
     let theme = theme.unwrap_or_else(|| if clean { "classic" } else { "default" }.into());
     Ok(StartupPaths {
+        clean,
         guide,
         git_diff,
         theme,
@@ -2405,6 +2413,7 @@ mod tests {
     fn theme_flags_respect_clean_startup_and_literal_paths() {
         let parse =
             |args: &[&str]| super::startup_paths(args.iter().map(std::ffi::OsString::from), None);
+        assert!(!parse(&[]).unwrap().clean);
         assert_eq!(parse(&[]).unwrap().theme, "default");
         assert_eq!(parse(&["-u", "NONE"]).unwrap().theme, "classic");
         let args = parse(&[
@@ -2418,7 +2427,7 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(args.theme, "nord");
-        assert!(args.git_diff && !args.list_themes);
+        assert!(args.clean && args.git_diff && !args.list_themes);
         assert_eq!(args.files, [std::path::PathBuf::from("--list-themes")]);
         assert!(parse(&["--theme"]).is_err());
     }

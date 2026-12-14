@@ -92,33 +92,33 @@ fn commands(
     prefix: &str,
     ignorecase: bool,
     smartcase: bool,
+    wildmenu: bool,
 ) -> CommandLineCompletion {
     let ignorecase = matching_case(prefix, ignorecase, smartcase);
-    let vim_commands = include_str!("completion/commands.txt").lines();
-    // Commands Vim lacks come from the command table. They are offered only
-    // for a prefix that no Vim command starts with, so the list for every
-    // other prefix stays the one the reference Vim shows.
-    let editor_commands = vim_commands
-        .clone()
-        .all(|name| !starts_with(name, prefix, ignorecase))
-        .then(|| {
-            let mut names: Vec<_> = crate::COMMANDS
+    let mut names: Vec<_> = include_str!("completion/commands.txt")
+        .lines()
+        .filter(|name| starts_with(name, prefix, ignorecase))
+        .collect();
+    if names.is_empty()
+        || (wildmenu
+            && !prefix.is_empty()
+            && !names
                 .iter()
-                .map(|command| command.name)
-                .filter(|name| !vim_commands.clone().any(|vim| vim == *name))
-                .collect();
-            names.sort_unstable();
-            names
-        })
-        .into_iter()
-        .flatten();
+                .any(|name| crate::resolve_command(name).is_some()))
+    {
+        let mut supported: Vec<_> = crate::COMMANDS
+            .iter()
+            .map(|command| command.name)
+            .filter(|name| starts_with(name, prefix, ignorecase))
+            .collect();
+        if !supported.is_empty() {
+            supported.sort_unstable();
+            names = supported;
+        }
+    }
     CommandLineCompletion::Matches {
         start,
-        matches: vim_commands
-            .chain(editor_commands)
-            .filter(|name| starts_with(name, prefix, ignorecase))
-            .map(Into::into)
-            .collect(),
+        matches: names.into_iter().map(Into::into).collect(),
     }
 }
 fn setting_value(
@@ -428,7 +428,13 @@ fn complete_impl(
         let start = cursor.at;
         let prefix = &text[start..];
         if prefix.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return commands(offset + start, prefix, ignorecase, smartcase);
+            return commands(
+                offset + start,
+                prefix,
+                ignorecase,
+                smartcase,
+                editor.option("wildmenu") == Some(&OptionValue::Bool(true)),
+            );
         }
         if list
             && prefix
