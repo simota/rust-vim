@@ -1,5 +1,6 @@
 use std::{io, sync::mpsc, thread};
 
+mod git_diff;
 mod mode_message;
 
 use crate::input::{InputState, RawInput, RawRead};
@@ -689,10 +690,14 @@ pub fn run(
     editor.set_home_directory(home.clone());
     let StartupPaths {
         guide,
+        git_diff,
         config,
         files: arguments,
         viminfo,
     } = startup_paths(args, home.clone().map(std::path::PathBuf::into_os_string))?;
+    if git_diff {
+        return git_diff::run(&arguments);
+    }
     if guide {
         editor.enable_guide();
     }
@@ -2305,6 +2310,7 @@ fn next_event(
 
 struct StartupPaths {
     guide: bool,
+    git_diff: bool,
     config: Option<std::path::PathBuf>,
     files: Vec<std::path::PathBuf>,
     viminfo: Option<std::ffi::OsString>,
@@ -2319,6 +2325,7 @@ fn startup_paths(
         .as_ref()
         .map(|home| home.join(".config/rust-vim/init.vim"));
     let mut guide = false;
+    let mut git_diff = false;
     let mut viminfo = None;
     let mut files = Vec::new();
     let mut args = args.into_iter();
@@ -2327,7 +2334,9 @@ fn startup_paths(
             files.extend(args.map(std::path::PathBuf::from));
             break;
         }
-        if arg == "--guide" {
+        if arg == "--git-diff" {
+            git_diff = true;
+        } else if arg == "--guide" {
             guide = true;
         } else if arg == "-u" || arg == "-i" {
             let value = args.next().ok_or_else(|| {
@@ -2351,6 +2360,7 @@ fn startup_paths(
     }
     Ok(StartupPaths {
         guide,
+        git_diff,
         config,
         files,
         viminfo,
@@ -2395,6 +2405,19 @@ mod tests {
         let literal = parse(&["--", "--guide"]);
         assert!(!literal.guide);
         assert_eq!(literal.files, [std::path::PathBuf::from("--guide")]);
+    }
+
+    #[test]
+    fn git_diff_accepts_paths_and_respects_end_of_options() {
+        let parse = |args: &[&str]| {
+            super::startup_paths(args.iter().map(std::ffi::OsString::from), None).unwrap()
+        };
+        let diff = parse(&["--git-diff", "src", "--", "-u"]);
+        assert!(diff.git_diff);
+        assert_eq!(diff.files, ["src", "-u"].map(std::path::PathBuf::from));
+        let literal = parse(&["--", "--git-diff"]);
+        assert!(!literal.git_diff);
+        assert_eq!(literal.files, [std::path::PathBuf::from("--git-diff")]);
     }
 
     #[test]

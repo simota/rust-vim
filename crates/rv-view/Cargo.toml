@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 rv-core = { path = "../rv-core" }
 rv-engine = { path = "../rv-engine" }
+similar = { version = "=2.7.0", default-features = false }
 unicode-width = "=0.2.3"
 unicode-segmentation = "=1.13.3"
 

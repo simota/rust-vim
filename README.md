@@ -20,6 +20,25 @@ before loading your configuration. Use `:set laststatus=1` to hide the
 single-window status line. Use `rust-vim -- --guide` to edit a file named
 `--guide`.
 
+Run `rust-vim --git-diff` inside a Git repository to review unstaged
+changes in a read-only, color-coded view. Limit the snapshot to specific
+paths with `rust-vim --git-diff -- src/ README.md`. At 120 columns or more,
+the old and new versions appear side by side. Narrower terminals show a
+unified diff with old and new line numbers when space permits. Press `s`
+to switch layouts at widths of 64 columns or more. A brighter background
+marks the changed portion of paired lines. On added and removed lines,
+`→` marks tabs and `·` marks trailing spaces.
+
+Press `f` for a list of changed files with line counts and a preview.
+Use `j`/`k` to select a file, `Enter` to open its diff, or `Esc` to return
+to your original position. Press `/` from either view to filter paths
+as you type. Use the arrow keys to select a match. In the diff, `[` and
+`]` jump to the previous and next file.
+
+Use `n`/`p` to jump between hunks, `j`/`k` to scroll, `PageDown`/`PageUp` to
+page, `g`/`G` to jump to the start or end, and `q` to quit. This view skips
+editor configuration and history.
+
 Press `i` to type and `Esc` to return to Normal mode. Type `/text` and
 press Enter to search, then `n` for the next match. Run `:w` to save
 (use `:w filename` for an unnamed buffer) and `:q` to quit. In narrow

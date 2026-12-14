@@ -1,5 +1,7 @@
 //! 端末に依存しない画面モデル。
 mod completion_menu;
+mod git_diff;
+pub use git_diff::GitDiff;
 mod layout;
 mod wildmenu;
 pub use layout::{
@@ -16,6 +18,13 @@ use unicode_segmentation::UnicodeSegmentation;
 pub enum Style {
     #[default]
     Normal,
+    DiffFile,
+    DiffHunk,
+    DiffGutter,
+    DiffAdded,
+    DiffRemoved,
+    DiffAddedText,
+    DiffRemovedText,
     EndOfBuffer,
     Visual,
     CursorLine,

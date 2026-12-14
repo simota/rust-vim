@@ -547,9 +547,22 @@ fn cell_attributes(
 ) -> CellAttributes {
     static DEFAULT_SYNTAX_COLORS: std::sync::LazyLock<rv_view::SyntaxColors> =
         std::sync::LazyLock::new(Default::default);
+    let diff = |fg, bg, bold| CellAttributes {
+        foreground: Some(Color::AnsiValue(fg)),
+        background: Some(Color::AnsiValue(bg)),
+        bold,
+        ..CellAttributes::default()
+    };
     let mut attrs = CellAttributes::default();
     match style {
         Style::Normal => {}
+        Style::DiffFile => return diff(231, 24, true),
+        Style::DiffHunk => return diff(117, 236, false),
+        Style::DiffGutter => return diff(250, 235, false),
+        Style::DiffAdded => return diff(157, 22, false),
+        Style::DiffRemoved => return diff(224, 52, false),
+        Style::DiffAddedText => return diff(16, 120, true),
+        Style::DiffRemovedText => return diff(16, 210, true),
         Style::MessageTitle | Style::SpecialKey if matches!(color_count, Some(..=1)) => {
             attrs.bold = true;
         }
