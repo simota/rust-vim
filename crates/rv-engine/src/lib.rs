@@ -12,6 +12,8 @@ pub use history_output::{
     HistoryRestore, HistoryScreenChange, more_advance, more_back, more_prompt,
 };
 mod command_history;
+mod command_palette;
+pub use command_palette::{CommandPalette, PaletteEntry};
 mod command_line_completion;
 mod command_line_echo;
 pub use command_line_completion::{
@@ -694,6 +696,7 @@ pub struct Editor {
     startup_arguments: Vec<std::path::PathBuf>,
     argument_list: Vec<std::path::PathBuf>,
     guide: bool,
+    command_palette: Option<CommandPalette>,
     intro: Option<(BufferId, u64)>,
     oldfiles: Vec<std::path::PathBuf>,
     startup_load_effects: Vec<Effect>,
@@ -934,6 +937,7 @@ impl Default for Editor {
             startup_arguments: Vec::new(),
             argument_list: Vec::new(),
             guide: false,
+            command_palette: None,
             intro: None,
             oldfiles: Vec::new(),
             startup_load_effects: Vec::new(),
@@ -1321,6 +1325,10 @@ impl Editor {
                 .next()
                 .and_then(|character| self.answer_file_change(Key::Char(character)))
                 .unwrap_or_default(),
+            Event::Paste(text) if self.command_palette.is_some() => {
+                self.command_palette.as_mut().unwrap().append(text.as_str());
+                Vec::new()
+            }
             Event::Paste(text) => self.paste_terminal_text(text),
             Event::EditJournalFound {
                 target,

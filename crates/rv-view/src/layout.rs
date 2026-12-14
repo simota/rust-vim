@@ -2142,6 +2142,7 @@ impl Renderer {
         if editor.command_line().is_none() {
             self.message_background.remember(frame);
         }
+        crate::command_palette::paint(editor, frame);
     }
 
     fn render_completion_output(

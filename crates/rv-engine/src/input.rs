@@ -648,6 +648,7 @@ impl Editor {
         effects
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
+        self.command_palette = None;
         self.retained_file_report_output = None;
         self.pending_range_confirmation = None;
         if let Some(request) = self.pending_readonly.as_ref().map(|task| task.request) {
@@ -771,6 +772,9 @@ impl Editor {
             }
             _ => key,
         };
+        if self.command_palette.is_some() {
+            return self.palette_key(key);
+        }
         if self.command_line.is_none()
             && let Some((_, display)) = self.retained_file_report_output.as_mut()
         {
@@ -1454,6 +1458,13 @@ impl Editor {
             if quickfix_enter {
                 return self.quickfix_window_enter();
             }
+            if self.mode == Mode::Normal
+                && self.parser.is_idle()
+                && key == Key::from_terminal_code(*b"k2", 0)
+                && self.ex_handler.is_some()
+            {
+                return self.execute_ex("palette");
+            }
             let normal_ex_redraw = key == Key::Char('Q')
                 && self.mode == Mode::Normal
                 && self.parser.mapping_allowed()
@@ -1514,7 +1525,7 @@ impl Editor {
             self.command_history.edit(key);
         }
     }
-    fn start_ex_prompt(&mut self, range: &str) {
+    pub(super) fn start_ex_prompt(&mut self, range: &str) {
         self.search_input = None;
         self.command_line_cursor = None;
         self.command_line = Some(range.into());

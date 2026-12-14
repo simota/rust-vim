@@ -44,6 +44,15 @@ press Enter to search, then `n` for the next match. Run `:w` to save
 (use `:w filename` for an unnamed buffer) and `:q` to quit. In narrow
 windows `[+]` means unsaved changes and `[RO]` means read-only.
 
+## Command palette
+
+Press **F2** in Normal mode or run `:palette`. Type a command, an action
+such as `save`, or a theme name such as `nord`. Matching ignores case and
+allows gaps, so `vspl` finds `:vsplit`. Use the arrow keys or Ctrl-N and
+Ctrl-P to select a result. Press Enter to run it. Entries marked `...`
+open the command line for arguments or confirmation. Tab lets you edit
+any selection first. Ctrl-U clears the search and Esc cancels it.
+
 ## Color schemes
 
 The default **sumi** theme pairs an ink background with turquoise accents

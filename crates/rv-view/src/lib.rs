@@ -1,4 +1,5 @@
 //! 端末に依存しない画面モデル。
+mod command_palette;
 mod completion_menu;
 mod git_diff;
 pub use git_diff::GitDiff;
@@ -463,6 +464,7 @@ pub fn render(editor: &Editor, frame: &mut Frame) {
         render_history_output_value(editor, frame, output, None);
     }
     render_completion_input(editor, frame);
+    command_palette::paint(editor, frame);
 }
 fn render_status_before_output(editor: &Editor, frame: &mut Frame) {
     if let Some(warning) = editor.file_change_warning() {

@@ -19,6 +19,7 @@ pub(super) fn handles(name: &str) -> bool {
             | "right"
             | "retab"
             | "nohlsearch"
+            | "palette"
             | "colorscheme"
             | "highlight"
             | "registers"
@@ -523,6 +524,15 @@ pub(super) fn execute(
                 return outcome;
             }
             context.editor.suppress_search_highlights();
+            Outcome::Continue
+        }
+        "palette" => {
+            if let Some(outcome) = context.no_arguments() {
+                return outcome;
+            }
+            context
+                .editor
+                .open_command_palette(crate::COMMANDS.iter().map(|c| c.name));
             Outcome::Continue
         }
         "colorscheme" => {
