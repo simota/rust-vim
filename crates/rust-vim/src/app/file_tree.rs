@@ -194,6 +194,36 @@ mod tests {
     }
 
     #[test]
+    fn file_tree_alt_arrows_follow_splits_and_return_to_the_same_window() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut e = editor(tmp.path());
+        let effects = e.execute_ex("Explorer");
+        respond(&mut e, &effects);
+        let alt = |name| Event::Key(Key::from_terminal_code(name, 8));
+        e.handle(alt(*b"kr"));
+        assert!(!e.file_tree().unwrap().focused);
+        let right = e.active_window_id();
+        e.execute_ex("vsplit");
+        let bottom = e.active_window_id();
+        e.execute_ex("split");
+        let top = e.active_window_id();
+        e.handle(alt(*b"kd"));
+        assert_eq!(e.active_window_id(), bottom);
+        e.handle(alt(*b"kl"));
+        assert!(e.file_tree().unwrap().focused);
+        e.handle(alt(*b"kr"));
+        assert!(!e.file_tree().unwrap().focused);
+        assert_eq!(e.active_window_id(), bottom);
+        e.handle(alt(*b"ku"));
+        assert_eq!(e.active_window_id(), top);
+        e.handle(alt(*b"kr"));
+        assert_eq!(e.active_window_id(), right);
+        e.handle(alt(*b"kl"));
+        assert_eq!(e.active_window_id(), top);
+        assert!(!e.file_tree().unwrap().focused);
+    }
+
+    #[test]
     fn file_tree_shares_space_with_splits_and_rejects_stale_reads() {
         let tmp = tempfile::tempdir().unwrap();
         fs::write(tmp.path().join("日本語\x1b.txt"), "").unwrap();

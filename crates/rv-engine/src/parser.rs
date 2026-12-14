@@ -496,6 +496,13 @@ impl Parser {
                 }));
             }
             Key::Special { .. } if matches!(self.prefix, Prefix::None) => {
+                if !visual
+                    && self.is_idle()
+                    && let Key::Special { name, modifiers: 8 } = key
+                    && matches!(&name, b"kl" | b"kr" | b"ku" | b"kd")
+                {
+                    return self.window_key(Key::from_terminal_code(name, 0));
+                }
                 if let Some((forward, big)) = key.horizontal_word() {
                     return self.target(Target::Motion(match (forward, big) {
                         (false, false) => Motion::WordBack,

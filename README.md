@@ -67,8 +67,8 @@ the expanded folders, selection and width for this session.
 | `.` / `C` | Toggle dotfiles or collapse all folders |
 | `+` / `-` | Widen or narrow the pane |
 | `r` | Refresh files and Git status |
-| `Tab`, `Esc` or Ctrl-W l | Return to editing with the tree visible |
-| Ctrl-W h | Focus the tree from the leftmost editor window |
+| Alt-→, `Tab`, `Esc` or Ctrl-W l | Return to editing with the tree visible |
+| Alt-← or Ctrl-W h | Focus the tree from the leftmost editor window |
 | `q` | Close the focused tree |
 
 While filtering, use ↑ / ↓ or Ctrl-P / Ctrl-N to choose a match. Enter
@@ -256,6 +256,11 @@ Run `rust-vim first.txt second.txt third.txt` to open the first file and add the
 Buffer navigation follows the same rules as `:buffer` for unsaved changes and the `hidden` and `autowrite` options. Append `!` to a navigation command to leave a modified buffer while retaining its edits.
 
 To switch freely between files while editing, use `:set hidden`. Both batch write commands keep failed buffers modified and save the other eligible buffers. Give an unnamed buffer a name with `:write filename` before retrying. Append `!` to allow writes to readonly files, using the same override rules as `:write!`. Press `Ctrl-C` to stop the remaining writes. A write already in progress can still finish.
+
+In Normal mode, hold `Alt` and press an arrow key to focus the adjacent
+pane. From the leftmost split, `Alt-←` enters the visible file tree and
+`Alt-→` returns to the same split. If your terminal intercepts Alt shortcuts,
+press `Ctrl-W` followed by an arrow or `h`, `j`, `k`, `l`.
 
 To compare open windows in a different order, press `Ctrl-W r` to rotate the
 current row right or column down, or `Ctrl-W R` to rotate it back. A count

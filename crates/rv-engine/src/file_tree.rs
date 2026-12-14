@@ -56,6 +56,8 @@ impl FileTree {
         ("r", "Refresh"),
         ("g G", "Top/end"),
         ("^U ^D", "Half page"),
+        ("Alt-→", "Editor"),
+        ("Alt-←", "To tree"),
         ("Tab", "Editor"),
         ("^W h", "To tree"),
         ("q", "Close"),
@@ -313,6 +315,10 @@ impl Editor {
         let height = self.file_tree_height();
         let width = self.file_tree_width();
         let tree = self.file_tree.as_mut().unwrap();
+        if key == Key::from_terminal_code(*b"kr", 8) {
+            self.focus_tree(false);
+            return Vec::new();
+        }
         if let Some(first) = tree.help {
             tree.help = match key {
                 Key::Down | Key::Char('j') => {
