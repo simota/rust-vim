@@ -2288,6 +2288,14 @@ fn next_event(
         match receiver.try_recv() {
             Ok(result) => {
                 let event = result?;
+                // The decoder can hold Esc while checking for an arrow or
+                // a cursor report, before the engine sees any input.
+                if let Event::Timer(id) = event
+                    && editor.ctrl_x_timer_is_waiting(id)
+                    && (input.state.needs_timeout() || input.state.has_ready())
+                {
+                    continue;
+                }
                 if let Event::Timer(id) = event
                     && (editor.mapping_timer_is_waiting(id)
                         || input.state.input_timer_is_waiting(id))

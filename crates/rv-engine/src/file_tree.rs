@@ -36,7 +36,7 @@ pub struct FileTree {
     open: bool,
     width: Option<u16>,
     rows: Vec<Row>,
-    window_prefix: bool,
+    window_prefix: Option<Key>,
     first: usize,
     filter: Option<Filter>,
     reveal: Option<PathBuf>,
@@ -56,8 +56,8 @@ impl FileTree {
         ("r", "Refresh"),
         ("g G", "Top/end"),
         ("^U ^D", "Half page"),
-        ("Alt-→", "Editor"),
-        ("Alt-←", "To tree"),
+        ("^X →", "Editor"),
+        ("^X ←", "To tree"),
         ("Tab", "Editor"),
         ("^W h", "To tree"),
         ("q", "Close"),
@@ -197,7 +197,7 @@ impl Editor {
             tree.focused = focused;
             if !focused {
                 tree.help = None;
-                tree.window_prefix = false;
+                tree.window_prefix = None;
                 tree.end_filter(false, height);
             }
         }
@@ -315,8 +315,17 @@ impl Editor {
         let height = self.file_tree_height();
         let width = self.file_tree_width();
         let tree = self.file_tree.as_mut().unwrap();
-        if key == Key::from_terminal_code(*b"kr", 8) {
-            self.focus_tree(false);
+        if let Some(prefix) = tree.window_prefix.take() {
+            if key == Key::Right
+                || (prefix == Key::Char('\x17')
+                    && matches!(key, Key::Char('l' | '\x0c' | 'w' | '\x17')))
+            {
+                self.focus_tree(false);
+            }
+            return Vec::new();
+        }
+        if key == Key::Char('\x18') {
+            tree.window_prefix = Some(key);
             return Vec::new();
         }
         if let Some(first) = tree.help {
@@ -327,12 +336,6 @@ impl Editor {
                 Key::Up | Key::Char('k') => Some(first.saturating_sub(1)),
                 _ => None,
             };
-            return Vec::new();
-        }
-        if std::mem::take(&mut tree.window_prefix) {
-            if matches!(key, Key::Right | Key::Char('l' | '\x0c' | 'w' | '\x17')) {
-                self.focus_tree(false);
-            }
             return Vec::new();
         }
         tree.error = None;
@@ -365,7 +368,7 @@ impl Editor {
             _ if filtering => tree.edit_query(key, height),
             Key::Char('q' | '\x02') => return self.toggle_file_tree(),
             Key::Char('?') => tree.help = Some(0),
-            Key::Char('\x17') => tree.window_prefix = true,
+            Key::Char('\x17') => tree.window_prefix = Some(key),
             Key::Char('k') => tree.select(row.saturating_sub(1), height),
             Key::Char('j') => tree.select(row + 1, height),
             Key::Char('g') => tree.select(0, height),

@@ -194,33 +194,74 @@ mod tests {
     }
 
     #[test]
-    fn file_tree_alt_arrows_follow_splits_and_return_to_the_same_window() {
+    fn file_tree_ctrl_x_arrows_follow_splits_and_return_to_the_same_window() {
         let tmp = tempfile::tempdir().unwrap();
         let mut e = editor(tmp.path());
         let effects = e.execute_ex("Explorer");
         respond(&mut e, &effects);
-        let alt = |name| Event::Key(Key::from_terminal_code(name, 8));
-        e.handle(alt(*b"kr"));
+        let navigate = |e: &mut Editor, key| {
+            e.handle(Event::Key(Key::Char('\x18')));
+            e.handle(Event::Key(key));
+        };
+        navigate(&mut e, Key::Right);
         assert!(!e.file_tree().unwrap().focused);
         let right = e.active_window_id();
         e.execute_ex("vsplit");
         let bottom = e.active_window_id();
         e.execute_ex("split");
         let top = e.active_window_id();
-        e.handle(alt(*b"kd"));
+        navigate(&mut e, Key::Down);
         assert_eq!(e.active_window_id(), bottom);
-        e.handle(alt(*b"kl"));
+        navigate(&mut e, Key::Left);
         assert!(e.file_tree().unwrap().focused);
-        e.handle(alt(*b"kr"));
+        navigate(&mut e, Key::Right);
         assert!(!e.file_tree().unwrap().focused);
         assert_eq!(e.active_window_id(), bottom);
-        e.handle(alt(*b"ku"));
+        navigate(&mut e, Key::Up);
         assert_eq!(e.active_window_id(), top);
-        e.handle(alt(*b"kr"));
+        navigate(&mut e, Key::Right);
         assert_eq!(e.active_window_id(), right);
-        e.handle(alt(*b"kl"));
+        navigate(&mut e, Key::Left);
         assert_eq!(e.active_window_id(), top);
         assert!(!e.file_tree().unwrap().focused);
+    }
+
+    #[test]
+    fn file_tree_ctrl_x_decrements_only_when_not_used_for_navigation() {
+        let mut e = Editor::with_text("99".into()).with_ex_handler(Rc::new(rv_ex::Executor));
+        let ctrl_x = || Event::Key(Key::Char('\x18'));
+        e.handle(ctrl_x());
+        assert_eq!(e.buffer().text(), "98");
+        e.execute_ex("vsplit");
+        let timer = |e: &mut Editor| {
+            let effects = e.handle(ctrl_x());
+            let [Effect::SetTimer { id, .. }] = effects.as_slice() else {
+                panic!("{effects:?}");
+            };
+            Event::Timer(*id)
+        };
+        let stale = timer(&mut e);
+        e.handle(Event::Key(Key::Right));
+        e.handle(stale);
+        assert_eq!(e.buffer().text(), "98");
+        let cancelled = timer(&mut e);
+        let escape = e.handle(Event::TerminalKey(Key::Escape));
+        e.handle(cancelled);
+        let [Effect::SetTimer { id, .. }] = escape.as_slice() else {
+            panic!("{escape:?}");
+        };
+        e.handle(Event::Timer(*id));
+        assert_eq!(e.buffer().text(), "98");
+        let deadline = timer(&mut e);
+        e.handle(deadline);
+        assert_eq!(e.buffer().text(), "97");
+        e.handle(Event::Key(Key::Char('1')));
+        e.handle(ctrl_x());
+        assert_eq!(e.buffer().text(), "96");
+        e.handle(ctrl_x());
+        e.handle(Event::Key(Key::Char('0')));
+        assert_eq!(e.buffer().text(), "95");
+        assert_eq!(e.cursor(), (0, 0));
     }
 
     #[test]

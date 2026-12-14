@@ -686,6 +686,7 @@ pub struct Editor {
     insert_escape_preview: bool,
     mapping_wait_preview: bool,
     pending_escape: Option<TimerId>,
+    pending_ctrl_x: Option<TimerId>,
     terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     initial_terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
     reset_terminal_codes: std::collections::BTreeMap<[u8; 2], Vec<u8>>,
@@ -923,6 +924,7 @@ impl Default for Editor {
             insert_escape_preview: false,
             mapping_wait_preview: false,
             pending_escape: None,
+            pending_ctrl_x: None,
             terminal_codes: std::collections::BTreeMap::new(),
             initial_terminal_codes: std::collections::BTreeMap::new(),
             reset_terminal_codes: std::collections::BTreeMap::new(),
@@ -1269,6 +1271,12 @@ impl Editor {
         self.sync_undo_time();
         if matches!(
             event,
+            Event::Paste(_) | Event::Interrupt | Event::FocusGained
+        ) {
+            self.pending_ctrl_x = None;
+        }
+        if matches!(
+            event,
             Event::Interrupt
                 | Event::Key(_)
                 | Event::DirectKey(_)
@@ -1587,6 +1595,15 @@ impl Editor {
             Event::Timer(id) => {
                 if let Some(effects) = self.mapping_timer(id) {
                     return effects;
+                }
+                // An arrow starts with Esc. Let the terminal decoder finish
+                // the next key if its first byte arrived before the deadline.
+                if self.pending_ctrl_x == Some(id)
+                    && self.pending_escape.is_none()
+                    && self.input.is_empty()
+                {
+                    self.pending_ctrl_x = None;
+                    return self.decrement_after_ctrl_x();
                 }
                 if self.pending_escape == Some(id) {
                     self.pending_escape = None;

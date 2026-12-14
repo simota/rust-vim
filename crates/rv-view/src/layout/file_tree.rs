@@ -203,7 +203,7 @@ pub(super) fn paint(editor: &Editor, frame: &mut Frame) {
             .enumerate()
         {
             panel.write(top + i as u16 + 1, 1, key, Style::TreeCurrent);
-            panel.write(top + i as u16 + 1, 8, action, Style::TreeBody);
+            panel.write(top + i as u16 + 1, 7, action, Style::TreeBody);
         }
         panel.write(bottom, 1, "j/k   Esc back", Style::TreeMuted);
         return;
@@ -284,7 +284,7 @@ pub(super) fn paint(editor: &Editor, frame: &mut Frame) {
                 "Esc cancel"
             }
         } else if !tree.focused {
-            "Alt-Left focus"
+            "Ctrl-X ← focus"
         } else if tree.hide_dotfiles {
             ". show hidden"
         } else if right >= 32 {

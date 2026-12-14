@@ -648,6 +648,7 @@ impl Editor {
         effects
     }
     pub(super) fn interrupt_input(&mut self) -> Vec<Effect> {
+        self.pending_ctrl_x = None;
         self.command_palette = None;
         self.focus_tree(false);
         self.retained_file_report_output = None;
@@ -759,7 +760,31 @@ impl Editor {
                         .then_some((output, FileReportDisplay::AfterDirectInput { rows, column }))
                 });
     }
+    pub fn ctrl_x_timer_is_waiting(&self, id: crate::TimerId) -> bool {
+        self.pending_ctrl_x == Some(id)
+    }
+
+    pub(super) fn decrement_after_ctrl_x(&mut self) -> Vec<Effect> {
+        self.execute_normal_command(Command::Increment {
+            subtract: true,
+            count: None,
+        })
+    }
+
     pub(super) fn consume_key(&mut self, key: Key) -> Vec<Effect> {
+        if self.pending_ctrl_x.take().is_some() {
+            match key {
+                Key::Escape | Key::Char('\x03') => return Vec::new(),
+                Key::Left | Key::Right | Key::Up | Key::Down => {
+                    self.parser.push(Key::Char('\x17'));
+                }
+                _ => {
+                    let mut effects = self.decrement_after_ctrl_x();
+                    effects.extend(self.consume_key(key));
+                    return effects;
+                }
+            }
+        }
         if let Some(effects) = self.answer_file_change(key) {
             return effects;
         }
@@ -1482,6 +1507,25 @@ impl Editor {
                 && key == Key::from_terminal_code(*b"k3", 0)
             {
                 return self.toggle_file_tree();
+            }
+            // Wait for a decoded arrow only when another pane is visible.
+            // A count (including 1) still requests an immediate decrement.
+            if key == Key::Char('\x18')
+                && self.mode == Mode::Normal
+                && self.parser.is_idle()
+                && self.ctrl_o_restart.is_none()
+                && self
+                    .current_input
+                    .is_some_and(|input| input.source == KeySource::Typed)
+                && (self.file_tree_width() > 0 || !matches!(self.layout(), crate::Layout::Leaf(_)))
+            {
+                self.next_timer = self.next_timer.checked_add(1).expect("timer ID overflow");
+                let id = crate::TimerId(self.next_timer);
+                self.pending_ctrl_x = Some(id);
+                return vec![Effect::SetTimer {
+                    id,
+                    after: self.timeoutlen,
+                }];
             }
             let normal_ex_redraw = key == Key::Char('Q')
                 && self.mode == Mode::Normal
