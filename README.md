@@ -44,6 +44,29 @@ press Enter to search, then `n` for the next match. Run `:w` to save
 (use `:w filename` for an unnamed buffer) and `:q` to quit. In narrow
 windows `[+]` means unsaved changes and `[RO]` means read-only.
 
+## Color schemes
+
+The default **sumi** theme pairs an ink background with turquoise accents
+and vermilion keywords. Try `rust-vim --theme nord main.rs` or
+`rust-vim --git-diff --theme solarized-light`. In the diff view, press
+`t` to cycle through schemes in the order shown by `rust-vim --list-themes`.
+
+The built-in 256-color interpretations are `catppuccin` (Mocha),
+`dracula`, `gruvbox`, `monokai`, `nord`, `one-dark`, `solarized-dark`,
+`solarized-light` and `tokyo-night`. Use `classic` for the original terminal
+colors. A clean start with `-u NONE` uses `classic` unless you specify a theme.
+
+In the editor, run `:colorscheme` to see the current name, or type
+`:colo ` and press Tab to complete a name. Use `:colorscheme default`
+to restore `sumi`. Selecting a scheme resets syntax overrides. To keep
+a scheme and customize it, put the commands in this order in
+`~/.config/rust-vim/init.vim`:
+
+```vim
+colorscheme gruvbox
+highlight Comment cterm=italic ctermfg=246
+```
+
 ## Status
 
 Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/progress.md) for the latest verification results and [docs/human-verification.md](docs/human-verification.md) for items awaiting manual checks.
@@ -126,11 +149,15 @@ If `~/.cargo/bin` is on your `PATH`, run `rust-vim <file>`. To change the instal
 ## Usage
 
 ```sh
-rust-vim [-u <config>] [-i <viminfo>] [--] [file ...]
+rust-vim [--theme <name>] [--guide] [-u <config>] [-i <viminfo>] [--] [file ...]
+rust-vim --git-diff [--theme <name>] [--] [path ...]
+rust-vim --list-themes
 ```
 
 | Option | Meaning |
 | --- | --- |
+| `--theme <name>` | Choose the initial color scheme before reading configuration |
+| `--list-themes` | Print the built-in scheme names and exit |
 | `-u <config>` | Read `<config>` instead of the default configuration file. `-u NONE` skips configuration |
 | `-i <viminfo>` | Use `<viminfo>` as the history file. `-i NONE` disables it |
 | `--` | Treat every following argument as a file name |

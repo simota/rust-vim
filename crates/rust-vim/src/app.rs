@@ -691,12 +691,25 @@ pub fn run(
     let StartupPaths {
         guide,
         git_diff,
+        theme,
+        list_themes,
         config,
         files: arguments,
         viminfo,
     } = startup_paths(args, home.clone().map(std::path::PathBuf::into_os_string))?;
+    if list_themes {
+        use std::io::Write;
+        let mut out = io::stdout().lock();
+        for name in rv_engine::SyntaxColors::schemes() {
+            writeln!(out, "{name}")?;
+        }
+        return Ok(());
+    }
+    editor
+        .set_colorscheme(&theme)
+        .map_err(|message| io::Error::new(io::ErrorKind::InvalidInput, message))?;
     if git_diff {
-        return git_diff::run(&arguments);
+        return git_diff::run(&arguments, &mut editor);
     }
     if guide {
         editor.enable_guide();
@@ -2311,6 +2324,8 @@ fn next_event(
 struct StartupPaths {
     guide: bool,
     git_diff: bool,
+    theme: String,
+    list_themes: bool,
     config: Option<std::path::PathBuf>,
     files: Vec<std::path::PathBuf>,
     viminfo: Option<std::ffi::OsString>,
@@ -2326,6 +2341,9 @@ fn startup_paths(
         .map(|home| home.join(".config/rust-vim/init.vim"));
     let mut guide = false;
     let mut git_diff = false;
+    let mut theme = None;
+    let mut clean = false;
+    let mut list_themes = false;
     let mut viminfo = None;
     let mut files = Vec::new();
     let mut args = args.into_iter();
@@ -2334,7 +2352,17 @@ fn startup_paths(
             files.extend(args.map(std::path::PathBuf::from));
             break;
         }
-        if arg == "--git-diff" {
+        if arg == "--theme" {
+            theme = Some(
+                args.next()
+                    .and_then(|v| v.into_string().ok())
+                    .ok_or_else(|| {
+                        io::Error::new(io::ErrorKind::InvalidInput, "--themeにはテーマ名が必要です")
+                    })?,
+            );
+        } else if arg == "--list-themes" {
+            list_themes = true;
+        } else if arg == "--git-diff" {
             git_diff = true;
         } else if arg == "--guide" {
             guide = true;
@@ -2350,7 +2378,8 @@ fn startup_paths(
                 )
             })?;
             if arg == "-u" {
-                config = (value != "NONE").then(|| value.into());
+                clean = value == "NONE";
+                config = (!clean).then(|| value.into());
             } else {
                 viminfo = Some(value);
             }
@@ -2358,9 +2387,12 @@ fn startup_paths(
             files.push(arg.into());
         }
     }
+    let theme = theme.unwrap_or_else(|| if clean { "classic" } else { "default" }.into());
     Ok(StartupPaths {
         guide,
         git_diff,
+        theme,
+        list_themes,
         config,
         files,
         viminfo,
@@ -2369,6 +2401,28 @@ fn startup_paths(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn theme_flags_respect_clean_startup_and_literal_paths() {
+        let parse =
+            |args: &[&str]| super::startup_paths(args.iter().map(std::ffi::OsString::from), None);
+        assert_eq!(parse(&[]).unwrap().theme, "default");
+        assert_eq!(parse(&["-u", "NONE"]).unwrap().theme, "classic");
+        let args = parse(&[
+            "--git-diff",
+            "--theme",
+            "nord",
+            "-u",
+            "NONE",
+            "--",
+            "--list-themes",
+        ])
+        .unwrap();
+        assert_eq!(args.theme, "nord");
+        assert!(args.git_diff && !args.list_themes);
+        assert_eq!(args.files, [std::path::PathBuf::from("--list-themes")]);
+        assert!(parse(&["--theme"]).is_err());
+    }
+
     #[test]
     fn startup_configuration_path_and_disable_are_explicit() {
         let parse = |args: &[&str], home: Option<&str>| {

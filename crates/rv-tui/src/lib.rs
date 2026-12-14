@@ -540,6 +540,10 @@ struct CellAttributes {
     underlined: bool,
 }
 
+fn supports_palette(count: Option<i64>) -> bool {
+    count.is_none_or(|n| n >= 256) && !Colored::ansi_color_disabled_memoized()
+}
+
 fn cell_attributes(
     style: Style,
     color_count: Option<i64>,
@@ -547,22 +551,79 @@ fn cell_attributes(
 ) -> CellAttributes {
     static DEFAULT_SYNTAX_COLORS: std::sync::LazyLock<rv_view::SyntaxColors> =
         std::sync::LazyLock::new(Default::default);
-    let diff = |fg, bg, bold| CellAttributes {
+    let pair = |fg, bg, bold| CellAttributes {
         foreground: Some(Color::AnsiValue(fg)),
         background: Some(Color::AnsiValue(bg)),
         bold,
         ..CellAttributes::default()
     };
+    if let Some(colors) = syntax_colors
+        && let Some(p) = colors.palette()
+        && supports_palette(color_count)
+    {
+        use rv_view::DiagnosticSeverity;
+        return match style {
+            Style::Normal => pair(p.text, p.background, false),
+            Style::DiffFile | Style::TabLineSel | Style::StatusLine => {
+                pair(p.background, p.accent, true)
+            }
+            Style::DiffHunk | Style::CursorLineNumber => pair(p.accent, p.panel, true),
+            Style::DiffGutter
+            | Style::LineNumber
+            | Style::VertSplit
+            | Style::TabLineFill
+            | Style::StatusLineNC
+            | Style::TabLine => pair(p.muted, p.panel, false),
+            Style::DiffAdded => pair(p.string, p.added, false),
+            Style::DiffRemoved => pair(p.warning, p.removed, false),
+            Style::DiffAddedText => pair(p.background, p.string, true),
+            Style::DiffRemovedText | Style::ErrorMessage => pair(p.background, p.warning, true),
+            Style::EndOfBuffer => pair(p.muted, p.background, false),
+            Style::Visual | Style::QuickFixLine => pair(p.text, p.selection, false),
+            Style::CursorLine | Style::PopupMenu => pair(p.text, p.panel, false),
+            Style::PopupMenuSelected | Style::WildMenu => pair(p.background, p.accent, true),
+            Style::Search => pair(p.background, p.constant, false),
+            Style::IncSearch => pair(p.background, p.keyword, true),
+            Style::Title | Style::MessageTitle => pair(p.function, p.background, true),
+            Style::ModeMessage | Style::MessagePrompt => pair(p.accent, p.background, true),
+            Style::WarningMessage => pair(p.warning, p.background, true),
+            Style::SpecialKey => pair(p.keyword, p.background, false),
+            Style::Diagnostic(severity) => {
+                let fg = match severity {
+                    DiagnosticSeverity::Error => p.warning,
+                    DiagnosticSeverity::Warning => p.constant,
+                    DiagnosticSeverity::Information | DiagnosticSeverity::Hint => p.accent,
+                };
+                CellAttributes {
+                    underlined: true,
+                    ..pair(fg, p.background, false)
+                }
+            }
+            Style::Syntax(kind) => {
+                let syntax = colors.style(kind);
+                CellAttributes {
+                    italic: syntax.cterm.italic(),
+                    underlined: syntax.cterm.underline(),
+                    reversed: syntax.cterm.reverse(),
+                    ..pair(
+                        syntax.foreground.unwrap_or(p.text),
+                        syntax.background.unwrap_or(p.background),
+                        syntax.cterm.bold(),
+                    )
+                }
+            }
+        };
+    }
     let mut attrs = CellAttributes::default();
     match style {
         Style::Normal => {}
-        Style::DiffFile => return diff(231, 24, true),
-        Style::DiffHunk => return diff(117, 236, false),
-        Style::DiffGutter => return diff(250, 235, false),
-        Style::DiffAdded => return diff(157, 22, false),
-        Style::DiffRemoved => return diff(224, 52, false),
-        Style::DiffAddedText => return diff(16, 120, true),
-        Style::DiffRemovedText => return diff(16, 210, true),
+        Style::DiffFile => return pair(231, 24, true),
+        Style::DiffHunk => return pair(117, 236, false),
+        Style::DiffGutter => return pair(250, 235, false),
+        Style::DiffAdded => return pair(157, 22, false),
+        Style::DiffRemoved => return pair(224, 52, false),
+        Style::DiffAddedText => return pair(16, 120, true),
+        Style::DiffRemovedText => return pair(16, 210, true),
         Style::MessageTitle | Style::SpecialKey if matches!(color_count, Some(..=1)) => {
             attrs.bold = true;
         }
@@ -595,7 +656,10 @@ fn cell_attributes(
             }
         }
         Style::Syntax(kind) => {
-            let style = syntax_colors.unwrap_or(&DEFAULT_SYNTAX_COLORS).style(kind);
+            let style = syntax_colors
+                .filter(|c| c.palette().is_none() || color_count.is_none_or(|n| n >= 256))
+                .unwrap_or(&DEFAULT_SYNTAX_COLORS)
+                .style(kind);
             let monochrome = matches!(color_count, Some(..=1));
             let set = if monochrome { style.term } else { style.cterm };
             attrs.bold = set.bold();
@@ -1647,6 +1711,10 @@ fn paint_terminal_output(
         write_startup_cursor_queries(out, query, output)?;
     }
     let custom_clear = previous.is_none() && clear_screen.is_some_and(|clear| !clear.is_empty());
+    let themed = output
+        .syntax_colors
+        .is_some_and(|colors| colors.palette().is_some())
+        && supports_palette(color_count);
     let mut active = CellAttributes::default();
     let mut output_cursor = None;
     let extend_end_marker = color_count.is_some_and(|count| count > 1) || narrow.is_some();
@@ -1719,7 +1787,7 @@ fn paint_terminal_output(
                         || clear_screen == Some(&[])
                         || opening_report && previous_wrapped)
             });
-        let end = if skip_cleared_body || erase.is_some() {
+        let end = if (!themed || narrow.is_some()) && (skip_cleared_body || erase.is_some()) {
             (0..cols)
                 .rev()
                 .find(|&col| {
@@ -1809,7 +1877,7 @@ fn paint_terminal_output(
                     move_cursor(out, col, row, cursor_address)?;
                 }
             }
-            if reset_attributes.is_none() || active != attrs {
+            if (!themed && reset_attributes.is_none()) || active != attrs {
                 if reset_attributes.is_none() || active != CellAttributes::default() {
                     reset_style(out, reset_attributes)?;
                 }

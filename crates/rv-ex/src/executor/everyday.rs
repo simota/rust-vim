@@ -19,6 +19,7 @@ pub(super) fn handles(name: &str) -> bool {
             | "right"
             | "retab"
             | "nohlsearch"
+            | "colorscheme"
             | "highlight"
             | "registers"
             | "display"
@@ -524,6 +525,19 @@ pub(super) fn execute(
             context.editor.suppress_search_highlights();
             Outcome::Continue
         }
+        "colorscheme" => {
+            let name = command.arguments.trim();
+            if name.is_empty() {
+                if silence == ExSilence::Inherit {
+                    context
+                        .editor
+                        .report_message(context.editor.syntax_colors().scheme().into());
+                }
+            } else if let Err(error) = context.editor.set_colorscheme(name) {
+                return context.fail(error);
+            }
+            Outcome::Continue
+        }
         "highlight" => {
             let show = silence == ExSilence::Inherit;
             match context
@@ -929,5 +943,64 @@ mod tests {
         let (options, pattern) = sort_options("ir /x/ \" comment", false).unwrap();
         assert!(options.ignore_case && options.use_match);
         assert_eq!(pattern, Some((4, 5)));
+    }
+}
+
+#[cfg(test)]
+mod colorscheme_tests {
+    use rv_core::HighlightKind;
+    use rv_engine::{CommandLineCompletion, Editor, ExHandler, SyntaxColors};
+    use std::rc::Rc;
+
+    #[test]
+    fn colorscheme_supports_query_completion_errors_and_overrides() {
+        let mut e = Editor::default().with_ex_handler(Rc::new(crate::Executor));
+        let generation = e.screen_redraw_generation();
+        e.execute_ex("colorscheme default");
+        assert_ne!(e.screen_redraw_generation(), generation);
+        assert_eq!(e.syntax_colors().scheme(), "sumi");
+        e.execute_ex("colo");
+        assert_eq!(e.message(), Some("sumi"));
+        let before = e.syntax_colors().clone();
+        e.execute_ex("colo missing");
+        assert!(e.message().unwrap().contains("E185"));
+        assert_eq!(e.syntax_colors(), &before);
+        e.execute_ex("colo nord | hi Keyword ctermfg=123");
+        assert_eq!(e.syntax_colors().scheme(), "nord");
+        assert_eq!(
+            e.syntax_colors().style(HighlightKind::Keyword).foreground,
+            Some(123)
+        );
+        e.execute_ex("hi clear");
+        assert_eq!(
+            e.syntax_colors().style(HighlightKind::Keyword).foreground,
+            Some(110)
+        );
+        let CommandLineCompletion::Matches { start, matches } =
+            crate::Executor.complete_command_line(&e, "colo solarized-")
+        else {
+            panic!("expected schemes")
+        };
+        assert_eq!(start, 5);
+        assert_eq!(
+            matches.iter().map(|s| s.as_str()).collect::<Vec<_>>(),
+            ["solarized-dark", "solarized-light"]
+        );
+    }
+
+    #[test]
+    fn colorscheme_cycle_visits_each_builtin_and_restores_classic() {
+        let mut e = Editor::default().with_ex_handler(Rc::new(crate::Executor));
+        let original = e.syntax_colors().clone();
+        for scheme in SyntaxColors::schemes() {
+            assert_eq!(e.syntax_colors().next_scheme(), scheme);
+            e.execute_ex(&format!("silent colorscheme {scheme}"));
+            assert_eq!(e.syntax_colors().scheme(), scheme);
+            assert_eq!(
+                e.syntax_colors().style(HighlightKind::Number),
+                e.syntax_colors().style(HighlightKind::Constant)
+            );
+        }
+        assert_eq!(e.syntax_colors(), &original);
     }
 }

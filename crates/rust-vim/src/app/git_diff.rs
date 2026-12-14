@@ -80,7 +80,7 @@ impl FileMenu {
     }
 }
 
-pub(super) fn run(paths: &[PathBuf]) -> io::Result<()> {
+pub(super) fn run(paths: &[PathBuf], editor: &mut rv_engine::Editor) -> io::Result<()> {
     let patch = snapshot(paths)?;
     let _terminal = Terminal::enter()?;
     let (mut cols, mut rows) = rv_tui::size()?;
@@ -99,7 +99,15 @@ pub(super) fn run(paths: &[PathBuf]) -> io::Result<()> {
         } else {
             view.render(top, rows)
         };
-        rv_tui::draw(&mut io::stdout().lock(), previous.as_ref(), &frame)?;
+        rv_tui::draw_with_terminal_output(
+            &mut io::stdout().lock(),
+            previous.as_ref(),
+            &frame,
+            rv_tui::TerminalOutput {
+                syntax_colors: Some(editor.syntax_colors()),
+                ..Default::default()
+            },
+        )?;
         previous = Some(frame);
         match rv_tui::read()? {
             TerminalEvent::Resize(width, height) => {
@@ -138,6 +146,12 @@ pub(super) fn run(paths: &[PathBuf]) -> io::Result<()> {
                         top = view
                             .file_row(view.file_index(top).saturating_sub(1))
                             .unwrap_or(top)
+                    }
+                    KeyCode::Char('t') => {
+                        editor
+                            .set_colorscheme(editor.syntax_colors().next_scheme())
+                            .expect("built-in scheme");
+                        previous = None;
                     }
                     KeyCode::Char('s') if cols >= 64 => {
                         let line = view.source_line(top);

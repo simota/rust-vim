@@ -473,6 +473,16 @@ fn complete_impl(
                 return CommandLineCompletion::Literal;
             }
         }
+        if parsed.command.name == "colorscheme" {
+            return CommandLineCompletion::Matches {
+                start: offset + parsed.arguments.as_ptr() as usize - text.as_ptr() as usize,
+                matches: rv_engine::SyntaxColors::schemes()
+                    .chain(["default"])
+                    .filter(|name| name.starts_with(parsed.arguments))
+                    .map(Into::into)
+                    .collect(),
+            };
+        }
         if matches!(parsed.command.name, "lspquickfix" | "lspquickfixadd") {
             let arguments = parsed.arguments;
             let start = offset + arguments.as_ptr() as usize - text.as_ptr() as usize;

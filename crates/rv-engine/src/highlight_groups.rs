@@ -1,5 +1,8 @@
 //! Vim's `:highlight` table for the syntax groups the renderer draws.
 
+mod palettes;
+use palettes::{Palette, THEMES};
+
 use crate::{Editor, MessageHighlight, MessageLine, MessageStyle};
 use rv_core::HighlightKind;
 
@@ -128,11 +131,32 @@ pub struct SyntaxStyle {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SyntaxColors([SyntaxStyle; HighlightKind::ALL.len()]);
+pub struct SyntaxColors {
+    styles: [SyntaxStyle; HighlightKind::ALL.len()],
+    palette: Option<&'static Palette>,
+}
 
 impl SyntaxColors {
     pub fn style(&self, kind: HighlightKind) -> SyntaxStyle {
-        self.0[kind as usize]
+        self.styles[kind as usize]
+    }
+
+    pub fn next_scheme(&self) -> &'static str {
+        let mut names = Self::schemes();
+        names.find(|name| *name == self.scheme());
+        names.next().unwrap_or(THEMES[0].name)
+    }
+
+    pub fn palette(&self) -> Option<&'static Palette> {
+        self.palette
+    }
+
+    pub fn scheme(&self) -> &'static str {
+        self.palette.map_or("classic", |p| p.name)
+    }
+
+    pub fn schemes() -> impl Iterator<Item = &'static str> {
+        THEMES.iter().map(|p| p.name).chain(["classic"])
     }
 }
 
@@ -252,6 +276,7 @@ fn default_for(kind: HighlightKind) -> (Settings, Option<&'static str>) {
 #[derive(Clone, Debug)]
 pub(crate) struct HighlightGroups {
     groups: Vec<Group>,
+    palette: Option<&'static Palette>,
     /// A warning the last command gave without failing.
     warning: Option<&'static str>,
 }
@@ -260,17 +285,28 @@ const INVALID_GROUP_NAME: &str = "W18: Invalid character in group name";
 
 impl Default for HighlightGroups {
     fn default() -> Self {
-        Self {
-            groups: HighlightKind::ALL
-                .iter()
-                .map(|&kind| Group::new(kind.group(), default_for(kind)))
-                .collect(),
-            warning: None,
-        }
+        Self::for_palette(None)
     }
 }
 
 impl HighlightGroups {
+    fn for_palette(palette: Option<&'static Palette>) -> Self {
+        Self {
+            palette,
+            groups: HighlightKind::ALL
+                .iter()
+                .map(|&kind| {
+                    let (mut settings, link) = default_for(kind);
+                    if let Some(p) = palette {
+                        settings.ctermfg = p.foreground(kind).map(u32::from);
+                    }
+                    Group::new(kind.group(), (settings, link))
+                })
+                .collect(),
+            warning: None,
+        }
+    }
+
     fn find(&self, name: &str) -> Option<usize> {
         self.groups
             .iter()
@@ -293,7 +329,7 @@ impl HighlightGroups {
     }
 
     fn resolve(&self) -> SyntaxColors {
-        SyntaxColors(HighlightKind::ALL.map(|kind| {
+        let styles = HighlightKind::ALL.map(|kind| {
             let mut index = self.find(kind.group()).expect("syntax group");
             for _ in 0..100 {
                 match self.groups[index]
@@ -312,7 +348,11 @@ impl HighlightGroups {
                 foreground: settings.ctermfg.and_then(|color| u8::try_from(color).ok()),
                 background: settings.ctermbg.and_then(|color| u8::try_from(color).ok()),
             }
-        }))
+        });
+        SyntaxColors {
+            styles,
+            palette: self.palette,
+        }
     }
 
     fn line(&self, index: usize) -> MessageLine {
@@ -516,6 +556,30 @@ impl<'a> Words<'a> {
 }
 
 impl Editor {
+    pub fn set_colorscheme(&mut self, name: &str) -> Result<(), String> {
+        let palette = match name {
+            "default" => Some(&THEMES[0]),
+            "classic" => None,
+            _ => Some(
+                THEMES
+                    .iter()
+                    .find(|p| p.name == name)
+                    .ok_or_else(|| format!("E185: Cannot find color scheme '{name}'"))?,
+            ),
+        };
+        self.highlight_groups = HighlightGroups::for_palette(palette);
+        self.refresh_colors();
+        Ok(())
+    }
+
+    fn refresh_colors(&mut self) {
+        let colors = self.highlight_groups.resolve();
+        if colors != self.syntax_colors {
+            self.syntax_colors = colors;
+            self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
+        }
+    }
+
     /// `:highlight[!] {arguments}`: list, change, link or clear groups.
     /// `Ok(true)` when it listed groups; `show` is false under `:silent`.
     pub fn highlight(
@@ -544,11 +608,7 @@ impl Editor {
             return Ok(true);
         }
         if changed {
-            let colors = self.highlight_groups.resolve();
-            if colors != self.syntax_colors {
-                self.syntax_colors = colors;
-                self.screen_redraw_generation = self.screen_redraw_generation.wrapping_add(1);
-            }
+            self.refresh_colors();
         }
         Ok(false)
     }
