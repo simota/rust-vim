@@ -2,7 +2,7 @@
 //! word, or above it when there is no room, with the selected item highlighted.
 use crate::{Cell, Frame, Style};
 use rv_engine::Editor;
-use unicode_width::UnicodeWidthStr;
+use unicode_segmentation::UnicodeSegmentation;
 
 pub(crate) fn paint(editor: &Editor, frame: &mut Frame) {
     let Some(menu) = editor.insert_completion_menu() else {
@@ -19,11 +19,11 @@ pub(crate) fn paint(editor: &Editor, frame: &mut Frame) {
     let typed = line
         .get(menu.start.byte..cursor.1.min(line.len()))
         .unwrap_or_default();
-    let start_col = cursor_col.saturating_sub(typed.width() as u16);
+    let start_col = cursor_col.saturating_sub(editor.ambiwidth().width(typed) as u16);
     let item_width = menu
         .items
         .iter()
-        .map(|item| item.width())
+        .map(|item| editor.ambiwidth().width(item))
         .max()
         .unwrap_or(0)
         .min(usize::from(cols.saturating_sub(2)));
@@ -61,20 +61,20 @@ pub(crate) fn paint(editor: &Editor, frame: &mut Frame) {
         };
         let mut col = left;
         let put = |frame: &mut Frame, text: &str, col: &mut u16| {
-            let w = text.width().max(1) as u16;
+            let w = editor.ambiwidth().width(text).max(1) as u16;
             if *col + w > left + width || *col + w > cols {
                 return false;
             }
             let mut cell = Cell::new(text, w);
             cell.style = style;
-            frame.set_cell(*col, row, cell);
+            crate::put_history_cell(frame, *col, row, cell);
             *col += w;
             true
         };
-        put(frame, " ", &mut col);
-        for c in item.chars() {
-            let mut buffer = [0; 4];
-            if !put(frame, c.encode_utf8(&mut buffer), &mut col) {
+        let selected = editor.guide_enabled() && style == Style::PopupMenuSelected;
+        put(frame, if selected { ">" } else { " " }, &mut col);
+        for glyph in item.graphemes(true) {
+            if !put(frame, glyph, &mut col) {
                 break;
             }
         }

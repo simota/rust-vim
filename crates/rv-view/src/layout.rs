@@ -1,4 +1,5 @@
 mod acknowledgement;
+mod guide;
 mod index;
 mod intro;
 mod message;
@@ -338,7 +339,7 @@ fn render_tab_line(editor: &Editor, frame: &mut Frame) {
             } else {
                 style
             };
-            frame.set_cell(column, 0, cell);
+            super::put_history_cell(frame, column, 0, cell);
             column += width;
         }
     }
@@ -361,16 +362,6 @@ fn render_tab_line(editor: &Editor, frame: &mut Frame) {
 
 fn render_pane_status(editor: &Editor, frame: &mut Frame, area: rv_engine::WindowArea, row: u16) {
     let (name, modified, readonly) = editor.window_status(area.window).expect("layout status");
-    let mut bytes = name.into_encoded_bytes();
-    if modified || readonly {
-        bytes.push(b' ');
-    }
-    if modified {
-        bytes.extend(b"[+]");
-    }
-    if readonly {
-        bytes.extend(b"[RO]");
-    }
     let style = if area.window == editor.active_window_id() {
         Style::StatusLine
     } else {
@@ -385,30 +376,47 @@ fn render_pane_status(editor: &Editor, frame: &mut Frame, area: rv_engine::Windo
     } else {
         right
     };
-    let message = rv_engine::format_native_message(&bytes, false);
+
     let ambiwidth = editor.ambiwidth();
-    let mut text = message.display();
-    if ambiwidth.width(text) > usize::from(name_end - area.col) && name_end > area.col {
-        let mut cell = Cell::new("<", 1);
-        cell.style = style;
-        frame.set_cell(column, row, cell);
-        column += 1;
-        while ambiwidth.width(text) > usize::from(name_end - column) {
-            let Some(glyph) = text.graphemes(true).next() else {
+    if editor.guide_enabled() && style == Style::StatusLine {
+        let message = rv_engine::format_native_message(name.as_encoded_bytes(), false);
+        guide::paint(editor, frame, row, column..name_end, message.display());
+        column = name_end;
+    } else {
+        let mut bytes = name.into_encoded_bytes();
+        if modified || readonly {
+            bytes.push(b' ');
+        }
+        if modified {
+            bytes.extend(b"[+]");
+        }
+        if readonly {
+            bytes.extend(b"[RO]");
+        }
+        let message = rv_engine::format_native_message(&bytes, false);
+        let mut text = message.display();
+        if ambiwidth.width(text) > usize::from(name_end - area.col) && name_end > area.col {
+            let mut cell = Cell::new("<", 1);
+            cell.style = style;
+            frame.set_cell(column, row, cell);
+            column += 1;
+            while ambiwidth.width(text) > usize::from(name_end - column) {
+                let Some(glyph) = text.graphemes(true).next() else {
+                    break;
+                };
+                text = &text[glyph.len()..];
+            }
+        }
+        for glyph in text.graphemes(true) {
+            let width = ambiwidth.width(glyph) as u16;
+            if width == 0 || column.saturating_add(width) > name_end {
                 break;
-            };
-            text = &text[glyph.len()..];
+            }
+            let mut cell = Cell::new(glyph, width);
+            cell.style = style;
+            super::put_history_cell(frame, column, row, cell);
+            column += width;
         }
-    }
-    for glyph in text.graphemes(true) {
-        let width = ambiwidth.width(glyph) as u16;
-        if width == 0 || column.saturating_add(width) > name_end {
-            break;
-        }
-        let mut cell = Cell::new(glyph, width);
-        cell.style = style;
-        frame.set_cell(column, row, cell);
-        column += width;
     }
     for column in column..right {
         frame.set_cell(
@@ -917,6 +925,27 @@ pub fn render_status_row(editor: &Editor, frame: &mut Frame) {
 
 fn render_status_line(editor: &Editor, frame: &mut Frame, row: u16) {
     let mut name = editor.status_line_file_name().into_encoded_bytes();
+    let columns = frame.dimensions().0;
+    let name_columns = if editor.ruler_enabled() {
+        editor.ruler_column().min(columns)
+    } else {
+        columns
+    };
+    for col in 0..columns {
+        frame.set_cell(
+            col,
+            row,
+            Cell {
+                style: Style::StatusLine,
+                ..Cell::default()
+            },
+        );
+    }
+    if editor.guide_enabled() {
+        let message = rv_engine::format_native_message(&name, false);
+        guide::paint(editor, frame, row, 0..name_columns, message.display());
+        return;
+    }
     let modified = editor.is_modified();
     let readonly = editor.readonly();
     if modified || readonly {
@@ -930,12 +959,6 @@ fn render_status_line(editor: &Editor, frame: &mut Frame, row: u16) {
     }
     let message = rv_engine::format_native_message(&name, false);
     let mut text = message.display();
-    let columns = frame.dimensions().0;
-    let name_columns = if editor.ruler_enabled() {
-        editor.ruler_column().min(columns)
-    } else {
-        columns
-    };
     let ambiwidth = editor.ambiwidth();
     let mut width = ambiwidth.width(text);
     let mut column = 0;
@@ -946,16 +969,6 @@ fn render_status_line(editor: &Editor, frame: &mut Frame, row: u16) {
         width = width.saturating_sub(ambiwidth.width(glyph));
         text = &text[glyph.len()..];
         column = 1;
-    }
-    for col in 0..columns {
-        frame.set_cell(
-            col,
-            row,
-            Cell {
-                style: Style::StatusLine,
-                ..Cell::default()
-            },
-        );
     }
     if column != 0 {
         let mut cell = Cell::new("<", 1);

@@ -11,6 +11,20 @@ Goals:
 
 Scope is a personal-use terminal editor with Vim's editing model, not a Neovim replacement. Verification covers Linux only; macOS and Windows are outside the 1.0 verification scope. Intentional deviations from Vim are listed in [docs/known-differences.md](docs/known-differences.md).
 
+## Getting started
+
+Run `rust-vim` without a file for a quick key reference. Run
+`rust-vim --guide notes.txt` for a status line that follows the active
+window, mode and available editing commands. The guide sets `laststatus=2`
+before loading your configuration. Use `:set laststatus=1` to hide the
+single-window status line. Use `rust-vim -- --guide` to edit a file named
+`--guide`.
+
+Press `i` to type and `Esc` to return to Normal mode. Type `/text` and
+press Enter to search, then `n` for the next match. Run `:w` to save
+(use `:w filename` for an unnamed buffer) and `:q` to quit. In narrow
+windows `[+]` means unsaved changes and `[RO]` means read-only.
+
 ## Status
 
 Milestones M0–M5 have met their exit criteria. See [docs/progress.md](docs/progress.md) for the latest verification results and [docs/human-verification.md](docs/human-verification.md) for items awaiting manual checks.

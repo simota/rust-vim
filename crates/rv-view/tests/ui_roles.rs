@@ -113,3 +113,51 @@ fn split_rulers_count_the_padding_of_a_wide_character_wrapped_at_the_pane_edge()
     // says so, as Vim's does.
     assert!(status[..25].contains("1,25-26"), "{status:?}");
 }
+
+#[test]
+fn split_status_keeps_wide_filename_cells_in_both_windows() {
+    let mut editor = Editor::default();
+    editor.enable_guide();
+    editor.handle(Event::Resize { cols: 80, rows: 8 });
+    let rv_engine::Effect::LoadFile { request, .. } = editor.open_file("議事録.txt".into())[0]
+    else {
+        panic!("expected a load request")
+    };
+    editor.handle(Event::FileLoaded {
+        request,
+        result: Ok(rv_core::Loaded {
+            readonly: false,
+            text: "line".into(),
+            options: Default::default(),
+            roundtrip_warning: false,
+            meta: None,
+            recovery: None,
+        }),
+    });
+    editor
+        .execute_file_command(FileCommand::Split {
+            direction: SplitDirection::Vertical,
+            size: None,
+            path: None,
+        })
+        .unwrap();
+    let mut frame = Frame::new(0, 0);
+    rv_view::render(&editor, &mut frame);
+    let line = row_text(&frame, 6);
+    assert_eq!(line.matches("議事録.txt").count(), 2, "{line}");
+    for col in 0..79 {
+        let cell = frame.cell(col, 6).unwrap();
+        if cell.text == "議" {
+            assert_eq!(frame.cell(col + 1, 6).unwrap().width, 0);
+        }
+    }
+
+    editor
+        .execute_file_command(FileCommand::TabNew {
+            position: None,
+            path: None,
+        })
+        .unwrap();
+    rv_view::render(&editor, &mut frame);
+    assert!(row_text(&frame, 0).contains("議事録.txt"));
+}

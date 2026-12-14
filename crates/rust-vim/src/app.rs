@@ -688,10 +688,14 @@ pub fn run(
     );
     editor.set_home_directory(home.clone());
     let StartupPaths {
+        guide,
         config,
         files: arguments,
         viminfo,
     } = startup_paths(args, home.clone().map(std::path::PathBuf::into_os_string))?;
+    if guide {
+        editor.enable_guide();
+    }
     if let Some(path) = viminfo {
         editor
             .set_option("viminfofile", rv_engine::OptionValue::Str(path))
@@ -2300,6 +2304,7 @@ fn next_event(
 }
 
 struct StartupPaths {
+    guide: bool,
     config: Option<std::path::PathBuf>,
     files: Vec<std::path::PathBuf>,
     viminfo: Option<std::ffi::OsString>,
@@ -2313,6 +2318,7 @@ fn startup_paths(
     let mut config = home
         .as_ref()
         .map(|home| home.join(".config/rust-vim/init.vim"));
+    let mut guide = false;
     let mut viminfo = None;
     let mut files = Vec::new();
     let mut args = args.into_iter();
@@ -2321,7 +2327,9 @@ fn startup_paths(
             files.extend(args.map(std::path::PathBuf::from));
             break;
         }
-        if arg == "-u" || arg == "-i" {
+        if arg == "--guide" {
+            guide = true;
+        } else if arg == "-u" || arg == "-i" {
             let value = args.next().ok_or_else(|| {
                 io::Error::new(
                     io::ErrorKind::InvalidInput,
@@ -2342,6 +2350,7 @@ fn startup_paths(
         }
     }
     Ok(StartupPaths {
+        guide,
         config,
         files,
         viminfo,
@@ -2377,6 +2386,17 @@ mod tests {
         assert!(parse(&["-u"], None).is_err());
         assert_eq!(parse(&[], None).unwrap(), (None, Vec::new()));
     }
+    #[test]
+    fn guide_flag_respects_end_of_options() {
+        let parse = |args: &[&str]| {
+            super::startup_paths(args.iter().map(std::ffi::OsString::from), None).unwrap()
+        };
+        assert!(parse(&["--guide", "input"]).guide);
+        let literal = parse(&["--", "--guide"]);
+        assert!(!literal.guide);
+        assert_eq!(literal.files, [std::path::PathBuf::from("--guide")]);
+    }
+
     #[test]
     fn startup_retains_each_raw_filename_in_order() {
         use std::ffi::OsString;

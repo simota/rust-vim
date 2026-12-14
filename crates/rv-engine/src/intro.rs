@@ -5,6 +5,18 @@ impl super::Editor {
             self.buffer().version(),
         )
     }
+    /// Request an editing guide in the existing status row. Startup config
+    /// can still change its visibility with 'laststatus'.
+    pub fn enable_guide(&mut self) {
+        self.set_option("laststatus", crate::OptionValue::Int(2))
+            .expect("valid laststatus");
+        self.guide = true;
+    }
+
+    pub fn guide_enabled(&self) -> bool {
+        self.guide
+    }
+
     pub fn show_intro(&mut self) {
         self.intro = Some(self.intro_buffer_version());
     }
